@@ -358,7 +358,7 @@ to resolve.
   coroutine blocked in `sleep` is reported as blocked with the native
   function's name.
 
-### - [ ] T1.8 — Scheduler hold and exclusive execution
+### - [x] T1.8 — Scheduler hold and exclusive execution
 
 - **Deps:** S1. **Parallel:** all of phase 1.
 - **Spec:** 7.5.
