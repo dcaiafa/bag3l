@@ -113,13 +113,16 @@ client could not use.
 | `internal/compiler`, `internal/ast` | Emit debug information; compile eval units. |
 | `internal/debugger` | The engine: breakpoint table, stepping state machine, stop/resume protocol, variable handles, watchpoints, eval. No network or DAP types. |
 | `internal/debugger/dapserver` | Listener, authentication, DAP request/response/event mapping onto the engine. |
+| `internal/debugger/dapwire` | Shared by `dapserver` and `client`: size-bounded `Content-Length` framing, the `bag3l/*` message types, the go-dap codec extended with them, helpers that stamp and address messages. |
 | `internal/debugger/client` | DAP client and the session model shared by both front ends. |
 | `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent. |
 | `internal/debugger/tui` | Bubble Tea front end. |
 | `internal/debugger/linemode` | Line-oriented front end. |
 | `cmd/bag3l` | `--debug-*` flags, `debug` and `attach` subcommands. |
 
-New dependencies: `github.com/google/go-dap` (message types and framing),
+New dependencies: `github.com/google/go-dap` v0.12.0 (message types and
+JSON codec; framing is our own, in `dapwire`, because go-dap's reader
+cannot be bounded: see `docs/debugger_notes/S5.md`),
 `github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles`. The debuggee side
 must not import any TUI package.
 
@@ -220,12 +223,22 @@ code. Reaching it is equivalent to controlling the process.
   arguments: `{"token": "…"}`. Before a successful attach the server
   answers only `initialize`; anything else, a wrong token, or a pre-auth
   message larger than 64 KiB closes the connection. Comparison is constant
-  time. After a failed attempt the server sleeps 1 s before accepting
-  again and logs the peer address to stderr.
+  time. A wrong token is answered with an error response and then the
+  connection is closed. After a failed attempt the server sleeps 1 s
+  before accepting again and logs the peer address to stderr. A peer has
+  10 s, absolute, to complete `initialize` and `attach`; then the
+  connection is closed.
 - **One client at a time.** A second connection while a client is attached
-  is refused with a DAP error response and closed.
-- **Framing.** Standard DAP `Content-Length` framing; messages over 16 MiB
-  are rejected.
+  is refused with a DAP error response and closed: the server reads the
+  second peer's first message (pre-auth limit and deadline), answers it
+  with the error and closes; if nothing readable arrives in time it closes
+  silently.
+- **Framing.** Standard DAP `Content-Length` framing. The declared length
+  is checked against the limit (64 KiB until `attach`/`launch` succeeds,
+  16 MiB after) before the body is read or allocated. An over-limit frame,
+  a malformed header or a header line over 512 bytes closes the connection
+  (the stream cannot be resynchronized, so there is no error response).
+  Other header fields are ignored.
 - **Disconnects.**
   - `disconnect` with `terminateDebuggee: false`: all breakpoints and
     watchpoints are removed, the program resumes, the listener keeps
@@ -833,7 +846,8 @@ Supported (`true`): `supportsConfigurationDoneRequest`,
 `supportsSteppingGranularity`, `supportsExceptionInfoRequest`,
 `supportsLoadedSourcesRequest`, `supportsDelayedStackTraceLoading`,
 `supportsTerminateRequest`, `supportTerminateDebuggee`,
-`supportsValueFormattingOptions` (hex for ints).
+`supportsValueFormattingOptions` (hex for ints). Also
+`supportedChecksumAlgorithms: ["SHA256"]`.
 
 `exceptionBreakpointFilters`: `runtime` (default on), `uncaught` (default
 on), `throw` (default off).
@@ -853,7 +867,7 @@ read/write memory, single-thread execution requests, step-in targets.
 | `setFunctionBreakpoints` | 9.2 |
 | `setInstructionBreakpoints` | 9.3 |
 | `setExceptionBreakpoints` | 9.4 |
-| `dataBreakpointInfo`, `setDataBreakpoints` | 9.5; `accessTypes: ["write"]`; `dataId` is opaque to the client |
+| `dataBreakpointInfo`, `setDataBreakpoints` | 9.5; `accessTypes: ["write"]`; `dataId` is an opaque string, `null` when the location cannot be watched |
 | `threads` | Coroutines |
 | `stackTrace` | Paged (`startFrame`, `levels`). Frames carry `instructionPointerReference`; native frames have no source and `presentationHint: "subtle"` |
 | `scopes`, `variables` | Section 10; `variables` is paged for lists and maps; IL Stack and Registers scopes have `presentationHint: "registers"` and are `expensive` |
@@ -869,14 +883,21 @@ read/write memory, single-thread execution requests, step-in targets.
 | `exceptionInfo` | Message, filter id, whether catchable, raise-site stack |
 
 Handles (`variablesReference`, `frameId`) are valid until the next resume,
-as usual for DAP.
+as usual for DAP. All ids and handles are positive; 0 means none.
+
+Error responses set `message` (short) and `body.error` (`id`, `format`,
+`showUser`). Requests that need the program to be stopped fail with
+`message: "notStopped"`.
 
 Columns in the position table are byte offsets. The DAP layer converts
 them to and from the client's column unit (UTF-16 code units by default)
 using the retained source text.
 
 **Instruction addresses.** A `memoryReference` /
-`instructionPointerReference` is a 64-bit value in hex:
+`instructionPointerReference` is a string: `0x` followed by 16 lowercase
+hex digits (DAP treats an address without the prefix as decimal). One
+address unit is one instruction, so DAP's `offset` and `instructionOffset`
+add up. The 64-bit value is:
 
 ```
 bits 63..48  package index
@@ -1276,7 +1297,10 @@ Breakpoint 1, count (path="notes.txt") at wc.b3:11
 - **Flag absent.** The interpreter loop executes the same per-instruction
   work as today: the existing atomic load of the interrupt word, nothing
   more. `callExtFn` adds one nil check. No goroutines, sockets or
-  allocations related to debugging.
+  per-instruction work. The only cost of the debugger's existence is the
+  linked code (about 150 KiB) and the DAP package's initialization
+  (measured in S5: about 23 KiB in 124 allocations, 40 microseconds per
+  process start).
 - **Flag present, running freely** (attached or not, breakpoints set but
   not hit): same as flag absent, plus the cost of executing `OpBreak` only
   at breakpoint sites.
