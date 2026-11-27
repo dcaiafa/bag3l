@@ -29,8 +29,26 @@ type packageCompiler struct {
 	ErrLogger *errlogger.ErrLoggerWrapper
 	FS        fs.FS
 
+	// RetainSources keeps the text of the source files in the debug table of the
+	// package (vm.SourceInfo). Their hashes are recorded either way.
+	RetainSources bool
+
 	packageAST *ast.Package
 	deps       []*vm.CompiledPackage
+	sources    []sourceFile
+}
+
+// sourceFile is a source file of the package that was read and parsed.
+type sourceFile struct {
+	// path is the name the file was read and parsed under, which is the file name
+	// in the positions of its AST.
+	path string
+
+	// data is what was read from the file.
+	data []byte
+
+	// unit is the AST of the file.
+	unit *ast.Unit
 }
 
 func (c *packageCompiler) parse() error {
@@ -78,6 +96,11 @@ func (c *packageCompiler) parse() error {
 		}
 
 		c.packageAST.Units = append(c.packageAST.Units, unit)
+		c.sources = append(c.sources, sourceFile{
+			path: unitPath,
+			data: unitData,
+			unit: unit,
+		})
 	}
 
 	return nil
@@ -187,5 +210,44 @@ func (c *packageCompiler) Compile() (*vm.CompiledPackage, error) {
 		pkg.Symbols[global.Name()] = global.LiteralIdx
 	})
 
+	c.describePackage(ctx.Emitter())
+
 	return pkg, nil
+}
+
+// describePackage records the debug table of the package (vm.PkgDebugInfo), but
+// for its functions, which the table takes from pkg.Symbols.
+//
+// It must run after the passes, when the scopes hold every name of the package.
+func (c *packageCompiler) describePackage(emitter *vm.Emitter) {
+	for _, src := range c.sources {
+		emitter.AddSource(src.path, src.data, c.RetainSources)
+	}
+
+	// The package scope holds the globals and, in the main package, the automatic
+	// imports. The order ForEachSymbol visits them in is random, which the emitter
+	// does not mind.
+	pkgScope := c.packageAST.Scope().(*scope.SimpleScope)
+	pkgScope.ForEachSymbol(func(sym symbol.Symbol) {
+		switch sym := sym.(type) {
+		case *symbol.GlobalVarSymbol:
+			emitter.DeclareGlobal(sym.Name(), sym.GlobalNdx, sym.Pos())
+		case *symbol.Import:
+			emitter.DeclarePackageImport(sym.Name(), sym.Index())
+		}
+	})
+
+	// Every other import is scoped to the file that declares it, which is the scope
+	// of its unit.
+	for _, src := range c.sources {
+		file := src.path
+		unitScope := src.unit.Scope().(*scope.SimpleScope)
+		unitScope.ForEachSymbol(func(sym symbol.Symbol) {
+			imp, ok := sym.(*symbol.Import)
+			if !ok {
+				return
+			}
+			emitter.DeclareFileImport(file, imp.Name(), imp.Index())
+		})
+	}
 }

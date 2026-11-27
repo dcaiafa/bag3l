@@ -1,6 +1,10 @@
 package vm
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"slices"
+
 	"github.com/dcaiafa/bag3l/internal/token"
 )
 
@@ -251,6 +255,71 @@ func (e *Emitter) DeclareLocal(
 		ScopeStart: len(fn.instrs),
 		ScopeEnd:   scopeOpen,
 	})
+}
+
+// The methods below record the debug table of the package (see PkgDebugInfo).
+// Like those of the function table they only record: none of them emits an
+// instruction, and the interpreter never reads what they store. They are not tied
+// to a function being emitted, and can be called in any order, once the compiler
+// knows what to record.
+
+// DeclareGlobal records a named global variable of the package. The table is kept
+// sorted by index, whatever the order of the calls.
+func (e *Emitter) DeclareGlobal(name string, index int, declPos token.Pos) {
+	d := &e.pkg.debug
+	g := GlobalInfo{
+		Name:    name,
+		Index:   index,
+		DeclPos: newSourcePos(declPos),
+	}
+	i, _ := slices.BinarySearchFunc(d.globals, g, func(a, b GlobalInfo) int {
+		return cmp.Compare(a.Index, b.Index)
+	})
+	d.globals = slices.Insert(d.globals, i, g)
+}
+
+// DeclareFileImport records an import that is in scope in the source file only:
+// name is what the package is called in the file, and depIndex is its index in the
+// dependencies of the package being compiled. file is the file name as it is
+// recorded in positions.
+func (e *Emitter) DeclareFileImport(file, name string, depIndex int) {
+	d := &e.pkg.debug
+	if d.fileImports == nil {
+		d.fileImports = make(map[string]map[string]int)
+	}
+	imports := d.fileImports[file]
+	if imports == nil {
+		imports = make(map[string]int)
+		d.fileImports[file] = imports
+	}
+	imports[name] = depIndex
+}
+
+// DeclarePackageImport records an import that is in scope in every file of the
+// package: name is what the package is called, and depIndex is its index in the
+// dependencies of the package being compiled.
+func (e *Emitter) DeclarePackageImport(name string, depIndex int) {
+	d := &e.pkg.debug
+	if d.pkgImports == nil {
+		d.pkgImports = make(map[string]int)
+	}
+	d.pkgImports[name] = depIndex
+}
+
+// AddSource records a source file compiled into the package. path is the file name
+// as it is recorded in positions and data is the content the compiler read. The
+// hash of data is always recorded; data itself is kept only if retainText is true.
+func (e *Emitter) AddSource(path string, data []byte, retainText bool) {
+	src := SourceInfo{
+		Path:   path,
+		SHA256: sha256.Sum256(data),
+	}
+	if retainText {
+		src.Text = string(data)
+		src.HasText = true
+	}
+	d := &e.pkg.debug
+	d.sources = append(d.sources, src)
 }
 
 func (e *Emitter) Emit(pos token.Pos, op OpCode, operand1 uint32, operand2 uint16) {
