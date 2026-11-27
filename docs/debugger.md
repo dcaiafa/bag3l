@@ -451,6 +451,22 @@ type Debugger interface {
 }
 ```
 
+- Hooks are synchronous and never run concurrently with each other; a hook
+  stops the world by not returning. `OnTrap`, `OnCoroutineStart` and
+  `OnCoroutineExit` run on the coroutine's own fiber. Coroutine ids are
+  fiber ids (`fiber.Fiber.ID()`; the main coroutine is 1; ids can have
+  gaps).
+- `OnCoroutineStart` runs before the coroutine's first instruction.
+  `OnCoroutineExit` runs after its function finished, with the error it
+  ended with.
+- `OnExit` is called exactly once per `Run`, on the goroutine that called
+  `Run`, after every coroutine exited and the VM shut down; also when `Run`
+  fails before starting.
+- An error injected with `SignalError` while a coroutine is stopped in a
+  hook is delivered at the next instruction boundary: the instruction the
+  coroutine was stopped before still runs, and if it is a blocking native
+  call that call is not cancelled (only fibers already blocked are). The
+  engine's terminate-while-stopped path must account for this.
 - `OnError` is called from `wrapRuntimeError` at the point it first captures
   a stack (`rerr.Stack == nil`), i.e. at the raise site, before defers run
   and before any frame is popped. For an error returned by a native

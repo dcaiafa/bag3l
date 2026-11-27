@@ -291,7 +291,7 @@ to resolve.
   sources present with text only when retention is on; hash matches the
   file; `-c` style in-memory program.
 
-### - [ ] T1.4 — Trap flag and `Debugger` hook interface
+### - [x] T1.4 — Trap flag and `Debugger` hook interface
 
 - **Deps:** S2. **Parallel:** T1.1–T1.3, T1.8.
 - **Spec:** 7.1, 7.3.
