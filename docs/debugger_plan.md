@@ -109,7 +109,7 @@ language) has no dependencies and can fill a free slot at any time.
 - **Gate:** all seven scenarios pass under `-race` with a design that does
   not add work to the interpreter loop.
 
-### - [ ] S2 — Interpreter hooks at zero cost
+### - [x] S2 — Interpreter hooks at zero cost
 
 - **Deps:** none. **Parallel:** S1 S3 S4 S5 S6.
 - **Spec:** 7.1, 7.2, 18.
