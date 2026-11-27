@@ -1040,6 +1040,29 @@ One language for the TUI prompt, line mode, `--exec` and `--init` files.
 - Tab completes command names, locations, file names, function names and
   expressions (via `completions`).
 
+Details fixed by the implementation (`internal/debugger/cmdlang`, whose
+package documentation is the full reference):
+
+- Command words are lower case. Resolution order: exact name, listed short
+  form, unambiguous prefix. Sub-keywords (`info` kinds, `catch` filters,
+  `on`/`off`, mode names) may be abbreviated the same way.
+- `;` and `#` are not special inside the string literals and brackets of
+  an expression (`print`, `set`, `whatis`, `display`, `watch`). `stdin`
+  takes the rest of the line verbatim, so it must be the last command of a
+  `;` list.
+- `nexts` and `steps` take an optional count like `next` and `step`.
+  `finish` counts as a stepping command for the empty-line repeat;
+  `continue` does not repeat.
+- `catch` shows all filters; `catch FILTER` shows one; `catch FILTER
+  on|off` changes one; `catch on|off` changes all.
+- `delete`, `enable` and `disable` take blank-separated ids. `undisplay`
+  without a number removes every watch expression.
+- `print` flags come before the expression; `--` ends them. `set` splits
+  at the first top-level `=`; compound assignment is not accepted.
+- In a location, a trailing `:N` or `:N:C` makes it a file location; a
+  name without a colon is a function, and `PKG.FUNC` splits at the last
+  dot.
+
 ### Locations
 
 | Form | Meaning |
