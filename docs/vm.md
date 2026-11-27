@@ -570,6 +570,42 @@ that go through `Block`/`StartCoroutine`/`SwitchToNew` can move execution to
 a different fiber. The loop has no preemption point of its own (apart from
 `processInterrupt` checks).
 
+### Hold and exclusive execution
+
+For the debugger (`docs/debugger.md` section 7.5) `fiber.Scheduler` can stop
+the world and run code of its own on the stopped program. The VM does not use
+this yet. The invariants are the doc comments on `Hold`, `Release` and
+`RunExclusive` in `internal/fiber/scheduler.go`; in short:
+
+- `Hold() (idle <-chan struct{})` stops the scheduler from dispatching until
+  the matching `Release()`. It never waits and it nests. A fiber that finishes
+  `Block` while held queues as ready, in completion order, and resumes in that
+  order after the last `Release`. The active fiber is not interrupted: it runs
+  until it blocks, terminates or parks (the debugger parks it inside a hook).
+  `SwitchToNew` by it still starts the new fiber at once, since that is a
+  hand-off and not a dispatch; the debugger's trap flag (spec 7.1) is what
+  stops that fiber at its first instruction.
+  `idle` is closed as soon as the scheduler is held and no fiber is active
+  (immediately if none is), and never while one is. Nested holds share it.
+  `Release` without a `Hold` panics. A hold taken before `Run` does not delay
+  the first fiber.
+- `RunExclusive(f *Fiber) (ran bool)` runs the debugger-owned fiber `f` as the
+  active fiber, while the scheduler is held and the world is stopped: no fiber
+  is executing (none is active, or the active one is parked in a hook). `f` may
+  `Block` and `SwitchToNew`; nothing else is dispatched meanwhile, and fibers it
+  starts are held afterwards like the others. The fiber that was active stays
+  visible to `ForEachFiber`, and gets the active slot back in the same critical
+  section as `f`'s termination, so `Run` never sees an empty scheduler. It
+  returns `false` without running `f` if `Run` is not live (the program has
+  exited), and panics if it is not held or another `RunExclusive` is running.
+  That the world is stopped cannot be detected: calling it while a fiber
+  executes deadlocks the program. `Release` panics if it would drop the last
+  hold while `f` runs.
+
+`RunExclusive` hands control back to the parked fiber when `f` terminates, so
+VM code run under it shares `m.co` with that fiber and must restore it before
+the fiber ends, as `Block` does.
+
 ## Interrupts and shutdown
 
 `VM.SignalError(err)` is thread-safe and is the public way to push an error
