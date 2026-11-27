@@ -32,8 +32,10 @@ func (p *FuncParam) RunPass(ctx *Context, pass Pass) {
 		}
 
 	case Emit:
+		emitter := ctx.Emitter()
 		if p.sym.Lifted() {
-			ctx.Emitter().Emit(p.Pos(), vm.OpLiftArg, uint32(p.sym.ParamNdx), 0)
+			emitter.Emit(p.Pos(), vm.OpLiftArg, uint32(p.sym.ParamNdx), 0)
 		}
+		emitter.DeclareParam(p.Name, p.sym.ParamNdx, p.sym.Lifted(), p.Pos())
 	}
 }

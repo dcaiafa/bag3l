@@ -13,6 +13,10 @@ type Fn struct {
 	// maxStack is the peak operand-stack depth above the frame's locals.
 	maxStack int
 
+	// debug is the function's debug table. The emitter writes it while the
+	// function is emitted. The interpreter never reads it.
+	debug fnDebug
+
 	// stmtPending and stmtPos are emitter state, meaningful only while the
 	// function is being emitted: the statement start recorded by
 	// Emitter.MarkStmt that the next instruction emitted into this function

@@ -46,9 +46,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 		   		}
 
 		   		$close_iter($iter, true)
-		   	} catch e {
+		   	} catch $e {
 		     	$close_iter($iter, false)
-		   		throw e
+		   		throw $e
 		   	}
 		   }
 
@@ -69,7 +69,10 @@ func (s *ForStmt) rewrite(ctx *Context) {
 		}
 	}
 
-	e := token.StringToken("e")
+	// The name starts with `$`, like the other variables the rewrite declares, so
+	// that it is recognized as a compiler temporary and cannot collide with a
+	// user variable.
+	e := token.StringToken("$e")
 
 	block := &StmtBlock{
 		PosImpl: s.PosImpl,
@@ -185,7 +188,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						},
 					},
 				},
-				// catch e {
+				// catch $e {
 				&e,
 				&StmtBlock{
 					Stmts: []AST{
@@ -201,7 +204,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 							},
 						},
 
-						// throw e
+						// throw $e
 						//
 						// The rethrow has no position: it is not user code, and an
 						// exception unwinding the loop must not stop at the `for`.

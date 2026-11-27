@@ -773,6 +773,13 @@ func (p *parser) _onBounds(v any, begin, end Token) {
 		return
 	}
 	ast.SetPos(p.tokenPos(begin))
+
+	// A function also records where it ends, at its last token: the `}` of a
+	// `func` or a lambda.
+	endPosSetter, ok := v.(interface{ SetEndPos(token.Pos) })
+	if ok {
+		endPosSetter.SetEndPos(p.tokenPos(end))
+	}
 }
 
 func (p *parser) tokenPos(t Token) token.Pos {
