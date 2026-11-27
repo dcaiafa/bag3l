@@ -19,6 +19,10 @@ type Emitter struct {
 	stringMap map[string]int
 	pkg       *CompiledPackage
 
+	// curFile is the file name of the last instruction emitted into any
+	// function and curFileID is its literal index. curFileID is -1 until the
+	// first Emit, so that the empty file name of a synthesized instruction is
+	// not mistaken for "already recorded" (literal 0 is not a file name).
 	curFile   string
 	curFileID int
 }
@@ -29,6 +33,7 @@ func NewEmitter() *Emitter {
 		pkg: &CompiledPackage{
 			params: make(map[string]*Param),
 		},
+		curFileID: -1,
 	}
 }
 
@@ -92,11 +97,44 @@ func (e *Emitter) curFn() *Fn {
 	return e.fnStack[len(e.fnStack)-1]
 }
 
+// MarkStmt records that the statement starting at pos is about to be emitted.
+// The next instruction emitted into the current function becomes the first
+// instruction of the statement: it is flagged as a statement start, and its
+// position table entry takes its file, line and column from pos rather than
+// from the instruction, whose own position may be missing or on another line.
+//
+// A mark that is still pending is replaced. A pos without a line (a synthesized
+// statement) cancels the pending mark and records nothing, which keeps
+// compiler-internal statements from being statement starts. The caller must
+// also cancel at the end of every block, so that a statement that emits no
+// instruction (such as `var x` with no initializer) does not leave its mark on
+// whatever is emitted after it.
+//
+// MarkStmt must be called while a function is being emitted.
+func (e *Emitter) MarkStmt(pos token.Pos) {
+	fn := e.curFn()
+	if pos.Line == 0 {
+		fn.stmtPending = false
+		return
+	}
+	fn.stmtPending = true
+	fn.stmtPos = pos
+}
+
 func (e *Emitter) Emit(pos token.Pos, op OpCode, operand1 uint32, operand2 uint16) {
 	curFn := e.curFn()
 	curFn.instrs = append(curFn.instrs, Instr{opc: op, op1: operand1, op2: operand2})
 
-	if pos.Filename != e.curFile {
+	// The first instruction of a statement is attributed to the statement's own
+	// position. A zero pos is deliberately not special-cased here: synthesized
+	// instructions are recorded with an empty file and line 0.
+	stmt := curFn.stmtPending
+	if stmt {
+		pos = curFn.stmtPos
+		curFn.stmtPending = false
+	}
+
+	if e.curFileID < 0 || pos.Filename != e.curFile {
 		e.curFile = pos.Filename
 		e.curFileID = e.AddLiteral(NewString(pos.Filename))
 	}
@@ -106,15 +144,26 @@ func (e *Emitter) Emit(pos token.Pos, op OpCode, operand1 uint32, operand2 uint1
 		lastLoc = &curFn.locations[len(curFn.locations)-1]
 	}
 
-	if lastLoc == nil ||
+	// Append an entry when the file or line changes. A statement start always
+	// gets its own entry, even on the line of the previous one (two adjacent
+	// statements on one line), and so does the instruction after a statement
+	// start, so that a statement entry covers only its own instruction.
+	if stmt ||
+		lastLoc == nil ||
+		lastLoc.stmt ||
 		lastLoc.filename != e.curFileID ||
 		lastLoc.lineNum != pos.Line {
-		curFn.locations = append(curFn.locations, Location{
+		loc := Location{
 			ip:       len(curFn.instrs) - 1,
 			filename: e.curFileID,
 			lineNum:  pos.Line,
 			fn:       curFn.name,
-		})
+			stmt:     stmt,
+		}
+		if stmt {
+			loc.col = pos.Col
+		}
+		curFn.locations = append(curFn.locations, loc)
 	}
 }
 

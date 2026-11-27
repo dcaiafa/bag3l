@@ -29,7 +29,8 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
 | `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag |
-| `location.go` | Line-table entry (`Location`) for stack-trace mapping |
+| `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
+| `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
 ## Program model
@@ -57,10 +58,11 @@ A `Fn` holds:
   `globals` when a frame is pushed).
 - `name` — index into `pkg.Literals` of the function's display name string.
 - `instrs` — the function's bytecode.
-- `locations` — sorted ascending by `ip`; each entry says "from this `ip`
-  onward, source line is X in file Y". Used by `getLocation` to build stack
-  traces (binary search would be more apt; the current code does a linear
-  scan).
+- `locations` — the position table, sorted ascending by `ip`; each entry says
+  "from this `ip` onward, the source position is line X in file Y", and
+  flags the first instruction of a source statement. Used by `getLocation`,
+  which binary-searches it, to build stack traces. See "Position table"
+  below.
 - `minArgs` — the declared parameter count. `OpInitCallFrame` uses it to pad
   any parameters the caller omitted with `nil` so every parameter owns a
   stack slot (see "Calling convention" below).
@@ -586,14 +588,72 @@ deadlock.
 
 `GetStackInfo()` snapshots the current `callStack` into `[]FrameInfo`
 records. For Bag3l frames, the source file/line is reconstructed by
-`getLocation(fn, ip)`, which scans `fn.locations` to find the largest entry
-with `ip <= currentIp`. `wrapRuntimeError` captures a stack trace the first
+`getLocation(fn, ip)`, which binary-searches `fn.locations` for the largest
+entry with `ip <= currentIp` (none if `ip` is before the first entry or the
+function has no entries). `wrapRuntimeError` captures a stack trace the first
 time a runtime error is wrapped and reuses it on every re-wrap so the trace
 reflects the throw site, not propagation sites.
 
 `RuntimeError.Error()` prints at most 20 frames; for deeper stacks (runaway
 recursion) it keeps the innermost and outermost 10 and reports how many were
 omitted.
+
+## Position table
+
+Each `Fn` carries a position table, `fn.locations`, that maps instruction
+addresses back to source. An entry is
+
+```go
+type Location struct {
+    ip       int   // first instruction the entry covers
+    filename int   // literal index
+    lineNum  int
+    col      int   // 1-based byte offset; recorded for statement starts only
+    fn       int   // literal index of the function's name
+    stmt     bool  // ip is the first instruction of a statement
+}
+```
+
+and covers the instructions from `ip` up to the next entry. The first entry of
+a non-empty function is at ip 0, the `OpInitCallFrame` prologue, which is never
+a statement start. Nothing reads the table on the interpreter's hot path; it
+serves stack traces and, through `(*Fn).Locations()` (a copy as
+`[]LocationInfo`, with the file name resolved), the debugger.
+
+`Emitter.Emit` appends an entry when the file or line differs from the last
+entry's, and around every statement start: a statement start always gets an
+entry (`break; break` has two, on one line), and so does the instruction after
+it. So an entry with `stmt` set covers exactly one instruction, and the entry
+that covers an ip says whether that ip is a statement start. Instructions the
+compiler synthesizes have a zero position and are recorded with an empty file
+and line 0, which `FrameInfo.String` renders as `<builtin>`.
+
+Statement starts come from `Emitter.MarkStmt(pos)`, which the AST statement
+nodes call at the start of their `Emit` pass:
+
+- The next instruction emitted **into the same `Fn`** is flagged, and its entry
+  takes file, line and column from `pos`, not from the instruction. A
+  statement can contain a function literal (a nested `func`, a lambda, a
+  `defer`) that is emitted into its own `Fn` before the statement's first
+  instruction. The pending mark belongs to the enclosing `Fn`, so the
+  literal's own prologue is not flagged.
+- A zero `pos` (a statement the compiler synthesized) cancels the pending mark
+  and records nothing. So does the end of every `StmtBlock`: a mark still
+  pending there belongs to a statement that emitted nothing, such as `var x`
+  without an initializer, which therefore has no statement start.
+- The nodes that call it are listed in `docs/debugger_notes/S4.md`, section
+  2.3. A package-level `func` is not a statement; `if` is marked through its
+  `IfSection` (so `else if` starts at its `else`), `var` through `VarDeclInit`,
+  and `a += b` and `a++` through the `AssignStmt` they are rewritten to.
+- Loop headers: a `while` is a statement start at the first instruction of
+  its predicate, where the loop jumps back to, so it is reached on every
+  iteration. A `for` has one on entry (the `iterate` call) and one at the
+  `next` call of its continue block, where `continue` lands, so a loop over N
+  elements reaches its header N+1 times. The `for` rewrite (`for_stmt.go`)
+  gives the position of the `for` to the continue block's `next` statement
+  and to the calls it synthesizes (`iterate`, `next`, `$close_iter`), so they
+  show the `for` line in a stack trace. The rethrow in its catch block has no
+  position, so that an exception unwinding a loop does not stop at the `for`.
 
 ## Compilation entry points
 
@@ -607,9 +667,10 @@ The compiler talks to the runtime only through `Emitter`:
   `ResolveLabel` is called. `EmitJump` panics if asked to jump across
   function boundaries.
 - `Emit(pos, op, op1, op2)` — append an instruction. Each emit also updates
-  the line table: if `pos.Filename` changed, a new filename literal is
-  added; if filename or line number differs from the last entry, a new
-  `Location` is appended pointing at the just-emitted instruction's `ip`.
+  the position table (see "Position table" below); if `pos.Filename` changed,
+  a new filename literal is added.
+- `MarkStmt(pos)` — flag the next instruction emitted into the current `Fn`
+  as the first instruction of the statement at `pos`.
 - `AddLiteral` — append to the package's literal pool, deduplicating strings.
 - `SetGlobalCount`, `AddGlobalParam` — declare the package's global slots
   and named parameters.
@@ -626,10 +687,6 @@ VM. They are observable behaviors, not design decisions; treat them as
 candidates for fixing rather than as contracts to rely on.
 
 ### Sub-optimal / fragile patterns
-
-- **`getLocation` does a linear scan** of `fn.locations` on every
-  stack-trace synthesis. Locations are stored sorted by `ip` and should
-  use binary search.
 
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a

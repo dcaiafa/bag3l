@@ -82,6 +82,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 				},
 				InitValues: []Expr{
 					&FuncCallExpr{
+						PosImpl: s.PosImpl,
 						Target: &SimpleRef{
 							ID: token.Token{
 								Type: token.String,
@@ -105,7 +106,8 @@ func (s *ForStmt) rewrite(ctx *Context) {
 							Vars: forVars,
 							InitValues: []Expr{
 								&FuncCallExpr{
-									Target: &SimpleRef{ID: token.StringToken("next")},
+									PosImpl: s.PosImpl,
+									Target:  &SimpleRef{ID: token.StringToken("next")},
 									Args: []Expr{
 										&SimpleRef{ID: token.StringToken("$iter")},
 									},
@@ -147,11 +149,18 @@ func (s *ForStmt) rewrite(ctx *Context) {
 								PosImpl: s.PosImpl,
 								Stmts: []AST{
 									// ..., $ok = next($iter)
+									//
+									// This statement has the position of the `for`, so that
+									// the loop header is a statement start once more at the
+									// top of every iteration. It is also where `continue`
+									// jumps to.
 									&AssignStmt{
+										PosImpl: s.PosImpl,
 										Lvalues: forRefs,
 										Rvalues: []Expr{
 											&FuncCallExpr{
-												Target: &SimpleRef{ID: token.StringToken("next")},
+												PosImpl: s.PosImpl,
+												Target:  &SimpleRef{ID: token.StringToken("next")},
 												Args: []Expr{
 													&SimpleRef{ID: token.StringToken("$iter")},
 												},
@@ -166,7 +175,8 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						// $close_iter($iter, true)
 						&ExprStmt{
 							Expr: &FuncCallExpr{
-								Target: &SimpleRef{ID: token.StringToken("$close_iter")},
+								PosImpl: s.PosImpl,
+								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
 								Args: []Expr{
 									&SimpleRef{ID: token.StringToken("$iter")},
 									&LiteralExpr{Val: token.BoolToken(true)},
@@ -182,7 +192,8 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						// $close_iter($iter, true)
 						&ExprStmt{
 							Expr: &FuncCallExpr{
-								Target: &SimpleRef{ID: token.StringToken("$close_iter")},
+								PosImpl: s.PosImpl,
+								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
 								Args: []Expr{
 									&SimpleRef{ID: token.StringToken("$iter")},
 									&LiteralExpr{Val: token.BoolToken(false)},
@@ -191,9 +202,11 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						},
 
 						// throw e
+						//
+						// The rethrow has no position: it is not user code, and an
+						// exception unwinding the loop must not stop at the `for`.
 						&ThrowStmt{
-							PosImpl: s.PosImpl,
-							Expr:    &SimpleRef{ID: e},
+							Expr: &SimpleRef{ID: e},
 						},
 					},
 				}),

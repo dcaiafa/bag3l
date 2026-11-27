@@ -35,6 +35,7 @@ func (s *TryCatchStmt) RunPass(ctx *Context, pass Pass) {
 		e := ctx.Emitter()
 		beginCatch = e.NewLabel()
 		endCatch = e.NewLabel()
+		e.MarkStmt(s.Pos())
 		e.EmitJump(s.Pos(), vm.OpBeginTry, beginCatch, 0)
 	}
 

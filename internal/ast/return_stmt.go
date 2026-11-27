@@ -10,6 +10,10 @@ type ReturnStmt struct {
 }
 
 func (s *ReturnStmt) RunPass(ctx *Context, pass Pass) {
+	if pass == Emit {
+		ctx.Emitter().MarkStmt(s.Pos())
+	}
+
 	ctx.RunPassChild(s, s.Values, pass)
 
 	switch pass {

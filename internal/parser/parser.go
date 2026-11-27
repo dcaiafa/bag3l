@@ -641,15 +641,24 @@ func (p *parser) on_lambda_expr(_, _ Token, params []*ast.FuncParam, _, _ Token,
 }
 
 func (p *parser) on_short_lambda_expr(_ Token, params []*ast.FuncParam, _ Token, e ast.Expr) ast.Expr {
+	ret := &ast.ReturnStmt{
+		Values: ast.Exprs{e},
+	}
+	block := &ast.StmtBlock{
+		Stmts: ast.ASTs{ret},
+	}
+
+	// The synthesized return statement and its block take the position of the
+	// body expression, so that the body of the lambda has a statement start. The
+	// expression is nil if it failed to parse, which is already logged.
+	if e != nil {
+		ret.SetPos(e.Pos())
+		block.SetPos(e.Pos())
+	}
+
 	lambda := &ast.AnonFuncExpr{}
 	lambda.Params = params
-	lambda.Block = &ast.StmtBlock{
-		Stmts: ast.ASTs{
-			&ast.ReturnStmt{
-				Values: ast.Exprs{e},
-			},
-		},
-	}
+	lambda.Block = block
 	return lambda
 }
 

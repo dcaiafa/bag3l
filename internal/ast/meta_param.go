@@ -121,6 +121,7 @@ func (p *MetaParamInit) RunPass(ctx *Context, pass Pass) {
 	if pass == Emit {
 		emitter := ctx.Emitter()
 		skip = emitter.NewLabel()
+		emitter.MarkStmt(p.Pos())
 
 		// TODO: this doesn't work if the parameter value is `false`.
 		// E.g.:

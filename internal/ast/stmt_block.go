@@ -2,6 +2,7 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/scope"
+	"github.com/dcaiafa/bag3l/internal/token"
 )
 
 type StmtBlock struct {
@@ -24,4 +25,12 @@ func (b *StmtBlock) RunPass(ctx *Context, pass Pass) {
 		b.scope = scope.NewScope(scope.Block)
 	}
 	ctx.RunPassChild(b, b.Stmts, pass)
+
+	if pass == Emit {
+		// A statement mark still pending here belongs to a statement that emitted
+		// no instruction (such as `var x` with no initializer). Cancel it so that
+		// it does not flag whatever is emitted after the block, for example the
+		// jump that follows an `if` body or the implicit return of a function.
+		ctx.Emitter().MarkStmt(token.Pos{})
+	}
 }
