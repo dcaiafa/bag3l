@@ -88,15 +88,24 @@ func (b *catchBlock) RunPass(ctx *Context, pass Pass) {
 		}
 
 	case Emit:
+		// The catch variable is declared in a block of its own that surrounds the
+		// catch statements.
+		ctx.Emitter().BeginBlock()
+
 		if b.catchSym != nil {
 			// The thrown error is already on top of the stack; store it directly
 			// into the catch variable.
 			emitVariableInit(ctx, b.stmts.Pos(), b.catchSym)
 			emitSymbolStore(b.stmts.Pos(), ctx.Emitter(), b.catchSym)
+			declareLocal(ctx.Emitter(), b.catchSym)
 		} else {
 			ctx.Emitter().Emit(b.stmts.Pos(), vm.OpPop, 1, 0)
 		}
 	}
 
 	ctx.RunPassChild(b, b.stmts, pass)
+
+	if pass == Emit {
+		ctx.Emitter().EndBlock()
+	}
 }

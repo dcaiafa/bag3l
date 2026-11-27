@@ -30,6 +30,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
 | `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
+| `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
 | `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
@@ -63,6 +64,11 @@ A `Fn` holds:
   flags the first instruction of a source statement. Used by `getLocation`,
   which binary-searches it, to build stack traces. See "Position table"
   below.
+- `debug` — the debug table: what a debugger needs to name the function's
+  variables (kind, source extent, parent, parameters, locals with the ip ranges
+  they are in scope for, captures). Written by the emitter, exposed as a copy by
+  `(*Fn).DebugInfo()`, and never read by the interpreter. See "Function debug
+  table" below.
 - `minArgs` — the declared parameter count. `OpInitCallFrame` uses it to pad
   any parameters the caller omitted with `nil` so every parameter owns a
   stack slot (see "Calling convention" below).
@@ -655,6 +661,37 @@ nodes call at the start of their `Emit` pass:
   show the `for` line in a stack trace. The rethrow in its catch block has no
   position, so that an exception unwinding a loop does not stop at the `for`.
 
+## Function debug table
+
+Each `Fn` also records what a debugger needs to name its variables. The
+compiler writes it through `Emitter` methods as it emits the function (none of
+them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
+`FnDebugInfo` (types in `debuginfo.go`, whose doc comments define each field):
+
+- `Kind` — `func`, `closure`, `iterBody`, `deferThunk` or `pkgMain`, set by the
+  AST node that creates the function (`ast.Func.Kind`). A function containing
+  `yield` is compiled as an outer function, which keeps the parameters and
+  returns the iterator, and an `iterBody`, which holds the statements and
+  reaches the parameters it uses as captures. `defer` wraps its call in a
+  `deferThunk`. Their names stay `$anon` and `$defer`.
+- `DeclPos`, `EndPos`, `Parent` — where the function is declared and where its
+  closing token is (the parser records that on `ast.Func`; synthesized
+  functions have none), and the function it is declared in.
+- `Params`, `Locals`, `Captures` — each with its name, index or slot, and
+  whether it is lifted. A capture also has an `Origin`, relative to `Parent`,
+  which can itself be a capture; `CaptureInfo` says how to follow the chain to
+  the variable the user sees. A local is in scope for the half-open ip range
+  `[ScopeStart, ScopeEnd)`: from the instruction after the last store of its
+  declaration to the end of the enclosing block, or, for the function body, to
+  the end of the function, so the `OpRet` the compiler adds is covered.
+  `PrologueEnd` is the ip after `OpInitCallFrame` and the `OpLiftArg`s, from
+  where parameters can be read.
+- It depends on the compiler never reusing a local slot within a function: a
+  slot is one variable. The compiler's temporaries (`$arr`, `$obj`, and the
+  `$iter`, `$ok` and `$e` of a `for`) have names starting with `$`, which no
+  identifier can, so they are left out of `Locals` and only counted in
+  `NumLocals`.
+
 ## Compilation entry points
 
 The compiler talks to the runtime only through `Emitter`:
@@ -671,6 +708,10 @@ The compiler talks to the runtime only through `Emitter`:
   a new filename literal is added.
 - `MarkStmt(pos)` — flag the next instruction emitted into the current `Fn`
   as the first instruction of the statement at `pos`.
+- `DescribeFn`, `DeclareParam`, `DeclareCapture`, `EndPrologue`, `BeginBlock`,
+  `EndBlock`, `DeclareLocal` — record the debug table of the current `Fn`
+  (see "Function debug table"). They note the instruction count at the time of
+  the call, so they must be called in emission order.
 - `AddLiteral` — append to the package's literal pool, deduplicating strings.
 - `SetGlobalCount`, `AddGlobalParam` — declare the package's global slots
   and named parameters.

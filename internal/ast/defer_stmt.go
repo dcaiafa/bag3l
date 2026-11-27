@@ -15,6 +15,13 @@ func NewDeferStmt(callExpr *FuncCallExpr) *DeferStmt {
 }
 
 func (s *DeferStmt) RunPass(ctx *Context, pass Pass) {
+	if pass == Rewrite {
+		// The thunk is synthesized and has no tokens of its own. It is declared
+		// where the `defer` is. The parser positions the statement after it
+		// creates it, so this is the first point at which the position is known.
+		s.deferred.SetDeclPos(s.Pos())
+	}
+
 	if pass == Emit {
 		// The thunk is emitted first, into its own function. The statement start
 		// is the first instruction after it in this function: the code that
@@ -44,6 +51,7 @@ func newDeferred(callExpr *FuncCallExpr) *deferred {
 	}
 	d.DebugName = "$defer"
 	d.IsClosure = true
+	d.Kind = vm.FnKindDeferThunk
 	return d
 }
 

@@ -128,4 +128,12 @@ func (v *VarDeclInit) RunPass(ctx *Context, pass Pass) {
 			emitSymbolStore(v.Pos(), emitter, v.Syms[i])
 		}
 	}
+
+	if pass == Emit {
+		// The variables come into scope after the last store, or, when there is
+		// no initializer, after their initialization.
+		for _, sym := range v.Syms {
+			declareLocal(emitter, sym)
+		}
+	}
 }

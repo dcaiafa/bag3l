@@ -60,12 +60,27 @@ func (e *Emitter) NewFn(name string) int {
 }
 
 func (e *Emitter) PushFn(fn int) {
-	e.fnStack = append(e.fnStack, e.pkg.Literals[fn].(*Fn))
+	f := e.pkg.Literals[fn].(*Fn)
+
+	// A function that starts while another is being emitted is declared in it.
+	var parent *Fn
+	if len(e.fnStack) > 0 {
+		parent = e.curFn()
+	}
+	f.debug.parent = parent
+
+	e.fnStack = append(e.fnStack, f)
 }
 
 func (e *Emitter) PopFn() {
 	fn := e.curFn()
 	fn.maxStack = computeMaxStack(fn)
+
+	// The outermost block of a function is its body. It ends with the function,
+	// after the return the compiler adds to the end of the body (see EndBlock).
+	fn.debug.closeScopes(0, len(fn.instrs))
+	fn.debug.blockStarts = nil
+
 	e.fnStack = e.fnStack[:len(e.fnStack)-1]
 }
 
@@ -119,6 +134,123 @@ func (e *Emitter) MarkStmt(pos token.Pos) {
 	}
 	fn.stmtPending = true
 	fn.stmtPos = pos
+}
+
+// FnDesc is what the compiler knows about a function when it starts emitting
+// it. See Emitter.DescribeFn.
+type FnDesc struct {
+	Kind FnKind
+
+	// DeclPos and EndPos are the extent of the function in the source. They are
+	// zero when the function has no position, or no closing token.
+	DeclPos, EndPos token.Pos
+
+	// NumLocals is the number of local slots of the function, including those of
+	// compiler temporaries.
+	NumLocals int
+}
+
+// The methods below record the debug table of the current function (see
+// FnDebugInfo). They only record: none of them emits an instruction, and the
+// interpreter never reads what they store. They must be called while the
+// function is being emitted, in the order its code is emitted, because the
+// instruction count at the time of the call is part of what they record.
+
+// DescribeFn records the kind, extent and number of locals of the current
+// function. The compiler calls it once per function, right after PushFn.
+func (e *Emitter) DescribeFn(desc FnDesc) {
+	d := &e.curFn().debug
+	d.kind = desc.Kind
+	d.declPos = desc.DeclPos
+	d.endPos = desc.EndPos
+	d.numLocals = desc.NumLocals
+}
+
+// DeclareParam records a parameter of the current function.
+func (e *Emitter) DeclareParam(
+	name string,
+	index int,
+	lifted bool,
+	declPos token.Pos,
+) {
+	d := &e.curFn().debug
+	d.params = append(d.params, ParamInfo{
+		Name:    name,
+		Index:   index,
+		Lifted:  lifted,
+		DeclPos: newSourcePos(declPos),
+	})
+}
+
+// DeclareCapture records a variable the current function captures. origin is
+// relative to the function that contains the current one.
+func (e *Emitter) DeclareCapture(name string, index int, origin VarOrigin) {
+	d := &e.curFn().debug
+	d.captures = append(d.captures, CaptureInfo{
+		Name:   name,
+		Index:  index,
+		Origin: origin,
+	})
+}
+
+// EndPrologue records that the prologue of the current function, OpInitCallFrame
+// and the OpLiftArg of its lifted parameters, ends before the next instruction.
+func (e *Emitter) EndPrologue() {
+	fn := e.curFn()
+	fn.debug.prologueEnd = len(fn.instrs)
+}
+
+// BeginBlock opens a block of the current function: the scope the locals
+// declared from here on, up to the matching EndBlock, belong to. Blocks nest.
+// The first block opened in a function is its body.
+func (e *Emitter) BeginBlock() {
+	d := &e.curFn().debug
+	d.blockStarts = append(d.blockStarts, len(d.locals))
+}
+
+// EndBlock closes the innermost open block of the current function. The locals
+// declared in it go out of scope before the next instruction.
+//
+// The exception is the outermost block, the body of the function: its locals
+// stay in scope until the function ends, in PopFn, so that the return the
+// compiler adds after the body is still inside their scope.
+func (e *Emitter) EndBlock() {
+	fn := e.curFn()
+	d := &fn.debug
+
+	n := len(d.blockStarts)
+	if n == 0 {
+		panic("EndBlock without BeginBlock")
+	}
+	start := d.blockStarts[n-1]
+	d.blockStarts = d.blockStarts[:n-1]
+
+	if n == 1 {
+		return
+	}
+	d.closeScopes(start, len(fn.instrs))
+}
+
+// DeclareLocal records a local variable of the current function that comes into
+// scope before the next instruction: call it after the instruction that stores
+// the variable's initial value, so that the initializer does not see it. The
+// variable goes out of scope when the innermost open block ends.
+func (e *Emitter) DeclareLocal(
+	name string,
+	slot int,
+	lifted bool,
+	declPos token.Pos,
+) {
+	fn := e.curFn()
+	d := &fn.debug
+	d.locals = append(d.locals, LocalInfo{
+		Name:       name,
+		Slot:       slot,
+		Lifted:     lifted,
+		DeclPos:    newSourcePos(declPos),
+		ScopeStart: len(fn.instrs),
+		ScopeEnd:   scopeOpen,
+	})
 }
 
 func (e *Emitter) Emit(pos token.Pos, op OpCode, operand1 uint32, operand2 uint16) {

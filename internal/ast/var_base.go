@@ -1,6 +1,8 @@
 package ast
 
 import (
+	"strings"
+
 	"github.com/dcaiafa/bag3l/internal/symbol"
 	"github.com/dcaiafa/bag3l/internal/token"
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -83,6 +85,40 @@ func emitSymbolStore(pos token.Pos, emitter *vm.Emitter, sym symbol.Symbol) {
 
 	default:
 		panic("unreachable")
+	}
+}
+
+// declareLocal records in the emitter's debug table that the local variable sym
+// is in scope from the next instruction on, until the end of the enclosing
+// block. Call it after the instruction that stores the variable's initial value.
+//
+// Only the variables the user declared are recorded. The compiler's temporaries
+// (`$arr`, `$obj`, and the `$iter`, `$ok` and `$e` of a `for` loop) have names
+// that start with `$`, which no user identifier can. Symbols that are not locals
+// (globals, and the blank identifier, which has no symbol) are ignored.
+func declareLocal(emitter *vm.Emitter, sym symbol.Symbol) {
+	local, ok := sym.(*symbol.LocalVarSymbol)
+	if !ok || strings.HasPrefix(local.Name(), "$") {
+		return
+	}
+	emitter.DeclareLocal(local.Name(), local.LocalNdx, local.Lifted(), local.Pos())
+}
+
+// captureOrigin describes the variable a closure captures, the sym passed to
+// emitCaptureBoxPush, in terms of the function that contains the closure.
+func captureOrigin(sym symbol.Symbol) vm.VarOrigin {
+	switch sym := sym.(type) {
+	case *symbol.ParamSymbol:
+		return vm.VarOrigin{Kind: vm.OriginParam, Index: sym.ParamNdx}
+
+	case *symbol.LocalVarSymbol:
+		return vm.VarOrigin{Kind: vm.OriginLocal, Index: sym.LocalNdx}
+
+	case *symbol.CaptureSymbol:
+		return vm.VarOrigin{Kind: vm.OriginCapture, Index: sym.CaptureNdx}
+
+	default:
+		return vm.VarOrigin{}
 	}
 }
 

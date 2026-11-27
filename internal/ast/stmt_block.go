@@ -23,6 +23,9 @@ func (b *StmtBlock) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:
 		b.scope = scope.NewScope(scope.Block)
+
+	case Emit:
+		ctx.Emitter().BeginBlock()
 	}
 	ctx.RunPassChild(b, b.Stmts, pass)
 
@@ -32,5 +35,8 @@ func (b *StmtBlock) RunPass(ctx *Context, pass Pass) {
 		// it does not flag whatever is emitted after the block, for example the
 		// jump that follows an `if` body or the implicit return of a function.
 		ctx.Emitter().MarkStmt(token.Pos{})
+
+		// The variables declared in the block go out of scope here.
+		ctx.Emitter().EndBlock()
 	}
 }
