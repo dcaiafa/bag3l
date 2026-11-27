@@ -277,7 +277,7 @@ to resolve.
   marked with `origin`; `defer` thunk likewise; compiler temporaries have no
   name.
 
-### - [ ] T1.3 — Package debug table and source retention
+### - [x] T1.3 — Package debug table and source retention
 
 - **Deps:** T1.2. **Parallel:** T1.4–T1.8.
 - **Spec:** 6.3.
