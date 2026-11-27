@@ -1,0 +1,748 @@
+usage: continue
+short: c
+
+Resume the program.
+
+Resumes every coroutine. The program runs until it hits a breakpoint, a
+watchpoint or an error stop, is paused with "pause", or exits.
+
+Examples:
+  continue
+  c
+
+------------------------------------------------------------------------
+
+usage: next [N]
+short: n
+
+Step over a line, N times.
+
+Runs the selected coroutine to the next source line at the same or a
+shallower call depth, so a call counts as a single step. With N, the
+step is repeated N times (default 1).
+
+Examples:
+  next
+  n 3
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: step [N]
+short: s
+
+Step into.
+
+Like "next", but stops inside the functions the line calls. Native
+functions are never stepped into; a Bag3l callback they invoke is. With
+N, the step is repeated N times (default 1).
+
+Examples:
+  step
+  s 3
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: finish
+short: fin
+
+Step out; prints $ret.
+
+Runs until the current function returns and stops at the instruction
+after the call. The values it returned are shown as $ret.
+
+Examples:
+  finish
+  fin
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: nexts [N]
+
+Statement-granularity variant of next.
+
+Like "next", but stops at every statement start, even when the next
+statement is on the same line. With N, the step is repeated N times
+(default 1).
+
+Examples:
+  nexts
+  nexts 2
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: steps [N]
+
+Statement-granularity variant of step.
+
+Like "step", but stops at every statement start, even when the next
+statement is on the same line. With N, the step is repeated N times
+(default 1).
+
+Examples:
+  steps
+  steps 2
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: nexti [N]
+short: ni
+
+Step one instruction over calls.
+
+Executes one IL instruction of the selected coroutine, treating a call
+as a single instruction. With N, repeats N times (default 1). Works in
+either mode but is most useful in IL mode.
+
+Examples:
+  nexti
+  ni 4
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: stepi [N]
+short: si
+
+Step one instruction into calls.
+
+Executes one IL instruction of the selected coroutine and enters the
+callee when it is a call. With N, repeats N times (default 1). Works in
+either mode but is most useful in IL mode.
+
+Examples:
+  stepi
+  si 4
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: pause
+
+Stop the program.
+
+Stops every coroutine before the next instruction that would run.
+Ctrl-C does the same; while an expression is being evaluated it cancels
+the evaluation instead.
+
+Examples:
+  pause
+
+------------------------------------------------------------------------
+
+usage: restart
+short: r
+
+Launch mode: restart the program.
+
+Kills the debuggee, starts it again with the same arguments and
+re-applies the breakpoints and watch expressions.
+
+Examples:
+  restart
+  r
+
+Available only when the debugger launched the program (bag3l debug).
+
+------------------------------------------------------------------------
+
+usage: signal SIG
+
+Launch mode: send a signal.
+
+Delivers a signal to the debuggee process. SIG is a signal name such as
+SIGINT or SIGTERM; the SIG prefix and the case are optional.
+
+Examples:
+  signal SIGTERM
+  signal int
+
+Available only when the debugger launched the program (bag3l debug).
+
+------------------------------------------------------------------------
+
+usage: kill
+
+Terminate the debuggee.
+
+Terminates the debuggee. The client stays open and shows the exit code
+and the output; in launch mode, "restart" starts the program again.
+
+Examples:
+  kill
+
+------------------------------------------------------------------------
+
+usage: detach
+
+Disconnect, leave the debuggee running.
+
+Removes every breakpoint and watchpoint, lets the program run on and
+disconnects. The debuggee keeps listening, so a client can attach again.
+
+Examples:
+  detach
+
+------------------------------------------------------------------------
+
+usage: quit
+short: q
+
+Launch: kill, exit. Attach: detach, exit.
+
+In launch mode the debuggee is killed. In attach mode the client
+detaches and the debuggee keeps running. Asks for confirmation when the
+program is stopped.
+
+Examples:
+  quit
+  q
+
+------------------------------------------------------------------------
+
+usage: break [LOC]
+short: b
+
+Set a breakpoint (default: current line).
+
+Sets a breakpoint at LOC, or at the current line of the selected frame
+when LOC is omitted. LOC is one of the forms listed under "Locations" in
+"help". FILE:N:C sets an inline breakpoint on the statement that starts
+at or after column C of line N. A line with no statement binds to the
+next line that has one.
+
+Examples:
+  break
+  break 12
+  break +3
+  break wc.b3:12
+  break wc.b3:12:7
+  break count
+  break str.split
+  break *count+4
+  b wc.b3:12
+
+------------------------------------------------------------------------
+
+usage: watch LVALUE
+
+Set a data breakpoint.
+
+Stops when the value stored in LVALUE changes: a local, parameter,
+capture or global, a list element such as xs[i], or a map entry such as
+m.k or m["k"]. Changes are found by comparing values after each
+instruction. Changing the contents of a collection held in a watched
+variable does not trigger it: watch the element instead. While a
+watchpoint is active the program runs several times slower.
+
+Examples:
+  watch n
+  watch xs[2]
+  watch cfg.retries
+
+------------------------------------------------------------------------
+
+usage: catch [runtime|uncaught|throw] [on|off]
+
+Show or change error filters.
+
+Error filters decide which errors stop the program:
+
+  runtime   uncatchable runtime errors: nil dereference, division by
+            zero, stack overflow, type errors (default: on)
+  uncaught  a throw that no enclosing try will catch (default: on)
+  throw     every throw, caught or not (default: off)
+
+"catch" shows all filters and "catch FILTER" shows one. Add on or off
+to change a filter: "catch throw on". Without a filter name, on and
+off apply to all of them: "catch off".
+
+Examples:
+  catch
+  catch throw
+  catch throw on
+  catch runtime off
+  catch off
+
+------------------------------------------------------------------------
+
+usage: breakpoints
+short: bl
+
+List breakpoints, watchpoints and hit counts.
+
+Shows the id, kind, location, enabled state and hit count of every
+breakpoint and watchpoint.
+
+Examples:
+  breakpoints
+  bl
+
+------------------------------------------------------------------------
+
+usage: delete [ID…]
+short: d
+
+Delete (all if no id, with confirmation).
+
+Deletes the breakpoints and watchpoints with the given ids, separated by
+blanks. Without ids, deletes all of them after asking for confirmation.
+
+Examples:
+  delete 2
+  delete 1 3
+  delete
+  d 2
+
+------------------------------------------------------------------------
+
+usage: enable ID…
+
+Enable breakpoints.
+
+Enables the breakpoints and watchpoints with the given ids, separated by
+blanks.
+
+Examples:
+  enable 2
+  enable 1 3
+
+------------------------------------------------------------------------
+
+usage: disable ID…
+
+Disable breakpoints without deleting them.
+
+Disables the breakpoints and watchpoints with the given ids, separated
+by blanks. They keep their ids and can be enabled again.
+
+Examples:
+  disable 2
+  disable 1 3
+
+------------------------------------------------------------------------
+
+usage: clear LOC
+
+Delete breakpoints at a location.
+
+Deletes every breakpoint set at LOC (see "Locations" in "help"). To
+delete by id, use "delete".
+
+Examples:
+  clear wc.b3:12
+  clear count
+
+------------------------------------------------------------------------
+
+usage: backtrace [-a] [N]
+short: bt
+
+Call stack; -a for all coroutines.
+
+Shows the call stack of the selected coroutine, innermost frame first.
+With -a, shows the stacks of all coroutines. With N, shows only the
+innermost N frames of each stack.
+
+Examples:
+  backtrace
+  bt
+  bt 5
+  bt -a
+  bt -a 3
+
+------------------------------------------------------------------------
+
+usage: frame [N]
+short: f
+
+Show or select a frame.
+
+Without N, shows the selected frame. With N, selects frame N of the
+selected coroutine; frame 0 is the innermost.
+
+Examples:
+  frame
+  f 1
+
+------------------------------------------------------------------------
+
+usage: up [N]
+
+Select the caller's frame.
+
+Selects the frame N levels towards the caller (default 1) and shows it.
+
+Examples:
+  up
+  up 2
+
+------------------------------------------------------------------------
+
+usage: down [N]
+
+Select the callee's frame.
+
+Selects the frame N levels towards the callee (default 1) and shows it.
+
+Examples:
+  down
+  down 2
+
+------------------------------------------------------------------------
+
+usage: coroutines
+short: cos
+
+List coroutines.
+
+Lists every coroutine with its state (running, ready, blocked or exited)
+and its top location. A blocked coroutine shows the native function it
+is blocked in.
+
+Examples:
+  coroutines
+  cos
+
+------------------------------------------------------------------------
+
+usage: coroutine [ID]
+short: co
+
+Show or select a coroutine.
+
+Without ID, shows the selected coroutine. With ID, selects it: the stack
+and variable commands then refer to it. Selecting a coroutine does not
+change which one runs next.
+
+Examples:
+  coroutine
+  co 3
+
+------------------------------------------------------------------------
+
+usage: print [-d N] [-x] [-r] [--] EXPR
+short: p
+
+Evaluate and pretty-print.
+
+Evaluates the Bag3l expression EXPR in the selected frame and prints
+the value. The expression may call functions; their side effects are
+real.
+
+  -d N   show at most N levels of nesting (0 shows only the summary)
+  -x     show integers in hexadecimal
+  -r     show strings raw, without quotes
+
+The flags come before the expression. To print an expression that
+starts with -d, -x or -r, put -- before it: print -- -x
+
+Examples:
+  print path
+  print -x n
+  print -d 2 cfg
+  print -r line
+  print -x -d 1 xs
+  print -- -x
+  p len(totals)
+
+------------------------------------------------------------------------
+
+usage: set LVALUE = EXPR
+
+Assign.
+
+Evaluates EXPR in the selected frame and assigns the value to LVALUE: a
+local, parameter, capture or global, a list element or a map entry. Any
+lvalue expression works: set cfg.retries[0] = n + 1
+
+The command is split at the first "=" that is not part of ==, !=, <= or
+>= and is not inside brackets or a string. Compound assignments such as
++= are not supported.
+
+Examples:
+  set n = 0
+  set xs[1] = n + 1
+  set cfg.name = "x"
+
+------------------------------------------------------------------------
+
+usage: whatis EXPR
+
+Type of the value.
+
+Evaluates EXPR in the selected frame and prints the type of its value.
+
+Examples:
+  whatis path
+  whatis xs[0]
+
+------------------------------------------------------------------------
+
+usage: display EXPR
+
+Show EXPR at every stop.
+
+Adds EXPR to the watch expressions. They are evaluated and shown every
+time the program stops. Remove one with "undisplay".
+
+Examples:
+  display n
+  display len(totals)
+
+------------------------------------------------------------------------
+
+usage: undisplay [N]
+
+Remove a watch expression.
+
+Removes watch expression number N. Without N, removes all of them.
+
+Examples:
+  undisplay 2
+  undisplay
+
+------------------------------------------------------------------------
+
+usage: locals
+
+Locals of the selected frame.
+
+Shows $ret or $error when present, the parameters, and the named locals
+in scope at the current instruction of the selected frame.
+
+Examples:
+  locals
+
+------------------------------------------------------------------------
+
+usage: args
+
+Arguments of the selected frame.
+
+Shows the arguments of the selected frame. For a native function they
+are shown as arg0 to argN.
+
+Examples:
+  args
+
+------------------------------------------------------------------------
+
+usage: captures
+
+Captured variables of the selected frame.
+
+Shows the variables the function of the selected frame captured from
+the functions around it, by name.
+
+Examples:
+  captures
+
+------------------------------------------------------------------------
+
+usage: globals [PKG]
+
+Package globals.
+
+Shows the named globals of package PKG, or of the package of the
+selected frame when PKG is omitted.
+
+Examples:
+  globals
+  globals str
+  globals path/filepath
+
+------------------------------------------------------------------------
+
+usage: stack
+
+IL operand stack of the selected frame.
+
+Shows every slot of the selected frame from its arguments up to the
+stack pointer, labelled arg, local or tmp, with the raw content of the
+slot.
+
+Examples:
+  stack
+
+------------------------------------------------------------------------
+
+usage: regs
+
+Frame registers.
+
+Shows ip, sp, bp, nArg, argSlots, nLocals, the try depth, the pending
+defers and the call depth of the selected frame.
+
+Examples:
+  regs
+
+------------------------------------------------------------------------
+
+usage: list [LOC]
+short: l
+
+Show source around LOC, or keep listing.
+
+Shows the source lines around LOC (see "Locations" in "help"). Without
+LOC, continues the previous listing.
+
+Examples:
+  list
+  list 40
+  list +10
+  list -10
+  list wc.b3:12
+  list count
+  l
+
+An empty line repeats this command.
+
+------------------------------------------------------------------------
+
+usage: disassemble [FUNC|LOC]
+short: dis
+
+Disassemble a function (default: current).
+
+Disassembles the function named FUNC, or the function that contains LOC
+(see "Locations" in "help"). Without an argument, disassembles the
+function of the selected frame. The current ip and the breakpoints are
+marked.
+
+Examples:
+  disassemble
+  dis count
+  dis wc.b3:12
+  dis *count+4
+
+------------------------------------------------------------------------
+
+usage: info sources|functions [RE]|packages
+
+Program structure.
+
+  info sources         the source files of the program
+  info functions [RE]  the functions, only those whose name matches the
+                       regular expression RE if given
+  info packages        the packages, with their imports and globals
+
+A subcommand may be abbreviated: info func ^str
+
+Examples:
+  info sources
+  info functions
+  info functions ^str
+  info func split$
+  info packages
+
+------------------------------------------------------------------------
+
+usage: status
+
+Session state.
+
+Shows the state of the session: whether the program is running or
+stopped and why, the selected coroutine and frame, and the mode.
+
+Examples:
+  status
+
+------------------------------------------------------------------------
+
+usage: mode source|il
+
+Switch mode.
+
+Switches between source mode and IL mode. The mode decides what the
+unqualified stepping keys do and which views are shown; "step" and
+"stepi" work in either mode.
+
+Examples:
+  mode il
+  mode source
+
+------------------------------------------------------------------------
+
+usage: source FILE
+
+Run commands from a file.
+
+Runs the commands in FILE like a script: one command per line, "#"
+starts a comment and ";" separates commands on a line. A command that
+starts with "-" does not stop the script when it fails.
+
+Examples:
+  source setup.cmds
+
+------------------------------------------------------------------------
+
+usage: stdin TEXT
+
+Launch mode: send a line to the debuggee.
+
+Sends TEXT and a newline to the standard input of the debuggee. TEXT is
+the rest of the line, verbatim, after the one blank that follows the
+command: ";" and "#" mean nothing in it, so stdin must be the last
+command of a ";" list.
+
+Examples:
+  stdin hello world
+  stdin 42
+
+Available only when the debugger launched the program (bag3l debug).
+
+------------------------------------------------------------------------
+
+usage: layout NAME
+
+TUI only: switch layout.
+
+Switches the TUI to the layout NAME. The predefined layouts are default,
+il, wide (code and console only) and data (a large variables pane).
+
+Examples:
+  layout il
+  layout default
+
+Available only in the TUI, not in line mode.
+
+------------------------------------------------------------------------
+
+usage: focus PANE
+
+TUI only: focus a pane.
+
+Moves the focus to the pane PANE: Source, Disassembly, Variables, Watch,
+IL Stack, Stack, Coroutines, Breakpoints, Output or Console.
+
+Examples:
+  focus source
+  focus IL Stack
+
+Available only in the TUI, not in line mode.
+
+------------------------------------------------------------------------
+
+usage: help [CMD]
+
+Help.
+
+Without CMD, lists all commands. With CMD, a command name or an
+abbreviation of one, shows its usage and examples.
+
+Examples:
+  help
+  help break
+  help bt
