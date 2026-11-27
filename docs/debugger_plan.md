@@ -260,7 +260,7 @@ to resolve.
 - **Also:** remove the `getLocation` linear-scan item from "Bugs and quirks"
   in `docs/vm.md`.
 
-### - [ ] T1.2 — Function debug table
+### - [x] T1.2 — Function debug table
 
 - **Deps:** T1.1, S3, S4. **Parallel:** T1.4–T1.8.
 - **Spec:** 6.2.

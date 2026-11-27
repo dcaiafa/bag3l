@@ -310,6 +310,12 @@ Per `Fn`:
 
 Notes from the S4 survey (`docs/debugger_notes/S4.md`):
 
+- The table is read through `(*vm.Fn).DebugInfo()`. It also carries
+  `NumLocals` (all local slots, temporaries included) and each parameter's
+  `declPos`. A function without a table reports kind `unknown`.
+- A `defer` thunk's `declPos` is the `defer` keyword, but its instructions
+  keep an empty position (positioning them would reorder the literal pool
+  and change the bytecode of existing programs).
 - `kind`: `$init` / `$main` are `pkgMain`; the synthesized `main` of a
   simple script is `func`, and that script's top-level functions are
   `closure`s of it; lambdas and nested functions are `closure`.
