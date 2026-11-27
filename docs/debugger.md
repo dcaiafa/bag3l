@@ -301,9 +301,18 @@ Notes from the S4 survey (`docs/debugger_notes/S4.md`):
   `closure`s of it; lambdas and nested functions are `closure`.
 - `endPos` is the position of the function's closing token, recorded on
   `ast.Func` by the parser (no node had an end position before).
-- `locals` ranges are half-open ip ranges `[scopeStart, scopeEnd)`. A
-  variable declared by the last statement of a block has an empty range;
-  the outermost block ends before the implicit return.
+- `locals` ranges are half-open ip ranges `[scopeStart, scopeEnd)`.
+  `scopeStart` is the ip after the declaration's last store. A variable
+  declared by the last statement of an inner block has an empty range. For
+  the function body's own block `scopeEnd` is the instruction count, so the
+  synthesized epilogue `OpRet` is covered and a stop on it still shows the
+  function's locals.
+- The table also records `prologueEnd`, the ip after `OpInitCallFrame` and
+  the last `OpLiftArg`. Parameters are readable only from there on (before
+  it `bp` is not set and lifted parameters are not boxed yet).
+- Name lookup at an ip is innermost first: among locals whose range
+  contains the ip, the greatest `scopeStart`; then parameters; then
+  captures.
 - `captures.origin` is `(param | local | capture, index)` relative to
   `parent` and can itself be a capture (a `defer` inside a generator, a
   lambda inside a thunk); consumers follow the chain through wrapper
@@ -333,9 +342,11 @@ Per `CompiledPackage`:
 - `functions`: name → literal index (already available as `Symbols`, for
   source packages too, including `$init` and `$main`; a typed accessor is
   added).
-- `imports`: local name → index into `Deps`. Explicit imports are scoped to
-  a file, so each entry also records its file; automatic imports are
-  package-wide.
+- `imports`: local name → index into `Deps`, kept as two tables: per
+  source file (explicit imports are scoped to a file; the key is the file
+  name exactly as recorded in positions) and package-scope (the main
+  package's automatic imports). The file of an ip is found through the
+  position table, not through the function's `declPos`.
 - `sources`: `[]{path, sha256, text}` for every file compiled into the
   package, including the `<inline>` pseudo-file of `-c`. `path` is exactly
   what the compiler was given (the CLI argument verbatim, a joined module
@@ -648,11 +659,20 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
 - Any Bag3l **expression**, with the full language: operators, indexing,
   optional access, literals, lambdas, pipelines, calls to program functions
   and builtins. Side effects are real.
-- Name resolution, innermost first: debugger pseudo-variables (`$ret`,
-  `$error`), locals/parameters/captures visible at the selected frame's ip,
-  globals and functions of the frame's package, its imports, the `global`
-  package. Any frame of any coroutine can be the scope, including frames
-  below native frames and frames of blocked coroutines.
+- Name resolution, innermost first, matching the language's own scoping:
+  debugger pseudo-variables (`$ret`, `$error`), locals/parameters/captures
+  visible at the selected frame's ip, the imports of the file containing
+  that ip, globals and functions of the frame's package, package-scope
+  imports, the `global` package. Any frame of any coroutine can be the
+  scope, including frames below native frames and frames of blocked
+  coroutines.
+- `$` is not valid in Bag3l identifiers. The lexer has a token for
+  `$name` that is turned into an identifier only when compiling a debugger
+  expression and only for the pseudo-variable names in scope; in ordinary
+  programs it remains the same lexical error as before.
+- A closure captures only what its body references, so a variable of an
+  enclosing function that the selected frame's function never mentions is
+  not available in that frame.
 - Without a frame (program not started, or a native-only context)
   resolution starts at the main package's globals.
 - Assignments to resolved variables inside the expression's lambdas write
@@ -660,18 +680,30 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
 
 ### 11.2 Mechanism
 
-1. **Compile.** `compiler.CompileEval(scope, text)` parses the text as an
-   expression and compiles it as the body of a closure in a synthetic *eval
-   package*. Each frame variable the expression references becomes a
-   capture of that closure. The eval package aliases the frame package's
-   globals array and lists the frame package and its `Deps` as its own
-   dependencies, so global, function and import references compile to the
-   ordinary opcodes.
-2. **Bind.** The engine builds the closure's capture list: a lifted
-   variable contributes its existing `ValueRef` box; a non-lifted variable
-   contributes a `ValueRef` pointing directly at its stack slot.
-   Pointing into a stack is safe here, and only here, because the owning
-   coroutine is stopped and cannot grow its stack while the eval runs.
+1. **Compile.** `compiler.CompileEval(scope, text)` parses the text with
+   the ordinary unit parser, requires a single expression statement (or a
+   single assignment for `set`) and compiles `return <expr>` as the body of
+   a closure in a synthetic *eval package*. Each frame variable the
+   expression references becomes a capture of that closure. The eval
+   package aliases the frame package's globals array and lists the frame
+   package and its `Deps` as its own dependencies, so global, function and
+   import references compile to the ordinary opcodes. Names are resolved
+   from the retained debug tables by a standalone resolver, never from the
+   original compiler scopes. Compile errors are returned as values
+   (position in the text and message), not logged. Compilation reads only
+   immutable data, so it may run while the program runs (see
+   `docs/debugger_notes/S3.md`).
+2. **Bind.** The engine builds the closure's capture list. A lifted
+   variable or a capture of the frame contributes its existing `ValueRef`
+   box. A non-lifted variable is **copied in and out**: it is bound to a
+   fresh box holding its value, and after the evaluation (also a failed
+   one) the box is written back to the slot, resolved afresh. A pointer
+   into the stack is not used: it would dangle in a closure that outlives
+   the evaluation and lose writes if the owning stack is reallocated. The
+   one visible difference from aliasing is that a closure created by the
+   expression that outlives it keeps a detached copy of a non-lifted
+   variable. The write-back is skipped for a suspended generator's slot
+   if the expression resumed that generator.
 3. **Run.** The closure runs on a scratch coroutine (own operand stack and
    call stack) via `Scheduler.RunExclusive`, with `m.co` saved and restored
    around it. Program coroutines stay held. An error or stack overflow in
@@ -1282,10 +1314,14 @@ measurable regression without the flag (within run-to-run noise).
   scheduler and `VM.Block`/`StartCoroutine` save and restore `m.co` today;
   this needs a careful review and dedicated tests (blocking evals,
   coroutine-starting evals, cancellation).
-- **Eval package linking.** Aliasing the frame package's globals and
-  remapping "self" literal references through a dependency slot is new
-  compiler surface. If it proves awkward, the fallback is to append the
-  eval function's literals to the frame's own package at a safepoint.
+- **Eval package linking.** Resolved by spike S3: aliasing the frame
+  package's globals and reaching its functions through a dependency slot
+  works without changes to `ast`, `symbol` or emit code. The fallback of
+  appending literals to the frame's own package was rejected (it grows the
+  package on every evaluation and races with a running program).
+- **Closures created by an evaluation** that outlive it belong to the eval
+  package, which has no debug tables; if one is later stepped into, the
+  engine treats its frame as opaque.
 - **"Uncaught" prediction** is exact for pure Bag3l stacks and best-effort
   when native frames sit between the raise site and a `try`.
 - **Native errors and catchability.** The pending audit in `docs/vm.md`
