@@ -79,7 +79,7 @@ language) has no dependencies and can fill a free slot at any time.
 
 ## Phase 0 — Spikes
 
-### - [ ] S1 — Scheduler hold and exclusive execution
+### - [x] S1 — Scheduler hold and exclusive execution
 
 - **Deps:** none. **Parallel:** S2 S3 S4 S5 S6.
 - **Spec:** 7.5, 11.2, 21 (first bullet).
