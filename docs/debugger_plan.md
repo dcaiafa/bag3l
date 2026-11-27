@@ -1,0 +1,979 @@
+# Debugger implementation plan
+
+Tasks file for implementing `docs/debugger.md` (the **spec**). Written for the
+`go-tech-lead` agent, which delegates each task to a `go-dev-junior` agent.
+
+Section references such as "spec 7.2" point into `docs/debugger.md`.
+
+## How to run this plan
+
+### Rules for the tech lead
+
+- **Baseline.** Before the first task, record the current commit here:
+  `Baseline commit: <fill in>`. Performance evaluations compare against a
+  binary built from it.
+- **Order.** Tasks list their dependencies (`Deps`). A task may start when
+  all of its dependencies are merged. `Parallel` names the tasks it may run
+  alongside; anything not listed there runs alone with respect to tasks
+  touching the same packages.
+- **Verification.** After every merge run `go build ./...`, `go vet ./...`
+  and **`make test`** (not just `go test ./...`: the second pass with
+  `-tags bag3ldebug` checks stack bounds on every instruction). Test output
+  is noisy by design; judge by `ok` / `FAIL` lines.
+- **Task prompts.** Juniors have no context. Give each one: the task text
+  verbatim, the spec sections named in the task's `Spec` field (verbatim),
+  the reports of the spikes named in `Deps`, and the exported API produced
+  by the tasks it depends on.
+- **Tests.** Juniors add tests only when told to. Every task below lists
+  the tests it must add; pass that list on.
+- **Dependencies.** Juniors do not touch `go.mod` unless the task says so.
+  The tasks that add a module say so explicitly.
+- **Repo conventions** to pass on where relevant: a new opcode touches the
+  `OpCode` enum, the interpreter loop and `computeMaxStack`; after editing a
+  `*.lox` or `*.stubgen` file run `go generate ./...` and commit the
+  generated files; the VM instance is named `m`; runtime errors are never
+  catchable.
+- **Progress.** Tick the checkbox of each task when it is merged and green.
+
+### Spikes (`S*`)
+
+A spike answers a question before code depends on the answer.
+
+- The junior works in a worktree and may write any throwaway code there.
+- The deliverable is a report committed at `docs/debugger_notes/<ID>.md`
+  with: the question, what was tried, the evidence (commands, output,
+  measurements, the essential code as excerpts), a recommendation, and
+  anything in the spec that turned out wrong.
+- **Only the report is merged.** Prototype code is not merged; the
+  implementation task redoes it properly using the report.
+- Each spike has a **Gate**: the condition under which the plan continues
+  unchanged. If the gate fails, stop and report to the user with the spike's
+  evidence; do not redesign silently. If the gate passes but the report
+  recommends small deviations from the spec, apply them to the spec in a
+  separate commit before starting dependent tasks.
+
+### Evaluations (`E*`)
+
+An evaluation measures or audits work that is already merged. Same report
+location and format as spikes. An evaluation that fails its **Bar** is a
+stop-and-report condition unless the task says how to proceed.
+
+### Task summary
+
+| Phase | Tasks |
+| --- | --- |
+| 0. Spikes | S1 S2 S3 S4 S5 S6 |
+| 1. Debug info and VM hooks | T1.1–T1.9, E1 |
+| 2. Engine | T2.1–T2.6 |
+| 3. DAP server and flags | T3.1–T3.4, E2 |
+| 4. Line-mode client | T4.1–T4.5, E3 |
+| 5. Evaluation and mutation | T5.1–T5.4 |
+| 6. Error and data breakpoints, generators | T6.1–T6.4, E4 |
+| 7. TUI | T7.1–T7.7, E5 |
+| 8. Polish and sign-off | T8.1–T8.3, E6, E7 |
+
+Suggested waves for phase 0: `S1 S2 S3 S4`, then `S5 S6`. `T4.2` (command
+language) has no dependencies and can fill a free slot at any time.
+
+---
+
+## Phase 0 — Spikes
+
+### - [ ] S1 — Scheduler hold and exclusive execution
+
+- **Deps:** none. **Parallel:** S2 S3 S4 S5 S6.
+- **Spec:** 7.5, 11.2, 21 (first bullet).
+- **Question:** Can the world be stopped and a debugger-owned evaluation run
+  safely with the current `fiber.Scheduler` and `VM.co` handling?
+- **Do:**
+  1. Read `internal/fiber/scheduler.go`, `internal/vm/vm.go`
+     (`newCoroutine`, `StartCoroutine`, `Block`, `Call`, `resume`),
+     `internal/vm/coroutine.go`.
+  2. Prototype `Scheduler.Hold()`, `Release()` and `RunExclusive(fn)` with
+     the semantics of spec 7.5: while held no program fiber becomes active;
+     fibers finishing a `Block` queue as ready and wait; `RunExclusive` runs
+     `fn` as the only schedulable fiber, and `fn` itself may call `Block`.
+  3. Prototype in `internal/vm` a function that, while a program coroutine
+     is parked (simulate the park with a channel inside a native function
+     called by a test script), runs a closure on a scratch coroutine: own
+     stack and call stack, `m.co` saved and restored.
+  4. Exercise, with tests in the worktree: a pure evaluation; one that calls
+     `sleep`; one that starts a coroutine; one that fails with a runtime
+     error; one that overflows the stack; cancelling a blocked evaluation;
+     the case where every program coroutine is blocked when the hold is
+     requested. Run them with `-race`.
+- **Report must answer:** the exact scheduler API and its invariants; where
+  `m.co` is read while a fiber is parked; whether `processInterrupt` /
+  `pendingErr` need changes for cancellation; any deadlock or race found and
+  how it was resolved; whether the scratch coroutine needs its own fiber.
+- **Gate:** all seven scenarios pass under `-race` with a design that does
+  not add work to the interpreter loop.
+
+### - [ ] S2 — Interpreter hooks at zero cost
+
+- **Deps:** none. **Parallel:** S1 S3 S4 S5 S6.
+- **Spec:** 7.1, 7.2, 18.
+- **Question:** Can the trap bit and `OpBreak` be added without slowing a
+  program that runs without the debugger?
+- **Do:**
+  1. Build the baseline CLI. Write two benchmark scripts in the scratch
+     area: recursive `fib(32)` and a loop-heavy one (nested `for` with
+     arithmetic and list indexing, ~2 s).
+  2. Prototype: `VM.interrupt` as a bitmask with a sticky debug bit handled
+     in `processInterrupt`; `OpBreak` in the enum, the loop and
+     `computeMaxStack`; a `dbg` field that is nil. Try at least two ways of
+     dispatching the original instruction from `case OpBreak` (re-dispatch
+     with `goto` to a label before the `switch`; a helper executing a single
+     instruction) and keep the one with the best codegen.
+  3. Time both scripts with baseline and prototype binaries: 10 runs each,
+     report min and median. Also time the prototype with the debug bit set
+     and a no-op hook, to quantify the stepping cost.
+- **Report must answer:** the chosen dispatch shape (code excerpt); the
+  numbers; whether `processInterrupt` still inlines (`go build
+  -gcflags=-m`).
+- **Gate:** without the debugger, median times are within run-to-run noise
+  of the baseline (state the noise you measured; a slowdown above 2% on
+  either script fails the gate).
+
+### - [ ] S3 — Compiling an expression in a frame's scope
+
+- **Deps:** none. **Parallel:** S1 S2 S4 S5 S6.
+- **Spec:** 11.1, 11.2, 21 (second bullet).
+- **Question:** How does `compiler.CompileEval` produce a closure whose free
+  variables are captures bound to an existing frame, and that can reach the
+  frame package's globals, functions and imports?
+- **Do:**
+  1. Read `internal/compiler/package.go`, `internal/ast/context.go`
+     (`FindSymbol`), `internal/ast/func_base.go`, `internal/symbol`,
+     `internal/scope`, `internal/parser/parser.lox`.
+  2. Determine how to parse a bare expression (existing entry point, a
+     wrapper such as `return <expr>`, or a new grammar start rule).
+  3. Prototype end to end for one case: given a compiled program, a function
+     and an ip in it, compile `x + len(ys) + g` where `x` is a non-lifted
+     local, `ys` a lifted local and `g` a package global, plus a call to a
+     package function and to an imported package function. Run the result
+     with `VM.Call` from a native test function and check the value.
+  4. Try both linking strategies of the spec (synthetic eval package
+     aliasing globals; appending literals to the frame's own package) far
+     enough to compare them.
+- **Report must answer:** the parse approach; which linking strategy and
+  why; what symbol information must be kept per package and per function
+  for it to work (feeds T1.2, T1.3); how assignment to a captured frame
+  variable compiles; how pseudo-variables `$ret` / `$error` can be injected;
+  how compile errors surface (the default `ConsoleErrLogger` prints to
+  stderr, which is wrong here).
+- **Gate:** the prototype evaluates the test expression correctly, reads and
+  writes all three variable kinds, and needs no change to how ordinary
+  programs are compiled beyond retaining symbol tables.
+
+### - [ ] S4 — AST survey for debug information
+
+- **Deps:** none. **Parallel:** S1 S2 S3 S5 S6.
+- **Spec:** 6.1, 6.2, 6.3.
+- **Question:** Where exactly must the compiler record statement starts,
+  variable scopes and synthesized functions?
+- **Do:** read every file in `internal/ast` and produce, without changing
+  code:
+  1. the list of AST node types that are statements, with the file and the
+     place in each Emit pass where `MarkStmt` belongs (include loop headers:
+     which instruction should a step stop on for each iteration of `for` and
+     `while`?);
+  2. every call site of `Func.NewLocal`, `NewParam`, `NewCapture`,
+     classified as user-named or compiler temporary;
+  3. every place the compiler synthesizes a function or rewrites the tree
+     (`Func.RunPass` Rewrite for generators, `defer`, pipelines, exec
+     expressions, format strings, package main/init), with the `kind` each
+     should get and how its captures map back to user variables;
+  4. confirmation or refutation of "local slots are never reused within a
+     function";
+  5. what `token.Pos` column and end-position information is actually
+     available on nodes (is there an end position at all?);
+  6. how file names are recorded (`pos.Filename`: absolute, relative to
+     what?).
+- **Gate:** none of the findings invalidate spec section 6. If slots are
+  reused, or statements cannot be identified, stop.
+
+### - [ ] S5 — `go-dap` evaluation
+
+- **Deps:** none. **Parallel:** any.
+- **Spec:** 5, 13.
+- **Question:** Does `github.com/google/go-dap` fit, or do we need our own
+  message types?
+- **Do:** in a scratch module (not the repo's `go.mod`), write a server and
+  a client over `net.Pipe` that exchange: `initialize`; `attach` with custom
+  arguments (`token`, `stopOnEntry`); a custom request `bag3l/status` with a
+  custom response body; a `stopped` event; `disassemble`;
+  `setInstructionBreakpoints`; `dataBreakpointInfo`. Check how unknown
+  commands decode, whether message size can be bounded before the body is
+  read (pre-auth 64 KiB limit, 16 MiB overall), and the module's
+  dependency footprint and Go version requirement against `go 1.24`.
+- **Report must answer:** use it as is, use it with a custom codec for
+  custom requests and size limits, or write our own types (estimate the
+  size).
+- **Gate:** any of the three outcomes is acceptable; the report picks one.
+  T3.1 follows the pick.
+
+### - [ ] S6 — Bubble Tea feasibility
+
+- **Deps:** none. **Parallel:** any.
+- **Spec:** 16.
+- **Question:** Can Bubble Tea deliver the layout and input model of spec
+  16, and how should the TUI be structured and tested?
+- **Do:** in a scratch module, prototype with static fake data: the default
+  layout of spec 16.1 with resize handling; pane focus (`Tab`,
+  `Ctrl-w h/j/k/l`); multi-key chords (`gg`, `]c`, count prefixes such as
+  `12G`); function keys including `Shift-F11`; Normal/Command input states
+  with a text input; a 5,000-line scrolling source view with a gutter; an
+  expandable tree; mouse click and wheel; one `teatest` golden test. Run it
+  inside `tmux` and note which keys do not arrive.
+- **Report must answer:** Bubble Tea major version to use and why; the pane
+  interface (methods, messages) recommended for T7.1; how to keep rendering
+  fast for large sources; which key bindings of spec 16.3 are unreliable in
+  common terminals and what to substitute; the `teatest` approach.
+- **Gate:** the layout, chords and input states work. Unreliable individual
+  keys are not a failure: list replacements.
+
+---
+
+## Phase 1 — Debug info and VM hooks
+
+Two chains run in parallel: compiler side `T1.1 → T1.2 → T1.3`, VM side
+`T1.4 → T1.5 → T1.6 → T1.7`. `T1.8` is independent. Merge conflicts in
+`internal/vm/vm.go` between the chains are expected and are the tech lead's
+to resolve.
+
+### - [ ] T1.1 — Position table with columns and statement starts
+
+- **Deps:** S4. **Parallel:** T1.4, T1.8.
+- **Spec:** 6.1.
+- **Do:** extend `vm.Location` with `col` and `stmt`; add
+  `Emitter.MarkStmt(pos)`; call it from every statement node listed in the
+  S4 report; append a location entry when file, line or `stmt` changes;
+  replace the linear scan in `getLocation` with binary search. Add exported
+  read access needed by later tasks: `(*Fn).Locations()` returning a copy of
+  the table as an exported struct (`IP, File, Line, Col, Stmt`).
+- **Tests:** for each statement kind, compile a snippet and assert the set
+  of `(line, col)` statement starts; a one-line lambda inside a pipeline
+  yields two statement starts on the same line in two functions; existing
+  stack-trace tests still pass; `getLocation` boundary cases (ip before
+  first entry, after last).
+- **Also:** remove the `getLocation` linear-scan item from "Bugs and quirks"
+  in `docs/vm.md`.
+
+### - [ ] T1.2 — Function debug table
+
+- **Deps:** T1.1, S3, S4. **Parallel:** T1.4–T1.8.
+- **Spec:** 6.2.
+- **Do:** record per `Fn`: `kind`, `declPos`, `endPos` (if S4 found no end
+  position, record the position of the last emitted instruction and say so
+  in a comment), `parent`, `params`, `locals` with scope ip ranges,
+  `captures` with `origin`. Emit through new `Emitter` methods called from
+  `internal/ast`. Export read-only accessors on `*Fn` (`DebugInfo()`
+  returning an exported struct).
+- **Tests:** params and locals of a plain function; block-scoped locals have
+  disjoint ranges; a local's range starts after its initialization; lifted
+  flags; closure captures by name; a generator's iterator body is
+  `iterBody` with the user function as parent and its captured parameters
+  marked with `origin`; `defer` thunk likewise; compiler temporaries have no
+  name.
+
+### - [ ] T1.3 — Package debug table and source retention
+
+- **Deps:** T1.2. **Parallel:** T1.4–T1.8.
+- **Spec:** 6.3.
+- **Do:** record per `CompiledPackage`: named globals, function name →
+  literal index, import name → dep index, and the source file list with
+  SHA-256. Add `Compiler.SetRetainSources(bool)`; when set, keep each file's
+  text (including `<inline>`). Whatever extra symbol information the S3
+  report requires for `CompileEval` is recorded here too. Export read-only
+  accessors.
+- **Tests:** globals, functions and imports of a two-package program;
+  sources present with text only when retention is on; hash matches the
+  file; `-c` style in-memory program.
+
+### - [ ] T1.4 — Trap flag and `Debugger` hook interface
+
+- **Deps:** S2. **Parallel:** T1.1–T1.3, T1.8.
+- **Spec:** 7.1, 7.3.
+- **Do:** following the S2 report, turn `VM.interrupt` into a bitmask
+  (`intrError`, `intrDebug`); add the `vm.Debugger` interface of spec 7.3
+  and `VM.SetDebugger`; add `VM.SetDebugTrap(bool)` (atomic, callable from
+  any goroutine); call `OnTrap` before the instruction when the debug bit is
+  set; call `OnCoroutineStart` / `OnCoroutineExit` / `OnExit`. `SignalError`
+  behavior must be unchanged.
+- **Tests** (in `internal/vm` or `tests/`, using a recording fake
+  `Debugger`): `OnTrap` fires once per instruction while the bit is set and
+  never when clear; clearing it from inside the hook stops the calls;
+  `SignalError` still interrupts a running and a blocked program with the
+  debug bit both set and clear; coroutine start/exit and exit callbacks
+  fire with the right ids and errors.
+
+### - [ ] T1.5 — `OpBreak`
+
+- **Deps:** T1.4. **Parallel:** T1.1–T1.3, T1.8.
+- **Spec:** 7.2.
+- **Do:** add `OpBreak` (enum, loop, `computeMaxStack` panics on it) using
+  the dispatch shape chosen in S2. Add `(*Fn).PatchBreak(ip) Instr` /
+  `(*Fn).RestoreInstr(ip, Instr)` and `(*Fn).Instrs()` (copy; exported
+  `Instr` accessors `Op()`, `Op1()`, `Op2()`).
+- **Tests:** a patched instruction calls `OnBreak` and then executes the
+  original with identical program results; patch on the first instruction
+  (`OpInitCallFrame`), on a jump, on a call, on `OpRet`, inside a generator
+  body and inside a `try`; restoring removes the hook; the whole suite
+  passes with `-tags bag3ldebug`.
+
+### - [ ] T1.6 — Error and native-call hooks
+
+- **Deps:** T1.5. **Parallel:** T1.1–T1.3, T1.8.
+- **Spec:** 7.3, 9.4 (first two bullets).
+- **Do:** call `OnError` from `wrapRuntimeError` when it first captures a
+  stack; call `OnNativeCall` from `callExtFn` behind a nil check plus an
+  engine-controlled flag (`VM.SetNativeCallHook(bool)`). Add
+  `VM.DebugWillCatch(err *RuntimeError) bool`: scans the current
+  coroutine's frames for an active `tryCatch`, false for non-recoverable
+  errors.
+- **Tests:** `OnError` fires exactly once per raised error (not on
+  re-wraps) for: `throw`, divide by zero, nil call, an error returned by a
+  native function; at the time of the call the failing frame is still on
+  the call stack with its locals; `DebugWillCatch` for caught, uncaught and
+  runtime errors, including a throw inside a callback invoked by a native
+  function inside a `try`.
+
+### - [ ] T1.7 — Inspection API
+
+- **Deps:** T1.2, T1.6. **Parallel:** T1.3, T1.8.
+- **Spec:** 7.4.
+- **Do:** new file `internal/vm/debug.go`. Record `hostStack` / `hostSp` on
+  the frame pushed by `resumeILIterator`. Export, documented as valid only
+  while the world is stopped: coroutine enumeration (id, state, blocking
+  native function); frame enumeration per coroutine with the fields of spec
+  7.4; slot read/write for args, locals and temporaries resolved against the
+  correct backing array; `ValueRef` read/write; package globals read/write;
+  `ILIterator` state, saved ip, locals and captures.
+- **Tests** (stop the program from a fake `Debugger` hook and inspect):
+  args/locals/temporaries of a three-deep call stack; extra arguments beyond
+  declared parameters; a frame **below** a running generator frame reads its
+  own locals correctly; a suspended generator's locals; lifted variables
+  through boxes; writes are observed by the program after resume; a
+  coroutine blocked in `sleep` is reported as blocked with the native
+  function's name.
+
+### - [ ] T1.8 — Scheduler hold and exclusive execution
+
+- **Deps:** S1. **Parallel:** all of phase 1.
+- **Spec:** 7.5.
+- **Do:** implement in `internal/fiber` the API the S1 report settled on
+  (`Hold`, `Release`, `RunExclusive` or its replacement), with doc comments
+  stating the invariants.
+- **Tests** (`internal/fiber`, with `-race`): held scheduler does not
+  dispatch ready fibers; a fiber finishing `Block` while held resumes only
+  after `Release`; `RunExclusive` runs while held, may `Block`, and nothing
+  else is dispatched meanwhile; `Hold` when no fiber is active returns
+  immediately; `Release` without `Hold` panics or is a documented no-op
+  (pick per S1); existing scheduler tests pass.
+
+### - [ ] T1.9 — Disassembler
+
+- **Deps:** T1.5, T1.3. **Parallel:** T1.7, T1.8.
+- **Spec:** 13.3 ("Instruction addresses" and the paragraph after it), 16.1
+  (IL mockup).
+- **Do:** in `internal/vm`, `Disassemble(fn *Fn, from, count int) []DisasmLine`
+  with mnemonic, decoded operands, and symbolic comment (variable names from
+  the debug table, literal values, jump targets, call `narg`/`nret`/`expand`,
+  binary operator names). Takes an optional "original instruction" lookup
+  so patched sites print the original. Add the 64-bit address
+  encode/decode helpers.
+- **Tests:** golden disassembly of a small function covering every operand
+  shape in `docs/vm.md` "Instruction format"; address round-trip at field
+  limits; a patched instruction prints as the original.
+
+### - [ ] E1 — Phase 1 performance and size check
+
+- **Deps:** T1.1–T1.9.
+- **Spec:** 18.
+- **Do:** with the S2 scripts, time baseline vs current (10 runs, min and
+  median). Measure compile time and peak RSS for the largest `.b3` program
+  in the repo (or a generated 5,000-line one) before and after, to quantify
+  always-on debug info.
+- **Bar:** no slowdown above 2% without the debugger. Debug-info overhead
+  is reported, not gated; if compile time grows by more than 20% say so
+  prominently so the user can reconsider "always emitted".
+
+---
+
+## Phase 2 — Engine (`internal/debugger`)
+
+The engine has no network and no DAP types. Its API is Go calls plus an
+event channel/callback. All engine tests compile snippets with
+`internal/btesting` and drive the engine in-process.
+
+### - [ ] T2.1 — Engine core: stop, resume, safepoints
+
+- **Deps:** T1.4, T1.7, T1.8. **Parallel:** T2.2, T4.2.
+- **Spec:** 7.5, 8 (pause, entry, exit rows and bullets), 14 is not needed.
+- **Do:** `debugger.Engine` created with a `Config` struct (VM, program,
+  wait-for-start flag). Implements `vm.Debugger`. Provides: `Start()` /
+  wait-until-configured gate before the first instruction; stop protocol
+  (park the active fiber in the hook, hold the scheduler, emit a `Stopped`
+  event with reason and coroutine id); `Continue()`; `Pause()` including the
+  all-blocked case; `AtSafepoint(func())` used by every state mutation;
+  `Exited` / `Terminated` events; `Terminate()` through `SignalError`. Also a
+  small test harness package `internal/debugger/dbgtest` (run a snippet
+  under an engine, wait for the next event with a timeout).
+- **Tests:** stop at entry then continue to exit; pause a busy loop; pause
+  while the only coroutine sleeps; safepoint runs while running and while
+  stopped; continue after the program exited is an error; terminate while
+  stopped and while running; no goroutine leak after exit (`-race`).
+
+### - [ ] T2.2 — Program index
+
+- **Deps:** T1.3, T1.9. **Parallel:** T2.1, T4.2.
+- **Spec:** 9.1 (binding and file matching), 9.2 (names), 13.3 (addresses).
+- **Do:** pure lookup structure built from a `*vm.Program`: file →
+  statement starts (line, col, fn, ip) sorted; file resolution by exact path
+  then unique path-suffix; `ResolveLine(file, line, col)` implementing the
+  binding rules including "next line with a statement"; candidates on a line
+  (for `breakpointLocations`); function lookup by `f` / `pkg.f` including
+  builtins; address ↔ `(fn, ip)`; function containing an address or a
+  source position; function listing with filter.
+- **Tests:** each binding rule of spec 9.1 including inline lambda columns,
+  ambiguous suffix error, unknown file; function names across packages and
+  builtins; address lookups.
+
+### - [ ] T2.3 — Source, function and instruction breakpoints
+
+- **Deps:** T2.1, T2.2, T1.5. **Parallel:** T2.5.
+- **Spec:** 9 (intro), 9.1, 9.2 (Bag3l functions only), 9.3.
+- **Do:** breakpoint table with stable ids, enabled flag, hit count,
+  verified flag and bound location. Set/replace per source file (DAP-style
+  "replace all breakpoints of this file"), set function breakpoints, set
+  instruction breakpoints. Patch and unpatch at safepoints; several
+  breakpoints on one `(fn, ip)` share one patch. `OnBreak` emits `Stopped`
+  with the ids hit. Removing everything restores every instruction.
+- **Tests:** hit a line breakpoint in a function, in a loop (hit count), in
+  a lambda via column, in a generator body, in a second coroutine; function
+  breakpoint stops after parameter padding with parameters readable;
+  instruction breakpoint; disable/enable; set while running; two
+  breakpoints at one location; clearing restores the original instruction.
+
+### - [ ] T2.4 — Stepping
+
+- **Deps:** T2.3. **Parallel:** T2.5, T2.6.
+- **Spec:** 8 (whole section).
+- **Do:** step into / over / out at `statement`, `line` and `instruction`
+  granularity for a given coroutine, as a state machine driven by `OnTrap`.
+  The debug trap bit is set only while a step, pause or safepoint is
+  pending. Capture return values at `OpRet` for step-out (`$ret`).
+- **Tests:** one test per row of the table in spec 8 and per bullet under
+  "Details": native callback (`map` with a lambda) for step-into vs
+  step-over; generator header for step-into vs step-over; recursion
+  (step-over stays at the same depth); a breakpoint in another coroutine
+  cancels the step; step-out of the coroutine's last frame; `$ret` values
+  for single and multiple returns; statement vs line granularity on a line
+  with two statements; stepping from a breakpoint does not re-hit it.
+
+### - [ ] T2.5 — Scopes, variables and handles
+
+- **Deps:** T2.1, T1.7. **Parallel:** T2.3, T2.4, T2.6.
+- **Spec:** 10.1, 10.2, 10.3 (without expression parsing: this task's
+  setter takes a `vm.Value`).
+- **Do:** handle table invalidated on resume; `Frames(coroutine, start,
+  count)` with user-facing frame names (wrapper frames named after the user
+  function); `Scopes(frame)`; `Children(handle, start, count)` for scopes,
+  lists, maps, closures, errors; value summaries and type names per spec
+  10.2; `evaluateName` construction; `SetChild(handle, name, value)` for
+  every assignable kind with the refusals of spec 10.3.
+- **Tests:** each scope's contents at a stop inside nested blocks (a local
+  not yet initialized is absent); wrapper frames merge origin captures into
+  Locals; extra args as `args[N]`; paging of a 1,000-element list; map with
+  non-string keys; cyclic list expands lazily; string truncation; each
+  setter kind and each refusal; handles from before a resume are rejected.
+
+### - [ ] T2.6 — Coroutines
+
+- **Deps:** T2.1, T1.7. **Parallel:** T2.4, T2.5.
+- **Spec:** 12.1.
+- **Do:** coroutine list with id, name, state, blocked-in function, entry
+  function and top location; `CoroutineStarted` / `CoroutineExited` events;
+  frames and scopes of non-running coroutines through the T2.5 API.
+- **Tests:** three coroutines in running, ready and blocked states at a
+  breakpoint; names; exit with an error carries the message; inspecting
+  locals of a blocked coroutine.
+
+---
+
+## Phase 3 — DAP server and flags
+
+### - [ ] T3.1 — Listener, authentication, session lifecycle
+
+- **Deps:** S5, T2.1. **Parallel:** T2.3–T2.6, T4.2.
+- **Spec:** 4 (`ADDR` forms, startup line), 5, 13.1, 13.2.
+- **Go module change:** add the DAP dependency chosen by S5 (if any).
+- **Do:** `internal/debugger/dapserver`. `Config` struct (engine, address,
+  token or token file, stderr writer). Address parsing with the loopback
+  rules; token generation / token-file reading with the permission check;
+  framing with the two size limits; pre-auth state machine; `initialize`
+  with the capabilities of spec 13.2; `attach` / `launch` argument
+  decoding; `initialized` event; `configurationDone`; single-client rule;
+  `disconnect` / `terminate` / connection-loss semantics; a request
+  dispatcher that later tasks register handlers with (one file per handler
+  group); every unregistered command gets an error response.
+- **Tests** (client over `net.Pipe` or loopback): each `ADDR` form resolves
+  to the documented bind address; wrong token closes; request before
+  attach closes; oversized pre-auth message closes; second client refused;
+  the three disconnect behaviors; re-attach after disconnect; unix socket
+  mode `0600`; token file readable by group is refused.
+
+### - [ ] T3.2 — Debuggee CLI flags
+
+- **Deps:** T3.1. **Parallel:** T3.3, T3.4.
+- **Spec:** 4 ("Debuggee flags"), 5 (first bullet), 6.3 (source retention).
+- **Do:** in `cmd/bag3l`: `--debug-listen`, `--debug-nowait`,
+  `--debug-token-file` as system flags with the documented validation; when
+  enabled, set `RetainSources`, create the engine and server, print the
+  startup line, wait for `configurationDone` unless `--debug-nowait`. When
+  absent, none of this code runs and no debugger packages are initialized
+  beyond being linked.
+- **Tests** (run the built binary as a subprocess): without the flag the
+  process has no listening socket (connect to a would-be port fails; on
+  Linux also check `/proc/<pid>/net` or `ss` if available); with
+  `--debug-listen=0` the startup line appears and the program does not run
+  until a client attaches and configures; `--debug-nowait` runs
+  immediately; flag validation errors.
+
+### - [ ] T3.3 — Execution and inspection requests
+
+- **Deps:** T3.1, T2.3, T2.4, T2.5, T2.6. **Parallel:** T3.2, T3.4.
+- **Spec:** 13.3 (rows: `setBreakpoints`, `setFunctionBreakpoints`,
+  `setInstructionBreakpoints`, `threads`, `stackTrace`, `scopes`,
+  `variables`, `setVariable` with literal values only for now, `continue`,
+  `next`, `stepIn`, `stepOut`, `pause`), 13.4.
+- **Do:** handlers mapping these requests and the engine's events onto DAP.
+  `setVariable` accepts only literals (nil, bool, int, float, quoted
+  string) until T5.4.
+- **Tests:** a scripted DAP session per request against sample programs,
+  asserting response bodies and the event sequence (`stopped`, `continued`,
+  `thread`, `exited`, `terminated`).
+
+### - [ ] T3.4 — Code, source and custom requests; output forwarding
+
+- **Deps:** T3.1, T2.2, T1.9. **Parallel:** T3.2, T3.3.
+- **Spec:** 13.1 (`forwardOutput`, `sourceReferences`), 13.3
+  (`breakpointLocations`, `disassemble`, `source`, `loadedSources`), 13.5.
+- **Do:** those handlers; the five `bag3l/*` requests; output forwarding by
+  wrapping the VM's stdout writer (`lib/io`) and the VM error logger when
+  the client asked for it. First find out how stderr-bound output is
+  produced in `lib/` and state in the task report what is and is not
+  forwarded.
+- **Tests:** disassemble around a function boundary yields filler
+  instructions; source by reference and by path; checksums; each custom
+  request; `print` output arrives as `output` events and still reaches the
+  real stdout.
+
+### - [ ] E2 — Security evaluation
+
+- **Deps:** T3.1–T3.4.
+- **Spec:** 1 (second goal), 4, 5.
+- **Do:** audit the merged code and test against the built binary: every
+  code path that opens a listener and what guards it; no environment
+  variable or script-reachable function enables debugging (`grep` for
+  `os.Getenv`, and for references to the debugger packages from `lib/`);
+  bind addresses for each `ADDR` form using `ss -ltn`; token handling
+  (constant-time compare, not logged when read from a file, file modes);
+  behavior under malformed frames, huge `Content-Length`, slow-loris
+  pre-auth connections; what an unauthenticated peer can learn.
+- **Bar:** no way to reach the API without the flag and the token. Any
+  finding is fixed (small) or reported (structural) before phase 4 ships.
+
+---
+
+## Phase 4 — Line-mode client
+
+### - [ ] T4.1 — DAP client and session model
+
+- **Deps:** T3.3, T3.4. **Parallel:** T4.2.
+- **Spec:** 14 (session model, sources, current context, mode, running
+  state).
+- **Do:** `internal/debugger/client`: connection, request/response
+  correlation with contexts, event stream; `Session` holding threads,
+  selected coroutine/frame, breakpoints (client-side list that is re-sent
+  per file), watch expressions, source cache by checksum, mode, run state;
+  refresh on `stopped`, invalidation on resume; protocol-version check via
+  `bag3l/status`. Front ends observe the session through a subscription
+  API (no UI imports).
+- **Tests:** against a real in-process engine+server: attach, stop,
+  selection defaults (top Bag3l frame, skipping native frames), frame
+  selection, breakpoint bookkeeping across files, stale responses after a
+  resume are dropped, connection loss is reported.
+
+### - [ ] T4.2 — Command language
+
+- **Deps:** none. **Parallel:** anything.
+- **Spec:** 15 (whole section).
+- **Do:** `internal/debugger/cmdlang`: a command table (name, short form,
+  argument grammar, help text, flags such as `print -d N -x -r`), parsing of
+  a line into a typed command value, unambiguous-prefix abbreviation with
+  listed short forms taking precedence, location parsing (all five forms),
+  `;` splitting that respects string literals and brackets in expressions,
+  comment handling, `help` text generation, completion of command names and
+  a hook for argument completion. No execution here.
+- **Tests:** table-driven parse tests for every command and location form;
+  ambiguous and unknown commands; `-` prefix (ignore-failure) for scripts;
+  help output golden.
+
+### - [ ] T4.3 — Command executor, line mode, `bag3l attach`
+
+- **Deps:** T4.1, T4.2. **Parallel:** none.
+- **Spec:** 4 ("Debugger subcommands": attach, `--token`, `--token-file`,
+  `--no-tui`, `--no-stop`), 15, 17 (first three bullets).
+- **Do:** `internal/debugger/cmds`: executes parsed commands against a
+  `Session` and returns structured results (used by both front ends) for
+  every command of spec 15 except those needing evaluation (`print`, `set`,
+  `whatis`, `display`, `watch`), `catch`, and launch-only ones; those
+  return "not available yet". `internal/debugger/linemode`: prompt loop,
+  rendering of results and stop notices, empty line repeats. `cmd/bag3l`:
+  the `attach` subcommand with token prompt. Until T7.7, `attach` always
+  uses line mode.
+- **Tests:** executor tests per command against an in-process debuggee;
+  line-mode transcript test (scripted stdin, golden stdout) covering
+  break, continue, next, step, finish, bt, frame, up/down, locals, args,
+  globals, stack, regs, list, disassemble, coroutines, info, breakpoints,
+  delete, enable/disable, mode.
+
+### - [ ] T4.4 — Launch mode: `bag3l debug`
+
+- **Deps:** T4.3. **Parallel:** none.
+- **Spec:** 4 ("Launch"), 14 (launch-mode extras, after exit).
+- **Do:** private directory, token file, unix socket, child spawn in its
+  own process group, output capture with stream tags, stdin pipe and
+  `--stdin`, connect with retry, cleanup, child killed if the parent dies;
+  commands `restart`, `signal`, `kill`, `stdin`; `-c` support.
+- **Tests** (subprocess): output of `print` and of a spawned process both
+  captured; exit code propagated; `restart` re-applies breakpoints; killing
+  the debugger kills the child; the directory is removed; compile error in
+  the program is shown and the client exits non-zero.
+
+### - [ ] T4.5 — Scripting: `--exec`, `--init`, `--json`
+
+- **Deps:** T4.4. **Parallel:** none.
+- **Spec:** 17 (remaining bullets and the example).
+- **Do:** the three flags, exit-status rules, non-terminal stdin behavior,
+  `out|` / `err|` prefixes, JSON output for every result and event with a
+  documented schema (add the schema as a subsection of spec 17). Create the
+  end-to-end harness `tests/debugger/`: sample `.b3` programs plus command
+  scripts with golden transcripts, run through the built binary.
+- **Tests:** the example of spec 17 reproduces; failing command aborts with
+  status 3, `-` prefix continues; JSON lines parse and match golden.
+
+### - [ ] E3 — Conformance evaluation: execution control and inspection
+
+- **Deps:** T4.5.
+- **Spec:** 8, 9.1–9.3, 10, 12.1.
+- **Do:** write sample programs exercising pipelines, generators, closures,
+  `defer`, `try`/`catch`, coroutines and multi-package imports; drive them
+  through `bag3l debug --no-tui` and compare observed behavior with every
+  normative sentence of the listed spec sections. Add the scripts as golden
+  transcripts to `tests/debugger/` where they pass.
+- **Bar:** report a table of sentence → pass / fail / untestable. Failures
+  that are implementation bugs become fix tasks the tech lead schedules
+  immediately; failures that show the spec is wrong or impractical are
+  reported to the user.
+
+---
+
+## Phase 5 — Evaluation and mutation
+
+### - [ ] T5.1 — `compiler.CompileEval`
+
+- **Deps:** S3, T1.3. **Parallel:** T5.2.
+- **Spec:** 11.1, 11.2 step 1.
+- **Do:** implement per the S3 report: parse an expression (and an
+  assignment `lvalue = expr` for `set`), resolve names against a scope
+  description (function, ip, package, pseudo-variables), produce a callable
+  plus the ordered list of variables to bind as captures. Compile errors
+  are returned as values (position within the expression text + message),
+  never printed. If the grammar changes, regenerate and commit generated
+  files.
+- **Tests:** resolution order of spec 11.1 including shadowing by block
+  scope at a given ip; unknown name error; read-only symbol assignment
+  error; lambdas and pipelines inside expressions; an expression that only
+  uses globals compiles without a frame.
+
+### - [ ] T5.2 — Scratch-coroutine executor
+
+- **Deps:** S1, T1.8, T1.7. **Parallel:** T5.1.
+- **Spec:** 11.2 step 3, "Rules during an evaluation".
+- **Do:** in `internal/vm`: `DebugEval(callable, caps, opts)` running on a
+  scratch coroutine under `RunExclusive`, returning values or the error;
+  cancellation handle (inject error + cancel blocking context); hooks
+  disabled for the duration (breakpoints are skipped by executing the
+  original instruction, error and trap hooks suppressed).
+- **Tests:** the seven S1 scenarios as permanent tests; an evaluation that
+  calls a function containing a breakpoint does not stop; program state is
+  intact after a failing evaluation (stack depth, `sp`, pending errors).
+
+### - [ ] T5.3 — Engine evaluation
+
+- **Deps:** T5.1, T5.2, T2.5. **Parallel:** none.
+- **Spec:** 11 (whole section), 10.3 (last paragraph).
+- **Do:** `Engine.Evaluate(frame, text, context)` → value handle;
+  `Engine.Assign(frame, lvalueText, exprText)`; capture binding (existing
+  boxes for lifted variables, slot pointers for the rest); `$ret` /
+  `$error` binding; timeouts per context; cancel on pause; "requires
+  stopped" error; expression-valued `SetChild`.
+- **Tests:** reads and writes of non-lifted locals, lifted locals,
+  parameters, captures and globals from the top frame, a lower frame, a
+  frame below a native frame, a blocked coroutine and a suspended
+  generator; a call with side effects; blocking call; timeout in `watch`
+  context; cancellation; runtime error and stack overflow inside the
+  expression leave the debuggee steppable afterwards.
+
+### - [ ] T5.4 — Evaluation over DAP and in the client
+
+- **Deps:** T5.3, T4.3. **Parallel:** none.
+- **Spec:** 13.3 (`evaluate`, `setVariable`, `setExpression`,
+  `completions`), 15 ("Data" table).
+- **Do:** the four DAP handlers (lift the literal-only restriction of
+  T3.3); client commands `print` (with `-d`, `-x`, `-r` and multi-line
+  pretty-printing), `set`, `whatis`, `display` / `undisplay` (re-evaluated
+  at each stop); Tab completion in line mode via `completions`.
+- **Tests:** DAP session tests per handler; transcript tests for the
+  commands; completion of locals, map members after `.`, package symbols.
+
+---
+
+## Phase 6 — Error and data breakpoints, generators
+
+`T6.1`, `T6.3`, `T6.4` may run in parallel; `T6.2` runs after `T6.1`.
+
+### - [ ] T6.1 — Error breakpoints
+
+- **Deps:** T1.6, T5.4. **Parallel:** T6.3, T6.4.
+- **Spec:** 9.4, 13.3 (`setExceptionBreakpoints`, `exceptionInfo`), 15
+  (`catch`).
+- **Do:** engine filters `runtime` / `uncaught` / `throw`; stop at the raise
+  site; `$error`; DAP handlers and `stopped` reason `exception`; `catch`
+  command; built-in client defaults (runtime and uncaught on).
+- **Tests:** each filter on and off for: caught throw, uncaught throw,
+  divide by zero, native error inside `try`, throw inside a native callback;
+  locals of the failing frame readable at the stop; continuing lets `catch`
+  blocks and defers run as without the debugger; errors in evaluations do
+  not stop.
+
+### - [ ] T6.2 — Data breakpoints
+
+- **Deps:** T6.1. **Parallel:** none.
+- **Spec:** 9.5, 13.3 (`dataBreakpointInfo`, `setDataBreakpoints`), 15
+  (`watch`).
+- **Do:** watch targets (variable, list element, map entry) resolved from a
+  variables handle or from an lvalue expression; change detection in
+  `OnTrap` with the store/call filter; lifetimes and auto-removal with a
+  `breakpoint` event; stop report with old and new values; UI notice that
+  execution is slowed while a watchpoint is active.
+- **Tests:** each target kind; change by direct store, by compound
+  assignment, by a native function mutating a list, from another coroutine;
+  same-value write does not trigger; frame exit removes a local's
+  watchpoint; lifted variable watched after its frame returned; deleted map
+  entry; disabled watchpoint costs no per-instruction hook (trap bit clear).
+
+### - [ ] T6.3 — Generator inspection
+
+- **Deps:** T2.5, T5.3. **Parallel:** T6.1, T6.4.
+- **Spec:** 12.2, 10.2 (iterator row).
+- **Do:** render `ILIterator` values with state, function, locals and
+  defers; allow setting a suspended generator's locals; name running
+  generator frames `<fn> (iterator)`; native iterators show type and closed
+  state.
+- **Tests:** not started, suspended (with file:line), running, finished and
+  closed generators; modifying a suspended generator's local changes its
+  next yield.
+
+### - [ ] T6.4 — Native function breakpoints
+
+- **Deps:** T2.3, T1.6. **Parallel:** T6.1, T6.3.
+- **Spec:** 9.2 (native functions).
+- **Do:** resolve builtin names through the program index; enable the
+  native-call hook only while such a breakpoint exists; stop with the
+  native frame on top and `arg0…argN` in an Arguments scope.
+- **Tests:** `break str.split` (or another stubgen builtin) and a global
+  builtin; arguments visible; hook flag is off when no native breakpoint is
+  set; step-out from the native frame returns to the caller.
+
+### - [ ] E4 — Watchpoint cost
+
+- **Deps:** T6.2.
+- **Spec:** 9.5 (cost), 21 (watchpoint bullet).
+- **Do:** time the S2 scripts with one watchpoint on a global that never
+  changes, against free running with the debugger attached.
+- **Bar:** report the slowdown factor. Above 20× recommend, with an
+  estimate, the write-barrier alternative of spec 21 and leave the decision
+  to the user; do not implement it.
+
+---
+
+## Phase 7 — TUI (`internal/debugger/tui`)
+
+May start once T4.3 is merged; it does not need phases 5–6 to begin, but
+T7.5 needs T5.4 for value editing and watch expressions. Panes live in one
+file each so T7.2–T7.6 can run in parallel (at most four at a time).
+
+### - [ ] T7.1 — Application shell
+
+- **Deps:** S6, T4.3. **Parallel:** phase 5 and 6 tasks.
+- **Spec:** 16.1 (layouts, small-terminal rule), 16.3 (input states, global
+  keys, navigation keys), 16.4.
+- **Go module change:** add Bubble Tea, Lip Gloss and Bubbles at the
+  versions S6 chose.
+- **Do:** root model; the pane interface from the S6 report; layout engine
+  with the four named layouts and zoom; focus handling; key map structure
+  with chords and count prefixes, defined as data (so T8.1 can remap it);
+  Normal/Command states; status bar; help overlay generated from the key
+  map; asynchronous bridge from `client.Session` subscriptions to Bubble
+  Tea messages with stale-response dropping; a fake session and a `teatest`
+  helper for the pane tasks. Panes are placeholders that render their
+  title.
+- **Tests:** layout golden frames at 120×40, 80×24 and 70×18; focus
+  movement; chord and count parsing; state transitions; status bar text for
+  each run state.
+
+### - [ ] T7.2 — Source pane
+
+- **Deps:** T7.1. **Parallel:** T7.3–T7.6.
+- **Spec:** 16.2 (Source), 16.3 (navigation; `b`, `B`, `.`, `gf`, `gd`,
+  `p`, `w`).
+- **Do:** source view with line numbers, lexer-based highlighting (reuse
+  the lexer in `internal/parser`; fall back to plain text on lex errors),
+  gutter markers including inline breakpoint marks, execution and
+  selected-frame markers, follow-frame behavior, search, native-frame
+  banner, breakpoint toggling at the cursor. `gf` and `gd` may be left as
+  "not implemented" messages for T8.2.
+- **Tests:** golden frames for markers; navigation keys on a 5,000-line
+  file; toggling a breakpoint issues the right session call; search wraps.
+
+### - [ ] T7.3 — Console and Output panes
+
+- **Deps:** T7.1. **Parallel:** T7.2, T7.4–T7.6.
+- **Spec:** 16.2 (Output / Console), 15.
+- **Do:** prompt with history and reverse search, Tab completion, command
+  execution through `cmds` with results rendered into the scrollback, stop
+  notices, empty-Enter repeat; Output pane with scrollback limit, stderr
+  tint, follow-tail, search, and `i` to send a stdin line in launch mode.
+- **Tests:** command round trip against the fake session; history; output
+  ring-buffer limit; follow-tail stops when scrolled up.
+
+### - [ ] T7.4 — Stack, Coroutines and Breakpoints panes
+
+- **Deps:** T7.1. **Parallel:** T7.2, T7.3, T7.5, T7.6.
+- **Spec:** 16.2 (Stack / Coroutines / Breakpoints), 16.3 (`K`, `J`, `]c`,
+  `[c`, pane keys).
+- **Do:** the three tabbed list panes; selection updates the session;
+  breakpoint toggle/delete/go-to in place.
+- **Tests:** selection propagates; native frames rendered dimmed without a
+  location; breakpoint list reflects session changes.
+
+### - [ ] T7.5 — Variables, Watch and IL Stack panes
+
+- **Deps:** T7.1, T5.4. **Parallel:** T7.2–T7.4, T7.6.
+- **Spec:** 16.2 (Variables / Watch / IL Stack), 16.3 (`e`, `W`, `y`, `a`,
+  `d`, expand keys).
+- **Do:** lazy tree with paging, changed-value highlighting between stops,
+  in-place edit prompt, watch add/edit/delete with inline errors, IL stack
+  view with slot roles, data breakpoint on an entry (calls the session;
+  shows an error if the debuggee lacks support), copy via OSC 52.
+- **Tests:** expand/collapse and paging against the fake session; changed
+  highlighting; edit issues `setVariable`; watch error rendering.
+
+### - [ ] T7.6 — Disassembly pane and IL mode
+
+- **Deps:** T7.1. **Parallel:** T7.2–T7.5.
+- **Spec:** 16.1 (IL mockup), 16.2 (Disassembly), 14 (mode).
+- **Do:** function listing with interleaved source lines, symbolized
+  operands, current-ip and breakpoint markers, instruction breakpoint
+  toggle, browse another function; mode toggle switching layout and the
+  meaning of the step keys.
+- **Tests:** golden frame of the IL layout; step keys issue instruction
+  granularity in IL mode and line granularity in source mode.
+
+### - [ ] T7.7 — Wiring, mouse, reconnect
+
+- **Deps:** T7.2–T7.6. **Parallel:** none.
+- **Spec:** 4 (`--no-tui`), 14 (launch extras, after exit), 16.3 (mouse),
+  16.4.
+- **Do:** make the TUI the default front end of `bag3l debug` and
+  `bag3l attach` when stdout is a terminal; Ctrl-C as pause/cancel; quit
+  confirmations; exit screen with `restart`; mouse support; connection-loss
+  indicator and reconnect in attach mode; `NO_COLOR`.
+- **Tests:** `teatest` session against a real in-process debuggee: stop at
+  entry, set a breakpoint with a key, continue, step, quit.
+
+### - [ ] E5 — TUI evaluation
+
+- **Deps:** T7.7.
+- **Spec:** 16.
+- **Do:** drive the real TUI inside `tmux` (`tmux send-keys`,
+  `tmux capture-pane`) through a scripted session on a sample program, at
+  two terminal sizes, in both modes; capture frames into the report; check
+  every key in the tables of spec 16.3 and every behavior requirement of
+  16.4; measure repaint latency after a stop on a 5,000-line file.
+- **Bar:** report a table of binding/requirement → works / broken /
+  unreliable in this terminal. Broken items become fix tasks; unreliable
+  keys get the S6 substitutes and a spec update.
+
+---
+
+## Phase 8 — Polish and sign-off
+
+### - [ ] T8.1 — Configuration, key remapping, history
+
+- **Deps:** T7.7. **Parallel:** T8.2.
+- **Spec:** 14 (persistence), 16.3 (last paragraph).
+- **Do:** `debugger.yaml` (use the existing `gopkg.in/yaml.v3`): key
+  bindings, colors, default layout, default error filters, startup
+  commands; validation with clear errors; history file. Document the file
+  format in a new subsection of spec 14.
+- **Tests:** remapped key takes effect and appears in the help overlay;
+  invalid config reports the offending key; history persists across runs
+  (temp XDG dirs).
+
+### - [ ] T8.2 — Source-pane extras
+
+- **Deps:** T7.7. **Parallel:** T8.1.
+- **Spec:** 16.2 (inline values), 16.3 (`gf`, `gd`).
+- **Do:** optional inline values, file picker, go-to-definition for
+  functions (via `bag3l/functions`).
+- **Tests:** golden frame with inline values; picker filtering; `gd` jumps.
+
+### - [ ] T8.3 — Documentation
+
+- **Deps:** T8.1, T8.2, E3, E5. **Parallel:** E6.
+- **Do:** update `docs/debugger.md` (status line, every deviation recorded
+  during the plan, remove "to be verified" notes that were verified);
+  update `docs/vm.md` (file map, `OpBreak`, interrupt bitmask, frame host
+  stack links, scheduler hold); update `CLAUDE.md` (debugger commands,
+  package map, the fourth place a new opcode touches: the disassembler);
+  add a user-facing quick start to the top of `docs/debugger.md`.
+
+### - [ ] E6 — Third-party client interoperability
+
+- **Deps:** T6.4. **Parallel:** T8.x.
+- **Spec:** 13, 13.6.
+- **Do:** if `nvim` with `nvim-dap` is available on the machine, run a
+  headless scripted session (attach with token, breakpoint, continue,
+  stack, scopes, variables, step, evaluate, disconnect) and record the
+  transcript. Independently, replay the request sequence VS Code sends on
+  attach (from the DAP specification's overview) with the Go test client
+  and check every response validates against the DAP JSON schema.
+- **Bar:** schema validation passes. If no third-party client is available,
+  say so plainly in the report: that part is then **not verified** and the
+  nvim-dap snippet in spec 13.6 keeps its "to be verified" note.
+
+### - [ ] E7 — Final sign-off
+
+- **Deps:** everything.
+- **Spec:** 1, 18, 19.
+- **Do:** rerun E1's measurements against the baseline; run `make test` and
+  `go test -race ./internal/fiber/... ./internal/vm/... ./internal/debugger/...`;
+  rerun E2's listener checks; walk the Goals list of spec 1 and the test
+  list of spec 19 and mark each item covered (with the test name) or not.
+- **Bar:** performance bar of E1 still holds; no race reports; every goal
+  covered or explicitly listed as a gap in the final report to the user.

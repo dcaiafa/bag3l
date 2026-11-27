@@ -1,0 +1,1268 @@
+# Debugger
+
+Status: **design spec, not implemented.** This document specifies the Bag3l
+debugger: the debug information the compiler emits, the hooks the VM exposes,
+the remote debug API, and the debugger client built into the `bag3l` CLI
+(a TUI and a scriptable line mode).
+
+It assumes familiarity with `docs/vm.md`.
+
+## Contents
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [Decisions](#2-decisions)
+3. [Architecture](#3-architecture)
+4. [Command line](#4-command-line)
+5. [Transport and security](#5-transport-and-security)
+6. [Debug information](#6-debug-information)
+7. [VM changes](#7-vm-changes)
+8. [Execution control](#8-execution-control)
+9. [Breakpoints](#9-breakpoints)
+10. [Inspection and mutation](#10-inspection-and-mutation)
+11. [Expression evaluation](#11-expression-evaluation)
+12. [Coroutines and iterators](#12-coroutines-and-iterators)
+13. [Remote API (DAP)](#13-remote-api-dap)
+14. [Debugger client: common behavior](#14-debugger-client-common-behavior)
+15. [Command language](#15-command-language)
+16. [TUI](#16-tui)
+17. [Line mode](#17-line-mode)
+18. [Performance requirements](#18-performance-requirements)
+19. [Testing](#19-testing)
+20. [Milestones](#20-milestones)
+21. [Risks and open points](#21-risks-and-open-points)
+22. [Future work](#22-future-work)
+
+## 1. Goals and non-goals
+
+### Goals
+
+- Debug a Bag3l program running in **another process, possibly on another
+  machine**, through a remote API that provides all debugger primitives.
+- The API is **off by default**. No listener exists unless the debuggee was
+  started with an explicit command-line flag. There is no environment
+  variable, config file, or in-script way to turn it on.
+- The `bag3l` CLI is itself a complete debugger client, with a TUI and a
+  line-oriented mode sharing one command language.
+- Source-level and IL-level (bytecode) debugging as two modes of the same
+  session: source view, disassembly, stepping at statement, line and
+  instruction granularity.
+- Inspect and **modify** variables, parameters, captures, globals, collection
+  elements and operand-stack slots.
+- Evaluate arbitrary Bag3l expressions in the scope of any frame.
+- Breakpoints on lines (including inline positions inside a line),
+  functions, IL addresses, errors, and data changes.
+- First-class view of coroutines and suspended generators.
+- A program run without the debug flag pays nothing for the debugger's
+  existence.
+
+### Non-goals (v1)
+
+- Conditional breakpoints, hit counts and logpoints (see
+  [Future work](#22-future-work); the design leaves room for them).
+- Reverse execution / record and replay.
+- Frame control: forced return, jump / set-next-statement, run-to-cursor.
+- TLS on the transport. Remote use goes through an SSH tunnel or a trusted
+  network.
+- Multiple simultaneous clients on one debuggee.
+- Debugging Go code of native functions. Native frames are opaque.
+- Attaching to a process that was started without the flag.
+- Hot code reload / edit-and-continue.
+
+## 2. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Wire protocol | Debug Adapter Protocol (DAP), spoken natively by the debuggee, plus a small set of `bag3l/*` custom requests. |
+| Enabling | `--debug-listen=ADDR` system flag on the debuggee. Flag only. |
+| Session start | Launch (`bag3l debug prog.b3`) and attach (`bag3l attach ADDR`). |
+| Security | Loopback by default; non-loopback bind must be spelled out; every session authenticates with a token. No TLS. |
+| Evaluation | Full Bag3l expressions, including calls with side effects. |
+| Breakpoints | Line/inline, function, instruction, error (throw / uncaught / runtime), data (watchpoints). |
+| Concurrency | Coroutines are DAP threads; all-stop model. Suspended generators are inspectable values. |
+| Client UI | Bubble Tea TUI; gdb/delve command vocabulary; vim-style navigation; function keys. |
+| Scriptability | Line mode (`--no-tui`), `--exec`, `--init`, optional JSON output. |
+| Debug info | Always emitted by the compiler (programs are compiled from source on every run). |
+
+## 3. Architecture
+
+```
+ debugger process (bag3l debug / bag3l attach)        debuggee process (bag3l --debug-listen)
+┌──────────────────────────────────────────┐         ┌───────────────────────────────────────────┐
+│  TUI (Bubble Tea)     Line mode          │         │  DAP server  (goroutine per connection)   │
+│        │                  │              │         │        │ commands        ▲ events         │
+│        └── command language ──┐          │   DAP   │        ▼                 │                │
+│                               ▼          │◄───────►│  debug engine: breakpoints, stepping,     │
+│  session model ◄──────── DAP client      │ TCP or  │  handles, eval, watchpoints               │
+│  (threads, frames, bps, sources)         │  unix   │        │ hooks / inspection API           │
+└──────────────────────────────────────────┘ socket  │        ▼                                  │
+                                                     │  internal/vm  (interpreter, scheduler)    │
+ Other DAP clients (nvim-dap, VS Code) ─────────────►│                                           │
+                                                     └───────────────────────────────────────────┘
+```
+
+The debuggee is the DAP *debug adapter*: there is no separate adapter
+process. Any DAP client that can connect to a socket can debug a Bag3l
+program; the built-in client is one such client and uses nothing a third-party
+client could not use.
+
+### Packages
+
+| Package | Role |
+| --- | --- |
+| `internal/vm` | New `debug.go`: hook points, trap flag, `OpBreak`, and an inspection API over coroutines, frames and stacks (needs access to unexported state). Debug-info types. |
+| `internal/compiler`, `internal/ast` | Emit debug information; compile eval units. |
+| `internal/debugger` | The engine: breakpoint table, stepping state machine, stop/resume protocol, variable handles, watchpoints, eval. No network or DAP types. |
+| `internal/debugger/dapserver` | Listener, authentication, DAP request/response/event mapping onto the engine. |
+| `internal/debugger/client` | DAP client and the session model shared by both front ends. |
+| `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent. |
+| `internal/debugger/tui` | Bubble Tea front end. |
+| `internal/debugger/linemode` | Line-oriented front end. |
+| `cmd/bag3l` | `--debug-*` flags, `debug` and `attach` subcommands. |
+
+New dependencies: `github.com/google/go-dap` (message types and framing),
+`github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles`. The debuggee side
+must not import any TUI package.
+
+Note: the existing `bag3ldebug` build tag (per-instruction stack assertions)
+is unrelated to this feature.
+
+## 4. Command line
+
+### Debuggee flags
+
+System flags, given before the script path like `-c` and `-p`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--debug-listen=ADDR` | Enable the remote debug API and listen on `ADDR`. The only way to enable it. |
+| `--debug-nowait` | Start running immediately instead of waiting for a client. |
+| `--debug-token-file=PATH` | Read the session token from `PATH` instead of generating one. |
+
+`--debug-nowait` and `--debug-token-file` are errors without
+`--debug-listen`.
+
+`ADDR` forms:
+
+| Form | Binds |
+| --- | --- |
+| `PORT`, `:PORT` | `127.0.0.1:PORT` (never all interfaces) |
+| `localhost:PORT`, `127.0.0.1:PORT`, `[::1]:PORT` | loopback |
+| `HOST:PORT` with a non-loopback host, e.g. `0.0.0.0:4711` | that address; prints a warning to stderr |
+| `unix:PATH` | Unix domain socket created with mode `0600` |
+
+Port `0` picks a free port. On startup the debuggee prints exactly one line
+to stderr:
+
+```
+bag3l: debugger listening on 127.0.0.1:4711 token=3f9c…e1
+```
+
+(`token=` is omitted when `--debug-token-file` was given.)
+
+By default the debuggee **waits**: it compiles the program, opens the
+listener, and does not execute any instruction until a client has attached
+and sent `configurationDone`. Compile errors are reported and the process
+exits as usual before the listener opens.
+
+### Debugger subcommands
+
+```
+bag3l debug  [debugger-flags] program.b3 [program-args…]
+bag3l debug  [debugger-flags] -c '<code>'
+bag3l attach [debugger-flags] ADDR
+```
+
+`debug` and `attach` are recognized only as the first argument. A script
+literally named `debug` or `attach` is run with `bag3l ./debug`.
+
+| Flag | Applies to | Meaning |
+| --- | --- | --- |
+| `--token=T`, `--token-file=PATH` | attach | Session token. If neither is given, prompt for it (no echo). |
+| `--no-tui` | both | Line mode. Implied when stdout is not a terminal. |
+| `--exec=CMDS`, `-x CMDS` | both | Run `;`-separated debugger commands after connecting. Repeatable. |
+| `--init=FILE` | both | Run commands from a file after connecting (before `--exec`). |
+| `--json` | both | Line mode only: one JSON object per command result / event. |
+| `--no-stop` | both | Do not stop at entry. |
+| `--stdin=FILE` | debug | Connect the debuggee's stdin to `FILE`. |
+
+### Launch (`bag3l debug`)
+
+1. Create a private directory (`0700`) under `$XDG_RUNTIME_DIR` (fallback:
+   the OS temp dir) containing a token file (`0600`, 128 random bits) and a
+   socket path.
+2. Spawn `bag3l --debug-listen=unix:<dir>/sock --debug-token-file=<dir>/token
+   <program and args>` in its own process group, with stdout and stderr
+   piped to the debugger and stdin connected to a pipe (or `--stdin`).
+3. Connect (retrying until the socket exists or the child exits), attach,
+   stop at entry.
+4. On exit, kill the child if still alive and remove the directory. The
+   child is also killed if the debugger dies (stdin pipe EOF plus
+   `Pdeathsig` where available).
+
+The launch path uses exactly the attach primitives; it only adds process
+management and output capture.
+
+Limitation: the launched debuggee has no terminal. Scripts that need one
+(e.g. `prompt`) should be debugged with two terminals: `--debug-listen` in
+one, `bag3l attach` in the other.
+
+## 5. Transport and security
+
+The debug API can read and rewrite program state and evaluate arbitrary
+code. Reaching it is equivalent to controlling the process.
+
+- **No flag, no listener.** Without `--debug-listen` no socket is opened, no
+  debugger goroutine is started, and the VM's debugger pointer is nil.
+- **Token.** Random 128 bits, hex-encoded, generated at startup unless read
+  from `--debug-token-file` (must be non-empty; trailing newline trimmed;
+  the debuggee refuses a token file readable by group/other).
+- **Authentication** happens in the DAP `attach` (or `launch`) request
+  arguments: `{"token": "…"}`. Before a successful attach the server
+  answers only `initialize`; anything else, a wrong token, or a pre-auth
+  message larger than 64 KiB closes the connection. Comparison is constant
+  time. After a failed attempt the server sleeps 1 s before accepting
+  again and logs the peer address to stderr.
+- **One client at a time.** A second connection while a client is attached
+  is refused with a DAP error response and closed.
+- **Framing.** Standard DAP `Content-Length` framing; messages over 16 MiB
+  are rejected.
+- **Disconnects.**
+  - `disconnect` with `terminateDebuggee: false`: all breakpoints and
+    watchpoints are removed, the program resumes, the listener keeps
+    accepting (re-attach is allowed).
+  - `disconnect` with `terminateDebuggee: true`, or `terminate`: the VM is
+    shut down through the existing `SignalError` path and the process exits.
+  - Connection lost without `disconnect`: state is preserved (a stopped
+    program stays stopped, breakpoints stay set) until a client re-attaches.
+- Remote use: bind a non-loopback address explicitly on a trusted network,
+  or keep loopback and use `ssh -L`.
+
+## 6. Debug information
+
+Today the only metadata is a per-`Fn` line table (`ip → file, line`). The
+debugger needs more. All of it is produced by the compiler on every
+compilation and stored alongside the code; none of it is read on the
+interpreter's hot path.
+
+### 6.1 Position table
+
+`Location` gains a column and a statement flag:
+
+```go
+type Location struct {
+    ip       int
+    filename int   // literal index
+    lineNum  int
+    col      int
+    fn       int
+    stmt     bool  // ip is the first instruction of a statement
+}
+```
+
+- A new entry is appended when file, line, **or** `stmt` changes. Column is
+  recorded for statement starts.
+- `Emitter` gets `MarkStmt(pos)`; every statement node calls it at the start
+  of its Emit pass. The next emitted instruction is flagged `stmt`.
+- Statement starts are the only places source-level stepping stops and the
+  only places source breakpoints bind.
+- `getLocation` switches to binary search (already listed as a quirk in
+  `docs/vm.md`).
+
+### 6.2 Function table
+
+Per `Fn`:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Existing display name. |
+| `kind` | `func`, `closure`, `iterBody`, `deferThunk`, `pkgMain`. |
+| `declPos`, `endPos` | Source extent of the function. |
+| `parent` | Enclosing `Fn`, if any. |
+| `params` | `[]{name, index, lifted}` |
+| `locals` | `[]{name, slot, lifted, declPos, scopeStart, scopeEnd}` — `scopeStart` is the ip after the variable's initialization; `scopeEnd` is the end of the enclosing block. |
+| `captures` | `[]{name, index, origin}` — `origin` says whether the captured variable is a parameter or local of the user-visible enclosing function. |
+
+Facts this relies on (true today, must stay true or the table must change):
+local slots are never reused within a function, so a slot maps to at most
+one named variable; compiler temporaries (list/map literal builders, catch
+variables' internals) get slots without names and are shown only in IL
+views as `$local<N>`.
+
+`iterBody` and `deferThunk` functions are compiler-synthesized wrappers
+(`Func.RunPass` rewrites a yielding function into an outer function
+returning an inner iterator body; `defer` wraps its statement). Their
+captures with `origin` in the wrapped function are presented to the user as
+ordinary parameters/locals, and their frames are named after the user's
+function (`gen (iterator)`, `f (defer)`).
+
+### 6.3 Package table
+
+Per `CompiledPackage`:
+
+- `globals`: `[]{name, index, declPos}`.
+- `functions`: name → literal index (already available as `Symbols` for
+  builtins; added for source packages).
+- `imports`: local name → index into `Deps`.
+- `sources`: `[]{path, sha256, text}` for every file compiled into the
+  package, including the `<inline>` pseudo-file of `-c`.
+
+Source text is retained **only when the debugger is enabled** (the compiler
+gets a `RetainSources` option set by `cmd/bag3l` when `--debug-listen` is
+present). Everything else is always emitted.
+
+The debuggee is the authority for source text: a remote client may not have
+the files, or may have different versions.
+
+## 7. VM changes
+
+### 7.1 Trap flag
+
+`VM.interrupt` (an `int32` loaded atomically at the top of every instruction)
+becomes a bitmask:
+
+| Bit | Meaning |
+| --- | --- |
+| `intrError` | An error was injected by `SignalError` (existing behavior). One-shot. |
+| `intrDebug` | The debugger wants control before the next instruction. Sticky: stays set while stepping, while a pause or safepoint is requested, and while any watchpoint is active. |
+
+`processInterrupt` clears only `intrError`. When `intrDebug` is set it calls
+`m.dbg.OnTrap()` before the instruction at `co.ip` executes. The fast path is
+unchanged: one atomic load and one compare with zero.
+
+### 7.2 `OpBreak`
+
+Breakpoints are implemented by patching. Setting a breakpoint at `(fn, ip)`
+saves `fn.instrs[ip]` in the engine's table and overwrites its opcode with
+`OpBreak`. The interpreter's `case OpBreak` calls `m.dbg.OnBreak()`, which
+returns the original instruction; the loop then dispatches that instruction
+without re-fetching, so resuming from a breakpoint needs no single-step
+dance and an unpatched program never checks for breakpoints.
+
+Per the repo convention this touches the `OpCode` enum, the interpreter
+loop, and `computeMaxStack` (which must panic on `OpBreak`: patching happens
+after stack bounds are computed, so it can never legitimately see one).
+Disassembly always shows the original instruction.
+
+Instructions are patched only at a safepoint (see 7.5).
+
+### 7.3 Hook interface
+
+```go
+// Implemented by internal/debugger; nil when debugging is not enabled.
+type Debugger interface {
+    OnTrap(m *VM)                          // intrDebug set; before instr at co.ip
+    OnBreak(m *VM) Instr                   // OpBreak hit; returns original instr
+    OnError(m *VM, err *RuntimeError)      // first time an error is raised
+    OnNativeCall(m *VM, fn Callable)       // only when native breakpoints exist
+    OnCoroutineStart(m *VM, id uint32)
+    OnCoroutineExit(m *VM, id uint32, err error)
+    OnExit(m *VM, err error)
+}
+```
+
+- `OnError` is called from `wrapRuntimeError` at the point it first captures
+  a stack (`rerr.Stack == nil`), i.e. at the raise site, before defers run
+  and before any frame is popped. For an error returned by a native
+  function the native frame is still on the call stack.
+- `OnNativeCall` is called from `callExtFn` behind `m.dbg != nil &&
+  m.dbg.hasNativeBreaks` — one nil check per native call when debugging is
+  off.
+
+### 7.4 Inspection API
+
+`internal/vm/debug.go` exports read/write access for the engine. All of it
+is valid only while the world is stopped.
+
+- Enumerate coroutines (id, state, blocked-in native function if any).
+- Enumerate a coroutine's frames: `Fn`/native callable, `ip`, `bp`, `nArg`,
+  `argSlots`, `nLocals`, captures, try/catch depth, pending defers, iterator.
+- Read/write a frame's argument, local and temporary slots; read/write
+  through `ValueRef` boxes; read/write globals of a package.
+- Read the instructions, position table and debug tables of an `Fn`.
+- Inspect an `ILIterator`: state, saved `ip`, its stack, captures.
+
+**Frames below an iterator frame.** While an `ILIterator` body runs,
+`co.stack` is the iterator's stack and the host stack is held only in a Go
+local of `resumeILIterator`. To let the debugger read slots of the frames
+underneath, `resumeILIterator` records the host stack and `sp` on the pushed
+frame (`frame.hostStack`, `frame.hostSp`). The inspection API resolves each
+frame's slots against the right backing array by walking these links.
+
+### 7.5 Stopping the world, safepoints
+
+The scheduler is cooperative: at most one fiber executes Bag3l code. The
+debugger exploits that.
+
+`fiber.Scheduler` gains:
+
+- `Hold()` / `Release()`: while held, the scheduler does not make any
+  program fiber active. Fibers that finish a blocking operation queue as
+  ready and wait.
+- `RunExclusive(fn)`: while held, run `fn` as the logically active fiber on
+  a debugger-owned fiber (used by eval; see section 11).
+
+**The world is stopped** when the scheduler is held and either the active
+fiber is parked inside a debugger hook, or no fiber is active (every
+coroutine is blocked in native code).
+
+A **safepoint** is a short stop that does not produce a `stopped` event: the
+engine sets `intrDebug`, the VM parks at the next instruction (or the world
+is already idle), the engine performs the mutation (patching `OpBreak`,
+installing a watchpoint), and execution continues. Every engine operation
+that touches VM state runs either at a safepoint or while stopped; the DAP
+server goroutine never touches VM state directly.
+
+Consequences to document for users:
+
+- Native blocking operations already in flight (I/O, `sleep`, subprocesses)
+  keep running while the program is stopped; only their results are held.
+  Wall-clock timeouts can therefore expire during a stop.
+- A pause requested while every coroutine is blocked takes effect
+  immediately; the reported coroutine is blocked inside a native frame.
+
+## 8. Execution control
+
+All-stop model: one stop stops every coroutine; `continue` resumes all.
+
+| Operation | Stops when |
+| --- | --- |
+| continue | breakpoint, watchpoint, error stop, pause, exit |
+| step into (statement / line) | next statement start in the stepping coroutine, at any depth |
+| step over (statement / line) | next statement start in the stepping coroutine at depth ≤ the starting depth |
+| step out | the stepping coroutine's depth drops below the starting depth; stops at the instruction after the call |
+| step instruction (into) | after one instruction; enters calls |
+| step instruction (over) | next instruction at depth ≤ the starting depth |
+| pause | before the next instruction of whichever coroutine runs next, or immediately if none is running |
+
+Details:
+
+- **Depth** is `len(co.callStack)`.
+- **Line** granularity additionally requires the `(file, line)` to differ
+  from the starting one or the depth to be lower; **statement** granularity
+  stops at the next statement start even on the same line.
+- Stepping never stops inside native frames. Step-into over a native call
+  that calls back into Bag3l code (`map(xs, fn)`, a pipeline stage) stops at
+  the first statement of the callback. Step-over skips it.
+- Generators: step-over a `for x in gen()` header skips the generator body
+  (it runs at a deeper depth); step-into stops inside the body at its resume
+  point.
+- A step belongs to one coroutine. Other coroutines run freely while the
+  step is in progress; if one of them hits a breakpoint the step is
+  cancelled and that stop is reported.
+- If the stepping frame returns out of the coroutine's last frame, the step
+  ends when the coroutine exits and the program continues.
+- **Return values.** A step-out stop reports the values the callee returned
+  (read from the stack at `OpRet`) as `$ret` (`$ret[0]`, …), shown at the
+  top of the Locals scope until the next resume.
+- **Entry.** With stop-at-entry the first stop is at the first statement
+  executed by the program (package initializers of dependencies run as
+  ordinary code and are debuggable).
+- **Exit.** When `VM.Run` returns the engine sends `exited` (exit code) and
+  `terminated`.
+
+## 9. Breakpoints
+
+All breakpoint kinds can be set before the program starts and while it runs
+(applied at a safepoint). Each has a stable id, can be disabled without
+being deleted, and counts its hits (reported, not yet usable as a
+condition).
+
+### 9.1 Source breakpoints
+
+- Location: `file:line` or `file:line:col`.
+- Binding: the statement start on that line with the smallest column; with a
+  column, the statement start at or after that column on that line. This
+  gives **inline breakpoints**: in `xs | filter(func(x) { return x > 2 })`
+  a column inside the lambda binds to its body, not to the pipeline
+  statement. `breakpointLocations` lists the candidates on a line.
+- A line with no statement start binds to the next line that has one in the
+  same file; the adjusted position is reported back.
+- File matching: exact path as recorded by the compiler first; otherwise a
+  unique suffix match on path components (so `wc.b3:10` and remote absolute
+  paths both work). Ambiguity is an error listing the candidates.
+- A breakpoint in a file that is not part of the program is reported as
+  unverified (all packages are compiled before execution, so there is no
+  late loading to wait for).
+
+### 9.2 Function breakpoints
+
+- Names: `f` (main package), `pkg.f`, builtins such as `str.split` or
+  `print`.
+- Bag3l functions: binds to the first statement start after
+  `OpInitCallFrame`, so parameters are padded and readable. For a generator
+  it binds to the outer function (the call), not each resume.
+- Native functions: stop in `OnNativeCall` with the native frame on top;
+  its arguments are shown as `arg0…argN`.
+- Anonymous closures cannot be named; use a source breakpoint.
+
+### 9.3 Instruction breakpoints
+
+Bind to an exact `(fn, ip)`; see the address format in 13.3. They stop
+before the instruction executes.
+
+### 9.4 Error breakpoints
+
+Three independent filters:
+
+| Filter | Stops on | Default (built-in client) |
+| --- | --- | --- |
+| `runtime` | Uncatchable runtime errors: nil dereference, divide by zero, stack overflow, type errors, … | on |
+| `uncaught` | A `throw` (or catchable native error) that no enclosing `try` will catch | on |
+| `throw` | Every `throw` and catchable native error, caught or not | off |
+
+- The stop happens at the raise site, before unwinding: the failing frame,
+  its locals and its operand stack are intact. Resuming lets the error
+  propagate exactly as it would have.
+- "Will be caught" is decided at raise time by scanning the coroutine's
+  frames for an active `tryCatch`. It is best-effort across native frames
+  (native code may swallow or rethrow an error).
+- The error is available as `$error` (message, thrown value, recoverable
+  flag) until the next resume.
+- Errors raised inside debugger evaluations never trigger these.
+
+### 9.5 Data breakpoints (watchpoints)
+
+Stop when a storage location's value changes.
+
+- Watchable locations: a local, parameter, capture or global; a list
+  element `xs[i]`; a map entry `m.k` / `m[k]`.
+- Trigger: change detection, not write detection. After each instruction
+  the engine compares the location's current value with the last seen one:
+  `==` semantics for `TraitEq` types, identity otherwise. Mutating the
+  *contents* of a collection held in a watched variable does not trigger;
+  watch the element instead.
+- The stop is reported after the instruction that made the change, with old
+  and new values.
+- Lifetime:
+  - non-lifted local/parameter: removed automatically when its frame exits
+    (the client is told via a `breakpoint` event);
+  - lifted variable or capture: follows the `ValueRef` box;
+  - global: until deleted;
+  - element/entry: the watchpoint holds a reference to the container
+    (keeping it alive); a deleted entry or out-of-range index counts as a
+    change to "absent".
+- Cost: while any watchpoint is active the VM runs with `intrDebug` set and
+  takes the hook on every instruction. The engine skips the comparison
+  unless the previous instruction was a store or a call. This is expected
+  to be several times slower than free running and is stated in the UI.
+
+## 10. Inspection and mutation
+
+### 10.1 Scopes
+
+For a Bag3l frame:
+
+| Scope | Contents |
+| --- | --- |
+| Locals | `$ret` / `$error` when present; parameters in declaration order; named locals whose scope contains the frame's ip; for synthesized frames, captures originating in the wrapped function. Extra arguments beyond the declared parameters appear as `args[N]`. |
+| Captures | Variables captured from enclosing functions, by name. |
+| Globals | Named globals of the frame's package. |
+| IL Stack | Every slot of the frame from `bp - argSlots` to `sp`, labelled `arg`, `local` (with name if any) or `tmp`, with the raw slot content (boxes shown as boxes). |
+| Registers | `ip`, `sp`, `bp`, `nArg`, `argSlots`, `nLocals`, try depth, pending defers, call depth. |
+
+A local that is in scope by position but whose initialization has not run
+yet is not shown. Native frames have one scope, Arguments.
+
+### 10.2 Value rendering
+
+| Type | Summary | Children |
+| --- | --- | --- |
+| nil, bool, int, float | literal | — |
+| str | quoted, escaped; truncated at 200 chars with total length | full text on request |
+| list | `list(len)` + preview | indexed, paged |
+| map | `map(len)` + preview | entries in insertion order; non-string keys shown as `[key]` |
+| func / closure | `func name` + declaration position | captures by name |
+| iterator | see section 12 | |
+| error | message | `error` value, raise-site stack |
+| regex | pattern | — |
+| native objects | `String()` and `Type()` | — |
+
+Every value reports its `Type()`. Children are fetched lazily, so cyclic
+structures are safe. Every variable carries an `evaluateName` that
+re-evaluates to it (`xs[3].name`).
+
+### 10.3 Setting values
+
+Anything shown as a variable can be assigned, with the new value given as a
+Bag3l expression evaluated in the frame's scope:
+
+- locals, parameters, captures (through the box when lifted), globals;
+- list elements and map entries (via `SetIndex`, so the type's own rules
+  apply: strings are immutable, list indices must be in range);
+- IL Stack slots (IL mode; writes the raw slot, refused for slots holding a
+  box).
+
+Read-only symbols (functions, imports, constants) are refused. Assignment
+through an arbitrary lvalue expression is also available (`set
+cfg.retries[0] = n + 1`).
+
+## 11. Expression evaluation
+
+Used by `print`, `set`, watch expressions, `whatis`, and the values of
+`setVariable`.
+
+### 11.1 Semantics
+
+- Any Bag3l **expression**, with the full language: operators, indexing,
+  optional access, literals, lambdas, pipelines, calls to program functions
+  and builtins. Side effects are real.
+- Name resolution, innermost first: debugger pseudo-variables (`$ret`,
+  `$error`), locals/parameters/captures visible at the selected frame's ip,
+  globals and functions of the frame's package, its imports, the `global`
+  package. Any frame of any coroutine can be the scope, including frames
+  below native frames and frames of blocked coroutines.
+- Without a frame (program not started, or a native-only context)
+  resolution starts at the main package's globals.
+- Assignments to resolved variables inside the expression's lambdas write
+  to the real variables.
+
+### 11.2 Mechanism
+
+1. **Compile.** `compiler.CompileEval(scope, text)` parses the text as an
+   expression and compiles it as the body of a closure in a synthetic *eval
+   package*. Each frame variable the expression references becomes a
+   capture of that closure. The eval package aliases the frame package's
+   globals array and lists the frame package and its `Deps` as its own
+   dependencies, so global, function and import references compile to the
+   ordinary opcodes.
+2. **Bind.** The engine builds the closure's capture list: a lifted
+   variable contributes its existing `ValueRef` box; a non-lifted variable
+   contributes a `ValueRef` pointing directly at its stack slot.
+   Pointing into a stack is safe here, and only here, because the owning
+   coroutine is stopped and cannot grow its stack while the eval runs.
+3. **Run.** The closure runs on a scratch coroutine (own operand stack and
+   call stack) via `Scheduler.RunExclusive`, with `m.co` saved and restored
+   around it. Program coroutines stay held. An error or stack overflow in
+   the expression unwinds only the scratch coroutine and is reported as the
+   evaluation's failure; the debuggee's coroutines are untouched apart from
+   whatever side effects the expression had.
+
+Rules during an evaluation:
+
+- Breakpoints, watchpoints, stepping and error stops are disabled.
+- If the expression blocks (I/O, `sleep`), the debugger waits; no program
+  coroutine is scheduled meanwhile.
+- A coroutine started by the expression runs until it first blocks or
+  finishes, then is held like any other.
+- Cancellation: a `pause` request (Ctrl-C in the client) aborts the
+  evaluation by injecting an error into the scratch coroutine and
+  cancelling its blocking context.
+- Timeouts: `watch` and `hover` contexts abort after 1 s; `repl` has none.
+- Evaluation requires the world to be stopped. `evaluate` while running is
+  an error.
+
+## 12. Coroutines and iterators
+
+### 12.1 Coroutines
+
+- Each coroutine is a DAP thread; the thread id is the fiber id. Names:
+  `main`, or `co <id>: <entry function>`.
+- States: `running` (the one that hit the stop), `ready`, `blocked` (with
+  the native function it is blocked in), `exited`.
+- Every coroutine's call stack, scopes and variables are inspectable while
+  stopped, and usable as an evaluation scope.
+- `thread` events report start and exit; an exit caused by an error carries
+  the message.
+- Selecting a coroutine in the client changes which stack is shown; it does
+  not change which coroutine runs next (scheduling is not controllable).
+
+### 12.2 Generators (`ILIterator`)
+
+A generator value expands to:
+
+| Child | Meaning |
+| --- | --- |
+| `state` | `suspended at file:line`, `not started`, `running`, `finished`, `closed` |
+| `function` | The user function it came from |
+| locals | Its named locals and captured parameters, read from the iterator's own stack |
+| `defers` | Number of pending defers |
+
+Locals of a suspended generator can be modified like any others. A running
+generator's frame also appears in the call stack of the coroutine running
+it, named `<fn> (iterator)`.
+
+Native iterators show only their type and closed state.
+
+## 13. Remote API (DAP)
+
+The debuggee implements the Debug Adapter Protocol over the socket.
+Anything not listed here is unsupported and answered with an error
+response.
+
+### 13.1 Session sequence
+
+```
+client                                   debuggee
+  │ ── initialize ─────────────────────────► │
+  │ ◄───────────────── capabilities ──────── │
+  │ ── attach {token, …} ──────────────────► │   (or launch: same semantics)
+  │ ◄───────────────── success ───────────── │   wrong token: error + close
+  │ ◄───────────────── initialized (event) ─ │
+  │ ── setBreakpoints / set…Breakpoints ───► │
+  │ ── configurationDone ──────────────────► │   program starts if it was waiting
+  │ ◄───────────────── stopped (entry) ───── │   if stopOnEntry
+```
+
+`attach` / `launch` arguments:
+
+| Argument | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `token` | string | — | Required. |
+| `stopOnEntry` | bool | `false` | Stop at the first statement (only if the program has not started). |
+| `forwardOutput` | bool | `false` | Send what the program writes through the VM's stdout/stderr writers as `output` events (in addition to writing it normally). Output written directly to the file descriptors by subprocesses is not captured. |
+| `sourceReferences` | bool | `false` | Give every source a `sourceReference` so the client always fetches text from the debuggee. |
+
+`launch` exists so editors that spawn the debuggee themselves and insist on
+a launch configuration work; the program and its arguments always come from
+the debuggee's own command line.
+
+If the program is already running (`--debug-nowait`, or a re-attach), the
+sequence is the same and `configurationDone` starts nothing.
+
+### 13.2 Capabilities
+
+Supported (`true`): `supportsConfigurationDoneRequest`,
+`supportsFunctionBreakpoints`, `supportsInstructionBreakpoints`,
+`supportsDataBreakpoints`, `supportsBreakpointLocationsRequest`,
+`supportsSetVariable`, `supportsSetExpression`, `supportsEvaluateForHovers`,
+`supportsCompletionsRequest`, `supportsDisassembleRequest`,
+`supportsSteppingGranularity`, `supportsExceptionInfoRequest`,
+`supportsLoadedSourcesRequest`, `supportsDelayedStackTraceLoading`,
+`supportsTerminateRequest`, `supportTerminateDebuggee`,
+`supportsValueFormattingOptions` (hex for ints).
+
+`exceptionBreakpointFilters`: `runtime` (default on), `uncaught` (default
+on), `throw` (default off).
+
+Not supported (`false`/absent): conditional breakpoints, hit conditions, log
+points, step back, restart frame, goto targets, restart request, modules,
+read/write memory, single-thread execution requests, step-in targets.
+
+### 13.3 Requests
+
+| Request | Notes |
+| --- | --- |
+| `initialize`, `attach`, `launch`, `configurationDone` | 13.1 |
+| `disconnect`, `terminate` | Section 5 |
+| `setBreakpoints` | Source breakpoints; `column` honored; replies with bound line/column and `instructionReference` |
+| `breakpointLocations` | Statement starts in the requested range |
+| `setFunctionBreakpoints` | 9.2 |
+| `setInstructionBreakpoints` | 9.3 |
+| `setExceptionBreakpoints` | 9.4 |
+| `dataBreakpointInfo`, `setDataBreakpoints` | 9.5; `accessTypes: ["write"]`; `dataId` is opaque to the client |
+| `threads` | Coroutines |
+| `stackTrace` | Paged (`startFrame`, `levels`). Frames carry `instructionPointerReference`; native frames have no source and `presentationHint: "subtle"` |
+| `scopes`, `variables` | Section 10; `variables` is paged for lists and maps; IL Stack and Registers scopes have `presentationHint: "registers"` and are `expensive` |
+| `setVariable`, `setExpression` | 10.3 |
+| `evaluate` | Section 11; contexts `repl`, `watch`, `hover`, `clipboard`, `variables` |
+| `completions` | Names visible in the frame, members of the value left of a `.`, package symbols |
+| `continue` | Always `allThreadsContinued: true` |
+| `next`, `stepIn`, `stepOut` | `granularity`: `statement`, `line`, `instruction` |
+| `pause` | Also cancels a running evaluation |
+| `disassemble` | Below |
+| `source` | Text by `sourceReference` or by `source.path` |
+| `loadedSources` | Every compiled file with `checksums` (SHA-256) |
+| `exceptionInfo` | Message, filter id, whether catchable, raise-site stack |
+
+Handles (`variablesReference`, `frameId`) are valid until the next resume,
+as usual for DAP.
+
+**Instruction addresses.** A `memoryReference` /
+`instructionPointerReference` is a 64-bit value in hex:
+
+```
+bits 63..48  package index
+bits 47..24  function literal index within the package (24 bits, the
+             existing OpNewIter limit)
+bits 23..0   ip
+```
+
+`disassemble` returns, per instruction: address, mnemonic with decoded
+operands, `symbol` (function name at ip 0), and source location when the
+position table has an entry starting there. Operands are symbolized:
+variable names for local/arg/capture/global loads and stores, literal values
+for `LoadLiteral`, target ips for jumps, `narg`/`nret`/`expand` for calls.
+Offsets that fall outside the function yield DAP "invalid" filler
+instructions. Patched instructions are shown as the original.
+
+### 13.4 Events
+
+`initialized`, `stopped` (reasons: `entry`, `step`, `breakpoint`, `function
+breakpoint`, `instruction breakpoint`, `data breakpoint`, `exception`,
+`pause`; always `allThreadsStopped: true`; `hitBreakpointIds` filled),
+`continued`, `thread`, `breakpoint` (binding changed or watchpoint
+auto-removed), `output` (categories `stdout`, `stderr`, `console` for
+debugger notices), `exited`, `terminated`.
+
+### 13.5 Custom requests
+
+For what DAP cannot express. All are optional for a client.
+
+| Request | Purpose |
+| --- | --- |
+| `bag3l/coroutines` | Coroutine list with state, blocked-in function, entry function, top location |
+| `bag3l/functions` | Functions matching a filter: name, package, kind, source range, base address, instruction count |
+| `bag3l/functionAt` | The function containing an address or a source position (lets a client disassemble a whole function without guessing bounds) |
+| `bag3l/packages` | Packages with their imports and global names |
+| `bag3l/status` | Running/stopped, stop reason, program path and arguments, VM version, protocol version |
+
+`bag3l/status` carries a protocol version integer; the built-in client
+refuses a debuggee with a different major version.
+
+### 13.6 Using another client
+
+Example `nvim-dap` setup, to be verified and kept in this document once
+implemented:
+
+```lua
+dap.adapters.bag3l = { type = "server", host = "127.0.0.1", port = 4711 }
+dap.configurations.bag3l = {{
+  type = "bag3l", request = "attach", name = "Attach",
+  token = function() return vim.fn.inputsecret("token: ") end,
+  stopOnEntry = true, forwardOutput = true,
+}}
+```
+
+## 14. Debugger client: common behavior
+
+Shared by the TUI and line mode (`internal/debugger/client`).
+
+- **Session model.** Mirrors threads, the selected coroutine and frame,
+  breakpoints, watch expressions and sources; refreshed on every `stopped`
+  event; invalidated on resume.
+- **Sources.** Always requested from the debuggee (`sourceReferences:
+  true`) and cached by checksum, so local and remote sessions behave the
+  same.
+- **Current context.** Commands that need a frame use the selected frame of
+  the selected coroutine; a stop selects the stopping coroutine and its top
+  Bag3l frame (skipping native frames on top).
+- **Mode.** `source` or `il`. It decides what the unqualified stepping keys
+  do and which views are shown; explicit commands (`step` vs `stepi`) work
+  in either mode.
+- **Running state.** While the program runs, commands that need a stop
+  fail with a clear message; breakpoint commands, `pause`, `kill`, `detach`
+  and UI commands work.
+- **Launch-mode extras.** Captured stdout/stderr with stream tags; sending
+  lines to the debuggee's stdin; `restart` (kill, respawn with the same
+  arguments, re-apply breakpoints and watch expressions); `signal` to
+  deliver SIGINT/SIGTERM to the debuggee. Ctrl-C never reaches the debuggee
+  implicitly: it means *pause* (or cancel the running evaluation).
+- **Persistence.** Command history in `$XDG_STATE_HOME/bag3l/debug_history`.
+  Configuration in `$XDG_CONFIG_HOME/bag3l/debugger.yaml`: key bindings,
+  colors, layout, default error filters, startup commands.
+- **After exit.** The client stays open showing the exit code and output;
+  `restart` is available in launch mode.
+
+## 15. Command language
+
+One language for the TUI prompt, line mode, `--exec` and `--init` files.
+
+- Commands may be abbreviated to any unambiguous prefix; the listed short
+  forms always win.
+- An empty line repeats the previous stepping or `list` command.
+- `#` starts a comment in scripts. `;` separates commands in `--exec`.
+- `help` lists commands; `help CMD` shows usage and examples.
+- Tab completes command names, locations, file names, function names and
+  expressions (via `completions`).
+
+### Locations
+
+| Form | Meaning |
+| --- | --- |
+| `N` | Line `N` of the file being viewed |
+| `+N`, `-N` | Relative to the current line |
+| `FILE:N`, `FILE:N:C` | Line (and column) in a file; unique path suffix allowed |
+| `FUNC`, `PKG.FUNC` | Function entry |
+| `*ADDR` | IL address: hex address, or `FUNC+IP` |
+
+### Execution
+
+| Command | Short | Action |
+| --- | --- | --- |
+| `continue` | `c` | Resume |
+| `next [N]` | `n` | Step over a line, `N` times |
+| `step [N]` | `s` | Step into |
+| `finish` | `fin` | Step out; prints `$ret` |
+| `nexts`, `steps` | | Statement-granularity variants |
+| `nexti [N]` | `ni` | Step one instruction over calls |
+| `stepi [N]` | `si` | Step one instruction into calls |
+| `pause` | | Stop the program |
+| `restart` | `r` | Launch mode: restart the program |
+| `signal SIG` | | Launch mode: send a signal |
+| `kill` | | Terminate the debuggee |
+| `detach` | | Disconnect, leave the debuggee running |
+| `quit` | `q` | Launch: kill and exit. Attach: detach and exit (asks when stopped) |
+
+### Breakpoints
+
+| Command | Short | Action |
+| --- | --- | --- |
+| `break [LOC]` | `b` | Set a breakpoint (default: current line) |
+| `watch LVALUE` | | Set a data breakpoint |
+| `catch [runtime\|uncaught\|throw] [on\|off]` | | Show or change error filters |
+| `breakpoints` | `bl` | List all breakpoints and watchpoints with hit counts |
+| `delete [ID…]` | `d` | Delete (all if no id, with confirmation) |
+| `enable ID…`, `disable ID…` | | Toggle |
+| `clear LOC` | | Delete breakpoints at a location |
+
+### Stack and coroutines
+
+| Command | Short | Action |
+| --- | --- | --- |
+| `backtrace [N]` | `bt` | Call stack of the selected coroutine; `-a` for all coroutines |
+| `frame [N]` | `f` | Show or select a frame |
+| `up [N]`, `down [N]` | | Move between frames |
+| `coroutines` | `cos` | List coroutines |
+| `coroutine [ID]` | `co` | Show or select a coroutine |
+
+### Data
+
+| Command | Short | Action |
+| --- | --- | --- |
+| `print EXPR` | `p` | Evaluate and pretty-print; `-d N` limits depth, `-x` hex ints, `-r` raw string without quoting |
+| `set LVALUE = EXPR` | | Assign |
+| `whatis EXPR` | | Type of the value |
+| `display EXPR`, `undisplay [N]` | | Add/remove a watch expression (shown at every stop) |
+| `locals`, `args`, `captures` | | Scopes of the selected frame |
+| `globals [PKG]` | | Package globals |
+| `stack` | | IL operand stack of the selected frame |
+| `regs` | | Frame registers |
+
+### Code
+
+| Command | Short | Action |
+| --- | --- | --- |
+| `list [LOC]` | `l` | Show source around a location / continue listing |
+| `disassemble [FUNC\|LOC]` | `dis` | Disassemble a function (default: current), marking the current ip and breakpoints |
+| `info sources\|functions [RE]\|packages` | | Program structure |
+| `status` | | Session state |
+
+### Client
+
+| Command | Action |
+| --- | --- |
+| `mode source\|il` | Switch mode |
+| `source FILE` | Run commands from a file |
+| `stdin TEXT` | Launch mode: send a line to the debuggee |
+| `layout NAME`, `focus PANE` | TUI only |
+| `help [CMD]` | Help |
+
+## 16. TUI
+
+### 16.1 Layout
+
+Default layout, source mode:
+
+```
+┌ Source  examples/wc.b3 ──────────────────────────┬ Variables ────────────────────┐
+│   10  func count(path) {                         │ ▾ Locals                      │
+│ ● 11    var n = 0                                │     path  "notes.txt"         │
+│ ▶ 12    for line in file.lines(path) {           │     n     0                   │
+│   13      n += len(str.fields(line))             │ ▸ Captures                    │
+│   14    }                                        │ ▸ Globals                     │
+│   15    return n                                 ├ Watch ────────────────────────┤
+│   16  }                                          │   len(totals)  3              │
+│                                                  ├ Stack ────────────────────────┤
+│                                                  │ ▶ count      wc.b3:12         │
+│                                                  │   <lambda>   wc.b3:21         │
+│                                                  │   map        <native>         │
+│                                                  │   main       wc.b3:21         │
+├ Console ─────────────────────────────────────────┴───────────────────────────────┤
+│ Breakpoint 1, count (path="notes.txt") at wc.b3:11                               │
+│ (b3db) next                                                                      │
+│ (b3db) █                                                                         │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│ STOPPED step │ main │ wc.b3:12 │ source │ 127.0.0.1:4711            F1 help      │
+└──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+IL mode splits the code area and swaps Watch for the operand stack:
+
+```
+┌ Source  examples/wc.b3 ──────────────────────────┬ Variables ────────────────────┐
+│ ▶ 13      n += len(str.fields(line))             │ …                             │
+├ Disassembly  count ──────────────────────────────┼ IL Stack ─────────────────────┤
+│   wc.b3:13                                       │  5 tmp    "a b c"             │
+│   0014  LoadLocal     0        ; n               │  4 tmp    <native str.fields> │
+│   0015  LoadLiteral   3, 2     ; len             │  3 tmp    <native len>        │
+│   0016  LoadLiteral   7, 4     ; str.fields      │  2 tmp    0                   │
+│ ▶ 0017  LoadLocal     2        ; line            │  1 local  n     0             │
+│   0018  Call          1, 1                       │  0 arg    path  "notes.txt"   │
+│   0019  Call          1, 1                       ├ Stack ────────────────────────┤
+│   001a  EvalBinOp     Add                        │ …                             │
+```
+
+Panes: **Source**, **Disassembly**, **Variables** (tree: Locals, Captures,
+Globals, Registers), **Watch**, **IL Stack**, **Stack**, **Coroutines**,
+**Breakpoints**, **Output** (debuggee stdout/stderr), **Console** (command
+prompt and results). Stack/Coroutines/Breakpoints share a tabbed area;
+Console/Output share another. Predefined layouts: `default`, `il`, `wide`
+(code only + console), `data` (large variables pane). The layout adapts to
+narrow terminals by stacking; below 80×20 only code and console are shown.
+
+### 16.2 Panes
+
+**Source**
+
+- Syntax highlighting using the Bag3l lexer; line numbers.
+- Gutter: `●` breakpoint, `○` disabled, `◌` unverified, `▶` execution
+  point, `▷` the selected (non-top) frame's line. Inline breakpoints are
+  marked inside the line at their column.
+- Follows the selected frame; scrolling away does not change the frame.
+- Optional inline values: after a stop, lines of the current function show
+  the current values of variables they assign, dimmed at end of line.
+- Shows a banner when a native frame is selected ("no source: native
+  function `map`").
+
+**Disassembly**
+
+- Function listing with source lines interleaved at statement starts,
+  symbolized operands, jump targets, breakpoint and current-ip markers.
+- Follows the selected frame's function; can browse any function.
+
+**Variables / Watch / IL Stack**
+
+- Expandable tree, lazy children, paging for large collections ("… 4,900
+  more").
+- Values that changed since the previous stop are highlighted.
+- Edit in place: a prompt pre-filled with the current value; the entry is a
+  Bag3l expression.
+- Watch entries can be added, edited, removed; errors are shown inline.
+
+**Stack / Coroutines / Breakpoints**
+
+- Selecting a frame or coroutine updates every other pane.
+- Coroutines show state and top location; blocked ones show the native
+  function.
+- Breakpoints show id, kind, location, enabled state, hit count; toggling
+  and deleting in place.
+
+**Output / Console**
+
+- Output: scrollback (default 10,000 lines), stderr tinted, searchable,
+  follows the tail unless scrolled.
+- Console: command prompt with history (`↑`/`↓`, `Ctrl-r` search), Tab
+  completion, results and stop notices.
+
+**Status bar**: run state and stop reason (`STOPPED breakpoint 2`,
+`STOPPED runtime error: divide by zero`, `STOPPED watch 3: n 0 → 4`,
+`RUNNING`, `EXITED 1`), selected coroutine, location, mode, connection.
+
+### 16.3 Input model
+
+Two input states, as in vim:
+
+- **Normal**: keys act on the focused pane and trigger global actions.
+- **Command**: the console prompt has focus; entered with `:` and left with
+  `Esc`. `Enter` on an empty prompt repeats the last stepping command.
+
+Global keys (Normal state):
+
+| Key | Action |
+| --- | --- |
+| `:` | Command prompt |
+| `F5`, `c` | Continue |
+| `F10`, `n` | Step over (line in source mode, instruction in IL mode) |
+| `F11`, `s` | Step into (same rule) |
+| `Shift-F11`, `o` | Step out |
+| `Ctrl-c` | Pause / cancel evaluation |
+| `F9`, `b` | Toggle breakpoint at the cursor (source line, column-aware with a count prefix; IL address in Disassembly) |
+| `B` | Enable/disable breakpoint at the cursor |
+| `m`, `F4` | Toggle source / IL mode |
+| `K`, `J` | Frame up / down |
+| `]c`, `[c` | Next / previous coroutine |
+| `.` | Jump to the execution point |
+| `Tab`, `Shift-Tab` | Next / previous pane |
+| `Ctrl-w h/j/k/l` | Focus pane in a direction |
+| `1`…`9` | Focus pane by number |
+| `z` | Zoom the focused pane (toggle) |
+| `F1`, `?` | Help overlay listing the active bindings |
+| `Ctrl-l` | Redraw |
+| `q` | Quit (with confirmation) |
+
+Navigation in any pane:
+
+| Key | Action |
+| --- | --- |
+| `j`/`k`, `↓`/`↑` | Line down / up |
+| `h`/`l`, `←`/`→` | Scroll horizontally; collapse / expand in trees |
+| `Ctrl-d`/`Ctrl-u` | Half page |
+| `Ctrl-f`/`Ctrl-b`, `PgDn`/`PgUp` | Page |
+| `gg`, `G`, `NG` | Top, bottom, line `N` |
+| `zz` | Center the cursor line |
+| `/`, `?`, `n`, `N` | Search forward / backward, next / previous |
+
+Pane-specific:
+
+| Pane | Key | Action |
+| --- | --- | --- |
+| Source | `gf` | Open a file from the program (fuzzy picker) |
+| Source | `gd` | Go to the definition of the function under the cursor |
+| Source, Variables | `p` | Print the identifier / variable under the cursor in the console |
+| Source, Variables | `w` | Add it to Watch |
+| Variables, Watch, IL Stack | `Enter`, `Space` | Expand / collapse |
+| Variables, Watch, IL Stack | `e` | Edit value |
+| Variables | `W` | Set a data breakpoint on the entry |
+| Variables | `y` | Copy value (OSC 52) |
+| Watch | `a`, `d` | Add, delete |
+| Stack, Coroutines | `Enter` | Select |
+| Breakpoints | `Enter`, `Space`, `d` | Go to, toggle, delete |
+| Output | `i` | Type a line to the debuggee's stdin (launch mode) |
+
+Mouse (optional, on by default): click to focus and place the cursor, wheel
+to scroll, click in the gutter to toggle a breakpoint, click a tree arrow
+to expand.
+
+All bindings are remappable in `debugger.yaml`; the help overlay is
+generated from the active map.
+
+### 16.4 Behavior requirements
+
+- The UI never blocks on the network: requests are asynchronous, the panes
+  show a pending state, and stale responses (from before a resume) are
+  discarded.
+- A stop repaints within one frame of the `stopped` event with at least the
+  location; scopes and stacks fill in as they arrive.
+- While the program runs the Output pane keeps updating and navigation
+  keeps working.
+- Connection loss is shown in the status bar; the client offers reconnect
+  (attach mode) and keeps the last known state readable.
+- Colors come from the 16-color palette by default so terminal themes
+  apply; `NO_COLOR` is honored.
+
+## 17. Line mode
+
+`--no-tui`, or automatically when stdout is not a terminal.
+
+- A `(b3db) ` prompt reading commands from stdin; the same language as the
+  TUI prompt.
+- Stops print a one-line reason followed by the source line (or the
+  instruction in IL mode), then `display` expressions.
+- Debuggee output (launch mode) is interleaved, prefixed `out|` / `err|`
+  when stdout is not a terminal.
+- `--exec` / `--init` commands run first; if stdin is not a terminal and
+  the commands are exhausted, the client exits with the debuggee's exit
+  code (launch) or detaches (attach).
+- A failing command in `--exec`/`--init` aborts with exit status 3 unless
+  prefixed with `-`.
+- `--json`: every command result and every event is one JSON object per
+  line on stdout (`{"type":"stopped","reason":"breakpoint","file":…}`,
+  `{"type":"result","command":"print","value":…}`); human-readable text is
+  suppressed. This is the interface for CI and for tools driving the
+  debugger.
+
+Example:
+
+```
+$ bag3l debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt
+Breakpoint 1 at wc.b3:11 (count)
+Breakpoint 1, count (path="notes.txt") at wc.b3:11
+11	  var n = 0
+"notes.txt"
+#0  count      wc.b3:11
+#1  main       wc.b3:21
+```
+
+## 18. Performance requirements
+
+- **Flag absent.** The interpreter loop executes the same per-instruction
+  work as today: the existing atomic load of the interrupt word, nothing
+  more. `callExtFn` adds one nil check. No goroutines, sockets or
+  allocations related to debugging.
+- **Flag present, running freely** (attached or not, breakpoints set but
+  not hit): same as flag absent, plus the cost of executing `OpBreak` only
+  at breakpoint sites.
+- **Stepping / watchpoints active**: one hook call per instruction;
+  accepted.
+- **Debug info**: emitted unconditionally; compile time and memory growth
+  must be measured and reported.
+
+Verification follows the repo rule for VM performance claims: build the CLI
+before and after, and time the same scripts with both binaries — a
+call-heavy one (recursive `fib`) and a loop-heavy one — without the flag,
+and with the flag while running freely. The acceptance bar is no
+measurable regression without the flag (within run-to-run noise).
+
+## 19. Testing
+
+- **Engine tests** (`internal/debugger`): compile snippets with the
+  `internal/btesting` helpers, drive the engine in-process, assert stop
+  locations, scopes and values. One test per stepping rule in section 8
+  (native callbacks, generators, coroutine switches, step-out values) and
+  per breakpoint kind.
+- **Debug-info tests**: statement starts, variable scope ranges, synthesized
+  wrapper mapping, for every statement kind.
+- **Protocol tests** (`dapserver`): a Go DAP client over `net.Pipe`
+  covering the handshake, authentication failures, every request in 13.3,
+  re-attach, and connection loss while stopped.
+- **Eval tests**: reads and writes of locals, lifted variables, captures
+  and globals; calls; blocking calls; errors and stack overflow inside an
+  evaluation leaving the debuggee intact; cancellation.
+- **End-to-end**: line-mode transcripts (`--exec` scripts against sample
+  programs, golden output), including launch-mode output capture and
+  `--json`.
+- **TUI**: Bubble Tea's `teatest` for key handling and pane state against a
+  fake session; golden frames for the default layouts.
+- **Security**: no listener without the flag (process has no listening
+  socket); `:PORT` binds loopback only; token-file permission check.
+- Everything runs under `make test`, i.e. also with `-tags bag3ldebug`,
+  which validates stack bounds with `OpBreak` patched in.
+
+## 20. Milestones
+
+1. **Debug info and VM hooks.** Position table with columns and statement
+   flags, function/package tables, trap flag, `OpBreak`, hook interface,
+   inspection API, scheduler hold. Performance check.
+2. **Engine.** Stop/resume, safepoints, source/function/instruction
+   breakpoints, stepping at all granularities, scopes and variables,
+   coroutines.
+3. **DAP server and flags.** `--debug-listen`, token, handshake, requests
+   and events for everything in milestone 2, disassembly, sources.
+4. **Line-mode client.** `attach`, `debug` (launch), command language,
+   `--exec`/`--init`/`--json`. From here the feature is testable end to
+   end.
+5. **Evaluation and mutation.** `CompileEval`, scratch coroutine,
+   `evaluate`, `setVariable`, `setExpression`, completions, watch
+   expressions.
+6. **Error and data breakpoints**, generator inspection, `$ret`/`$error`.
+7. **TUI.**
+8. **Polish.** Configuration file, key remapping, third-party client
+   verification (nvim-dap), user documentation.
+
+## 21. Risks and open points
+
+- **Eval on a scratch coroutine** depends on `Scheduler.RunExclusive` and on
+  `m.co` being safely swappable while the stopped fiber is parked. The
+  scheduler and `VM.Block`/`StartCoroutine` save and restore `m.co` today;
+  this needs a careful review and dedicated tests (blocking evals,
+  coroutine-starting evals, cancellation).
+- **Eval package linking.** Aliasing the frame package's globals and
+  remapping "self" literal references through a dependency slot is new
+  compiler surface. If it proves awkward, the fallback is to append the
+  eval function's literals to the frame's own package at a safepoint.
+- **"Uncaught" prediction** is exact for pure Bag3l stacks and best-effort
+  when native frames sit between the raise site and a `try`.
+- **Native errors and catchability.** The pending audit in `docs/vm.md`
+  (which native errors are runtime faults) affects which filter a native
+  error falls under. The debugger classifies by the `Recoverable` flag at
+  raise time, so it follows whatever the audit decides.
+- **Watchpoint cost** is per-instruction. If it is too slow in practice,
+  the alternative is write barriers in the store opcodes and in
+  `List`/`Map` mutation paths, which is faster but touches the hot path.
+- **Launched debuggee has no TTY.** A pty-backed launch would fix
+  interactive scripts; deferred.
+- **Subcommand names** `debug` / `attach` shadow scripts with those exact
+  names as the first argument.
+- **Windows.** Unix sockets and process groups in launch mode need an
+  equivalent (loopback TCP plus token file); not designed here.
+
+## 22. Future work
+
+- Conditional breakpoints, hit-count conditions and logpoints: the engine
+  already evaluates expressions in a frame's scope; conditions run inside
+  the debuggee at the breakpoint without a client round trip.
+- Run-to-cursor, forced return, set-next-statement.
+- Reverse execution by recording.
+- TLS and multiple read-only observers.
+- Stops nested inside evaluations.
+- Pty-backed launch mode.
