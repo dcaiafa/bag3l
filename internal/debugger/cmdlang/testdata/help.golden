@@ -1,0 +1,80 @@
+Bag3l debugger commands.
+
+A command may be abbreviated to any unambiguous prefix of its name; the
+short forms listed below always win. An empty line repeats the previous
+stepping command or list. "#" starts a comment and ";" separates
+commands. In a script, a command that starts with "-" does not stop the
+script when it fails. Tab completes command names, locations, file
+names, function names and expressions. "help COMMAND" shows the usage
+and examples of one command.
+
+Execution
+  continue                  c     Resume the program.
+  next [N]                  n     Step over a line, N times.
+  step [N]                  s     Step into.
+  finish                    fin   Step out; prints $ret.
+  nexts [N]                       Statement-granularity variant of next.
+  steps [N]                       Statement-granularity variant of step.
+  nexti [N]                 ni    Step one instruction over calls.
+  stepi [N]                 si    Step one instruction into calls.
+  pause                           Stop the program.
+  restart                   r     Launch mode: restart the program.
+  signal SIG                      Launch mode: send a signal.
+  kill                            Terminate the debuggee.
+  detach                          Disconnect, leave the debuggee running.
+  quit                      q     Launch: kill, exit. Attach: detach, exit.
+
+Breakpoints
+  break [LOC]               b     Set a breakpoint (default: current line).
+  watch LVALUE                    Set a data breakpoint.
+  catch [runtime|uncaught|throw] [on|off]
+                                  Show or change error filters.
+  breakpoints               bl    List breakpoints, watchpoints and hit counts.
+  delete [ID…]              d     Delete (all if no id, with confirmation).
+  enable ID…                      Enable breakpoints.
+  disable ID…                     Disable breakpoints without deleting them.
+  clear LOC                       Delete breakpoints at a location.
+
+Stack and coroutines
+  backtrace [-a] [N]        bt    Call stack; -a for all coroutines.
+  frame [N]                 f     Show or select a frame.
+  up [N]                          Select the caller's frame.
+  down [N]                        Select the callee's frame.
+  coroutines                cos   List coroutines.
+  coroutine [ID]            co    Show or select a coroutine.
+
+Data
+  print [-d N] [-x] [-r] [--] EXPR
+                            p     Evaluate and pretty-print.
+  set LVALUE = EXPR               Assign.
+  whatis EXPR                     Type of the value.
+  display EXPR                    Show EXPR at every stop.
+  undisplay [N]                   Remove a watch expression.
+  locals                          Locals of the selected frame.
+  args                            Arguments of the selected frame.
+  captures                        Captured variables of the selected frame.
+  globals [PKG]                   Package globals.
+  stack                           IL operand stack of the selected frame.
+  regs                            Frame registers.
+
+Code
+  list [LOC]                l     Show source around LOC, or keep listing.
+  disassemble [FUNC|LOC]    dis   Disassemble a function (default: current).
+  info sources|functions [RE]|packages
+                                  Program structure.
+  status                          Session state.
+
+Client
+  mode source|il                  Switch mode.
+  source FILE                     Run commands from a file.
+  stdin TEXT                      Launch mode: send a line to the debuggee.
+  layout NAME                     TUI only: switch layout.
+  focus PANE                      TUI only: focus a pane.
+  help [CMD]                      Help.
+
+Locations (for break, clear, list and disassemble)
+  N                 Line N of the file being viewed
+  +N, -N            Relative to the current line
+  FILE:N, FILE:N:C  Line (and column) in a file; unique path suffix allowed
+  FUNC, PKG.FUNC    Function entry
+  *ADDR             IL address: hex address, or FUNC+IP
