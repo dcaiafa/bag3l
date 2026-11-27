@@ -606,7 +606,7 @@ event channel/callback. All engine tests compile snippets with
   selection, breakpoint bookkeeping across files, stale responses after a
   resume are dropped, connection loss is reported.
 
-### - [ ] T4.2 — Command language
+### - [x] T4.2 — Command language
 
 - **Deps:** none. **Parallel:** anything.
 - **Spec:** 15 (whole section).
