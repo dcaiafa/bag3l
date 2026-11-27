@@ -35,22 +35,32 @@ func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 	if *err == nil {
 		return nil
 	}
-	var rerr *RuntimeError
-	if !errors.As(*err, &rerr) {
-		rerr = &RuntimeError{
-			Err:         *err,
-			Recoverable: recoverable,
-		}
-		// A base NonRecoverableError error overrides `recoverable`.
-		var nre *NonRecoverableError
-		if errors.As(*err, &nre) {
-			rerr.Recoverable = false
-		}
-	}
+	rerr := newRuntimeError(*err, recoverable)
 	if rerr.Stack == nil {
 		rerr.Stack = vm.GetStackInfo()
 	}
 	*err = rerr
+	return rerr
+}
+
+// newRuntimeError returns the *RuntimeError for err, without capturing a stack
+// trace: err itself if it is or wraps one, otherwise a new one around err.
+// recoverable is the recoverability of a new one, except that an err that wraps
+// a *NonRecoverableError is never recoverable.
+func newRuntimeError(err error, recoverable bool) *RuntimeError {
+	var rerr *RuntimeError
+	if errors.As(err, &rerr) {
+		return rerr
+	}
+	rerr = &RuntimeError{
+		Err:         err,
+		Recoverable: recoverable,
+	}
+	// A base NonRecoverableError error overrides `recoverable`.
+	var nre *NonRecoverableError
+	if errors.As(err, &nre) {
+		rerr.Recoverable = false
+	}
 	return rerr
 }
 
