@@ -101,8 +101,14 @@ type VM struct {
 	firstErr     error
 
 	mu          sync.Mutex
-	interrupt   int32
+	interrupt   int32 // intrError | intrDebug, accessed atomically; see debug.go.
 	injectedErr error
+
+	// dbg is the attached debugger, or nil. SetDebugger sets it before Run.
+	//
+	// It must stay the last field: the interpreter loop reads co and interrupt
+	// on every instruction, and a field added before them would move them.
+	dbg Debugger
 }
 
 func NewVM(prog *Program) *VM {
@@ -144,6 +150,9 @@ func (m *VM) Run(args []Value) error {
 	co.PushContext(context.Background())
 	err := co.Reserve(len(args))
 	if err != nil {
+		if m.dbg != nil {
+			m.dbg.OnExit(m, err)
+		}
 		return err
 	}
 	copy(co.stack, args)
@@ -159,6 +168,9 @@ func (m *VM) Run(args []Value) error {
 	m.sched.Run(co.fiber)
 	m.shutdown()
 
+	if m.dbg != nil {
+		m.dbg.OnExit(m, m.firstErr)
+	}
 	return m.firstErr
 }
 
@@ -166,12 +178,18 @@ func (m *VM) newCoroutine() *coroutine {
 	co := &coroutine{}
 	co.fiber = m.sched.NewFiber(func() {
 		m.co = co
+		if m.dbg != nil {
+			m.dbg.OnCoroutineStart(m, co.fiber.ID())
+		}
 		err := m.resume()
 		if err != nil {
 			m.errLogger(err)
 		}
 		if m.firstErr == nil {
 			m.firstErr = err
+		}
+		if m.dbg != nil {
+			m.dbg.OnCoroutineExit(m, co.fiber.ID(), err)
 		}
 	})
 	co.fiber.Data = co
@@ -562,12 +580,37 @@ func (m *VM) runDefers() error {
 	return nil
 }
 
+// processInterrupt runs before every instruction. The fast path is one atomic
+// load and one compare with zero, and it must stay small enough for the
+// compiler to inline it into the interpreter loop: when it was a single
+// function it did not inline, and every instruction paid for a call. Anything
+// that makes it more expensive belongs in processInterruptSlow. A test guards
+// that it still inlines.
 func (m *VM) processInterrupt() {
-	if atomic.LoadInt32(&m.interrupt) == 0 {
-		return
+	if atomic.LoadInt32(&m.interrupt) != 0 {
+		m.processInterruptSlow()
 	}
+}
 
-	atomic.StoreInt32(&m.interrupt, 0)
+// processInterruptSlow handles the bits processInterrupt saw set. The injected
+// error is delivered first. Then, if the debug bit is set and a debugger is
+// attached, OnTrap is called, unless the delivery left an error pending for the
+// running coroutine: the loop is about to return that error instead of executing
+// the instruction, so there is nothing to trap before.
+func (m *VM) processInterruptSlow() {
+	bits := atomic.LoadInt32(&m.interrupt)
+	if bits&intrError != 0 {
+		m.takeInjectedError()
+	}
+	if bits&intrDebug != 0 && m.dbg != nil && m.co.pendingErr == nil {
+		m.dbg.OnTrap(m)
+	}
+}
+
+// takeInjectedError hands the error injected by SignalError to every coroutine.
+// It clears only intrError: intrDebug is sticky.
+func (m *VM) takeInjectedError() {
+	atomic.AndInt32(&m.interrupt, ^intrError)
 
 	var err error
 	m.mu.Lock()
@@ -585,9 +628,19 @@ func (m *VM) processInterrupt() {
 	}
 }
 
+// takeInterruptError is processInterrupt for the places where the interpreter
+// loop ends. It delivers an injected error but never traps: no instruction
+// follows, and co.ip is the stale ip of the one that just ran, so a trap would
+// report it a second time.
+func (m *VM) takeInterruptError() {
+	if atomic.LoadInt32(&m.interrupt)&intrError != 0 {
+		m.takeInjectedError()
+	}
+}
+
 func (m *VM) resumeWithoutRecovery() (err error) {
 	defer func() {
-		m.processInterrupt()
+		m.takeInterruptError()
 		if m.co.pendingErr != nil {
 			err = m.co.pendingErr
 			m.co.pendingErr = nil
@@ -1054,12 +1107,25 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 	}
 }
 
+// SignalError injects err into the running program: every coroutine surfaces it
+// at its next instruction, and every blocked coroutine is woken up so that it
+// gets there. It is safe to call from any goroutine; it is the one way into
+// the program from outside the VM (Ctrl-C, for instance).
+//
+// The error is catchable by try/catch like a thrown error, unless it is a
+// NonRecoverableError. It carries no stack trace when it is injected: the stack
+// is captured where the interpreter raises it, on the VM's goroutine, and is
+// that of the coroutine that raises it first. Capturing it here would read the
+// state of the running coroutine from the wrong goroutine.
+//
+// Only one error is kept: if several are injected before the program surfaces
+// the first, the last one wins.
 func (m *VM) SignalError(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.injectedErr = wrapRuntimeError(m, &err, true /* recoverable */)
-	atomic.StoreInt32(&m.interrupt, 1)
+	m.injectedErr = newRuntimeError(err, true /* recoverable */)
+	atomic.OrInt32(&m.interrupt, intrError)
 	m.sched.CancelBlocked()
 }
 

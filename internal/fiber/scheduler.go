@@ -34,6 +34,14 @@ type Fiber struct {
 	blockCancel context.CancelFunc
 }
 
+// ID returns the fiber's identifier. It is unique within the Scheduler that
+// created the fiber, never zero, and assigned in the order NewFiber is called,
+// so the first fiber of a scheduler has id 1. The VM reports it as the id of the
+// coroutine that runs on the fiber, and the debugger uses it as the thread id.
+func (f *Fiber) ID() uint32 {
+	return f.id
+}
+
 func (f *Fiber) expectState(state fiberState) {
 	if f.state != state {
 		panic(fmt.Sprintf("Expected state %v but it was %v", state, f.state))

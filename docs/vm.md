@@ -32,6 +32,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
+| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap` |
 | `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
@@ -559,7 +560,9 @@ one `*fiber.Fiber` which in turn owns a real goroutine. The scheduler is
 by calling `Block` or `SwitchToNew`.
 
 - `VM.Run(args)` creates the initial coroutine, starts the main function, and
-  blocks until the scheduler drains.
+  blocks until the scheduler drains, that is, until every coroutine has
+  exited. It then runs `shutdown` and returns the first error a coroutine
+  ended with.
 - `VM.StartCoroutine(callable)` creates a new coroutine and uses
   `Scheduler.SwitchToNew` to run it immediately, parking the current fiber.
 - `VM.Block(f)` is the bridge for blocking native operations. The active
@@ -572,7 +575,9 @@ Each entry point that may change which fiber is running is responsible for
 re-establishing `m.co`:
 
 - `newCoroutine`'s startup closure assigns `m.co = co` before it begins
-  executing.
+  executing. It runs on the new fiber's goroutine, and it is where the
+  debugger hooks `OnCoroutineStart` and `OnCoroutineExit` are called (see
+  "Debugger hooks" below).
 - `StartCoroutine` saves `prev := m.co`, switches, then restores
   `m.co = prev` after coming back.
 - `Block` does the same with `self := m.co`.
@@ -620,19 +625,105 @@ the fiber ends, as `Block` does.
 
 ## Interrupts and shutdown
 
+### The interrupt word
+
+`VM.interrupt` is an `int32` that the interpreter loads atomically before
+every instruction. It is a bitmask (the constants are in `debug.go`):
+
+| Bit | Set by | Meaning |
+| --- | --- | --- |
+| `intrError` | `SignalError` | An error was injected and has not been taken yet. One-shot: cleared when the error is handed to the coroutines. |
+| `intrDebug` | `SetDebugTrap(true)` | The debugger wants control before the next instruction. Sticky: only `SetDebugTrap(false)` clears it. |
+
+Zero, the common case, means "keep going". Every writer changes only its own
+bit, with an atomic OR (set) or an atomic AND with the complement (clear).
+Storing a whole word would erase the other bit: `SignalError` would drop the
+sticky debug bit, and `SetDebugTrap` would drop an error that was injected but
+not taken yet.
+
+### `SignalError`
+
 `VM.SignalError(err)` is thread-safe and is the public way to push an error
-into the running program from outside the interpreter (e.g. Ctrl-C). It
-stores the error in `m.injectedErr`, sets the `interrupt` atomic flag, and
-cancels every blocked fiber's context via `Scheduler.CancelBlocked`.
+into the running program from outside the interpreter (e.g. Ctrl-C). It wraps
+`err` with `newRuntimeError`, which applies the rule `wrapRuntimeError` uses:
+the error is recoverable, so `try`/`catch` can catch it, unless it wraps a
+`NonRecoverableError`. It stores the result in `m.injectedErr`, ORs
+`intrError` into `interrupt`, and cancels every blocked fiber's context via
+`Scheduler.CancelBlocked`. Only one injected error is kept: a second call
+before the first is taken replaces it.
 
-`resumeWithoutRecovery` calls `processInterrupt` at the top of every
-iteration and on exit. When the interrupt flag is set, the injected error is
-copied to *every* coroutine's `pendingErr` so that whichever fiber resumes
-next surfaces it.
+`SignalError` does not capture a stack trace. Doing it on the signalling
+goroutine read the running coroutine's state (`m.co`, its call stack) from
+another goroutine, a data race. The stack is captured where the interpreter
+raises the error, on the VM's goroutine (see "Stack traces"), so it is the
+stack of the coroutine that raises the error first, at the point where the
+error is delivered. If that coroutine was blocked in a native function, the
+function's frame is already gone.
 
-`VM.shutdown` runs once after `Run` returns. It sets `shuttingDown = true`
-(visible via `VM.ShuttingDown()`) and calls `Close()` on every
-`Closer` that registered itself via `RegisterCloser`. `RegisterCloser`,
+### `processInterrupt`
+
+`resumeWithoutRecovery` calls `processInterrupt` before every instruction. It
+is split in two so that the check is one atomic load and one compare with zero,
+inlined into the loop:
+
+- `processInterrupt`, the fast path: `if atomic.LoadInt32(&m.interrupt) != 0 {
+  m.processInterruptSlow() }`. When it was a single function it cost 262
+  against the inliner's budget of 80, so every instruction paid for a call. Now
+  it costs 67 (Go 1.27). `TestProcessInterruptFastPathInlines`
+  (`internal/vm/zero_cost_test.go`) compiles the package with
+  `-gcflags=-m=2` and fails if it stops being inlinable or stops being inlined,
+  so nothing may be added to it.
+- `processInterruptSlow`, out of line. It delivers `intrError` first:
+  `takeInjectedError` clears the bit and copies the injected error to *every*
+  coroutine's `pendingErr`, so that whichever fiber resumes next surfaces it.
+  Then, if `intrDebug` is set, a debugger is attached and no error is pending
+  for the running coroutine, it calls `Debugger.OnTrap`. When an error is
+  pending the loop returns it instead of executing the instruction, so there is
+  nothing to trap before.
+
+The loop's `defer`, which runs whenever the loop ends, calls
+`takeInterruptError` instead, which only delivers an error. No instruction
+follows, and `co.ip` is still the ip of the instruction that just ran, so a trap
+there would report that instruction a second time, at the end of every call.
+
+### Debugger hooks
+
+`debug.go` declares the `Debugger` interface that the debugger engine
+implements, `VM.SetDebugger(d)` (call it before `Run`; nil detaches) and
+`VM.SetDebugTrap(on)` (any goroutine, any time). `VM.dbg` is `nil` without a
+debugger, and every hook call is behind a `m.dbg != nil` check. `dbg` is the
+last field of `VM`, so that `co` and `interrupt`, which the loop reads on every
+instruction, keep their offsets; a test checks it.
+
+A hook is called synchronously on the goroutine that was running the VM, and
+the VM goes on when it returns, so a hook stops the world by not returning.
+Hooks never run concurrently with each other.
+
+| Hook | Called | On |
+| --- | --- | --- |
+| `OnTrap(m)` | Before the instruction at `co.ip`, once per instruction while `intrDebug` is set. Not when an injected error is about to be delivered, and not where the loop ends. The hook can clear the bit. | The running coroutine's fiber |
+| `OnCoroutineStart(m, id)` | Once per coroutine, the main one included, from `newCoroutine`'s startup closure: `m.co` is the coroutine and it has run no instruction. A coroutine started by `StartCoroutine` runs at once, so this is before its starter continues. | The coroutine's fiber |
+| `OnCoroutineExit(m, id, err)` | Once per coroutine that started, when its function has finished: all frames are gone and the error is logged. `err` is the error it ended with, nil if none. | The coroutine's fiber |
+| `OnExit(m, err)` | Once per `Run`, as the last thing before it returns: every coroutine has exited and `shutdown` has run. `err` is what `Run` returns, the first error a coroutine ended with. `m.co` is stale. Also called when `Run` fails before it starts (more arguments than an operand stack holds), with that error: no coroutine started and `shutdown` did not run. | The goroutine that called `Run`, which is no fiber's |
+| `OnBreak`, `OnError`, `OnNativeCall` | Declared, not called yet. | |
+
+`id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
+debugger's thread id: positive, unique, never reused, not necessarily
+consecutive. The main coroutine is 1. A coroutine that cannot start (the
+callable of `co.start` is not a function) still takes an id.
+
+After a stop in `OnTrap`, an error injected while the world was stopped is
+delivered at the next boundary, so the instruction the trap was before runs
+first. If that instruction blocks in a native function, the error does not
+interrupt it: `SignalError` cancels the fibers that are blocked when it is
+called, and this one was not. (The window is a single instruction when no
+debugger is stopped.)
+
+### Shutdown
+
+`VM.shutdown` runs once after the scheduler has drained in `Run`. It sets
+`shuttingDown = true` (visible via `VM.ShuttingDown()`) and calls `Close()` on
+every `Closer` that registered itself via `RegisterCloser`. `RegisterCloser`,
 `UnregisterCloser`, and `shutdown`'s iteration over the closer set are all
 guarded by `VM.mu`; `shutdown` snapshots the set under the lock and calls
 `Close()` outside it, so a `Close` that re-enters `UnregisterCloser` does not
@@ -646,7 +737,10 @@ records. For Bag3l frames, the source file/line is reconstructed by
 entry with `ip <= currentIp` (none if `ip` is before the first entry or the
 function has no entries). `wrapRuntimeError` captures a stack trace the first
 time a runtime error is wrapped and reuses it on every re-wrap so the trace
-reflects the throw site, not propagation sites.
+reflects the throw site, not propagation sites. An error injected by
+`SignalError` has no stack until then: the interpreter captures it when it
+raises the error, so the trace shows where the interrupted coroutine was when
+the error was delivered (see "Interrupts and shutdown").
 
 `RuntimeError.Error()` prints at most 20 frames; for deeper stacks (runaway
 recursion) it keeps the innermost and outermost 10 and reports how many were

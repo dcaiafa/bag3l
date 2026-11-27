@@ -9,6 +9,24 @@ func (f *Fn) NameForTest() string {
 	return f.pkg.Literals[f.name].(String).String()
 }
 
+// CurrentCoroutineIDForTest returns the id of the running coroutine: the id
+// that Debugger.OnCoroutineStart and OnCoroutineExit report for it. Call it
+// from a Debugger hook or from a native function.
+func (m *VM) CurrentCoroutineIDForTest() uint32 {
+	return m.co.fiber.ID()
+}
+
+// CurrentFnForTest returns the function the running coroutine is executing and
+// the ip of its next instruction. Called from OnTrap, that is the instruction
+// about to execute. fn is nil if the coroutine has no Bag3l frame, which is the
+// case in OnCoroutineExit.
+func (m *VM) CurrentFnForTest() (fn *Fn, ip int) {
+	if m.co.frame == nil {
+		return nil, m.co.ip
+	}
+	return m.co.frame.fn, m.co.ip
+}
+
 // InstrForTest is an exported view of an Instr.
 type InstrForTest struct {
 	Op  OpCode
