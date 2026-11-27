@@ -393,8 +393,30 @@ becomes a bitmask:
 | `intrDebug` | The debugger wants control before the next instruction. Sticky: stays set while stepping, while a pause or safepoint is requested, and while any watchpoint is active. |
 
 `processInterrupt` clears only `intrError`. When `intrDebug` is set it calls
-`m.dbg.OnTrap()` before the instruction at `co.ip` executes. The fast path is
-unchanged: one atomic load and one compare with zero.
+`m.dbg.OnTrap()` before the instruction at `co.ip` executes. The fast path
+is one atomic load and one compare with zero.
+
+Details settled by spike S2 (`docs/debugger_notes/S2.md`):
+
+- `processInterrupt` is split into a fast path small enough to inline into
+  the interpreter loop and an out-of-line slow path. Before the debugger it
+  did not inline, so every instruction paid a call; the split is a net
+  speed-up and a test guards that the fast path keeps inlining.
+- Every writer preserves the other bit: `SignalError` sets `intrError`
+  with an atomic OR, the error path clears it with an atomic AND, and
+  `SetDebugTrap` uses the same pair for `intrDebug`.
+- An injected error is delivered first; `OnTrap` is skipped when that left
+  an error pending for the running coroutine (the loop returns the error
+  instead of executing the instruction) and when no debugger is set.
+- The interrupt check that `resumeWithoutRecovery` runs on its exit paths
+  only delivers errors. No instruction follows there, so it never traps.
+- The trap is taken before the fetch. A stop in `OnTrap` at an ip that
+  holds `OpBreak` is followed on resume by `OnBreak` for the same ip, so
+  the engine keeps a skip-once mark per (coroutine, ip) to avoid reporting
+  a step stop and then a breakpoint hit for one instruction.
+- `SignalError` no longer captures a stack trace on the signalling
+  goroutine (a data race that predates the debugger); the stack is filled
+  in at the raise site on the VM's goroutine.
 
 ### 7.2 `OpBreak`
 
@@ -403,7 +425,9 @@ saves `fn.instrs[ip]` in the engine's table and overwrites its opcode with
 `OpBreak`. The interpreter's `case OpBreak` calls `m.dbg.OnBreak()`, which
 returns the original instruction; the loop then dispatches that instruction
 without re-fetching, so resuming from a breakpoint needs no single-step
-dance and an unpatched program never checks for breakpoints.
+dance and an unpatched program never checks for breakpoints. The dispatch
+is a `goto` to a label placed before the opcode `switch` (the shape chosen
+by spike S2). `OnBreak` must never return `OpBreak`.
 
 Per the repo convention this touches the `OpCode` enum, the interpreter
 loop, and `computeMaxStack` (which must panic on `OpBreak`: patching happens
