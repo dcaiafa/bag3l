@@ -242,7 +242,7 @@ Two chains run in parallel: compiler side `T1.1 → T1.2 → T1.3`, VM side
 `internal/vm/vm.go` between the chains are expected and are the tech lead's
 to resolve.
 
-### - [ ] T1.1 — Position table with columns and statement starts
+### - [x] T1.1 — Position table with columns and statement starts
 
 - **Deps:** S4. **Parallel:** T1.4, T1.8.
 - **Spec:** 6.1.

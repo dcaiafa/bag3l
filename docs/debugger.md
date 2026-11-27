@@ -261,8 +261,10 @@ type Location struct {
 
 - A new entry is appended when file or line changes, or when the
   instruction is a statement start (two adjacent statement starts on one
-  line each get an entry). Column is recorded for statement starts; it is a
-  1-based byte offset.
+  line each get an entry), and for the instruction after a statement start,
+  so an entry flagged `stmt` covers exactly one instruction and the entry
+  covering any ip says whether that ip is a statement start. Column is
+  recorded for statement starts; it is a 1-based byte offset.
 - `Emitter` gets `MarkStmt(pos)`, called by the statement nodes listed in
   `docs/debugger_notes/S4.md` section 2.3 at the start of their Emit pass
   (`IfSection` rather than `IfStmt`, `VarDeclInit` rather than
@@ -277,8 +279,7 @@ type Location struct {
   `next` call of its continue block (N+1 stops on the `for` line).
 - Statement starts are the only places source-level stepping stops and the
   only places source breakpoints bind.
-- `getLocation` switches to binary search (already listed as a quirk in
-  `docs/vm.md`).
+- `getLocation` uses binary search.
 
 ### 6.2 Function table
 
