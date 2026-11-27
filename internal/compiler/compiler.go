@@ -21,6 +21,7 @@ type Compiler struct {
 	fs              fs.FS
 	packageResolver *mod.PackageResolver
 	errLogger       *errlogger.ErrLoggerWrapper
+	retainSources   bool
 }
 
 func New() *Compiler {
@@ -37,6 +38,14 @@ func New() *Compiler {
 
 func (c *Compiler) SetFS(fs fs.FS) {
 	c.fs = fs
+}
+
+// SetRetainSources makes the compiler keep the text of the source files it
+// compiles in the debug table of their package (vm.SourceInfo), the `<inline>`
+// pseudo-file of `-c` included. Without it only the path and the SHA-256 of each
+// file are recorded. It applies to the packages compiled after the call.
+func (c *Compiler) SetRetainSources(retain bool) {
+	c.retainSources = retain
 }
 
 func (c *Compiler) RegisterBuiltins(pkgName string, exports export.Exports) {
@@ -86,6 +95,7 @@ func (c *Compiler) Compile(programFile string) (*vm.Program, error) {
 		ProgramPath:   programFile,
 		ErrLogger:     c.errLogger,
 		FS:            c.fs,
+		RetainSources: c.retainSources,
 	}
 
 	pkg, err := pkgCompiler.Compile()
@@ -127,6 +137,7 @@ func (c *Compiler) compilePackage(packageName string) (*vm.CompiledPackage, erro
 		PackagePath:   packageInfo.Path,
 		ErrLogger:     c.errLogger,
 		FS:            c.fs,
+		RetainSources: c.retainSources,
 	}
 
 	pkg, err := pkgCompiler.Compile()

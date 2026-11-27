@@ -18,7 +18,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `emitter.go` | `Emitter` used by the compiler to produce bytecode |
 | `stack_depth.go` | `computeMaxStack` — static operand-stack bound per `Fn` |
 | `stack_debug_on.go` / `stack_debug_off.go` | `debugStackCheck` build-tag switch |
-| `program.go` | `Program` and `CompiledPackage` containers |
+| `program.go` | `Program` and `CompiledPackage` containers, and the accessors that walk them (`MainFn`, `Fns`) |
 | `fn.go` | `Fn` — a compiled Bag3l function (bytecode + literals + metadata) |
 | `closure.go` | `Closure` — `Fn` bound to a captured environment |
 | `native_fn.go` | `NativeFn` — Go function exposed as a `Callable` value |
@@ -31,6 +31,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
+| `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
@@ -52,6 +53,17 @@ A `CompiledPackage` carries everything needed to execute and link a package:
 - `params` — declared script parameters (`@param`) used by `SetParam`.
 - `MainFnNdx` — index in `Literals` of the package's top-level function.
 - `Metadata` — `@info` / `@param` / `@flag` annotations consumed by the CLI.
+- `debug` — the package debug table: what a debugger needs to name the package's
+  globals and imports and to show its source. Written by the emitter, exposed as
+  a copy by `(*CompiledPackage).DebugInfo()`, and never read by the interpreter.
+  See "Package debug table" below.
+
+To walk a program from outside the package, `Program.Packages` lists the
+packages in compilation order, the main one last (`MainPackageIndex()`); `MainFn()` is the
+function the VM starts with, `$main` of the main package; and
+`(*CompiledPackage).Fns()` lists the package's functions, nested ones included,
+with their literal index. `CompiledPackage.Name` is the import path (`//sub`
+expands to `<module>/sub`), and `Deps` the packages it can reach.
 
 A `Fn` holds:
 
@@ -692,6 +704,50 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
   identifier can, so they are left out of `Locals` and only counted in
   `NumLocals`.
 
+## Package debug table
+
+Each `CompiledPackage` also records what a debugger needs to resolve names and
+show source. `(*CompiledPackage).DebugInfo()` returns a copy as a `PkgDebugInfo`
+(types in `pkgdebuginfo.go`, whose doc comments define each field):
+
+- `Globals` — the named globals, sorted by index, with where each is declared.
+  `!param` / `!flag` parameters are globals; the blank identifier `_` is not (it
+  has no slot). In a script without `func main` the compiler wraps the whole
+  script in a synthesized `main`, so the script's variables are locals of `main`
+  and its functions are closures of `main`: such a package has no globals other
+  than the parameters it declares.
+- `Functions` — package-level function name to literal index. It is
+  `CompiledPackage.Symbols`, copied, and includes `$init`, `$main` and the
+  synthesized `main` of a script; functions nested in other functions are not in
+  it. For a builtin package it is the list of its exports. A builtin package has
+  nothing else: no globals, imports or sources.
+- `PkgImports`, `FileImports` — imports are scoped, and both map a name to an
+  index into `Deps`. An `import` statement is in scope in its own file only (two
+  files of a package can bind one alias to different packages), so `FileImports`
+  is keyed by file, by the name the position table records, and has an entry for
+  every file. The main package's automatic imports, one per builtin package
+  (`$global` included), are in scope in every file and are in `PkgImports`. Past
+  a function's own variables, the compiler looks a name up in the file's
+  imports, then in the package scope (globals, functions and `PkgImports`), then
+  in `$global`. The file an instruction belongs to comes from the position
+  table, not from the function's `DeclPos`: `$init` runs the initializers of
+  every file of the package.
+- `Sources` — the files compiled into the package, in compilation order. `Path`
+  is exactly the name the compiler was given, which is also the file name in
+  positions: the program path verbatim, `<inline>` for `-c`, the package
+  directory joined with the file name for an imported package. `SHA256` is the
+  hash of the file's bytes and is always there. `Text` is there, and `HasText`
+  set, only when `Compiler.SetRetainSources(true)` was called, which both
+  `packageCompiler` construction sites in `compiler.go` pass on.
+
+The compiler records the table once the passes are over, in
+`packageCompiler.describePackage`: it reads the globals and automatic imports
+from the package scope and the imports of each file from the scope of its unit,
+and hands them to the `Emitter` (`DeclareGlobal`, `DeclarePackageImport`,
+`DeclareFileImport`, `AddSource`). No AST node takes part, and nothing is emitted:
+the instructions and literals of a package are the same with and without the
+table.
+
 ## Compilation entry points
 
 The compiler talks to the runtime only through `Emitter`:
@@ -712,6 +768,9 @@ The compiler talks to the runtime only through `Emitter`:
   `EndBlock`, `DeclareLocal` — record the debug table of the current `Fn`
   (see "Function debug table"). They note the instruction count at the time of
   the call, so they must be called in emission order.
+- `DeclareGlobal`, `DeclareFileImport`, `DeclarePackageImport`, `AddSource` —
+  record the package debug table (see "Package debug table"). Unlike the
+  function table they are not tied to a function being emitted.
 - `AddLiteral` — append to the package's literal pool, deduplicating strings.
 - `SetGlobalCount`, `AddGlobalParam` — declare the package's global slots
   and named parameters.
@@ -720,6 +779,10 @@ The compiler talks to the runtime only through `Emitter`:
 The resulting `Program` carries one `CompiledPackage` per imported module
 plus the main package. `VM.NewVM` allocates per-package `globals` slices
 before `Run` begins.
+
+`compiler.Compiler` is configured with `SetFS` (the file system the sources are
+read from) and `SetRetainSources` (keep the text of the sources in the package
+debug table; off by default).
 
 ## Bugs and quirks
 
@@ -787,3 +850,16 @@ candidates for fixing rather than as contracts to rely on.
 - `ILIterator.iterNRet` (declared yield arity) vs. the `nret` requested by the
   caller (passed into `iterNext` at the call site) are tracked separately and
   no opcode enforces consistency between them.
+
+- `CompiledPackage.Index` is set by the compiler for source packages only: every
+  builtin package has `Index` 0. The position in `Program.Packages` is the
+  reliable package index.
+
+- The `Deps` of a package that is not the main one come out in a different order
+  on every compilation: `packageCompiler.processImports` builds them by ranging
+  over a map. Only the main package has a stable `Deps` (the package itself, then
+  every package compiled before it in compilation order, so `Deps[k]` is
+  `Packages[k-1]`). Dependency indices (the operand of `OpLoadLiteral`, the
+  values of the import tables of the package debug table) are therefore only
+  meaningful together with that package's `Deps`: compare packages by
+  `Deps[i].Name`, never by index, across compilations.

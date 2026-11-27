@@ -26,6 +26,12 @@ func NewImport(pkg *vm.CompiledPackage, pkgIndex int) *Import {
 	}
 }
 
+// Index is the index of the imported package in the importing package's
+// dependency list (vm.CompiledPackage.Deps).
+func (i *Import) Index() int {
+	return i.index
+}
+
 func (i *Import) GetSymbol(name string) Symbol {
 	sym := i.symbols[name]
 	if sym != nil {
