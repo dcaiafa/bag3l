@@ -135,7 +135,7 @@ language) has no dependencies and can fill a free slot at any time.
   of the baseline (state the noise you measured; a slowdown above 2% on
   either script fails the gate).
 
-### - [ ] S3 — Compiling an expression in a frame's scope
+### - [x] S3 — Compiling an expression in a frame's scope
 
 - **Deps:** none. **Parallel:** S1 S2 S4 S5 S6.
 - **Spec:** 11.1, 11.2, 21 (second bullet).
