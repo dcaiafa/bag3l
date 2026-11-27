@@ -193,7 +193,7 @@ language) has no dependencies and can fill a free slot at any time.
 - **Gate:** none of the findings invalidate spec section 6. If slots are
   reused, or statements cannot be identified, stop.
 
-### - [ ] S5 — `go-dap` evaluation
+### - [x] S5 — `go-dap` evaluation
 
 - **Deps:** none. **Parallel:** any.
 - **Spec:** 5, 13.
