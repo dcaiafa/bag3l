@@ -10,7 +10,7 @@ Section references such as "spec 7.2" point into `docs/debugger.md`.
 ### Rules for the tech lead
 
 - **Baseline.** Before the first task, record the current commit here:
-  `Baseline commit: <fill in>`. Performance evaluations compare against a
+  `Baseline commit: dc90a1326ce8fe41a0fb2a7595d846f93e3d2d73`. Performance evaluations compare against a
   binary built from it.
 - **Order.** Tasks list their dependencies (`Deps`). A task may start when
   all of its dependencies are merged. `Parallel` names the tasks it may run
