@@ -1,5 +1,9 @@
 package vm
 
+import (
+	"github.com/dcaiafa/bag3l/internal/token"
+)
+
 type Fn struct {
 	pkg       *CompiledPackage
 	name      int
@@ -8,6 +12,15 @@ type Fn struct {
 	minArgs   int
 	// maxStack is the peak operand-stack depth above the frame's locals.
 	maxStack int
+
+	// stmtPending and stmtPos are emitter state, meaningful only while the
+	// function is being emitted: the statement start recorded by
+	// Emitter.MarkStmt that the next instruction emitted into this function
+	// will carry. They are per function, not per emitter, because a statement
+	// can contain a function literal that is emitted before the statement's own
+	// first instruction.
+	stmtPending bool
+	stmtPos     token.Pos
 }
 
 func (f *Fn) Type() string   { return "Func" }

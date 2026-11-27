@@ -25,6 +25,10 @@ func (s *YieldStmt) RunPass(ctx *Context, pass Pass) {
 		fn.SetIterNRet(len(s.Values))
 	}
 
+	if pass == Emit {
+		ctx.Emitter().MarkStmt(s.Pos())
+	}
+
 	ctx.RunPassChild(s, s.Values, pass)
 
 	if pass == Emit {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -1128,21 +1129,18 @@ func (m *VM) GetFrameInfo(crumb FrameCrumb) FrameInfo {
 	}
 }
 
+// getLocation returns the position table entry that covers ip: the last entry
+// that starts at or before it. It returns nil if the function has no entries or
+// if ip is before the first one. The latter cannot happen for a valid ip of a
+// compiled function, whose first entry is at ip 0.
 func (m *VM) getLocation(fn *Fn, ip int) *Location {
 	locs := fn.locations
-	if len(fn.locations) == 0 {
+	// Find the first entry that starts after ip. The entries are sorted by ip.
+	i := sort.Search(len(locs), func(i int) bool { return locs[i].ip > ip })
+	if i == 0 {
 		return nil
 	}
-	for i := range locs {
-		if locs[i].ip > ip {
-			if i == 0 {
-				return nil
-			}
-			return &locs[i-1]
-		}
-	}
-
-	return &locs[len(fn.locations)-1]
+	return &locs[i-1]
 }
 
 func (m *VM) shutdown() {

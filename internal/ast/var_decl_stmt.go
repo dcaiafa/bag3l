@@ -101,6 +101,10 @@ func (v *VarDeclInit) RunPass(ctx *Context, pass Pass) {
 	emitter := ctx.Emitter()
 
 	if pass == Emit {
+		// The statement start is the first instruction emitted below. If none is
+		// (a plain `var x`), the mark is cancelled at the end of the block.
+		emitter.MarkStmt(v.Pos())
+
 		for _, sym := range v.Syms {
 			// A nil slot is the blank identifier `_`; there is nothing to init.
 			if sym == nil {

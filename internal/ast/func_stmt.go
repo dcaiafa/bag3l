@@ -45,6 +45,9 @@ func (s *FuncStmt) RunPass(ctx *Context, pass Pass) {
 
 	case Emit:
 		if localSym, ok := s.sym.(*symbol.LocalVarSymbol); ok {
+			// Only a nested function is a statement. A package-level function is a
+			// declaration that emits nothing into any function.
+			ctx.Emitter().MarkStmt(s.Pos())
 			emitVariableInit(ctx, s.Pos(), localSym)
 		}
 	}

@@ -6,6 +6,8 @@ type BreakStmt struct {
 
 func (s *BreakStmt) RunPass(ctx *Context, pass Pass) {
 	if pass == Emit {
+		ctx.Emitter().MarkStmt(s.Pos())
+
 		var breaker BreakContinueEmitter
 	Loop:
 		for i := 0; i < ctx.Len(); i++ {

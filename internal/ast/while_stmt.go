@@ -21,5 +21,11 @@ func (s *WhileStmt) RunPass(ctx *Context, pass Pass) {
 		s.Block = nil
 	}
 
+	if pass == Emit {
+		// The statement start is the first instruction of the predicate, which is
+		// where the loop jumps back to, so it is reached on every iteration.
+		ctx.Emitter().MarkStmt(s.Pos())
+	}
+
 	ctx.RunPassChild(s, s.loop, pass)
 }
