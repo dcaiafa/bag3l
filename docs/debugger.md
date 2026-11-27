@@ -259,10 +259,22 @@ type Location struct {
 }
 ```
 
-- A new entry is appended when file, line, **or** `stmt` changes. Column is
-  recorded for statement starts.
-- `Emitter` gets `MarkStmt(pos)`; every statement node calls it at the start
-  of its Emit pass. The next emitted instruction is flagged `stmt`.
+- A new entry is appended when file or line changes, or when the
+  instruction is a statement start (two adjacent statement starts on one
+  line each get an entry). Column is recorded for statement starts; it is a
+  1-based byte offset.
+- `Emitter` gets `MarkStmt(pos)`, called by the statement nodes listed in
+  `docs/debugger_notes/S4.md` section 2.3 at the start of their Emit pass
+  (`IfSection` rather than `IfStmt`, `VarDeclInit` rather than
+  `VarDeclStmt`, `ForStmt` through its rewrite; a package-level `FuncStmt`
+  is not a statement). The next instruction emitted **in the same `Fn`** is
+  flagged `stmt`, and its entry takes file, line and column from the mark,
+  not from the instruction. A zero position (synthesized statement) and the
+  end of every `StmtBlock` cancel a pending mark. A statement that emits no
+  instruction (`var x` without initializer) has no statement start.
+- Loop headers: `while` has a statement start at the first instruction of
+  its predicate (hit every iteration); `for` has one on entry and one at the
+  `next` call of its continue block (N+1 stops on the `for` line).
 - Statement starts are the only places source-level stepping stops and the
   only places source breakpoints bind.
 - `getLocation` switches to binary search (already listed as a quirk in
@@ -282,29 +294,53 @@ Per `Fn`:
 | `locals` | `[]{name, slot, lifted, declPos, scopeStart, scopeEnd}` — `scopeStart` is the ip after the variable's initialization; `scopeEnd` is the end of the enclosing block. |
 | `captures` | `[]{name, index, origin}` — `origin` says whether the captured variable is a parameter or local of the user-visible enclosing function. |
 
+Notes from the S4 survey (`docs/debugger_notes/S4.md`):
+
+- `kind`: `$init` / `$main` are `pkgMain`; the synthesized `main` of a
+  simple script is `func`, and that script's top-level functions are
+  `closure`s of it; lambdas and nested functions are `closure`.
+- `endPos` is the position of the function's closing token, recorded on
+  `ast.Func` by the parser (no node had an end position before).
+- `locals` ranges are half-open ip ranges `[scopeStart, scopeEnd)`. A
+  variable declared by the last statement of a block has an empty range;
+  the outermost block ends before the implicit return.
+- `captures.origin` is `(param | local | capture, index)` relative to
+  `parent` and can itself be a capture (a `defer` inside a generator, a
+  lambda inside a thunk); consumers follow the chain through wrapper
+  functions to reach the user-visible function. A parameter the body never
+  references is not captured, so it is not visible inside an `iterBody`.
+
 Facts this relies on (true today, must stay true or the table must change):
 local slots are never reused within a function, so a slot maps to at most
-one named variable; compiler temporaries (list/map literal builders, catch
-variables' internals) get slots without names and are shown only in IL
-views as `$local<N>`.
+one named variable; compiler temporaries (list/map literal builders, `for`
+loop internals) have `$`-prefixed names (`$arr`, `$obj`, `$iter`, `$ok`,
+`$e`), which no user identifier can have. They are left out of the table
+and shown only in IL views as `$local<N>`.
 
 `iterBody` and `deferThunk` functions are compiler-synthesized wrappers
 (`Func.RunPass` rewrites a yielding function into an outer function
 returning an inner iterator body; `defer` wraps its statement). Their
 captures with `origin` in the wrapped function are presented to the user as
-ordinary parameters/locals, and their frames are named after the user's
-function (`gen (iterator)`, `f (defer)`).
+ordinary parameters/locals. Their `Fn` names stay `$anon` / `$defer`; the
+frame names shown to the user (`gen (iterator)`, `f (defer)`) are derived
+from `kind` and `parent`.
 
 ### 6.3 Package table
 
 Per `CompiledPackage`:
 
 - `globals`: `[]{name, index, declPos}`.
-- `functions`: name → literal index (already available as `Symbols` for
-  builtins; added for source packages).
-- `imports`: local name → index into `Deps`.
+- `functions`: name → literal index (already available as `Symbols`, for
+  source packages too, including `$init` and `$main`; a typed accessor is
+  added).
+- `imports`: local name → index into `Deps`. Explicit imports are scoped to
+  a file, so each entry also records its file; automatic imports are
+  package-wide.
 - `sources`: `[]{path, sha256, text}` for every file compiled into the
-  package, including the `<inline>` pseudo-file of `-c`.
+  package, including the `<inline>` pseudo-file of `-c`. `path` is exactly
+  what the compiler was given (the CLI argument verbatim, a joined module
+  path for imported packages), so it is usually relative to the working
+  directory at compile time.
 
 Source text is retained **only when the debugger is enabled** (the compiler
 gets a `RetainSources` option set by `cmd/bag3l` when `--debug-listen` is
@@ -439,13 +475,16 @@ Details:
 - **Depth** is `len(co.callStack)`.
 - **Line** granularity additionally requires the `(file, line)` to differ
   from the starting one or the depth to be lower; **statement** granularity
-  stops at the next statement start even on the same line.
+  stops at the next statement start even on the same line. Lines are
+  compared only at statement starts, which always have a real position
+  (instructions of synthesized code can map to an empty position).
 - Stepping never stops inside native frames. Step-into over a native call
   that calls back into Bag3l code (`map(xs, fn)`, a pipeline stage) stops at
   the first statement of the callback. Step-over skips it.
 - Generators: step-over a `for x in gen()` header skips the generator body
-  (it runs at a deeper depth); step-into stops inside the body at its resume
-  point.
+  (it runs at a deeper depth); step-into stops inside the body at the first
+  statement start reached after its resume point (the resume ip itself need
+  not be a statement start).
 - A step belongs to one coroutine. Other coroutines run freely while the
   step is in progress; if one of them hits a breakpoint the step is
   cancelled and that stop is reported.
@@ -490,7 +529,10 @@ condition).
   `print`.
 - Bag3l functions: binds to the first statement start after
   `OpInitCallFrame`, so parameters are padded and readable. For a generator
-  it binds to the outer function (the call), not each resume.
+  it binds to the outer function (the call), not each resume. A function
+  with no statement start (empty body, declarations only, the outer
+  function of a generator) binds to the first instruction after
+  `OpInitCallFrame`.
 - Native functions: stop in `OnNativeCall` with the native frame on top;
   its arguments are shown as `arg0…argN`.
 - Anonymous closures cannot be named; use a source breakpoint.
@@ -766,6 +808,10 @@ read/write memory, single-thread execution requests, step-in targets.
 
 Handles (`variablesReference`, `frameId`) are valid until the next resume,
 as usual for DAP.
+
+Columns in the position table are byte offsets. The DAP layer converts
+them to and from the client's column unit (UTF-16 code units by default)
+using the retained source text.
 
 **Instruction addresses.** A `memoryReference` /
 `instructionPointerReference` is a 64-bit value in hex:
