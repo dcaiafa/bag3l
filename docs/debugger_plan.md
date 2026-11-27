@@ -166,7 +166,7 @@ language) has no dependencies and can fill a free slot at any time.
   writes all three variable kinds, and needs no change to how ordinary
   programs are compiled beyond retaining symbol tables.
 
-### - [ ] S4 — AST survey for debug information
+### - [x] S4 — AST survey for debug information
 
 - **Deps:** none. **Parallel:** S1 S2 S3 S5 S6.
 - **Spec:** 6.1, 6.2, 6.3.
