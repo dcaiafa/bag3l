@@ -442,11 +442,28 @@ debugger exploits that.
 
 `fiber.Scheduler` gains:
 
-- `Hold()` / `Release()`: while held, the scheduler does not make any
-  program fiber active. Fibers that finish a blocking operation queue as
-  ready and wait.
-- `RunExclusive(fn)`: while held, run `fn` as the logically active fiber on
-  a debugger-owned fiber (used by eval; see section 11).
+- `Hold() (idle <-chan struct{})` / `Release()`: while held, the scheduler
+  does not dispatch any program fiber. Fibers that finish a blocking
+  operation queue as ready and wait. `Hold` never waits and nests (a stop
+  and a safepoint can overlap). The returned channel is closed when the
+  scheduler is held and no fiber is active; a pause is `Hold()`, set
+  `intrDebug`, then wait for either the hook to park or `idle`. A fiber
+  started directly by the active fiber (`SwitchToNew`) is not a dispatch
+  and still starts at once; `intrDebug` stops it at its first instruction.
+  `Release` without a matching `Hold` panics.
+- `RunExclusive(f *Fiber) (ran bool)`: while held and the world is stopped,
+  run the debugger-owned fiber `f` as the logically active fiber (used by
+  eval; see section 11). `f` may block and may start fibers. It returns
+  `false` without running `f` when the scheduler's `Run` is not live (the
+  program has exited). Calling it while the active fiber is executing
+  rather than parked is a caller error the scheduler cannot detect.
+  Releasing the last hold while it runs panics, so the engine must cancel
+  and await an evaluation before resuming.
+
+The exact invariants are in `docs/debugger_notes/S1.md` section 3. A hold
+taken before `Run` starts does not delay the first fiber: the pre-start
+gate is a trap at the first instruction, which also guarantees `Run` is
+live whenever the world is stopped.
 
 **The world is stopped** when the scheduler is held and either the active
 fiber is parked inside a debugger hook, or no fiber is active (every
@@ -466,6 +483,9 @@ Consequences to document for users:
   Wall-clock timeouts can therefore expire during a stop.
 - A pause requested while every coroutine is blocked takes effect
   immediately; the reported coroutine is blocked inside a native frame.
+- Resume order: after a stop in a hook the parked coroutine continues
+  first; after an idle stop, coroutines continue in the order their
+  blocking operations completed.
 
 ## 8. Execution control
 
@@ -717,10 +737,19 @@ Rules during an evaluation:
 - If the expression blocks (I/O, `sleep`), the debugger waits; no program
   coroutine is scheduled meanwhile.
 - A coroutine started by the expression runs until it first blocks or
-  finishes, then is held like any other.
+  finishes, then is held like any other. It belongs to the program: it
+  does not inherit the evaluation's cancellation or deadline.
 - Cancellation: a `pause` request (Ctrl-C in the client) aborts the
-  evaluation by injecting an error into the scratch coroutine and
-  cancelling its blocking context.
+  evaluation by injecting an error into the scratch coroutine and then
+  cancelling its blocking context, in that order. The injection is
+  targeted at the scratch coroutine (`SignalError` is not used: it reaches
+  every coroutine and cancels every blocked operation), is non-recoverable
+  so a `try` in the expression cannot swallow it, and captures no stack on
+  the signalling goroutine.
+- The scratch coroutine runs on its own fiber, and the hooks return
+  immediately when the current coroutine is a scratch coroutine. The
+  inspection API takes coroutines explicitly, because `m.co` is the scratch
+  coroutine while an evaluation runs.
 - Timeouts: `watch` and `hover` contexts abort after 1 s; `repl` has none.
 - Evaluation requires the world to be stopped. `evaluate` while running is
   an error.
@@ -1310,10 +1339,12 @@ measurable regression without the flag (within run-to-run noise).
 ## 21. Risks and open points
 
 - **Eval on a scratch coroutine** depends on `Scheduler.RunExclusive` and on
-  `m.co` being safely swappable while the stopped fiber is parked. The
-  scheduler and `VM.Block`/`StartCoroutine` save and restore `m.co` today;
-  this needs a careful review and dedicated tests (blocking evals,
-  coroutine-starting evals, cancellation).
+  `m.co` being safely swappable while the stopped fiber is parked.
+  Reviewed by spike S1 (`docs/debugger_notes/S1.md`): it is safe provided
+  the evaluation restores `m.co` before control returns to the parked
+  fiber. The spike also found that `SignalError` captured a stack trace
+  from the signalling goroutine, a data race with the interpreter that
+  predates the debugger; it is fixed as part of the trap-flag work.
 - **Eval package linking.** Resolved by spike S3: aliasing the frame
   package's globals and reaching its functions through a dependency slot
   works without changes to `ast`, `symbol` or emit code. The fallback of
