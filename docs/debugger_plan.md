@@ -175,6 +175,7 @@ The reference for every API below is its doc comments, not this plan.
 | DAP execution requests | `internal/debugger/dapserver/exec*.go` | `RegisterExecution(srv, eng)`: the breakpoint, `threads`, `stackTrace`, `scopes`, `variables`, `setVariable` (literals), `continue`, step and `pause` handlers; the detach hook that clears breakpoints. `Server.OnEngineEvent(f)` lets a group observe engine events. `engineCall` / `engineDo` run an engine call that gives up when the request's context is done. `sourceLines.For(sess.Client())` converts lines and columns (the one conversion for the package); `sourceTable` (`Describe`, `PathOf`, `Text`, `codeGroup.resolve`) is the one source table. Test harness `startExec` in `exec_test.go`. |
 | Client connection | `internal/debugger/client` (`conn.go`, `connect.go`, `requests*.go`, `errors.go`) | `Connect(ctx, Config)` gives an attached `*Conn`: `Call`, one typed method per request the server registers, `Events()`, `Done()`, `Err()`, `Close`, `Detach`, `Terminate`, `Capabilities`. Errors: `ErrClosed`, `ErrConnectionLost`, `ErrBusy`, `ErrAuthFailed`, `ErrNotStopped`, `ErrNotStarted`, `ErrExited`, `*RequestError`, `*VersionError`. `doc.go` is the reference. Test harness in `harness_test.go`. |
 | Client session | `internal/debugger/client/session*.go` | `NewSession(ctx, SessionConfig{Conn, Mode, NotificationBuffer})`, `Start`, `Close`, `Reattach(ctx, conn)`; `State() RunState`; `Coroutines`, `Selection`, `Stack`, `SelectedFrame`, `SelectCoroutine`, `SelectFrame`; `Continue`, `Next`, `StepIn`, `StepOut`, `Pause`, `Terminate`, `Detach`; `Query(ctx, func(ctx, *Conn) error)`; the breakpoint list (`Add*Breakpoint`, `Enable` / `Disable` / `DeleteBreakpoints`, `ClearBreakpoints`, `Breakpoints`); watches; `Sources`, `SourceText`; `Mode` / `SetMode`; `Subscribe() *Subscription`. The "The session" section of `doc.go` is the reference. |
+| Command executor | `internal/debugger/cmds` | `New(Config{Session, Launch})`, `Execute(ctx, *cmdlang.Command) (Result, error)`, `ExecuteConfirmed`, `Resolve(ctx, cmdlang.Location) (Target, error)`, `SetView` / `ClearView` / `Current`; result types with `Kind()` and json tags in `result.go`; `*cmds.Error`, `ErrNotAvailableYet`, `ErrLaunchOnly`; the `Launch` interface (`Restart`, `Signal`, `Stdin`) in `launch.go`. `doc.go` is the reference, and lists the choices made where spec 15 is silent. Test harness in `harness_test.go`. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -366,6 +367,33 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   intervened. Left open: `Reattach` to a program whose recorded paths
   differ does not re-key the entries of the list (T4.4 `restart` runs
   the same program, so it does not meet this).
+- **From T4.3a, for T4.3b.** Add cases to `Executor.dispatch`
+  (`executor.go`) and use `argsOf`, `needStop`, `selectedFrame`,
+  `findFunction` and `await`. Delete `placeholder.go` and
+  `TestPlaceholderCommands`. `print`, `set`, `whatis`, `display`,
+  `undisplay`, `watch` and `catch` stay `ErrNotAvailableYet`.
+- **From T4.3a, for T4.3c and T7.** The executor neither starts nor
+  closes the session, and never prompts: a command that needs consent
+  answers `ConfirmationNeeded` and the front end calls
+  `ExecuteConfirmed`. A resuming command waits for the stop and returns
+  it as a `Stop`; the same stop is also a `Stopped` notification, so
+  print it once. Cancelling the context ends only the wait (the error
+  is `context.Canceled`, the program still runs): the front end then
+  executes `pause`, which may run while another command waits. `Stop`
+  carries neither the function's arguments nor the source text: the
+  text comes from `Session.SourceText`. Before the first stop a front
+  end can `SetView` the main file. A wait whose subscription lagged
+  ends with an error and is not resumed.
+- **From T4.3a, for T4.4.** Implement `cmds.Launch`: `Restart(ctx)` must
+  `Reattach` and `Start` (the executor then waits for the stop);
+  `Signal(ctx, "SIGINT"|"SIGTERM")`; `Stdin(ctx, text)`. With a `Launch`
+  set, `quit` kills without asking.
+- **From T4.3a, small and open.** The `quit` help in `cmdlang` says it
+  asks for confirmation in both modes (attach only, per spec 15);
+  `cmdlang.Location.Col` is documented as a byte column while the
+  debuggee counts UTF-16 units; `breakpoints` makes one
+  `bag3l/functionAt` round trip per verified breakpoint. Spec 3's
+  package table has no row for `cmds` (T8.3).
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1049,7 +1077,7 @@ event channel/callback. All engine tests compile snippets with
   delete, enable/disable, mode.
 - **Split (fourth session, for size).** Each part goes through the whole
   per-task loop, in order:
-  - [ ] **T4.3a — executor, part 1.** `internal/debugger/cmds`: the
+  - [x] **T4.3a — executor, part 1.** `internal/debugger/cmds`: the
     executor's frame (dispatch on the `cmdlang` command value, the result
     types, location resolution, the running-state rule of spec 14, "not
     available yet") and the commands of spec 15 "Execution", "Breakpoints"
