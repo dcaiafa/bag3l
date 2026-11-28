@@ -420,6 +420,7 @@ const (
 	Blocked
 )
 
+// String returns the lower case name of the state. It can be called at any time.
 func (s State) String() string {
 	switch s {
 	case Running:

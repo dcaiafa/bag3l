@@ -144,6 +144,8 @@ const (
 	CoroutineBlocked
 )
 
+// String returns the lower case name of the state, as the debugger shows it. It
+// can be called at any time.
 func (s CoroutineState) String() string {
 	switch s {
 	case CoroutineRunning:
@@ -606,6 +608,8 @@ const (
 	SlotTemp
 )
 
+// String returns the label of the kind in the debugger's IL stack view: arg,
+// local or tmp. It can be called at any time.
 func (k SlotKind) String() string {
 	switch k {
 	case SlotArg:
@@ -1032,6 +1036,8 @@ const (
 	ILIteratorFinished
 )
 
+// String returns the name of the state, as the debugger shows it for a generator.
+// It can be called at any time.
 func (s ILIteratorState) String() string {
 	switch s {
 	case ILIteratorNotStarted:
