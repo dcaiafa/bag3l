@@ -103,6 +103,7 @@ func translateEvent(ev debugger.Event) (dap.EventMessage, bool) {
 				Reason:            ev.Reason.String(),
 				ThreadId:          int(ev.CoroutineID),
 				AllThreadsStopped: true,
+				HitBreakpointIds:  hitBreakpointIDs(ev.HitBreakpointIDs),
 			},
 		}, true
 	case debugger.Continued:
@@ -124,6 +125,20 @@ func translateEvent(ev debugger.Event) (dap.EventMessage, bool) {
 	default:
 		return nil, false
 	}
+}
+
+// hitBreakpointIDs is the hitBreakpointIds of a stopped event: the ids of the
+// breakpoints that caused the stop, in the form DAP has them. It is nil, which the
+// event leaves out, for a stop that no breakpoint caused.
+func hitBreakpointIDs(ids []debugger.BreakpointID) []int {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]int, len(ids))
+	for i, id := range ids {
+		out[i] = int(id)
+	}
+	return out
 }
 
 func threadEvent(reason string, id uint32) dap.EventMessage {
@@ -200,11 +215,7 @@ func (m *engineMirror) Sync() []dap.EventMessage {
 			events = append(events, terminatedEvent())
 		}
 	case m.stop != nil:
-		ev, _ := translateEvent(debugger.Stopped{
-			Reason:      m.stop.Reason,
-			CoroutineID: m.stop.CoroutineID,
-			Idle:        m.stop.Idle,
-		})
+		ev, _ := translateEvent(debugger.Stopped(*m.stop))
 		events = append(events, ev)
 	}
 	return events

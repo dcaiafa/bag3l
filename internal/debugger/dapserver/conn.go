@@ -26,8 +26,8 @@ const (
 	failedAttemptPause = time.Second
 
 	// attachedWriteTimeout is how long a write to an attached client may take. A client
-	// that stops reading is cut off after it, which is what keeps the engine's event
-	// goroutine and the handlers from waiting for it for ever.
+	// that stops reading is cut off after it, which is what keeps the writer of its
+	// events and the handlers from waiting for it for ever.
 	attachedWriteTimeout = 30 * time.Second
 
 	// maxPendingRequests bounds the requests that wait for the worker while a slow
@@ -50,7 +50,8 @@ var (
 // Its goroutine (Serve) reads the connection, and, once attached, hands the
 // requests to a worker goroutine, which handles them in order, except for the ones
 // registered Immediate and for disconnect and terminate, which the goroutine that
-// reads handles itself.
+// reads handles itself. An attached client has a third goroutine, the writer of its
+// events (see outbox).
 type clientConn struct {
 	hub    *hub
 	nc     net.Conn
@@ -68,8 +69,9 @@ type clientConn struct {
 	wake        chan struct{}
 
 	// Set before the worker starts and not changed.
-	ctx    context.Context
-	cancel context.CancelFunc
+	ctx        context.Context
+	cancel     context.CancelFunc
+	workerDone chan struct{} // Closed when the worker has ended, or if it was never started.
 }
 
 func newClientConn(h *hub, nc net.Conn) *clientConn {
@@ -170,7 +172,7 @@ func (c *clientConn) isTerminating() bool {
 }
 
 // Forward sends an event of the engine to the client, in the form DAP has for it.
-// It is called from the engine's event goroutine.
+// It is called from the engine's event goroutine, and only queues the event.
 func (c *clientConn) Forward(ev debugger.Event) {
 	msg, ok := translateEvent(ev)
 	if !ok {

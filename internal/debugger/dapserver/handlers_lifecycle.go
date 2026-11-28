@@ -58,12 +58,21 @@ func (c *clientConn) configured() {
 // when the client closes it.
 //
 // Otherwise the client detaches and the program goes on. In this order: the
-// detach hooks run (the breakpoint handlers remove every breakpoint and
-// watchpoint there); the program resumes (a stopped program continues, and one
-// that never started, which a client that disconnects before configurationDone
-// leaves at the gate, starts); the client's slot is released, so that a client
-// that attaches again as soon as it has the response is accepted; the response
-// is sent; the connection is closed. The listener keeps accepting.
+// handlers end (the requests that wait are dropped, the context of the session is
+// cancelled, and the handler that runs is waited for: none runs, or will run, from
+// here on, and the requests that were not answered stay unanswered); the detach
+// hooks run (the breakpoint handlers remove every breakpoint and watchpoint
+// there); the program resumes (a stopped program continues, and one that never
+// started, which a client that disconnects before configurationDone leaves at the
+// gate, starts); the client's slot is released, so that a client that attaches
+// again as soon as it has the response is accepted; the response is sent; the
+// connection is closed. The listener keeps accepting.
+//
+// The handlers end first, and not at the end, for two reasons. A handler that is
+// still running when the hooks have removed everything could install it again, for
+// a client that is gone. And resuming the program (Engine.Continue) waits for what
+// the owner of the stop is running, which can be a long evaluation for a handler
+// that is told to stop only by the context of the session.
 //
 // An absent terminateDebuggee is false: the debuggee was not started by the
 // debugger (launch has the same meaning as attach: the program always comes from
@@ -77,6 +86,7 @@ func (c *clientConn) handleDisconnect(rc *RequestContext, req dap.RequestMessage
 	}
 
 	h := c.hub
+	c.stopWorker()
 	h.Hooks().Run(hookDetach, rc.Session(), h.Logf)
 
 	// The client is gone before the program is resumed, so that a stop that arrives
@@ -103,6 +113,12 @@ func (c *clientConn) handleTerminate(rc *RequestContext, req dap.RequestMessage)
 // so it is configured as far as the events are concerned: it is owed exited and
 // terminated, and gets them after the response, even if it never sent
 // configurationDone.
+//
+// A program that has exited already has nothing to end, and no terminated to come:
+// the client has been sent it, or is owed it and has it queued, and nothing else
+// would close the connection. The close is queued behind everything that is owed,
+// where it finds out whether terminated has been written: if it has not, it is still
+// to come, and closes the connection itself.
 func (c *clientConn) terminate(resp dap.ResponseMessage) (dap.ResponseMessage, error) {
 	c.MarkTerminating()
 	err := c.hub.Engine().Terminate()
@@ -110,6 +126,13 @@ func (c *clientConn) terminate(resp dap.ResponseMessage) (dap.ResponseMessage, e
 		return nil, err
 	}
 	c.configured()
+
+	ob := c.currentOutbox()
+	ob.After(func() {
+		if ob.TerminatedSent() {
+			c.CloseTransport()
+		}
+	})
 	return resp, nil
 }
 

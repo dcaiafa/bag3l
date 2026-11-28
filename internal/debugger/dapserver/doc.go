@@ -48,8 +48,12 @@
 // event, in that order on the wire. A wrong, missing or malformed token is answered
 // with an error response, the same for all, and the connection is closed; the
 // server then logs the peer's address (one line on Config.Stderr: never the token,
-// never the frame) and waits one second before it accepts another connection.
-// Everything else closes the connection and gets no answer: any other request,
+// never the frame) and waits one second before it admits another connection. The
+// slot is given up and the pause begins in one step, and a connection is admitted or
+// refused in one step with the look at the pause, so one that was accepted just
+// before the failure cannot be admitted into the pause: it is refused, if it comes
+// first, and waits, if it comes after. Everything else closes the connection and
+// gets no answer: any other request,
 // including a well-formed one (an unauthenticated peer is told as little as
 // possible: the answer to initialize, and, for a failed attach, one generic error),
 // a message that is not a request, a malformed or over-limit frame, a message that
@@ -77,7 +81,10 @@
 // is not an error: the program may run for hours; a client that went away without a
 // trace is found by TCP keep-alive in about 25 seconds). Every frame it writes
 // has 30 seconds to be written, so that a client that stops reading is cut off, and
-// does not hold anything up for ever. An error response is answered for what can be
+// does not hold anything up for ever. These rules replace the deadline of the
+// phase before attach as soon as the token is accepted, before the attach hooks
+// run: a slow hook, or a client that used most of its 10 seconds, does not make the
+// response to attach fail. An error response is answered for what can be
 // answered: a command that nothing handles, whether DAP has it or not (message
 // "unsupported request", with the request's own request_seq and command), and
 // arguments that do not decode. A frame that cannot be framed or decoded, or a
@@ -95,7 +102,9 @@
 // fed every event, whether a client is attached or not). When a client attaches it
 // is brought up to date from it, after configurationDone, like the stop of a
 // program that has just been started: if the program is stopped, a stopped event
-// with the reason and the coroutine; if it has exited, exited and terminated. No
+// with the reason, the coroutine and the breakpoints that were hit (as the stopped
+// event that was forwarded to a client that was attached has them); if it has
+// exited, exited and terminated. No
 // event is held or lost: they go first, and what the program does from then on
 // follows, in order. The client sees nothing but responses between initialized and
 // the response to configurationDone, so it is never told of a stop before it has
@@ -114,24 +123,35 @@
 //
 //   - disconnect without terminateDebuggee (or with it absent: the debuggee was
 //     not started by the debugger, since launch means the same as attach, so ending
-//     it is not the default): the detach hooks run (the breakpoint handlers remove
-//     everything they set there), the program resumes (it starts if it never
-//     started, and continues if it is stopped; a stop that is on its way is resumed
-//     when it arrives), the slot is released, the response is sent, and the
+//     it is not the default): the handlers end first (the requests that wait are
+//     dropped, the context of the session is cancelled, and the handler that runs
+//     is waited for until it returns), then the detach hooks run (the breakpoint
+//     handlers remove everything they set there), the program resumes (it starts if
+//     it never started, and continues if it is stopped; a stop that is on its way is
+//     resumed when it arrives), the slot is released, the response is sent, and the
 //     connection is closed. The listener keeps accepting. Because the slot is
 //     released before the response, a client that attaches again as soon as it has
-//     the response is accepted.
+//     the response is accepted. The handlers end before anything else for two
+//     reasons: a handler that was still running, or still to run, when the hooks
+//     have removed everything could set it again, for a client that is gone; and
+//     resuming the program waits for whatever the owner of the stop is running,
+//     which can be the very handler that only its context stops. The requests that
+//     were running or waiting are not answered: the response to disconnect is the
+//     last thing the client is sent.
 //
 //   - disconnect with terminateDebuggee true, or terminate: Engine.Terminate. The
 //     response is sent, exited and terminated follow when the engine produces them,
 //     and the connection is closed after terminated has been sent, or when the
-//     client closes it.
+//     client closes it. If the program has exited already there is nothing to end
+//     and no terminated to come, since the client has it, or is owed it: the
+//     connection is closed after the response, and after what is owed.
 //
 //   - the connection is lost without a disconnect (end of stream, a reset, a framing
 //     error): the state is preserved. A stopped program stays stopped, nothing is
 //     resumed and nothing is removed (no hook of the detach kind runs; the hooks
-//     for a lost connection do), and the listener accepts a new client, which, once
-//     it has configured, is told the stop.
+//     for a lost connection do, once the handlers of the session have returned: the
+//     connection is closed and their context is done), and the listener accepts a
+//     new client, which, once it has configured, is told the stop.
 //
 // The exit code of the exited event is 0 when the program ended normally and 1
 // when VM.Run returned an error, whatever it was, which is what the bag3l command
@@ -159,17 +179,24 @@
 //
 // The engine's events are forwarded to the attached client, and to it only (never
 // before authentication): Stopped as stopped (the reason's name, threadId the
-// coroutine, allThreadsStopped), Continued as continued (allThreadsContinued),
-// CoroutineStarted and CoroutineExited as thread (started, exited), Exited as
-// exited and Terminated as terminated. Handler groups send the others with
-// Server.SendEvent or Session.SendEvent. All events go through one ordered queue
-// per client, which has one rule: an event that comes while a request is being
-// handled is written after that request's response. A handler that resumes the
-// program, or that starts it (configurationDone), is not overtaken by the stop it
-// causes. The rule delays every event for as long as a handler runs, which for an
-// evaluation of user code can be long: that is the price of never reordering, and a
-// handler that can run long, and whose response causes no event that must follow
-// it, is registered with DoNotHoldEvents, which keeps it from delaying anything.
+// coroutine, allThreadsStopped, hitBreakpointIds the breakpoints that caused it),
+// Continued as continued (allThreadsContinued), CoroutineStarted and
+// CoroutineExited as thread (started, exited), Exited as exited and Terminated as
+// terminated. Handler groups send the others with Server.SendEvent or
+// Session.SendEvent. All events go through one ordered queue per client, which has
+// one rule: an event that comes while a request is being handled is written after
+// that request's response. A handler that resumes the program, or that starts it
+// (configurationDone), is not overtaken by the stop it causes. The rule delays every
+// event for as long as a handler runs, which for an evaluation of user code can be
+// long: that is the price of never reordering, and a handler that can run long, and
+// whose response causes no event that must follow it, is registered with
+// DoNotHoldEvents, which keeps it from delaying anything.
+//
+// Sending an event only queues it: the call returns at once, whatever the client
+// does, so the engine's event goroutine, the VM's and the handlers are never held up
+// by a client that does not read (see Concurrency for who writes). The queue is
+// bounded (65536 events): a client that lets that many pile up has its connection
+// closed, as one that does not read for 30 seconds does.
 //
 // # Concurrency
 //
@@ -184,27 +211,39 @@
 // the engine while an evaluation runs. The worker's queue is bounded (1024
 // requests): a client that sends more while a handler runs has its connection
 // closed. The context of a request is done when the session ends, and a handler
-// that can take long must watch it.
+// that can take long must watch it. A disconnect that detaches ends the session's
+// handlers before it does anything else (see Disconnecting), and the hooks of the
+// end of a session run after the handlers have returned, so a handler never runs
+// beside a hook of its own session.
 //
-// Events are written by the engine's event goroutine, in the order the engine
-// delivered them; responses by the worker or the reader. Every frame is one Write
-// under the connection's write lock, so frames never mix, and sequence numbers
-// increase in wire order.
+// Each attached client has one more goroutine, the writer of its events, which
+// starts with the session and ends with it: the session's end closes the queue of
+// events and the connection, and waits for it. It takes the events off the queue,
+// in the order they were queued, and writes them, one at a time, and never while a
+// request is being handled (see Events): the engine's event goroutine and
+// everything else that sends an event only queues it. Responses are written by
+// the worker or the reader. Every frame is one Write under the connection's write
+// lock, so frames never mix, and sequence numbers increase in wire order. The rule
+// of Events is about the events that come while a request is being handled: one that
+// came just before it, and that the writer has taken off the queue already, is on
+// its way, and may be written after the response.
 //
 // # Locks
 //
 // The order is: the hub's lock (one per server: the slot, the attached client, the
-// picture of the program), then a client's outbox lock (the event queue, held while
-// an event is written), then the connection's write lock. Nothing that waits for
-// something else is called with one of them held: the engine, a handler, a hook and
-// a write to a client that can block (it ends at its deadline) are all called
-// without the hub's lock. The server calls only engine methods that do not wait
-// for the program (Start, Continue, Terminate, State, CurrentStop: Engine says
-// so), and calls none of them with any of its own locks held, except the event
-// handler, which holds none either. So a client that does not read can delay the
-// engine's event goroutine (the engine queues the events), never the program and
-// never the engine's methods, and the engine's methods can never wait for the
-// server.
+// picture of the program), then a client's outbox lock (the event queue and the
+// holds on it), then the connection's write lock. The outbox lock is never held
+// while a frame is written: the writer takes it to take an event off the queue and
+// lets go of it before it writes, so the write lock is held by a write and by
+// nothing else. Nothing that waits for something else is called with one of them
+// held: the engine, a handler, a hook and a write to a client that can block (it
+// ends at its deadline) are all called without the hub's lock. The server calls
+// only engine methods that do not wait for the program (Start, Continue, Terminate,
+// State, CurrentStop: Engine says so), and calls none of them with any of its own
+// locks held, except the event handler, which holds none either. So a client that
+// does not read delays nothing but its own writer: not the engine's event goroutine
+// (it queues the events, and goes on), not the program, and not the engine's
+// methods, and the engine's methods can never wait for the server.
 //
 // # Unix sockets
 //

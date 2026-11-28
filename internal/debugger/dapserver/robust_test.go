@@ -1,6 +1,7 @@
 package dapserver_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -142,8 +143,9 @@ func TestCloseDuringPreAuth(t *testing.T) {
 	})
 }
 
-// A client that does not read cannot hold the engine's event goroutine for ever: its
-// writes have a deadline, and Close ends them at once.
+// A client that does not read does not hold the engine's event goroutine, which only
+// queues what it delivers. The write that blocks is its own writer's, and it cannot
+// block for ever: it has a deadline, and Close ends it at once.
 func TestClientThatDoesNotReadDoesNotHoldTheEventGoroutine(t *testing.T) {
 	t.Run("the write deadline cuts it off", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
@@ -156,13 +158,13 @@ func TestClientThatDoesNotReadDoesNotHoldTheEventGoroutine(t *testing.T) {
 			c.ConfigurationDone()
 			synctest.Wait() // The server has finished with the request.
 
-			// The client reads nothing. The event goroutine delivers, and blocks in the
-			// write.
+			// The client reads nothing. The event goroutine queues the event and goes on;
+			// the writer blocks in the write, until the deadline.
 			start := time.Now()
-			wait := deliver(sink, debugger.CoroutineStarted{ID: 1})
-			wait()
-			require.Equal(t, 30*time.Second, time.Since(start))
+			deliver(sink, debugger.CoroutineStarted{ID: 1})()
+			require.Zero(t, time.Since(start), "the event goroutine waited for the client")
 			<-lost
+			require.Equal(t, 30*time.Second, time.Since(start))
 			require.NotEmpty(t, h.logs.Messages())
 			require.Contains(t, h.logs.Messages()[0], "i/o timeout")
 
@@ -182,12 +184,49 @@ func TestClientThatDoesNotReadDoesNotHoldTheEventGoroutine(t *testing.T) {
 			synctest.Wait() // The server has finished with the request.
 
 			wait := deliver(sink, debugger.CoroutineStarted{ID: 1})
-			synctest.Wait() // The delivery is blocked in the write.
+			synctest.Wait() // The writer is blocked in the write.
 			start := time.Now()
 			require.NoError(t, h.srv.Close())
 			wait()
 			require.Zero(t, time.Since(start))
 		})
+	})
+}
+
+// SendEvent only queues the event: it returns at once, however slow the client is,
+// and the events are written, in the order they were sent, as the client reads.
+func TestSendEventDoesNotWaitForAClientThatDoesNotRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := startServer(t)
+		sessions := make(chan *dapserver.Session, 1)
+		h.srv.OnAttach(func(s *dapserver.Session) { sessions <- s })
+		c := h.dial()
+		c.Connect(dapwire.AttachArguments{Token: testToken})
+		sess := <-sessions
+		c.ConfigurationDone()
+		synctest.Wait() // The server has finished with the request.
+
+		// The client reads nothing, so the first write blocks. Both ways of sending go
+		// through the one queue.
+		const n = 50
+		start := time.Now()
+		for i := range n {
+			ev := &dap.OutputEvent{
+				Event: dapwire.EventHeader("output"),
+				Body:  dap.OutputEventBody{Category: "stdout", Output: fmt.Sprint(i)},
+			}
+			if i%2 == 0 {
+				sess.SendEvent(ev)
+			} else {
+				h.srv.SendEvent(ev)
+			}
+		}
+		require.Zero(t, time.Since(start), "SendEvent waited for the client")
+
+		for i := range n {
+			out := daptest.ExpectEvent[*dap.OutputEvent](c)
+			require.Equal(t, fmt.Sprint(i), out.Body.Output)
+		}
 	})
 }
 

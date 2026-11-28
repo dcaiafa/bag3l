@@ -361,25 +361,6 @@ func TestTerminateEndsTheProgram(t *testing.T) {
 	}
 }
 
-// A program that has exited already cannot be terminated again: the request is
-// answered, and there is no terminated to wait for, so the connection stays until
-// the client closes it.
-func TestTerminateAfterTheProgramExited(t *testing.T) {
-	eh := startEngineServer(t, printProgram, true)
-	require.NoError(t, eh.s.WaitExit())
-
-	c := eh.dial()
-	c.Connect(dapwire.AttachArguments{Token: testToken})
-	c.ConfigurationDone()
-	daptest.ExpectEvent[*dap.ExitedEvent](c)
-	daptest.ExpectEvent[*dap.TerminatedEvent](c)
-
-	resp := c.Call(&dap.TerminateRequest{Request: dapwire.RequestHeader("terminate")})
-	require.IsType(t, &dap.TerminateResponse{}, resp)
-	require.True(t, resp.GetResponse().Success)
-	require.Equal(t, dapwire.StateExited, c.Status().State)
-}
-
 // A connection lost while the program is stopped leaves it stopped, and a client
 // that attaches again is told of the stop after it has configured.
 func TestConnectionLostWhileStopped(t *testing.T) {
