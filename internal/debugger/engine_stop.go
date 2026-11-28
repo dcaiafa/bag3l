@@ -345,6 +345,7 @@ func (e *Engine) endLocked(rec *stopRec) {
 		e.emitLocked(eventRec{kind: evContinued, stop: rec.info})
 	}
 	e.markSkipOnceLocked(rec)
+	e.handles.Invalidate()
 	if rec.held {
 		e.vm.DebugRelease()
 	}

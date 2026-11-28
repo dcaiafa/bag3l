@@ -198,6 +198,12 @@
 // Everything else (the table of patched sites, the skip-once mark, the statement
 // starts) is touched only by hooks and by functions that run while the world is
 // stopped, and the stop protocol orders those, as above.
+//
+// The handle table (Engine.handles, handles.go: the ids of frames and variables
+// that the data view gives out) has no lock of its own: it is touched only by the
+// functions of Frames, Scopes, Children and SetChild, which run as functions of
+// WhileStopped, and by endLocked, which invalidates it on the same goroutine
+// between two of them; between two stops the engine lock orders the owners.
 package debugger
 
 import (
@@ -378,6 +384,13 @@ type Engine struct {
 	// address of the program lives in its bytecode. It is built by New, never
 	// changes, and is safe to read from any goroutine.
 	index *ProgramIndex
+
+	// handles is the table of the frame ids and variable handles of the current
+	// stop, and values renders values (handles.go, values.go). The table is touched
+	// only in a stop, and endLocked invalidates it when the stop ends; values never
+	// changes after New.
+	handles *handleTable
+	values  *valueRenderer
 }
 
 // New creates the engine for cfg.VM and attaches it, with cfg.VM.SetDebugger. It
@@ -406,6 +419,8 @@ func New(cfg Config) (*Engine, error) {
 		index:        NewProgramIndex(cfg.Program),
 	}
 	e.cond = sync.NewCond(&e.mu)
+	e.handles = newHandleTable()
+	e.values = newValueRenderer(cfg.Program, e.index)
 	if e.logf == nil {
 		e.logf = func(string, ...any) {}
 	}
