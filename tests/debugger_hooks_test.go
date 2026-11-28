@@ -142,12 +142,13 @@ type recordingDebugger struct {
 	recordErrors  bool
 	recordNatives bool
 
-	// onStart, onTrap, onBreak, onError and onNativeCall, if set, are called from
-	// inside the hooks, on the VM's goroutine, after the hook has recorded itself.
-	// n is the number of traps so far, including this one. onBreak is given the
-	// patched site, and may patch or unpatch (OnBreak has taken the original it
-	// returns by then).
+	// onStart, onCoExit, onTrap, onBreak, onError and onNativeCall, if set, are
+	// called from inside the hooks, on the VM's goroutine, after the hook has
+	// recorded itself. n is the number of traps so far, including this one. onBreak
+	// is given the patched site, and may patch or unpatch (OnBreak has taken the
+	// original it returns by then).
 	onStart      func(m *vm.VM, id uint32)
+	onCoExit     func(m *vm.VM, id uint32, err error)
 	onTrap       func(m *vm.VM, n int64)
 	onBreak      func(m *vm.VM, fn *vm.Fn, ip int)
 	onError      func(m *vm.VM, err *vm.RuntimeError)
@@ -184,12 +185,40 @@ func (d *recordingDebugger) snapshot() []hookEvent {
 	return append([]hookEvent(nil), d.events...)
 }
 
+// currentCoroutineID returns the id of the coroutine that the running hook
+// belongs to, which is 0 if there is none.
+func currentCoroutineID(m *vm.VM) uint32 {
+	co, _ := m.DebugCurrentCoroutine()
+	return co.ID()
+}
+
+// hookCoroutine returns the coroutine that the running hook belongs to. The hooks
+// run on a fiber, where a failed assertion would not stop the test, so this
+// panics if there is none, which means the test is wrong.
+func hookCoroutine(m *vm.VM) vm.DebugCoroutine {
+	co, ok := m.DebugCurrentCoroutine()
+	if !ok {
+		panic("the hook has no current coroutine")
+	}
+	return co
+}
+
+// hookFrame returns frame i of the coroutine that the running hook belongs to,
+// counting from the innermost. It panics if there is none, like hookCoroutine.
+func hookFrame(m *vm.VM, i int) vm.DebugFrame {
+	fr, err := hookCoroutine(m).Frame(i)
+	if err != nil {
+		panic(err)
+	}
+	return fr
+}
+
 // eventAt returns an event for a hook of the running coroutine.
 func eventAt(m *vm.VM, kind hookKind, id uint32, err error) hookEvent {
 	e := hookEvent{
 		kind: kind,
 		id:   id,
-		cur:  m.CurrentCoroutineIDForTest(),
+		cur:  currentCoroutineID(m),
 		err:  err,
 		gid:  goroutineID(),
 	}
@@ -205,7 +234,7 @@ func eventAt(m *vm.VM, kind hookKind, id uint32, err error) hookEvent {
 func (d *recordingDebugger) OnTrap(m *vm.VM) {
 	n := d.traps.Add(1)
 	if d.recordTraps {
-		d.record(eventAt(m, hookTrap, m.CurrentCoroutineIDForTest(), nil))
+		d.record(eventAt(m, hookTrap, currentCoroutineID(m), nil))
 	}
 	if d.onTrap != nil {
 		d.onTrap(m, n)
@@ -221,6 +250,9 @@ func (d *recordingDebugger) OnCoroutineStart(m *vm.VM, id uint32) {
 
 func (d *recordingDebugger) OnCoroutineExit(m *vm.VM, id uint32, err error) {
 	d.record(eventAt(m, hookCoExit, id, err))
+	if d.onCoExit != nil {
+		d.onCoExit(m, id, err)
+	}
 }
 
 func (d *recordingDebugger) OnExit(m *vm.VM, err error) {
@@ -266,7 +298,7 @@ func (d *recordingDebugger) unpatch(fn *vm.Fn, ip int) {
 func (d *recordingDebugger) OnBreak(m *vm.VM) vm.Instr {
 	d.breaks.Add(1)
 	if d.recordBreaks {
-		d.record(eventAt(m, hookBreak, m.CurrentCoroutineIDForTest(), nil))
+		d.record(eventAt(m, hookBreak, currentCoroutineID(m), nil))
 	}
 
 	fn, ip := m.DebugCurrent()
@@ -296,7 +328,7 @@ func (d *recordingDebugger) problemList() []string {
 func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {
 	d.errors.Add(1)
 	if d.recordErrors {
-		d.record(eventAt(m, hookError, m.CurrentCoroutineIDForTest(), err))
+		d.record(eventAt(m, hookError, currentCoroutineID(m), err))
 	}
 	if d.onError != nil {
 		d.onError(m, err)
@@ -307,7 +339,7 @@ func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {
 func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable) {
 	d.natives.Add(1)
 	if d.recordNatives {
-		e := eventAt(m, hookNative, m.CurrentCoroutineIDForTest(), nil)
+		e := eventAt(m, hookNative, currentCoroutineID(m), nil)
 		e.callee = calleeName(fn)
 		d.record(e)
 	}

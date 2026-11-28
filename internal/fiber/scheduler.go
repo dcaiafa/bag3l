@@ -400,6 +400,77 @@ func (s *Scheduler) ForEachFiber(h func(fiber *Fiber)) {
 	}
 }
 
+// State is the scheduling state of a fiber, as Snapshot reports it.
+type State int
+
+const (
+	// Running is the state of the fiber the scheduler considers to be executing:
+	// the active fiber, and the fiber parked underneath a RunExclusive. A fiber
+	// that is parked inside a debugger hook is still the active fiber, so it is
+	// Running.
+	Running State = iota + 1
+
+	// Ready is the state of a fiber that waits in the ready queue to be
+	// dispatched: one that called SwitchToNew, and one whose Block function has
+	// returned.
+	Ready
+
+	// Blocked is the state of a fiber that is inside Block, whose blocking
+	// function has not returned yet.
+	Blocked
+)
+
+func (s State) String() string {
+	switch s {
+	case Running:
+		return "running"
+	case Ready:
+		return "ready"
+	case Blocked:
+		return "blocked"
+	default:
+		return fmt.Sprintf("State(%d)", int(s))
+	}
+}
+
+// Status is a fiber and the state it was in when Snapshot looked.
+type Status struct {
+	Fiber *Fiber
+	State State
+}
+
+// Snapshot returns every fiber that ForEachFiber visits, in the order it visits
+// them, each with its state. The whole list is read in one critical section, so
+// the states are those of one instant, and no fiber is reported twice.
+//
+// A fiber's state does not stay put while the scheduler is held. A fiber that is
+// Blocked becomes Ready when its blocking function returns, which a hold does not
+// stop (it only stops the dispatch of the fiber afterwards), so a debugger that
+// stops the world should not expect a fiber to stay Blocked from one call to the
+// next.
+//
+// Snapshot takes the scheduler's mutex, so it must not be called from the
+// callback of ForEachFiber. It may be called at any time and from any goroutine.
+func (s *Scheduler) Snapshot() []Status {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	var all []Status
+	if s.active != nil {
+		all = append(all, Status{Fiber: s.active, State: Running})
+	}
+	if s.lent != nil {
+		all = append(all, Status{Fiber: s.lent, State: Running})
+	}
+	for le := s.ready.Begin(); le != s.ready.End(); le = le.Next {
+		all = append(all, Status{Fiber: le.Self, State: Ready})
+	}
+	for le := s.blocked.Begin(); le != s.blocked.End(); le = le.Next {
+		all = append(all, Status{Fiber: le.Self, State: Blocked})
+	}
+	return all
+}
+
 // CancelBlocked cancels the context of every currently blocked fiber. This
 // causes the context passed to each Block callback to be cancelled, which
 // should cause the callback to return promptly.

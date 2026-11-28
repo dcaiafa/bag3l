@@ -215,6 +215,7 @@ type errorLog struct {
 
 func (l *errorLog) onError(m *vm.VM, err *vm.RuntimeError) {
 	fn, ip := m.DebugCurrent()
+	co := hookCoroutine(m)
 	r := raise{
 		err:         err,
 		message:     err.Message(),
@@ -223,10 +224,10 @@ func (l *errorLog) onError(m *vm.VM, err *vm.RuntimeError) {
 		willCatch:   m.DebugWillCatch(err),
 		fn:          fn,
 		ip:          ip,
-		depth:       m.FrameDepthForTest(),
+		depth:       co.NumFrames(),
 		stack:       m.GetStackInfo(),
 		errStack:    err.Stack,
-		coroutine:   m.CurrentCoroutineIDForTest(),
+		coroutine:   co.ID(),
 		gid:         goroutineID(),
 	}
 	if l.out != nil {
@@ -940,7 +941,11 @@ func TestOnErrorStateAtTheRaiseSite(t *testing.T) {
 				if tc.native {
 					n = 1
 				}
-				x = m.LocalForTest(n, slot)
+				var slotErr error
+				x, slotErr = hookFrame(m, n).Slot(vm.SlotLocal, slot)
+				if slotErr != nil {
+					panic(slotErr)
+				}
 			}}
 
 			m := newHookVM(prog, out, d)

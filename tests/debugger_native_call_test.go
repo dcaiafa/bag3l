@@ -42,15 +42,28 @@ type nativeLog struct {
 }
 
 func (l *nativeLog) onNativeCall(m *vm.VM, fn vm.Callable) {
+	co := hookCoroutine(m)
 	c := nativeCall{
 		name:      calleeName(fn),
-		depth:     m.FrameDepthForTest(),
+		depth:     co.NumFrames(),
 		stack:     m.GetStackInfo(),
-		coroutine: m.CurrentCoroutineIDForTest(),
+		coroutine: co.ID(),
 		gid:       goroutineID(),
 	}
 	c.fn, _ = m.DebugCurrent()
-	for _, a := range m.TopFrameArgsForTest() {
+
+	// The arguments the caller passed, which are the top frame's, the native
+	// function's.
+	top := hookFrame(m, 0)
+	info, err := top.Info()
+	if err != nil {
+		panic(err)
+	}
+	for i := range info.NArg {
+		a, err := top.Slot(vm.SlotArg, i)
+		if err != nil {
+			panic(err)
+		}
 		c.args = append(c.args, vm.ToString(a))
 	}
 	if l.out != nil {
