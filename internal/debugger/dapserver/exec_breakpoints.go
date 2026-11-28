@@ -1,6 +1,7 @@
 package dapserver
 
 import (
+	"fmt"
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -78,6 +79,22 @@ func (g *execution) requestedFile(src dap.Source) (string, error) {
 	}
 }
 
+// maxBreakpointsPerRequest is the most breakpoints that one request sets. The number
+// comes from a client, and the engine installs them with the program stopped, at a
+// cost that grows faster than their number (docs/debugger_notes/E2.md, F2): a
+// request with more is refused whole.
+const maxBreakpointsPerRequest = 10000
+
+// checkBreakpointCount refuses a request that asks for more than
+// maxBreakpointsPerRequest breakpoints.
+func checkBreakpointCount(n int) error {
+	if n > maxBreakpointsPerRequest {
+		text := fmt.Sprintf("too many breakpoints in one request: %d, and the most is %d", n, maxBreakpointsPerRequest)
+		return &RequestError{Message: "too many breakpoints", Format: text, ShowUser: true}
+	}
+	return nil
+}
+
 // setBreakpoints answers setBreakpoints: the source breakpoints of one file become
 // the ones the request lists (the deprecated lines argument counts as a list of
 // breakpoints with a line only, if breakpoints is empty), the engine keeping the id
@@ -91,6 +108,10 @@ func (g *execution) requestedFile(src dap.Source) (string, error) {
 // and column that were asked for. Every one has the source that the client sent.
 func (g *execution) setBreakpoints(rc *RequestContext, req *dap.SetBreakpointsRequest) (*dap.SetBreakpointsResponse, error) {
 	args := req.Arguments
+	err := checkBreakpointCount(max(len(args.Breakpoints), len(args.Lines)))
+	if err != nil {
+		return nil, err
+	}
 	file, err := g.requestedFile(args.Source)
 	if err != nil {
 		return nil, err
@@ -157,6 +178,10 @@ func (g *execution) setBreakpoints(rc *RequestContext, req *dap.SetBreakpointsRe
 // verified one is reported where the function's entry is.
 func (g *execution) setFunctionBreakpoints(rc *RequestContext, req *dap.SetFunctionBreakpointsRequest) (*dap.SetFunctionBreakpointsResponse, error) {
 	requests := req.Arguments.Breakpoints
+	countErr := checkBreakpointCount(len(requests))
+	if countErr != nil {
+		return nil, countErr
+	}
 
 	names := make([]string, 0, len(requests))
 	index := make([]int, len(requests))
@@ -196,6 +221,10 @@ func (g *execution) setFunctionBreakpoints(rc *RequestContext, req *dap.SetFunct
 // with the reason.
 func (g *execution) setInstructionBreakpoints(rc *RequestContext, req *dap.SetInstructionBreakpointsRequest) (*dap.SetInstructionBreakpointsResponse, error) {
 	requests := req.Arguments.Breakpoints
+	countErr := checkBreakpointCount(len(requests))
+	if countErr != nil {
+		return nil, countErr
+	}
 
 	addrs := make([]uint64, 0, len(requests))
 	index := make([]int, len(requests))

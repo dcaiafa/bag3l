@@ -229,3 +229,19 @@ func offsetAddress(t testing.TB, ref string, offset int) string {
 	require.NoError(t, err)
 	return fmt.Sprintf("0x%016x", n+uint64(offset))
 }
+
+// A request with more breakpoints than the bound is refused whole, and sets none.
+func TestBreakpointRequestAboveTheBoundIsRefused(t *testing.T) {
+	eh := startExec(t, "func main() {\n\tprint(1)\n}\n")
+	c := eh.connect()
+
+	bps := make([]dap.InstructionBreakpoint, 10001)
+	for i := range bps {
+		bps[i].InstructionReference = "0x0000000000000000"
+	}
+	resp := callError(t, c, &dap.SetInstructionBreakpointsRequest{
+		Request:   dapwire.RequestHeader("setInstructionBreakpoints"),
+		Arguments: dap.SetInstructionBreakpointsArguments{Breakpoints: bps},
+	})
+	require.Equal(t, "too many breakpoints", resp.Message)
+}
