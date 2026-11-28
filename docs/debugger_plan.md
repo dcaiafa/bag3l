@@ -163,6 +163,7 @@ The reference for every API below is its doc comments, not this plan.
 | Command language | `internal/debugger/cmdlang` | Parsing only; 49 commands; package doc is the reference |
 | DAP wire | `internal/debugger/dapwire` | Bounded framing, `Conn`, codec with `bag3l/status`, `ErrorTo` |
 | DAP server | `internal/debugger/dapserver` (+ `daptest`) | Listener, auth, lifecycle, `Register`, `OnAttach` / `OnDetach` / `OnConnectionLost`, `EventSink`. `doc.go` is the reference. |
+| CLI wiring | `cmd/bag3l/debug.go` | `addDebugFlags`, `debugFlags.Validate`, `runDebugged(debugConfig)`: engine, sink and server are created there and only with `--debug-listen`. Handler groups register at the boxed comment in `runDebugged`. Subprocess tests in `debug_test.go` (binary built once in `TestMain`). |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -225,6 +226,15 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `CoroutineExited.Err` carries the error, but `dapserver/events.go`
   sends the `thread` event without the message (DAP has no field for
   it): decide how it reaches the client, for example an `output` event.
+- **From T3.2, for everything that tests the binary.** `VM.Run` is
+  called after `srv.Start()`, so a fast client may or may not see the
+  `thread` started event of coroutine 1: do not assert exact event
+  sequences around start. After the program ends the process waits up to
+  2 s (`exitGrace`) for the attached client to leave. SIGINT / SIGTERM
+  call `Engine.Terminate` under the flag (a debuggee waiting at the gate
+  would otherwise ignore them). Linking `net` made the default build of
+  the CLI dynamic (libc resolver) where it was static; `CGO_ENABLED=0` or
+  `-tags netgo` restores it. Not decided: report to the user.
 - **T3.3 (execution and inspection requests).** Register handlers with
   `dapserver.Register`, one file per group. Register an `OnDetach` hook
   that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
@@ -793,7 +803,7 @@ event channel/callback. All engine tests compile snippets with
   the three disconnect behaviors; re-attach after disconnect; unix socket
   mode `0600`; token file readable by group is refused.
 
-### - [ ] T3.2 — Debuggee CLI flags
+### - [x] T3.2 — Debuggee CLI flags
 
 - **Deps:** T3.1. **Parallel:** T3.3, T3.4.
 - **Spec:** 4 ("Debuggee flags"), 5 (first bullet), 6.3 (source retention).
