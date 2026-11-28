@@ -387,7 +387,7 @@ to resolve.
   shape in `docs/vm.md` "Instruction format"; address round-trip at field
   limits; a patched instruction prints as the original.
 
-### - [ ] E1 — Phase 1 performance and size check
+### - [x] E1 — Phase 1 performance and size check
 
 - **Deps:** T1.1–T1.9.
 - **Spec:** 18.

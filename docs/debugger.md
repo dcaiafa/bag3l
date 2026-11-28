@@ -1495,20 +1495,36 @@ Breakpoint 1, count (path="notes.txt") at wc.b3:11
 
 ## 18. Performance requirements
 
-- **Flag absent.** The interpreter loop executes the same per-instruction
-  work as today: the existing atomic load of the interrupt word, nothing
-  more. `callExtFn` adds one nil check. No goroutines, sockets or
-  per-instruction work. The only cost of the debugger's existence is the
-  linked code (about 150 KiB) and the DAP package's initialization
-  (measured in S5: about 23 KiB in 124 allocations, 40 microseconds per
-  process start).
+- **Flag absent.** The interpreter loop executes no more per-instruction
+  work than before the debugger, and in fact less: the atomic load of the
+  interrupt word, now inlined (it was a function call per instruction).
+  `callExtFn` adds one test of a boolean field. No goroutines, sockets or
+  per-instruction work. The remaining cost of the debugger's existence is
+  linked code (the VM and compiler changes alone grew the stripped CLI by
+  about 146 KiB; the debugger and DAP packages add to it when linked) and
+  the DAP package's initialization (measured in S5: about 23 KiB in 124
+  allocations, 40 microseconds per process start).
 - **Flag present, running freely** (attached or not, breakpoints set but
   not hit): same as flag absent, plus the cost of executing `OpBreak` only
   at breakpoint sites.
 - **Stepping / watchpoints active**: one hook call per instruction;
   accepted.
 - **Debug info**: emitted unconditionally; compile time and memory growth
-  must be measured and reported.
+  must be measured and reported. Measured in E1
+  (`docs/debugger_notes/E1.md`) on a generated 5,000-line program: compile
+  time +4% to +8%, memory retained after compiling +122% (about 167 bytes
+  per source line; the position table is just over half of it), peak RSS
+  of a one-shot compile +11%.
+
+Evaluation E1 measured the flag-absent case against the baseline: the
+interpreter is 13% faster on the call-heavy script and 5% to 7% faster on
+the loop-heavy one. Two things it found apply to every later performance
+judgement. The same machine code at a different address moves run time by
+up to about 3% on this interpreter, so comparisons are made over several
+code layouts and on retired instructions, not on one build's wall time.
+And the module's `go` directive is itself a variable: moving it to 1.26
+changed the runtime's default settings and costs about 50 microseconds per
+process start, independently of the debugger.
 
 Verification follows the repo rule for VM performance claims: build the CLI
 before and after, and time the same scripts with both binaries — a
