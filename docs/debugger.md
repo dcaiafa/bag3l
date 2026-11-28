@@ -125,10 +125,12 @@ JSON codec; framing is our own, in `dapwire`, because go-dap's reader
 cannot be bounded: see `docs/debugger_notes/S5.md`),
 and Bubble Tea v2 with Lip Gloss v2 and Bubbles v2 (import paths
 `charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`;
-v1 cannot decode `Shift-F11` or the modern key encodings). The exact
-versions depend on the module's Go version and are listed in
-`docs/debugger_notes/S6.md` section 3. The debuggee side must not import
-any TUI package.
+v1 cannot decode `Shift-F11` or the modern key encodings). The module is
+on Go 1.26, so the TUI uses the current v2 releases that spike S6 checked
+on its upgrade path (bubbletea v2.2.0, lipgloss v2.1.1, bubbles v2.2.2 or
+newer), not the older set the spike pinned for Go 1.24
+(`docs/debugger_notes/S6.md` sections 3.5 and 3.6). The debuggee side must
+not import any TUI package.
 
 Note: the existing `bag3ldebug` build tag (per-instruction stack assertions)
 is unrelated to this feature.
