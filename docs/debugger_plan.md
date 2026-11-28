@@ -153,6 +153,7 @@ The reference for every API below is its doc comments, not this plan.
 | Program index | `internal/debugger/index*.go` | `Engine.Index()`: file and line resolution, function lookup, `EntryIP`, `LocationOf`, addresses |
 | Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
+| Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
 | Command language | `internal/debugger/cmdlang` | Parsing only; 49 commands; package doc is the reference |
 | DAP wire | `internal/debugger/dapwire` | Bounded framing, `Conn`, codec with `bag3l/status`, `ErrorTo` |
@@ -193,10 +194,6 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   wins and the breakpoint is not counted. `$ret` has a reserved place: the
   `pseudoVars` hook in `scopes_vars.go`. Use `Index().LocationOf` for
   statement starts, and compare lines only at statement starts.
-- **T2.6 (coroutines).** `CoroutineStarted` / `CoroutineExited` are
-  already emitted; `Frames` already works for any live coroutine. What is
-  missing is the list with names, states, entry function and top location.
-  A blocked coroutine can turn ready during a stop.
 - **T3.2 (CLI flags).** The CLI links no debugger package today
   (`go list -deps ./cmd/bag3l` shows none); keep it that way without the
   flag. Wire engine and server with `dapserver.NewEventSink` as the
@@ -204,6 +201,13 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   can lose unread data in TCP buffers: wait for the client or a short
   grace period. The server maps any error to exit code 1; refine here if
   the CLI's own exit codes differ.
+- **T3.3, from T2.6.** `Engine.Coroutines` is valid only at a stop and
+  lists live coroutines only (spec 12.1, "Details fixed by the
+  implementation"). `threads` while the program runs must be answered
+  from the server's own record of `CoroutineStarted` / `CoroutineExited`.
+  `CoroutineExited.Err` carries the error, but `dapserver/events.go`
+  sends the `thread` event without the message (DAP has no field for
+  it): decide how it reaches the client, for example an `output` event.
 - **T3.3 (execution and inspection requests).** Register handlers with
   `dapserver.Register`, one file per group. Register an `OnDetach` hook
   that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
@@ -737,7 +741,7 @@ event channel/callback. All engine tests compile snippets with
   non-string keys; cyclic list expands lazily; string truncation; each
   setter kind and each refusal; handles from before a resume are rejected.
 
-### - [ ] T2.6 — Coroutines
+### - [x] T2.6 — Coroutines
 
 - **Deps:** T2.1, T1.7. **Parallel:** T2.4, T2.5.
 - **Spec:** 12.1.
