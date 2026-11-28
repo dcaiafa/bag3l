@@ -5,9 +5,9 @@
 // calls and an event stream. It has no network, DAP or TUI types.
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
-// the rules of every method, the locks. Breakpoints (breakpoints.go) and the data
-// view (frames.go, scopes.go, variables.go) are built on it; stepping and
-// evaluation are added by later tasks, and what they depend on is the protocol
+// the rules of every method, the locks. Breakpoints (breakpoints.go), stepping
+// (step.go) and the data view (frames.go, scopes.go, variables.go) are built on it;
+// evaluation is added by a later task, and what it depends on is the protocol
 // described here. The tests drive it through internal/debugger/dbgtest.
 //
 // # Using it
@@ -65,7 +65,8 @@
 //     is nothing to catch with a trap bit. No hold is taken before Run: it would
 //     be stale (see VM.DebugHold).
 //   - Running: the program runs, and the engine does nothing per instruction: the
-//     debug trap is clear and OnTrap is not called.
+//     debug trap is clear and OnTrap is not called. While a step is in progress it is
+//     set, and OnTrap looks at every instruction until the step ends (step.go).
 //   - Stopping: a pause or a safepoint has been asked for and the world has not
 //     stopped yet (the trap is set, the scheduler is held), or it has stopped
 //     only for a safepoint, and goes on as soon as the safepoint functions have
@@ -96,10 +97,10 @@
 // record, and sends Continued if it sent Stopped.
 //
 // A stop begins in one of two ways. A hook starts it: OnTrap at the first
-// statement (entry), OnBreak at a breakpoint, and, in a later task, OnError. Or a
-// request starts an episode: Pause, or AtSafepoint on a running program, takes the hold,
-// sets the debug trap, and waits for the world to stop, which it does in one of
-// two ways:
+// statement (entry) or where a step ends, OnBreak at a breakpoint, and, in a later
+// task, OnError. Or a request starts an episode: Pause, or AtSafepoint on a running
+// program, takes the hold, sets the debug trap, and waits for the world to stop,
+// which it does in one of two ways:
 //
 //   - The running coroutine reaches its next instruction, OnTrap is called, and
 //     stopHere parks it: a parked stop. Its fiber's goroutine owns the stop.
@@ -368,6 +369,10 @@ type Engine struct {
 
 	// skipOnce is the skip-once mark of spec 7.1: see markSkipOnceLocked.
 	skipOnce stopSite
+
+	// step is the step in progress and the $ret of the last step out (step.go). It
+	// keeps the debug trap set while it is in progress.
+	step stepper
 
 	// dispatching is true once the event goroutine has been started.
 	dispatching bool

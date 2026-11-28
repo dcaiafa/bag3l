@@ -20,9 +20,13 @@ var _ vm.Debugger = (*Engine)(nil)
 
 // OnTrap is called by the VM before every instruction while the debug trap is
 // set, which it is only while a pause or a safepoint is waiting for the world to
-// stop, or the entry stop is pending. It stops the world if that is what the
-// engine is waiting for, and otherwise returns at once, leaving the trap as it
-// was: the entry stop looks at every instruction until the first statement start.
+// stop, the entry stop is pending, or a step is in progress. It stops the world if
+// that is what the engine is waiting for, and otherwise returns at once, leaving the
+// trap as it was: the entry stop looks at every instruction until the first
+// statement start, and a step at every instruction of its coroutine until it ends
+// (stepDueLocked). The step ends at the instruction where its rule says, and the
+// stop is a visible one with reason StopStep, which satisfies a pause or a
+// safepoint that was waiting for the world to stop here, like the entry.
 func (e *Engine) OnTrap(m *vm.VM) {
 	e.traps.Add(1)
 
@@ -45,6 +49,11 @@ func (e *Engine) OnTrap(m *vm.VM) {
 		// waiting for the world to stop here.
 		e.stopHere(m, stopRequest{reason: StopEntry, visible: true, trap: true})
 
+	case e.stepDueLocked(m, fn, ip):
+		// The step in progress ends here. It also satisfies a request that was
+		// waiting for the world to stop here.
+		e.stopHere(m, stopRequest{reason: StopStep, visible: true, trap: true})
+
 	case rec != nil:
 		// A request is waiting for the world to stop: this is the stop, whichever
 		// instruction it is before.
@@ -52,10 +61,10 @@ func (e *Engine) OnTrap(m *vm.VM) {
 
 	default:
 		// Nothing asks for a stop here: the entry search is still looking for a
-		// statement start (and keeps the trap), or the request that set the trap has
-		// been satisfied some other way (a stop of an idle world) and the trap is
-		// stale.
-		if !e.entryPending {
+		// statement start (and keeps the trap), a step is looking for its end (and
+		// keeps it too), or the request that set the trap has been satisfied some
+		// other way (a stop of an idle world) and the trap is stale.
+		if !e.entryPending && !e.step.Active() {
 			e.syncTrapLocked()
 		}
 		e.mu.Unlock()
@@ -241,12 +250,14 @@ func (e *Engine) OnCoroutineStart(m *vm.VM, id uint32) {
 }
 
 // OnCoroutineExit is called on the fiber of a coroutine after its function has
-// finished. It counts the coroutine out and sends CoroutineExited. When the last
-// one goes the program is draining: Run is about to return, and a stop that was
-// being waited for will not happen (see OnExit).
+// finished. It counts the coroutine out and sends CoroutineExited, and ends the step
+// of the coroutine, if it had one (spec 8). When the last one goes the program is
+// draining: Run is about to return, and a stop that was being waited for will not
+// happen (see OnExit).
 func (e *Engine) OnCoroutineExit(m *vm.VM, id uint32, err error) {
 	e.mu.Lock()
 	e.live--
+	e.stepExitedLocked(id)
 	e.emitLocked(eventRec{kind: evCoroutineExited, id: id, err: err})
 	e.mu.Unlock()
 }

@@ -1127,6 +1127,10 @@ The rules, which the debugger has to keep:
   shows `OpBreak` at a patched ip; the original is only in the debugger's table,
   so a disassembly has to put the originals back: `Disassemble` asks for them
   through `DisasmOptions.Original` (see "Disassembler and instruction addresses").
+  `InstrAt(ip)` is `Instrs()` for one instruction, without the copy: the engine
+  looks at the instruction a coroutine is about to execute at every instruction
+  while it steps (to see an `OpRet`), and takes the original from its table when it
+  finds an `OpBreak`.
 - `computeMaxStack` panics on `OpBreak`: a patch comes after the stack bound is
   computed. The `bag3ldebug` stack check runs after the instruction `OnBreak`
   returned, like for any other.

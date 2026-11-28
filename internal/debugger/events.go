@@ -17,7 +17,7 @@ const (
 	// StopPause is the stop that Pause asks for.
 	StopPause
 
-	// StopStep is the end of a step. Nothing produces it yet.
+	// StopStep is the end of a step (step.go): StepInto, StepOver or StepOut.
 	StopStep
 
 	// StopBreakpoint is a hit of a source breakpoint (breakpoints.go). When
