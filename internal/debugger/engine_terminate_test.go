@@ -366,6 +366,44 @@ func main() {
 	t.Logf("%d runs ended by themselves, %d were terminated", natural, terminated)
 }
 
+// Every call of Terminate injects the error again. A coroutine that has taken the
+// first one runs its defers as ordinary code, with no error pending, so a defer
+// that never returns keeps the program alive: the second Terminate is what ends
+// it. main ticks once, after its defer, so that the test knows the defer is
+// registered before it terminates; spin ticks for ever, so that the test knows
+// the program is in the defer.
+func TestTerminateAgainEndsAProgramStuckInADefer(t *testing.T) {
+	s := dbgtest.New(t, `
+import "dbg"
+
+func spin() {
+	while true {
+		dbg.tick()
+	}
+}
+
+func main() {
+	defer spin()
+	dbg.tick()
+	while true {
+		dbg.nap()
+	}
+}
+`, dbgtest.WithTimeout(10*time.Second))
+	e := s.Engine()
+
+	engineExpectStarted(t, s)
+	s.WaitTicks(1)
+	require.NoError(t, e.Terminate())
+	s.WaitTicks(2)
+	require.Equal(t, debugger.StateRunning, e.State(), "the program is in the defer, not over")
+	require.ErrorIs(t, e.Pause(), debugger.ErrTerminating, "the program is still being terminated")
+
+	require.NoError(t, e.Terminate())
+	err := s.WaitExit()
+	engineRequireTerminated(t, s, err)
+}
+
 // An error injected while a coroutine is stopped in a hook is delivered at the
 // next instruction boundary, so the instruction the coroutine was stopped before
 // still runs. If it is a native call that blocks, the call does not wait: VM.Block

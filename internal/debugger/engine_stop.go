@@ -52,10 +52,12 @@ type stopRec struct {
 	closedResolved bool
 	closedEnded    bool
 
-	// pausePending says that a Pause is waiting for the stop: when the world
-	// stops, the stop is reported, with reason StopPause (unless the entry stop is
-	// what it turns out to be). queue holds the functions that wait for the stopped
-	// world, in the order they were requested.
+	// pausePending says that a Pause is waiting for a stop. Before the record is
+	// established it is the stop of this record: when the world stops, the stop is
+	// reported, with reason StopPause. On a stop the user sees that is being resumed
+	// it is the next stop: a function that runs in it called Pause, which could not
+	// wait for the resume, and endLocked asks for a new stop. queue holds the
+	// functions that wait for the stopped world, in the order they were requested.
 	pausePending bool
 	queue        []*command
 
@@ -343,7 +345,9 @@ func (e *Engine) runLoop(rec *stopRec) {
 // trap to what is needed now. The order matters: the hold is released before the
 // engine says Running, so that the next stop, which begins in Running, takes a
 // fresh hold (see VM.DebugRelease), and everything is done under the lock, so that
-// no hook of a coroutine that resumes sees a half-ended stop. e.mu must be held.
+// no hook of a coroutine that resumes sees a half-ended stop. If a Pause is waiting
+// for the end of the stop (rec.pausePending: see Pause) the next stop begins here,
+// after Continued, and the engine is Stopping when this returns. e.mu must be held.
 func (e *Engine) endLocked(rec *stopRec) {
 	if rec.visible {
 		e.emitLocked(eventRec{kind: evContinued, stop: rec.info})
@@ -355,7 +359,11 @@ func (e *Engine) endLocked(rec *stopRec) {
 	}
 	e.cur = nil
 	e.setStateLocked(StateRunning)
-	e.syncTrapLocked()
+	if rec.pausePending {
+		e.beginEpisodeLocked(true)
+	} else {
+		e.syncTrapLocked()
+	}
 	e.closeEndedLocked(rec)
 	e.cond.Broadcast()
 }
