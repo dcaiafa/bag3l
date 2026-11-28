@@ -339,7 +339,7 @@ to resolve.
   runtime errors, including a throw inside a callback invoked by a native
   function inside a `try`.
 
-### - [ ] T1.7 — Inspection API
+### - [x] T1.7 — Inspection API
 
 - **Deps:** T1.2, T1.6. **Parallel:** T1.3, T1.8.
 - **Spec:** 7.4.

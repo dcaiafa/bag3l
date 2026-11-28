@@ -504,8 +504,13 @@ type Debugger interface {
 
 ### 7.4 Inspection API
 
-`internal/vm/debug.go` exports read/write access for the engine. All of it
-is valid only while the world is stopped.
+`internal/vm/inspect.go` exports read/write access for the engine (the
+hook plumbing is in `debug.go`). All of it is valid only while the world is
+stopped. The API works on explicit handles (`DebugCoroutine`, `DebugFrame`)
+that resolve on every call, so nothing it returns points into a stack.
+Reads of another coroutine's frames from the engine's goroutine need a
+happens-before edge before that coroutine resumes; `Scheduler.Release`
+provides it.
 
 - Enumerate coroutines (id, state, blocked-in native function if any).
 - Enumerate a coroutine's frames: `Fn`/native callable, `ip`, `bp`, `nArg`,
@@ -861,7 +866,9 @@ Rules during an evaluation:
 - Each coroutine is a DAP thread; the thread id is the fiber id. Names:
   `main`, or `co <id>: <entry function>`.
 - States: `running` (the one that hit the stop), `ready`, `blocked` (with
-  the native function it is blocked in), `exited`.
+  the native function it is blocked in), `exited`. A blocked coroutine can
+  become ready during a stop, when its native operation completes: the
+  hold stops dispatch, not the operation.
 - Every coroutine's call stack, scopes and variables are inspectable while
   stopped, and usable as an evaluation scope.
 - `thread` events report start and exit; an exit caused by an error carries
@@ -879,6 +886,10 @@ A generator value expands to:
 | `function` | The user function it came from |
 | locals | Its named locals and captured parameters, read from the iterator's own stack |
 | `defers` | Number of pending defers |
+
+The VM does not distinguish a generator that ran to its end from one that
+failed or was closed early, so `finished` and `closed` are one state,
+shown as `finished`.
 
 Locals of a suspended generator can be modified like any others. A running
 generator's frame also appears in the call stack of the coroutine running
