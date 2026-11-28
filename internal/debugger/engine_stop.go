@@ -136,12 +136,13 @@ func (e *Engine) beginEpisodeLocked(pause bool) *stopRec {
 }
 
 // syncTrapLocked sets the debug trap to what the engine needs now: set while a
-// request waits for the world to stop, or the entry stop is pending, and clear
-// otherwise, so that a program that runs freely costs nothing. Every change to
-// what it depends on calls this, with e.mu held, so that the writes of the bit
-// are in the order of the state changes and the last one reflects the last state.
+// request waits for the world to stop, the entry stop is pending, or a step is in
+// progress, and clear otherwise, so that a program that runs freely costs nothing.
+// Every change to what it depends on calls this, with e.mu held, so that the writes
+// of the bit are in the order of the state changes and the last one reflects the
+// last state.
 func (e *Engine) syncTrapLocked() {
-	want := e.entryPending || (e.cur != nil && !e.cur.established)
+	want := e.entryPending || e.step.Active() || (e.cur != nil && !e.cur.established)
 	e.vm.SetDebugTrap(want)
 }
 
@@ -276,7 +277,8 @@ func (e *Engine) stopHere(m *vm.VM, req stopRequest) {
 
 // makeVisibleLocked makes the stop the user sees: it sets the reason, sends the
 // Stopped event, and makes the engine Stopped. It satisfies a pending pause, and
-// the entry. e.mu must be held, with rec established.
+// the entry, and ends the step that is in progress, if there is one. e.mu must be
+// held, with rec established.
 func (e *Engine) makeVisibleLocked(rec *stopRec, reason StopReason) {
 	rec.visible = true
 	rec.pausePending = false
@@ -284,6 +286,7 @@ func (e *Engine) makeVisibleLocked(rec *stopRec, reason StopReason) {
 	if reason == StopEntry {
 		e.entryPending = false
 	}
+	e.stepStoppedLocked()
 	e.setStateLocked(StateStopped)
 	e.emitLocked(eventRec{kind: evStopped, stop: rec.info})
 }

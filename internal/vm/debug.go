@@ -436,3 +436,18 @@ func (f *Fn) Instrs() []Instr {
 	copy(instrs, f.instrs)
 	return instrs
 }
+
+// InstrAt returns the instruction at ip, as the bytecode has it now (an OpBreak
+// where PatchBreak put one: see Instrs), without copying the function. It is how a
+// hook looks at the instruction a coroutine is about to execute, which it does
+// at every instruction while it steps. ok is false if ip is not an instruction of
+// the function.
+//
+// It has the restriction of Instrs: call it only while PatchBreak and
+// RestoreInstr are not running, which is the case in any hook.
+func (f *Fn) InstrAt(ip int) (in Instr, ok bool) {
+	if ip < 0 || ip >= len(f.instrs) {
+		return Instr{}, false
+	}
+	return f.instrs[ip], true
+}

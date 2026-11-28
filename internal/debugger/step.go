@@ -1,0 +1,258 @@
+package debugger
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
+
+// This file is stepping (docs/debugger.md, section 8): the methods that run the
+// program until the next statement, line or instruction of one coroutine, and the
+// rules they follow. The state machine that the VM's hooks drive is in step_hooks.go,
+// and $ret, the values a step out reports, in step_ret.go.
+//
+// # What a step is
+//
+// A step is Continue with an end. StepInto, StepOver and StepOut take the coroutine
+// to step, and resume the program exactly as Continue does: every coroutine goes on,
+// the one that was parked first. What differs is that the engine keeps the debug
+// trap set, and asks of every instruction of the coroutine that steps whether the
+// step ends before it (stepDueLocked). When it does, the world stops with a Stopped
+// event whose reason is StopStep and whose coroutine is the one that stepped; the
+// trap is clear again unless something else needs it, and a Continue or another
+// step goes on from there. The methods' own documentation has their contract.
+//
+// The rules are those of spec 8. The depth of a coroutine is the number of frames of
+// its call stack, those of native functions and of the body of a running generator
+// included, and the starting depth is the depth when the step was asked for.
+//
+//	StepInto, statement or line   the next statement start, at any depth
+//	StepOver, statement or line   the next statement start at depth <= the starting depth
+//	StepOut                       the first instruction at depth < the starting depth
+//	StepInto, instruction         after one instruction, at any depth
+//	StepOver, instruction         the next instruction at depth <= the starting depth
+//
+// Line granularity adds to the statement starts that it stops at that they are on
+// another line than the one the coroutine was in, or in a shallower frame. A step
+// never stops inside a native function, since the VM does not look at its
+// instructions: a step into a call that calls back into Bag3l code (map with a
+// lambda) stops at the first statement of the callback, a step over skips it, and
+// a step out of a callback goes on while the native function calls it again, until
+// that returns.
+//
+// A step belongs to one coroutine, which need not be the one that stopped, and the
+// others run freely meanwhile: nothing they execute ends it. Anything else that
+// stops the program ends the step instead, and is what is reported: a breakpoint
+// that a coroutine hits (the stepping one deeper in the call it is stepping over,
+// or another), a pause, an entry stop. A step also ends, with no stop, when its
+// coroutine exits, and the program goes on, and when Terminate is called. A step out
+// reports $ret.
+//
+// The coroutine can be any that is alive, running, ready or blocked in a native
+// function, and its depth and the position that line granularity compares with are
+// those it has when the call is made: for one that is in a native function the
+// depth includes the native frame, and the position is that of the innermost Bag3l
+// frame, the call. The step then ends after the native function returns, at the next
+// statement start of the frame that called it, whatever the line.
+
+// StepGranularity is the unit of a step: how far the program goes before it stops
+// (docs/debugger.md, section 8). The zero value is not one.
+type StepGranularity int
+
+const (
+	// GranularityStatement stops at the next statement start, even on the same line.
+	GranularityStatement StepGranularity = iota + 1
+
+	// GranularityLine stops at the next statement start that is on another line
+	// than the one the step began on, or in a shallower frame.
+	GranularityLine
+
+	// GranularityInstruction stops at the next instruction.
+	GranularityInstruction
+)
+
+// String returns the name that DAP gives the granularity: "statement", "line" or
+// "instruction".
+func (g StepGranularity) String() string {
+	switch g {
+	case GranularityStatement:
+		return "statement"
+	case GranularityLine:
+		return "line"
+	case GranularityInstruction:
+		return "instruction"
+	default:
+		return fmt.Sprintf("StepGranularity(%d)", int(g))
+	}
+}
+
+// valid reports whether g is one of the three granularities.
+func (g StepGranularity) valid() bool {
+	return g >= GranularityStatement && g <= GranularityInstruction
+}
+
+// ErrInvalidGranularity is returned by StepInto and StepOver for a granularity that
+// is not one of the three.
+var ErrInvalidGranularity = errors.New("debugger: not a stepping granularity")
+
+// StepInto runs the program until the coroutine reaches the next statement start, line
+// or instruction, entering the calls it makes: it stops at the first statement of a
+// Bag3l function that the coroutine calls, including a callback that a native function
+// calls (map with a lambda), and of a generator that it resumes, at the first statement
+// start after the point where the body goes on. Which stop it is depends on the
+// granularity:
+//
+//   - GranularityStatement: the next statement start, at any depth;
+//   - GranularityLine: the next statement start that is on another line, or in a
+//     shallower frame, at any depth. A statement of a deeper frame on the line the
+//     step began on, a one-line lambda, is passed over: use the statement granularity
+//     to stop in it;
+//   - GranularityInstruction: the next instruction, in any function. The call is
+//     entered, and the stop is at the first instruction of the callee.
+//
+// The stop is a Stopped event with reason StopStep, for the coroutine that stepped. The
+// rules of the three methods are those at the top of this file; what follows is the
+// contract of all of them, StepOver and StepOut included.
+//
+// They are valid only while the program is stopped, and return what Continue returns
+// for the states it is not valid in. They return when the resume is committed and the
+// engine is Running, not when the step ends: a Continued event is sent, and the end of
+// the step is a Stopped event. Anything else that stops the program ends the step
+// instead, and is what is reported; so does the exit of the coroutine, quietly, and
+// Terminate.
+//
+//   - Stopped: starts the step and resumes the program, as Continue does.
+//   - Created, Waiting: ErrNotStarted.
+//   - Running, Stopping: ErrNotStopped, and so is a stop that another method is already
+//     resuming.
+//   - Exited: ErrExited.
+//   - A coroutine that is not alive, one that has exited or never was: ErrNoSuchCoroutine.
+//   - A granularity that is none of the three (StepInto and StepOver): ErrInvalidGranularity.
+//   - Called from a function that AtSafepoint or WhileStopped is running: ErrReentrant.
+//
+// In every error case nothing has changed: the program is stopped as it was.
+func (e *Engine) StepInto(coroutineID uint32, g StepGranularity) error {
+	return e.startStep(coroutineID, stepInto, g)
+}
+
+// StepOver runs the program until the coroutine reaches the next statement start, line
+// or instruction at the depth it is at or shallower, skipping the calls it makes, the
+// callbacks of native functions and the body of a generator it resumes, which run at a
+// greater depth. A recursive call is skipped like any other: the same statement in a
+// deeper frame is not the next one.
+//
+//   - GranularityStatement: the next statement start at the starting depth or
+//     shallower, even on the same line;
+//   - GranularityLine: the next statement start on another line, or in a shallower
+//     frame, at the starting depth or shallower;
+//   - GranularityInstruction: the next instruction at the starting depth or shallower.
+//
+// When the coroutine returns from its frame the next statement start is the first
+// one in the frame that called it (no matter the line: it is shallower), or none if
+// the frame was the coroutine's last, in which case the step ends when the coroutine
+// exits. The stop is a Stopped event with reason StopStep. The states in which it is
+// valid and the errors it returns are those of StepInto.
+func (e *Engine) StepOver(coroutineID uint32, g StepGranularity) error {
+	return e.startStep(coroutineID, stepOver, g)
+}
+
+// StepOut runs the program until the coroutine's frame returns: the first instruction
+// the coroutine executes at a depth below the one it was at, which is the instruction
+// after the call that the frame returned to, when the caller is Bag3l code. The
+// granularity makes no difference to it and is not looked at, but the method takes
+// it, as DAP's stepOut does, so that the three methods are called alike.
+//
+// The stop is a Stopped event with reason StopStep, and, if the function returned
+// values to its caller, they are $ret: the first variable of the Locals scope of the
+// frame the program stopped in, a list (see step_ret.go), until the program runs
+// again. A function that ends by an error is not stepped out of: the stop is where the
+// error is caught, with no $ret. If the frame is the last of the coroutine, the step
+// ends when the coroutine exits and the program goes on. The states in which it is
+// valid and the errors it returns are those of StepInto, but for the granularity.
+func (e *Engine) StepOut(coroutineID uint32, g StepGranularity) error {
+	return e.startStep(coroutineID, stepOut, g)
+}
+
+// startStep is the body of the three methods. It runs a function in the stop, which
+// is the one place that can read the coroutine's frames, and which starts the step and
+// commits the resume in the same critical section: nothing can resume the stop, or
+// stop it for another reason, between the two. Then it waits for the owner of the
+// stop to end it, as Continue does.
+func (e *Engine) startStep(coroutineID uint32, kind stepKind, g StepGranularity) error {
+	if kind != stepOut && !g.valid() {
+		return fmt.Errorf("%w: %d", ErrInvalidGranularity, int(g))
+	}
+
+	var ended <-chan struct{}
+	var stepErr error
+	err := e.WhileStopped(func(StopInfo) {
+		ended, stepErr = e.armStep(coroutineID, kind, g)
+	})
+	if err != nil {
+		return err
+	}
+	if stepErr != nil {
+		return stepErr
+	}
+	<-ended
+	return nil
+}
+
+// armStep starts the step and commits the resume of the stop. It runs in the stop, on
+// the goroutine that owns it. It returns the channel that is closed when the stop has
+// ended.
+func (e *Engine) armStep(coroutineID uint32, kind stepKind, g StepGranularity) (<-chan struct{}, error) {
+	co, err := e.coroutineInStop(coroutineID)
+	if err != nil {
+		return nil, err
+	}
+	st := stepState{Kind: kind, CoID: coroutineID, Depth: co.NumFrames()}
+	if kind != stepOut {
+		st.Gran = g
+		st.File, st.Line = e.stepStart(co)
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	rec := e.cur
+	if rec == nil || !rec.established || rec.resume {
+		// A resume was committed after this function was queued, and is what the
+		// stop ends by: it runs before the stop ends, which is the rule for every
+		// function that waits for the stop.
+		return nil, ErrNotStopped
+	}
+	e.step.Cur = st
+	e.step.Reported = nil
+	// The trap is set now, and not left to the end of the stop: once the hold is
+	// released the scheduler can dispatch a coroutine while the owner is still ending
+	// the stop, and it must not run an instruction without the trap.
+	e.syncTrapLocked()
+	return e.resumeLocked(rec), nil
+}
+
+// stepStart returns the source position that line granularity compares with: that of
+// the innermost Bag3l frame of the coroutine, which for a coroutine in a native
+// function is the instruction that called it. It returns an empty position for a
+// coroutine with no such frame, and for an instruction the compiler synthesized.
+func (e *Engine) stepStart(co vm.DebugCoroutine) (file string, line int) {
+	for i := range co.NumFrames() {
+		df, err := co.Frame(i)
+		if err != nil {
+			return "", 0
+		}
+		info, err := df.Info()
+		if err != nil {
+			return "", 0
+		}
+		if info.Fn == nil {
+			continue
+		}
+		loc, ok := e.index.LocationOf(info.Fn, info.IP)
+		if !ok {
+			return "", 0
+		}
+		return loc.File, loc.Line
+	}
+	return "", 0
+}

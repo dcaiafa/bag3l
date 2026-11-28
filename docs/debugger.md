@@ -661,6 +661,37 @@ Details:
 - **Exit.** When `VM.Run` returns the engine sends `exited` (exit code) and
   `terminated`.
 
+Details fixed by the implementation (`internal/debugger/step*.go`, whose
+documentation is the full reference):
+
+- A step is asked for one coroutine, which need not be the one that stopped.
+  Anything else that stops the program ends it (a breakpoint, a pause, the entry)
+  and is the stop that is reported; a pause that was waiting for the world to stop
+  where the step ends is satisfied by the step's stop. A step also ends, with no
+  stop, when its coroutine exits and when the program is terminated.
+- A coroutine that is blocked in a native function, or ready, has the native frame
+  on top of its call stack: the starting depth counts it, and the starting line is
+  that of the innermost Bag3l frame, at its call. The step ends after the native
+  function returns, at the first statement start of the frame that called it, on
+  whatever line, since the depth is lower.
+- Line granularity applies its rule to every statement start, so a statement on the
+  starting line in a deeper frame (a one-line lambda that the line calls) is passed
+  over; statement granularity stops in it.
+- Step out takes no granularity, and stops at the first instruction the coroutine
+  runs at a lower depth. When the stepping frame was called by a native function (a
+  callback of `map`), that is after the native function has returned: the callback
+  being called again does not stop it. A step out of `main` stops in the program's
+  own function, which has no source.
+- A step never stops in code the program index does not know (a closure that an
+  evaluation made and that outlived it: spec 21), at any granularity.
+- `$ret` is a list of the values of the callee's `return` statement, all of them
+  (also the ones the caller does not keep, or a call that is a statement), so
+  `$ret[0]` is the first even when there is one. It exists when the callee returned
+  at least one value and the stop is the instruction after its call: not when it
+  ended by an error, not when a native function called it, and a generator's `yield`
+  is not a return. It is read-only, and only the innermost frame of the stepping
+  coroutine has it.
+
 ## 9. Breakpoints
 
 All breakpoint kinds can be set before the program starts and while it runs
