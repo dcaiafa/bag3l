@@ -63,4 +63,45 @@
 //
 // Everything on a Conn is safe for concurrent use. Close and Detach may be called
 // from any goroutine, including the consumer of the events.
+//
+// # The session
+//
+// A Session is the model of the debugging session that both front ends share (spec
+// 14), on top of a Conn that it owns: NewSession takes the attached Conn and starts the
+// goroutine that drains its events, Start ends the configuration (after the breakpoints
+// are set), and Close ends it all. It holds the coroutines; the selected coroutine and
+// frame, with the stack of the coroutine; the breakpoint list; the watch expressions;
+// the sources, and their text by checksum; the mode; and the run state: not started,
+// running, stopped (why, and which breakpoints were hit), exited (the exit code) or
+// disconnected (the error). The accessors return snapshots, and are safe for
+// concurrent use. It parses no command and renders nothing.
+//
+// A stopped event makes the session fetch the coroutines and the stack of the one that
+// stopped, and select that coroutine and its innermost frame of Bag3l code: the native
+// frames on top are skipped. What a stop showed is gone when the program runs again (the
+// continued event, or a continue or step that succeeded). The operations that need a
+// stop (Continue, Next, StepIn, StepOut, SelectCoroutine, SelectFrame, Query) fail with
+// a *StateError while it runs, which wraps ErrNotStopped.
+//
+// Stale answers. A request about a stop that is answered after the program ran again
+// has ids that are void and data that is out of date, and must never replace newer
+// state. Every end of a stop (a resume, a new stop, the exit, the end of the connection)
+// makes a new generation. What the session fetches for a stop, and what SelectCoroutine
+// fetches, is applied to the model only if the generation is still the one it was asked
+// in. Query, which a front end uses for its requests about a stop (scopes, variables),
+// returns ErrStale if the generation changed while it ran, and its results are to be
+// dropped. The operations that resume the program change the state when they succeed,
+// unless the events have been taken first.
+//
+// Notifications. A front end takes the changes from a Subscription, whose channel gets
+// a typed Notification for each, in order. The session never waits for a subscriber, and
+// never calls one: a notification is put in the subscription's buffer, so a subscriber
+// cannot block the session or deadlock with it, and may call it from its own goroutine.
+// One that lets the buffer fill is dropped (ErrLagged) and subscribes again.
+//
+// Breakpoints. The list is the session's, with ids of its own that do not change: the
+// source breakpoints are sent a file at a time, the function and the instruction
+// breakpoints as one set each, and what the debuggee made of each (bound or not, where,
+// the message) is kept with it. Because the list is complete, Reattach can send it to
+// another debuggee, which is what a restart or a reconnection does.
 package client

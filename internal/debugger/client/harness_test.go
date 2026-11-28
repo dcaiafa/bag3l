@@ -54,9 +54,16 @@ type debuggee struct {
 type debuggeeConfig struct {
 	addr     string
 	handlers func(*dapserver.Server)
+	files    map[string]string
 }
 
 type debuggeeOption func(*debuggeeConfig)
+
+// withFiles makes the debuggee run the program in files, which maps paths to sources
+// (dbgtest.MainFile is the main one), and not program.
+func withFiles(files map[string]string) debuggeeOption {
+	return func(c *debuggeeConfig) { c.files = files }
+}
 
 // listenOn makes the server listen on addr (as --debug-listen takes it).
 func listenOn(addr string) debuggeeOption {
@@ -83,10 +90,15 @@ func startDebuggee(t *testing.T, opts ...debuggeeOption) *debuggee {
 
 	daptest.CheckLeaks(t) // First: its check runs last, after everything is closed.
 
+	files := cfg.files
+	if files == nil {
+		files = map[string]string{dbgtest.MainFile: program}
+	}
+
 	sink := dapserver.NewEventSink()
 	first := make(chan struct{})
 	var once sync.Once
-	sess := dbgtest.New(t, program,
+	sess := dbgtest.NewFiles(t, files,
 		dbgtest.WaitForStart(), dbgtest.NoRun(), dbgtest.RetainSources(),
 		dbgtest.WithEventHandler(func(ev debugger.Event) {
 			sink.Handle(ev)
