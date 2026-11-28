@@ -245,7 +245,7 @@ func TestRegisterChecksTheCommandAgainstTheCodec(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "does not know the command")
 
-	err = dapserver.Register(h.srv, "bag3l/coroutines", handler) // Not in the codec yet.
+	err = dapserver.Register(h.srv, "bag3l/nope", handler) // A custom request that is not in the codec.
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "dapwire.NewCodec")
 

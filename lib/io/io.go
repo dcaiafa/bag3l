@@ -68,8 +68,22 @@ func SetStdout(m *vm.VM, w io.Writer) {
 	m.SetUserData(stdoutUserDataKey{}, wrapWriter(w))
 }
 
+type stderrUserDataKey struct{}
+
+// Stderr returns the writer of the standard error of the program: DefaultErr, unless
+// SetStderr has replaced it for m.
 func Stderr(m *vm.VM) vm.Writer {
+	stderr, ok := m.GetUserData(stderrUserDataKey{}).(vm.Writer)
+	if ok {
+		return stderr
+	}
 	return DefaultErr
+}
+
+// SetStderr replaces the writer that Stderr returns for m, as SetStdout does for
+// Stdout. It must be called before the VM runs.
+func SetStderr(m *vm.VM, w io.Writer) {
+	m.SetUserData(stderrUserDataKey{}, wrapWriter(w))
 }
 
 func in0(m *vm.VM) (vm.Reader, error) {
