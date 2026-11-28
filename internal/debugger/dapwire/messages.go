@@ -19,6 +19,21 @@ const (
 // optional field, is not a change of major version.
 const ProtocolVersion = 1
 
+// The attributes that the debuggee adds to the presentationHint of a variable, besides
+// the readOnly of DAP (spec 13.3): DAP lets an attribute be any string, and a client
+// that does not know these ignores them. They say what the engine says a variable is,
+// which the client cannot tell from the name: the Locals scope lists the parameters
+// with the locals.
+const (
+	// AttrParam marks a parameter of the function of the frame, or a capture that stands
+	// for a parameter of the function a generator body or a defer thunk is part of.
+	AttrParam = "bag3l.param"
+
+	// AttrExtraArg marks an argument that the caller passed beyond the declared
+	// parameters (args[N]).
+	AttrExtraArg = "bag3l.extraArg"
+)
+
 // AttachArguments are the arguments of the attach and launch requests
 // (spec 13.1). go-dap leaves them as json.RawMessage; the receiver decodes
 // them into this type. Keys it does not know are ignored: editors add

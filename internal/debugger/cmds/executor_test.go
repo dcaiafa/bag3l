@@ -118,17 +118,6 @@ func TestCommandsThatAreNotAvailable(t *testing.T) {
 	}
 }
 
-// T4.3b replaces the placeholder that answers the commands that are left, and this
-// test goes with it.
-func TestPlaceholderCommands(t *testing.T) {
-	d := startDebuggee(t, program)
-	ex, _ := d.stoppedAtEntry(t.Context())
-
-	for _, line := range []string{"locals", "globals", "list", "disassemble", "info sources", "status", "mode il", "help"} {
-		require.ErrorIs(t, fail(t, ex, line), cmds.ErrNotAvailableYet, line)
-	}
-}
-
 // The commands of launch mode go to the Launch, and restart waits for the new program
 // to stop, as the commands that run the program do.
 func TestLaunchCommands(t *testing.T) {

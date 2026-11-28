@@ -29,8 +29,9 @@ type Executor struct {
 	sess   *client.Session
 	launch Launch
 
-	mu   sync.Mutex
-	view *View // What the user looks at, if a command said so (SetView).
+	mu     sync.Mutex
+	view   *View    // What the user looks at, if a command said so (SetView).
+	listed *listing // What the last list command showed, which the next one may continue.
 }
 
 // New returns an executor for the session of cfg.
@@ -90,13 +91,30 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	case "backtrace", "frame", "up", "down", "coroutines", "coroutine":
 		return e.stack(ctx, cmd)
 
+	// Data.
+	case "locals", "args", "captures", "globals", "stack", "regs":
+		return e.data(ctx, cmd)
+
+	// Code.
+	case "list":
+		return e.list(ctx, cmd)
+	case "disassemble":
+		return e.disassemble(ctx, cmd)
+	case "info":
+		return e.info(ctx, cmd)
+	case "status":
+		return e.status(ctx)
+
+	// Client.
+	case "mode", "source", "layout", "focus", "help":
+		return e.ui(cmd)
+
 	// Waiting for evaluation (T5.4) and for the error filters (T6.1).
 	case "print", "set", "whatis", "display", "undisplay", "watch", "catch":
 		return nil, ErrNotAvailableYet
 
-	// The Data, Code and Client commands that are left (T4.3b).
 	default:
-		return e.placeholder(ctx, cmd)
+		return nil, fmt.Errorf("internal error: %q is not a command of the command table", cmd.Name)
 	}
 }
 

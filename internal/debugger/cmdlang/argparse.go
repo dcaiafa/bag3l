@@ -58,13 +58,13 @@ func keywordError(what, word string, ambiguous, set []string) error {
 	}
 	sorted := slices.Clone(set)
 	slices.Sort(sorted)
-	return fmt.Errorf("unknown %s %q: expected %s", what, word, joinWords(sorted))
+	return fmt.Errorf("unknown %s %q: expected %s", what, word, joinWords(sorted, "or"))
 }
 
 // parseKeyword reads the one keyword argument of a command.
 func parseKeyword(args, what string, set []string) (string, error) {
 	if args == "" {
-		return "", fmt.Errorf("missing %s: expected %s", what, joinWords(set))
+		return "", fmt.Errorf("missing %s: expected %s", what, joinWords(set, "or"))
 	}
 	word, rest := cutWord(args)
 	if rest != "" {
