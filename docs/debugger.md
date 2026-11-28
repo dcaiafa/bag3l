@@ -442,7 +442,9 @@ Details settled by spike S2 (`docs/debugger_notes/S2.md`):
 - The trap is taken before the fetch. A stop in `OnTrap` at an ip that
   holds `OpBreak` is followed on resume by `OnBreak` for the same ip, so
   the engine keeps a skip-once mark per (coroutine, ip) to avoid reporting
-  a step stop and then a breakpoint hit for one instruction.
+  a step stop and then a breakpoint hit for one instruction. The mark is
+  set only for stops the user was told about: a safepoint that happens to
+  land on a patched site must not swallow the breakpoint hit that follows.
 - `SignalError` no longer captures a stack trace on the signalling
   goroutine (a data race that predates the debugger); the stack is filled
   in at the raise site on the VM's goroutine.
@@ -665,6 +667,29 @@ All breakpoint kinds can be set before the program starts and while it runs
 (applied at a safepoint). Each has a stable id, can be disabled without
 being deleted, and counts its hits (reported, not yet usable as a
 condition).
+
+Rules fixed by the implementation (`internal/debugger/breakpoints*.go`):
+
+- A request that cannot be bound is still a breakpoint: it is listed as
+  unverified, with a message saying why.
+- A site is patched only while at least one enabled breakpoint is bound to
+  it, and several breakpoints on one site share the patch. A disabled
+  breakpoint costs nothing.
+- Replacing the breakpoints of a file (or all function or instruction
+  breakpoints) keeps the id, enabled flag and hit count of every request
+  that was already there, identified by what was asked for (file and
+  requested line and column, function name, address), gives new ids to the
+  rest, and deletes what is no longer listed. Ids are never reused.
+- When a breakpoint coincides with an entry, pause or step stop at the
+  same instruction, the stop that was reached first is the one reported
+  and the breakpoint's hit is neither reported nor counted. Hits during a
+  debugger evaluation or while the program is being terminated are not
+  counted either.
+- When several kinds hit at once the reported reason is the source
+  breakpoint's, then the function breakpoint's, then the instruction
+  breakpoint's; the ids of all of them are reported.
+- When the program exits every instruction is restored. Breakpoints set
+  afterwards are recorded but patch nothing.
 
 ### 9.1 Source breakpoints
 

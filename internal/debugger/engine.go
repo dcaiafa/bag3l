@@ -5,10 +5,10 @@
 // calls and an event stream. It has no network, DAP or TUI types.
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
-// the rules of every method, the locks. Breakpoints (breakpoints.go) and the data view
-// (frames.go, scopes.go, variables.go) are built on it; stepping and evaluation
-// are added by later tasks, and what they depend on is the
-// protocol described here. The tests drive it through internal/debugger/dbgtest.
+// the rules of every method, the locks. Breakpoints (breakpoints.go) and the data
+// view (frames.go, scopes.go, variables.go) are built on it; stepping and
+// evaluation are added by later tasks, and what they depend on is the protocol
+// described here. The tests drive it through internal/debugger/dbgtest.
 //
 // # Using it
 //

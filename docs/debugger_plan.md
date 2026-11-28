@@ -440,7 +440,7 @@ event channel/callback. All engine tests compile snippets with
   ambiguous suffix error, unknown file; function names across packages and
   builtins; address lookups.
 
-### - [ ] T2.3 — Source, function and instruction breakpoints
+### - [x] T2.3 — Source, function and instruction breakpoints
 
 - **Deps:** T2.1, T2.2, T1.5. **Parallel:** T2.5.
 - **Spec:** 9 (intro), 9.1, 9.2 (Bag3l functions only), 9.3.
