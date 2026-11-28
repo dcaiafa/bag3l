@@ -96,7 +96,7 @@ func (g *codeGroup) disassemble(rc *RequestContext, req *dap.DisassembleRequest)
 			if line.Stmt {
 				col = line.Col
 			}
-			inst.Line, inst.Column = g.sources.columns(line.File).clientPos(client, line.Line, col)
+			inst.Line, inst.Column = g.clientPos(client, line.File, line.Line, col)
 		}
 	}
 	return &disassembleResponse{Body: disassembleResponseBody{Instructions: insts}}, nil

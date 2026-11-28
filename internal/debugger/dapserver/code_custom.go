@@ -49,7 +49,7 @@ func (g *codeGroup) stackFrame(sess *Session, f debugger.Frame) *dap.StackFrame 
 	if f.File != "" {
 		frame.Source = g.sourceOf(sess, f.File)
 		col := max(f.Col, 1) // A frame has a column: for a position that has none, the first.
-		frame.Line, frame.Column = g.sources.columns(f.File).clientPos(client, f.Line, col)
+		frame.Line, frame.Column = g.clientPos(client, f.File, f.Line, col)
 	}
 	return frame
 }
@@ -88,7 +88,7 @@ func (g *codeGroup) functionAt(rc *RequestContext, req *dapwire.FunctionAtReques
 		if resolveErr != nil {
 			return nil, lookupError(resolveErr)
 		}
-		line, col := entry.cols.serverPos(rc.Session().Client(), args.Line, args.Column)
+		line, col := g.serverPos(rc.Session().Client(), entry.path, args.Line, args.Column)
 		info, err = g.ix.FuncAtPos(entry.path, line, col)
 	default:
 		return nil, requestError("%s needs an address or a source position", dapwire.CmdFunctionAt)
@@ -113,11 +113,10 @@ func (g *codeGroup) functionInfo(sess *Session, f debugger.FuncInfo) dapwire.Fun
 	if f.DeclPos.File == "" || f.DeclPos.Line < 1 {
 		return info
 	}
-	cols := g.sources.columns(f.DeclPos.File)
 	info.Source = g.sourceOf(sess, f.DeclPos.File)
-	info.Line, info.Column = cols.clientPos(client, f.DeclPos.Line, f.DeclPos.Col)
+	info.Line, info.Column = g.clientPos(client, f.DeclPos.File, f.DeclPos.Line, f.DeclPos.Col)
 	if f.EndPos.File == f.DeclPos.File && f.EndPos.Line >= 1 {
-		info.EndLine, info.EndColumn = cols.clientPos(client, f.EndPos.Line, f.EndPos.Col)
+		info.EndLine, info.EndColumn = g.clientPos(client, f.DeclPos.File, f.EndPos.Line, f.EndPos.Col)
 	}
 	return info
 }
@@ -172,7 +171,7 @@ func (g *codeGroup) packages(rc *RequestContext, req *dapwire.PackagesRequest) (
 			gi := dapwire.GlobalInfo{Name: global.Name, Index: global.Index}
 			if global.DeclPos.File != "" && global.DeclPos.Line >= 1 {
 				gi.Source = g.sourceOf(sess, global.DeclPos.File)
-				gi.Line, gi.Column = g.sources.columns(global.DeclPos.File).clientPos(client, global.DeclPos.Line, global.DeclPos.Col)
+				gi.Line, gi.Column = g.clientPos(client, global.DeclPos.File, global.DeclPos.Line, global.DeclPos.Col)
 			}
 			info.Globals = append(info.Globals, gi)
 		}

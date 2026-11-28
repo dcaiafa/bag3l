@@ -28,7 +28,6 @@ type sourceEntry struct {
 	sha256  [32]byte
 	text    string
 	hasText bool
-	cols    *fileColumns // Nil without text.
 }
 
 // sourceTable lists the source files of the program, once each. It is never changed
@@ -62,7 +61,6 @@ func newSourceTable(eng *debugger.Engine) *sourceTable {
 				texts[file.PackageIndex] = byPath
 			}
 			entry.text = byPath[file.Path]
-			entry.cols = newFileColumns(entry.text)
 		}
 		t.byPath[file.Path] = len(t.entries)
 		t.entries = append(t.entries, entry)
@@ -91,14 +89,40 @@ func (t *sourceTable) entry(path string) *sourceEntry {
 	return &t.entries[i]
 }
 
-// columns returns the columns of the file with the recorded path: nil, which is a
-// file with no known text, if it is not part of the table.
-func (t *sourceTable) columns(path string) *fileColumns {
+// Text returns the retained text of the file with the recorded path, and false if
+// there is none.
+func (t *sourceTable) Text(path string) (string, bool) {
 	e := t.entry(path)
-	if e == nil {
-		return nil
+	if e == nil || !e.hasText {
+		return "", false
 	}
-	return e.cols
+	return e.text, true
+}
+
+// PathOf returns the recorded path of the file that a sourceReference stands for.
+func (t *sourceTable) PathOf(ref int) (string, bool) {
+	if ref < 1 || ref > len(t.entries) {
+		return "", false
+	}
+	return t.entries[ref-1].path, true
+}
+
+// Describe returns the dap.Source for a recorded path: its name, its path as
+// recorded, its SHA-256, and a sourceReference if withRef (the client asked for one
+// on every source) or if there is no file to read (see the comment at the top of
+// the file). A path that is not part of the program (it cannot happen for one the
+// position tables give) has a name and a path only.
+func (t *sourceTable) Describe(path string, withRef bool) *dap.Source {
+	src := &dap.Source{Name: baseName(path), Path: path}
+	entry := t.entry(path)
+	if entry == nil {
+		return src
+	}
+	src.Checksums = []dap.Checksum{{Algorithm: "SHA256", Checksum: hex.EncodeToString(entry.sha256[:])}}
+	if withRef || isPseudoPath(path) {
+		src.SourceReference = t.reference(entry)
+	}
+	return src
 }
 
 // reference returns the sourceReference of an entry.
@@ -135,20 +159,9 @@ func (g *codeGroup) resolve(src dap.Source) (*sourceEntry, error) {
 }
 
 // sourceOf returns the dap.Source for a recorded path, as the session's client
-// wants it: see the comment at the top of the file. A path that is not part of the
-// program (it cannot happen for one the position tables give) has a name and a path
-// only.
+// wants it: sourceTable.Describe.
 func (g *codeGroup) sourceOf(sess *Session, path string) *dap.Source {
-	src := &dap.Source{Name: baseName(path), Path: path}
-	entry := g.sources.entry(path)
-	if entry == nil {
-		return src
-	}
-	src.Checksums = []dap.Checksum{{Algorithm: "SHA256", Checksum: hex.EncodeToString(entry.sha256[:])}}
-	if sess.Options().SourceReferences || isPseudoPath(path) {
-		src.SourceReference = g.sources.reference(entry)
-	}
-	return src
+	return g.sources.Describe(path, sess.Options().SourceReferences)
 }
 
 // source answers source: the text of a file, by sourceReference or by path. DAP

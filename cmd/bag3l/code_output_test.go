@@ -59,7 +59,11 @@ func TestDebugForwardsOutput(t *testing.T) {
 	report := output["stderr"][1]
 	require.Equal(t, "warn\n", output["stderr"][0])
 	require.True(t, strings.HasPrefix(report, "boom\n"), "%q", report)
-	require.Len(t, output, 2, "no other category: %v", output)
+	// The debugger's own notice of the error, which a client that does not have
+	// the output forwarded gets too.
+	require.Len(t, output["console"], 1, "%v", output["console"])
+	require.Contains(t, output["console"][0], "boom")
+	require.Len(t, output, 3, "no other category: %v", output)
 
 	require.IsType(t, &dap.DisconnectResponse{}, c.Disconnect(false))
 	require.Equal(t, 1, p.wait(t))

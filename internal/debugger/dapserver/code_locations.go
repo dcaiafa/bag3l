@@ -34,14 +34,14 @@ func (g *codeGroup) breakpointLocations(rc *RequestContext, req *dap.BreakpointL
 
 	// The range, in the terms of the index: lines, and columns in bytes.
 	client := rc.Session().Client()
-	startLine, startCol := entry.cols.serverPos(client, args.Line, args.Column)
+	startLine, startCol := g.serverPos(client, entry.path, args.Line, args.Column)
 	endLine, endCol := startLine, 0
 	if args.EndLine > 0 || args.EndColumn > 0 {
 		last := args.EndLine
 		if last <= 0 {
 			last = args.Line
 		}
-		endLine, endCol = entry.cols.serverPos(client, last, args.EndColumn)
+		endLine, endCol = g.serverPos(client, entry.path, last, args.EndColumn)
 	}
 	candidates, err := g.ix.LineCandidates(entry.path, startLine, endLine)
 	if err != nil {
@@ -55,7 +55,7 @@ func (g *codeGroup) breakpointLocations(rc *RequestContext, req *dap.BreakpointL
 		if endCol > 0 && c.Line == endLine && c.Col >= endCol {
 			continue
 		}
-		line, col := entry.cols.clientPos(client, c.Line, c.Col)
+		line, col := g.clientPos(client, entry.path, c.Line, c.Col)
 		resp.Body.Breakpoints = append(resp.Body.Breakpoints, dap.BreakpointLocation{Line: line, Column: col})
 	}
 	return resp, nil

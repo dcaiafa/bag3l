@@ -37,6 +37,7 @@ type codeGroup struct {
 	eng     *debugger.Engine
 	ix      *debugger.ProgramIndex
 	sources *sourceTable
+	cols    *sourceLines
 }
 
 // RegisterCode registers the handlers of the code, source and custom requests
@@ -46,7 +47,8 @@ func RegisterCode(srv *Server, eng *debugger.Engine) error {
 	if srv == nil || eng == nil {
 		return errors.New("dapserver: RegisterCode needs a server and an engine")
 	}
-	g := &codeGroup{eng: eng, ix: eng.Index(), sources: newSourceTable(eng)}
+	sources := newSourceTable(eng)
+	g := &codeGroup{eng: eng, ix: eng.Index(), sources: sources, cols: newSourceLines(sources.Text)}
 
 	registrations := []func() error{
 		func() error { return Register(srv, "breakpointLocations", g.breakpointLocations) },
