@@ -394,6 +394,26 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   debuggee counts UTF-16 units; `breakpoints` makes one
   `bag3l/functionAt` round trip per verified breakpoint. Spec 3's
   package table has no row for `cmds` (T8.3).
+- **From T4.3b, for T4.3c and T7.** New results in `cmds/result.go`:
+  `VariableList`, `SourceListing`, `Disassembly`, `SourceList`,
+  `FunctionList`, `PackageList`, `Status`, `ModeSet`, `RunScript`,
+  `Help`. Text in listings and values is raw debuggee text: sanitize it
+  before display (spec 16.4). `Total` larger than the list means more
+  exist. An empty line after `list` must run `list` with no argument
+  (it continues); repeating `list LOC` shows the same page. There is no
+  single-instruction request: for the stop line in IL mode run
+  `disassemble` and take the instruction with `Current`; for the
+  function's arguments on the stop line run `args`. `source FILE`
+  answers `RunScript{File}` and the front end reads and runs the file.
+  `layout` and `focus` answer `ErrTUIOnly`. `mode` needs its argument;
+  `status` shows the mode.
+- **From T4.3b, for T5.4.** `globals PKG` answers only for the package
+  of the selected frame; another package is `ErrNotAvailableYet`,
+  because DAP has no way to the globals of another package (evaluate,
+  or a new request). The server marks parameters with the
+  presentation-hint attributes `dapwire.AttrParam` (`bag3l.param`) and
+  `dapwire.AttrExtraArg` (`bag3l.extraArg`); `args` relies on them
+  (spec 13.5).
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1082,7 +1102,7 @@ event channel/callback. All engine tests compile snippets with
     types, location resolution, the running-state rule of spec 14, "not
     available yet") and the commands of spec 15 "Execution", "Breakpoints"
     and "Stack and coroutines". Executor tests for those commands.
-  - [ ] **T4.3b — executor, part 2.** The commands of spec 15 "Data",
+  - [x] **T4.3b — executor, part 2.** The commands of spec 15 "Data",
     "Code" and "Client". Executor tests for those commands.
   - [ ] **T4.3c — line mode and `bag3l attach`.** `linemode` and the
     `attach` subcommand; the transcript test.
