@@ -135,10 +135,9 @@ func engineFirstStmtIP(t *testing.T, fn *vm.Fn) int {
 	return 0
 }
 
-// OnBreak consults the table of patched sites, which is empty until the
-// breakpoint tasks fill it, and fails loudly for a site it does not know: an
-// OpBreak that the engine did not patch is a bug, and running anything else than
-// the original instruction would be worse.
+// OnBreak consults the table of patched sites, and fails loudly for a site it
+// does not know: an OpBreak that the engine did not patch is a bug, and running
+// anything else than the original instruction would be worse.
 func TestOnBreakOfAnUnknownSitePanics(t *testing.T) {
 	prog := dbgtest.Compile(t, map[string]string{dbgtest.MainFile: `func main() {}`})
 	m := vm.NewVM(prog)
@@ -160,7 +159,8 @@ func TestOnBreakOfAnUnknownSitePanics(t *testing.T) {
 // A site that the engine patched is executed as the original instruction when the
 // interpreter reaches it, and the program is not changed by it. At the site where
 // the program had stopped before the instruction, the skip-once mark is what
-// marks the break that follows the resume.
+// marks the break that follows the resume. (The sites are patched by instruction
+// breakpoints.)
 func TestPatchedSiteRunsTheOriginalInstruction(t *testing.T) {
 	src := `
 func main() {
@@ -173,16 +173,24 @@ func main() {
 		e := s.Engine()
 		main := s.FnNamed("main")
 		ip := engineFirstStmtIP(t, main)
+		addr, err := e.Index().Addr(main, ip)
+		require.NoError(t, err)
 
 		engineExpectStarted(t, s)
-		require.NoError(t, e.PatchForTest(main, ip))
+		bp, err := e.AddInstructionBreakpoint(addr)
+		require.NoError(t, err)
+		require.True(t, bp.Verified, bp.Message)
 		require.Equal(t, 1, e.PatchedSitesForTest())
-		require.ErrorContains(t, e.PatchForTest(main, ip), "already patched")
 		require.Equal(t, vm.OpBreak, main.Instrs()[ip].Op())
+
+		// A second breakpoint at the site shares the one patch.
+		second, err := e.AddInstructionBreakpoint(addr)
+		require.NoError(t, err)
+		require.Equal(t, 1, e.PatchedSitesForTest())
 
 		// The entry stop is before the instruction that holds the OpBreak. When the
 		// program resumes, the interpreter fetches the OpBreak and calls OnBreak for
-		// the same ip: the mark is for that.
+		// the same ip: the mark is for that, and the breakpoints are not hit.
 		require.NoError(t, e.Start(debugger.StartOptions{StopOnEntry: true}))
 		engineExpectStopped(t, s, debugger.StopEntry, 1, false)
 		where := engineStoppedAt(t, s)
@@ -193,11 +201,18 @@ func main() {
 		require.NoError(t, s.WaitExit())
 		require.Equal(t, "one\ntwo\n", s.Output())
 		require.Equal(t, int64(1), e.SkipsConsumedForTest())
+		for _, id := range []debugger.BreakpointID{bp.ID, second.ID} {
+			got, ok := e.Breakpoint(id)
+			require.True(t, ok)
+			require.Zero(t, got.HitCount, "the entry stop was the report: breakpoint %d was not hit", id)
+		}
 
-		require.NoError(t, e.UnpatchForTest(main, ip))
+		// The program has exited: the engine put every instruction back, and the
+		// breakpoints are still in the table.
 		require.Zero(t, e.PatchedSitesForTest())
 		require.NotEqual(t, vm.OpBreak, main.Instrs()[ip].Op())
-		require.ErrorContains(t, e.UnpatchForTest(main, ip), "not patched")
+		require.NoError(t, e.DeleteBreakpoints(bp.ID, second.ID))
+		require.ErrorIs(t, e.DeleteBreakpoints(bp.ID), debugger.ErrNoSuchBreakpoint)
 	})
 
 	t.Run("at another site", func(t *testing.T) {
@@ -217,13 +232,22 @@ func main() {
 			}
 		}
 		require.NotZero(t, ip)
-		require.NoError(t, e.PatchForTest(main, ip), "a safepoint before the program runs")
+		addr, err := e.Index().Addr(main, ip)
+		require.NoError(t, err)
+		bp, err := e.AddInstructionBreakpoint(addr)
+		require.NoError(t, err, "a safepoint before the program runs")
+		require.True(t, bp.Verified, bp.Message)
 
 		s.Run()
+		engineExpectStarted(t, s)
+		bpExpectStopped(t, s, debugger.StopInstructionBreakpoint, 1, bp.ID)
+		require.Equal(t, "one\n", s.Output(), "stopped before the second statement")
+		require.NoError(t, e.Continue())
 		require.NoError(t, s.WaitExit())
 		require.Equal(t, "one\ntwo\n", s.Output(), "the program ran as if there were no patch")
-		require.Zero(t, e.SkipsConsumedForTest())
-		require.NoError(t, e.UnpatchForTest(main, ip), "a safepoint after the program exited")
+		require.Zero(t, e.SkipsConsumedForTest(), "the stop was OnBreak's own: there is no mark")
+		require.Equal(t, 1, bpMustGet(t, e, bp.ID).HitCount)
 		require.False(t, strings.Contains(main.Instrs()[ip].Op().String(), "Break"))
+		require.NoError(t, e.DeleteBreakpoints(bp.ID), "a safepoint after the program exited")
 	})
 }

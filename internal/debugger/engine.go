@@ -5,8 +5,9 @@
 // calls and an event stream. It has no network, DAP or TUI types.
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
-// the rules of every method, the locks. Breakpoints, stepping, variables and
-// evaluation are built on it by later tasks, and what they depend on is the
+// the rules of every method, the locks. Breakpoints (breakpoints.go) and the data view
+// (frames.go, scopes.go, variables.go) are built on it; stepping and evaluation
+// are added by later tasks, and what they depend on is the
 // protocol described here. The tests drive it through internal/debugger/dbgtest.
 //
 // # Using it
@@ -38,8 +39,10 @@
 //	Created   Running   the first coroutine starts, with no gate
 //	Waiting   Running   Start, or Terminate, opens the gate
 //	Running   Stopping  Pause, or AtSafepoint: a stop is requested
-//	Running   Stopped   a hook stops the world for a reason the user sees (entry)
-//	Stopping  Stopped   the world stopped, and a Pause was waiting for it
+//	Running   Stopped   a hook stops the world for a reason the user sees (entry, breakpoint)
+//	Stopping  Stopped   the world stopped, and a Pause was waiting for it, or a hook
+//	                    stopped it for a reason the user sees (a breakpoint hit while a
+//	                    request was on its way)
 //	Stopping  Running   a stop that only served safepoints ended
 //	Stopped   Running   Continue, or Terminate
 //
@@ -93,8 +96,8 @@
 // record, and sends Continued if it sent Stopped.
 //
 // A stop begins in one of two ways. A hook starts it: OnTrap at the first
-// statement (entry), and, in later tasks, OnBreak and OnError. Or a request
-// starts an episode: Pause, or AtSafepoint on a running program, takes the hold,
+// statement (entry), OnBreak at a breakpoint, and, in a later task, OnError. Or a
+// request starts an episode: Pause, or AtSafepoint on a running program, takes the hold,
 // sets the debug trap, and waits for the world to stop, which it does in one of
 // two ways:
 //
@@ -143,7 +146,8 @@
 // while the world is stopped, and returns after fn has finished. Every operation
 // that reads or changes the program (patching OpBreak, reading frames, writing a
 // variable) runs in one, or in WhileStopped, which is the same for a program that
-// is stopped already and fails with ErrNotStopped when it is not.
+// is stopped already and fails with ErrNotStopped when it is not. The breakpoint
+// operations (breakpoints.go) are the first: they patch and unpatch in a safepoint.
 //
 // Which goroutine runs fn is one rule, applied everywhere: the goroutine that owns
 // the stop. When a fiber is parked, fn runs on that fiber's goroutine, inside the
@@ -179,12 +183,16 @@
 // the current stop record and its queue, the counters and the flags that go with
 // them. Engine.cond, which waits on mu, wakes the owner of a stop when there is
 // something for it to do, and the callers that wait for the engine's busy flags.
-// Engine.evMu guards the event queue, and is a leaf. Engine.patchMu guards the
-// table of patched sites, and is a leaf too. The lock order is mu, then evMu or
-// patchMu, then the VM's own locks (the scheduler's, VM.mu): the engine calls
-// into the VM with mu held only for calls that do not wait for the program
-// (DebugHold, DebugRelease, SetDebugTrap, SignalError, DebugCoroutines). The VM
-// never calls a hook with one of its locks held, so there is no path back.
+// Engine.evMu guards the event queue, and is a leaf. The breakpoint table
+// (Engine.bps, breakpoints_table.go) has a lock of its own, which guards the
+// breakpoints and the table of patched sites, and is a leaf too: OnBreak reads the
+// table on the VM's goroutine, and the callers that list breakpoints read it from
+// any goroutine. The lock order is mu, then evMu or the table's lock, then the VM's
+// own locks (the scheduler's, VM.mu): the engine calls into the VM with mu held only
+// for calls that do not wait for the program (DebugHold, DebugRelease,
+// SetDebugTrap, SignalError, DebugCoroutines), and with the table's lock held only
+// for the non-waiting vm.Fn.PatchBreak and RestoreInstr. The VM never calls a hook
+// with one of its locks held, so there is no path back.
 //
 // No engine lock is held while waiting for the VM, for a function of the
 // caller's, or for the consumer. The methods that wait are: AtSafepoint, which
@@ -195,9 +203,13 @@
 // owner's loop, which is how they park, and in OnCoroutineStart of the first
 // coroutine, for a function that is running directly.
 //
-// Everything else (the table of patched sites, the skip-once mark, the statement
-// starts) is touched only by hooks and by functions that run while the world is
-// stopped, and the stop protocol orders those, as above.
+// Everything else (the skip-once mark) is touched only by hooks and by functions
+// that run while the world is stopped, and the stop protocol orders those, as
+// above. The contents of the breakpoint table change only in such functions too
+// (and when the program exits, which is when nothing runs), which is why a hook
+// that has read the table can go on with what it got after it has let go of the
+// lock: nothing changes it until the hook has parked, and what the table hands
+// out is immutable.
 //
 // The handle table (Engine.handles, handles.go: the ids of frames and variables
 // that the data view gives out) has no lock of its own: it is touched only by the
@@ -358,11 +370,10 @@ type Engine struct {
 	// watchers counts the goroutines that wait for the world to go idle.
 	watchers sync.WaitGroup
 
-	// patchMu guards patched, the table of the sites that hold an OpBreak, with
-	// the instruction each replaced. It is empty until the breakpoint tasks fill
-	// it. OnBreak reads it on the VM's goroutine, so it has a lock of its own.
-	patchMu sync.RWMutex
-	patched map[patchSite]vm.Instr
+	// bps is the table of breakpoints and, with it, of the sites that hold an
+	// OpBreak, with the instruction each replaced (breakpoints_table.go). OnBreak
+	// reads it on the VM's goroutine, so it has a lock of its own.
+	bps *breakpointTable
 
 	// The event queue: see events.go. evMu guards evq and evSpare.
 	evMu    sync.Mutex
@@ -413,6 +424,7 @@ func New(cfg Config) (*Engine, error) {
 		onEvent:      cfg.OnEvent,
 		logf:         cfg.Logf,
 		state:        StateCreated,
+		bps:          newBreakpointTable(),
 		evWake:       make(chan struct{}, 1),
 		exitFinished: make(chan struct{}),
 		done:         make(chan struct{}),

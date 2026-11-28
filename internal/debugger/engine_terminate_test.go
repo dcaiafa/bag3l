@@ -368,23 +368,14 @@ func main() {
 
 // An error injected while a coroutine is stopped in a hook is delivered at the
 // next instruction boundary, so the instruction the coroutine was stopped before
-// still runs; if it is a native call that blocks, the call is not cancelled (the
-// VM cancels only the fibers that are blocked when the error is injected), and
-// Terminate returns while the program is still in it. The engine can do nothing
-// about it: it is how VM.SignalError and VM.Block work today, and another task
-// changes them (docs/debugger.md section 7.3, last bullet about SignalError).
-//
-// This test is what has to hold once they do. It needs a stop whose next
-// instruction is the OpCall of the blocking native, which the tools of this task
-// cannot place: the entry stop is at a statement start, a few instructions
-// before the call, and the error is delivered before the call is reached. When
-// instruction breakpoints or instruction stepping exist (T2.3, T2.4), stop at the
-// OpCall instead of at the entry.
+// still runs. If it is a native call that blocks, the call does not wait: VM.Block
+// looks for an error that was injected and has not been taken yet, and cancels the
+// call it is entered with, so Terminate ends a program that is stopped right
+// before sleep(3600) without the hour passing. The stop is an instruction
+// breakpoint on the OpCall of the sleep: the entry stop is at a statement start, a
+// few instructions before the call, and the error would be delivered before the call
+// is reached.
 func TestTerminateWhileStoppedBeforeABlockingCall(t *testing.T) {
-	t.Skip("known VM gap: an error injected while a coroutine is stopped in a hook does not " +
-		"cancel the native call that the stopped instruction makes (docs/debugger.md section 7.3; " +
-		"VM.Block is changed by another task). Enable with a stop at the OpCall (T2.3, T2.4).")
-
 	synctest.Test(t, func(t *testing.T) {
 		s := dbgtest.New(t, `
 func main() {
@@ -393,16 +384,34 @@ func main() {
 }
 `, dbgtest.WaitForStart())
 		e := s.Engine()
+		main := s.FnNamed("main")
+
+		// The first call in main is sleep(3600).
+		callIP := -1
+		for ip, in := range main.Instrs() {
+			if in.Op() == vm.OpCall {
+				callIP = ip
+				break
+			}
+		}
+		require.GreaterOrEqual(t, callIP, 0, "main has a call")
+		addr, err := e.Index().Addr(main, callIP)
+		require.NoError(t, err)
 
 		engineExpectStarted(t, s)
-		require.NoError(t, e.Start(debugger.StartOptions{StopOnEntry: true}))
-		engineExpectStopped(t, s, debugger.StopEntry, 1, false)
-		// TODO(T2.3): the stop must be before the OpCall of sleep, not at the
-		// statement start.
+		bp, err := e.AddInstructionBreakpoint(addr)
+		require.NoError(t, err)
+		require.True(t, bp.Verified, bp.Message)
+		require.NoError(t, e.Start(debugger.StartOptions{}))
+		bpExpectStopped(t, s, debugger.StopInstructionBreakpoint, 1, bp.ID)
+
+		where := engineStoppedAt(t, s)
+		require.Equal(t, callIP, where.IP, "the program is stopped before the call")
+		require.Empty(t, s.Output())
 
 		start := time.Now()
 		require.NoError(t, e.Terminate())
-		err := s.WaitExit()
+		err = s.WaitExit()
 		engineRequireTerminated(t, s, err)
 		require.Zero(t, time.Since(start), "the program waited for the sleep that it was stopped before")
 		require.Empty(t, s.Output())
