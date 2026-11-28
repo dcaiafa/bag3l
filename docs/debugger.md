@@ -256,6 +256,29 @@ code. Reaching it is equivalent to controlling the process.
 - Remote use: bind a non-loopback address explicitly on a trusted network,
   or keep loopback and use `ssh -L`.
 
+Details fixed by the implementation (`internal/debugger/dapserver`, whose
+package documentation is the reference):
+
+- One connection at a time is past its first message, whether it is
+  attached or still authenticating; any other is refused with a `busy`
+  error. A peer therefore cannot try tokens while a client is attached,
+  and the 1 s pause bounds the guess rate. Before a successful attach a
+  peer learns only the `initialize` response and one generic
+  authentication error; any other request closes the connection without
+  an answer.
+- `localhost` binds `127.0.0.1` only and is never resolved; use `[::1]`
+  for IPv6. A host name that resolves to a non-loopback address gets the
+  warning. A unix socket is created in a private directory, set to `0600`
+  and then linked to its final name, so it never exists with another mode.
+- `disconnect` without `terminateDebuggee` detaches (also for a `launch`
+  session, since the program always comes from the debuggee's command
+  line). A program that has not started yet is started on detach.
+- A client that attaches to a stopped or exited program receives the
+  `stopped`, or `exited` and `terminated`, events after
+  `configurationDone`. Attaching after exit is allowed.
+- The `exited` event's exit code is 0 for a clean exit and 1 for any
+  error, including termination by the debugger.
+
 ## 6. Debug information
 
 Today the only metadata is a per-`Fn` line table (`ip → file, line`). The
@@ -1090,7 +1113,7 @@ For what DAP cannot express. All are optional for a client.
 | `bag3l/functions` | Functions matching a filter: name, package, kind, source range, base address, instruction count |
 | `bag3l/functionAt` | The function containing an address or a source position (lets a client disassemble a whole function without guessing bounds) |
 | `bag3l/packages` | Packages with their imports and global names |
-| `bag3l/status` | Running/stopped, stop reason, program path and arguments, working directory, VM version, protocol version |
+| `bag3l/status` | State (`waiting`, `running`, `stopped`, `exited`), stop reason, program path and arguments, working directory, VM version, protocol version |
 
 `bag3l/status` carries a protocol version integer; the built-in client
 refuses a debuggee with a different major version.

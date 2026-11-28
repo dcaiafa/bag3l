@@ -504,7 +504,7 @@ event channel/callback. All engine tests compile snippets with
 
 ## Phase 3 — DAP server and flags
 
-### - [ ] T3.1 — Listener, authentication, session lifecycle
+### - [x] T3.1 — Listener, authentication, session lifecycle
 
 - **Deps:** S5, T2.1. **Parallel:** T2.3–T2.6, T4.2.
 - **Spec:** 4 (`ADDR` forms, startup line), 5, 13.1, 13.2.
