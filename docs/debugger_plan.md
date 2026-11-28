@@ -213,7 +213,7 @@ language) has no dependencies and can fill a free slot at any time.
 - **Gate:** any of the three outcomes is acceptable; the report picks one.
   T3.1 follows the pick.
 
-### - [ ] S6 — Bubble Tea feasibility
+### - [x] S6 — Bubble Tea feasibility
 
 - **Deps:** none. **Parallel:** any.
 - **Spec:** 16.
