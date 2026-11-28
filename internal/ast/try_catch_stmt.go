@@ -12,6 +12,10 @@ type TryCatchStmt struct {
 
 	tryBlock   AST
 	catchBlock *catchBlock
+
+	// implicit is true for a try block the compiler synthesizes, as opposed to
+	// one the user wrote: see NewImplicitTryCatchStmt.
+	implicit bool
 }
 
 func NewTryCatchStmt(
@@ -26,6 +30,22 @@ func NewTryCatchStmt(
 			stmts:    catchStmts,
 		},
 	}
+}
+
+// NewImplicitTryCatchStmt is NewTryCatchStmt for a try block that the compiler
+// synthesizes around code of its own, which is what the rewrite of a `for` loop
+// does. It emits the same code. The difference is in the debug table of the
+// function, which records the catch handler as implicit, so that a debugger does
+// not mistake the block for the program's own error handling (see
+// vm.VM.DebugWillCatch).
+func NewImplicitTryCatchStmt(
+	tryBlock AST,
+	catchVar *token.Token,
+	catchStmts AST,
+) *TryCatchStmt {
+	s := NewTryCatchStmt(tryBlock, catchVar, catchStmts)
+	s.implicit = true
+	return s
 }
 
 func (s *TryCatchStmt) RunPass(ctx *Context, pass Pass) {
@@ -47,6 +67,9 @@ func (s *TryCatchStmt) RunPass(ctx *Context, pass Pass) {
 
 	if pass == Emit {
 		ctx.Emitter().ResolveLabel(beginCatch)
+		if s.implicit {
+			ctx.Emitter().DeclareImplicitCatch()
+		}
 	}
 
 	ctx.RunPassChild(s, s.catchBlock, pass)

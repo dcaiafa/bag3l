@@ -10,8 +10,9 @@ import (
 // This file holds the function debug table: what a debugger needs to know about
 // a compiled function beyond its bytecode and position table. The compiler
 // records it through Emitter methods (DescribeFn, DeclareParam, DeclareLocal,
-// DeclareCapture, BeginBlock, EndBlock, EndPrologue) while it emits the
-// function. The interpreter never reads it; (*Fn).DebugInfo is the way out.
+// DeclareCapture, BeginBlock, EndBlock, EndPrologue, DeclareImplicitCatch) while
+// it emits the function. The interpreter never reads it; (*Fn).DebugInfo is the
+// way out, and VM.DebugWillCatch reads the implicit catch handlers.
 
 // FnKind is the role a function plays in a program. The debugger uses it to tell
 // the functions the user wrote from the ones the compiler synthesized around
@@ -269,6 +270,12 @@ type fnDebug struct {
 	locals      []LocalInfo
 	captures    []CaptureInfo
 
+	// implicitCatches holds the address of the catch handler of every try block
+	// that the compiler synthesized (see Emitter.DeclareImplicitCatch), in
+	// ascending order. It is not part of FnDebugInfo: its one reader is
+	// VM.DebugWillCatch, through isImplicitCatch.
+	implicitCatches []int
+
 	// blockStarts is emitter state, meaningful only while the function is being
 	// emitted: for each open block, the length of locals when the block began.
 	// Blocks nest, so the locals declared in a block, and in the blocks that
@@ -308,6 +315,13 @@ func (f *Fn) DebugInfo() FnDebugInfo {
 		info.Name = f.pkg.Literals[f.name].(String).String()
 	}
 	return info
+}
+
+// isImplicitCatch reports whether the try block whose catch handler starts at
+// addr, the CatchAddr of a tryCatch, is one the compiler synthesized and not one
+// the user wrote.
+func (f *Fn) isImplicitCatch(addr int) bool {
+	return slices.Contains(f.debug.implicitCatches, addr)
 }
 
 // Pkg returns the package the function belongs to.

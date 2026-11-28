@@ -101,7 +101,11 @@ func (s *ForStmt) rewrite(ctx *Context) {
 			},
 
 			// try {
-			NewTryCatchStmt(
+			//
+			// This block is the compiler's, not the program's: it catches an error
+			// only to close the iterator and rethrow it, so the function's debug
+			// table records it as implicit.
+			NewImplicitTryCatchStmt(
 				&StmtBlock{
 					Stmts: []AST{
 						// var ..., $ok = next($iter)

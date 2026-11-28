@@ -28,6 +28,8 @@ type hookKind string
 const (
 	hookTrap   hookKind = "trap"
 	hookBreak  hookKind = "break"
+	hookError  hookKind = "error"
+	hookNative hookKind = "native"
 	hookStart  hookKind = "start"
 	hookCoExit hookKind = "coexit"
 	hookExit   hookKind = "exit"
@@ -53,8 +55,12 @@ type hookEvent struct {
 	ip int
 	at *vm.Fn
 
-	// err is what the VM passed to coexit and exit.
+	// err is what the VM passed to coexit, exit and error. For error it is the
+	// *vm.RuntimeError.
 	err error
+
+	// callee is the name of the native function that the VM passed to native.
+	callee string
 
 	// gid is the goroutine the hook ran on.
 	gid uint64
@@ -69,6 +75,10 @@ func (e hookEvent) String() string {
 		return fmt.Sprintf("trap %d %s@%d", e.id, e.fn, e.ip)
 	case hookBreak:
 		return fmt.Sprintf("break %d %s@%d", e.id, e.fn, e.ip)
+	case hookError:
+		return fmt.Sprintf("error %d %s@%d", e.id, e.fn, e.ip)
+	case hookNative:
+		return fmt.Sprintf("native %d %s", e.id, e.callee)
 	case hookStart:
 		return fmt.Sprintf("start %d", e.id)
 	case hookCoExit:
@@ -124,20 +134,29 @@ func siteName(fn *vm.Fn, ip int) string {
 type recordingDebugger struct {
 	// recordTraps and recordBreaks make OnTrap and OnBreak record an event for
 	// every trap and every break. Without them the hooks only count, which suits
-	// a test that traps millions of instructions.
-	recordTraps  bool
-	recordBreaks bool
+	// a test that traps millions of instructions. recordErrors and recordNatives
+	// do the same for OnError and OnNativeCall. The events they record show up in
+	// describeHooks, so they are off unless a test is about those hooks.
+	recordTraps   bool
+	recordBreaks  bool
+	recordErrors  bool
+	recordNatives bool
 
-	// onStart, onTrap and onBreak, if set, are called from inside the hooks, on
-	// the VM's goroutine, after the hook has recorded itself. n is the number of
-	// traps so far, including this one. onBreak is given the patched site, and
-	// may patch or unpatch (OnBreak has taken the original it returns by then).
-	onStart func(m *vm.VM, id uint32)
-	onTrap  func(m *vm.VM, n int64)
-	onBreak func(m *vm.VM, fn *vm.Fn, ip int)
+	// onStart, onTrap, onBreak, onError and onNativeCall, if set, are called from
+	// inside the hooks, on the VM's goroutine, after the hook has recorded itself.
+	// n is the number of traps so far, including this one. onBreak is given the
+	// patched site, and may patch or unpatch (OnBreak has taken the original it
+	// returns by then).
+	onStart      func(m *vm.VM, id uint32)
+	onTrap       func(m *vm.VM, n int64)
+	onBreak      func(m *vm.VM, fn *vm.Fn, ip int)
+	onError      func(m *vm.VM, err *vm.RuntimeError)
+	onNativeCall func(m *vm.VM, fn vm.Callable)
 
-	traps  atomic.Int64
-	breaks atomic.Int64
+	traps   atomic.Int64
+	breaks  atomic.Int64
+	errors  atomic.Int64
+	natives atomic.Int64
 
 	mu     sync.Mutex
 	events []hookEvent
@@ -271,12 +290,40 @@ func (d *recordingDebugger) problemList() []string {
 	return append([]string(nil), d.problems...)
 }
 
-// The VM does not call the next two yet (the error and native call hooks come
-// later). The fake ignores them, instead of failing or recording them, so that
-// wiring them up does not break these tests.
+// OnError counts the call, records it if asked to, and runs onError. Like the
+// other hooks it records nothing by default, so that the tests of the other hooks
+// do not see the errors of the programs they run.
+func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {
+	d.errors.Add(1)
+	if d.recordErrors {
+		d.record(eventAt(m, hookError, m.CurrentCoroutineIDForTest(), err))
+	}
+	if d.onError != nil {
+		d.onError(m, err)
+	}
+}
 
-func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {}
-func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable)  {}
+// OnNativeCall counts the call, records it if asked to, and runs onNativeCall.
+func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable) {
+	d.natives.Add(1)
+	if d.recordNatives {
+		e := eventAt(m, hookNative, m.CurrentCoroutineIDForTest(), nil)
+		e.callee = calleeName(fn)
+		d.record(e)
+	}
+	if d.onNativeCall != nil {
+		d.onNativeCall(m, fn)
+	}
+}
+
+// calleeName is the name of a callable that OnNativeCall was given: the name of
+// the Go function for a builtin, and the type for any other callable.
+func calleeName(fn vm.Callable) string {
+	if native, ok := fn.(*vm.NativeFn); ok {
+		return native.Name()
+	}
+	return fmt.Sprintf("%T", fn)
+}
 
 // goroutineID returns the id of the calling goroutine. The runtime has no call
 // for it; the tests use it to check on which goroutine a hook ran.
