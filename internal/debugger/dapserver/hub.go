@@ -72,6 +72,7 @@ type hub struct {
 	resumeOnStop bool // The client detached cleanly: a stop that was on its way is resumed.
 	sessionSeq   uint64
 	wg           sync.WaitGroup
+	observers    []func(debugger.Event) // See Server.OnEngineEvent. Replaced, never changed in place.
 }
 
 // hubConfig is the input of newHub.
@@ -253,6 +254,7 @@ func (h *hub) HandleEvent(ev debugger.Event) {
 	}
 	h.mu.Unlock()
 
+	h.observe(ev)
 	if resume {
 		// The stop may have been resumed already: the event is delivered after the
 		// state change it reports, and the detach resumes a stop that it finds. That is

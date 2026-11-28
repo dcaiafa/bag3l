@@ -190,6 +190,11 @@ func runDebugged(cfg debugConfig) error {
 	// error: abort(err).
 	// ----------------------------------------------------------------------
 
+	err = dapserver.RegisterExecution(srv, eng)
+	if err != nil {
+		abort(err)
+	}
+
 	stopSignals := terminateOnSignal(eng)
 	defer stopSignals()
 
