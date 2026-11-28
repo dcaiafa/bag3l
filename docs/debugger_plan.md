@@ -174,6 +174,7 @@ The reference for every API below is its doc comments, not this plan.
 | DAP code requests | `internal/debugger/dapserver/code*.go`, `dapwire/code_messages.go` | `RegisterCode(srv, eng)`: `breakpointLocations`, `disassemble`, `source`, `loadedSources`, the four `bag3l/*` requests (`dapwire.CmdCoroutines` / `CmdFunctions` / `CmdFunctionAt` / `CmdPackages` and their types). `sourceTable` with `codeGroup.sourceOf` / `resolve` maps a `dap.Source` to a file and back. `NewOutputForwarder(srv)` with `WrapStdout` / `WrapStderr`; `libio.SetStderr`, `vm.SetErrLogger`. |
 | DAP execution requests | `internal/debugger/dapserver/exec*.go` | `RegisterExecution(srv, eng)`: the breakpoint, `threads`, `stackTrace`, `scopes`, `variables`, `setVariable` (literals), `continue`, step and `pause` handlers; the detach hook that clears breakpoints. `Server.OnEngineEvent(f)` lets a group observe engine events. `engineCall` / `engineDo` run an engine call that gives up when the request's context is done. `sourceLines.For(sess.Client())` converts lines and columns (the one conversion for the package); `sourceTable` (`Describe`, `PathOf`, `Text`, `codeGroup.resolve`) is the one source table. Test harness `startExec` in `exec_test.go`. |
 | Client connection | `internal/debugger/client` (`conn.go`, `connect.go`, `requests*.go`, `errors.go`) | `Connect(ctx, Config)` gives an attached `*Conn`: `Call`, one typed method per request the server registers, `Events()`, `Done()`, `Err()`, `Close`, `Detach`, `Terminate`, `Capabilities`. Errors: `ErrClosed`, `ErrConnectionLost`, `ErrBusy`, `ErrAuthFailed`, `ErrNotStopped`, `ErrNotStarted`, `ErrExited`, `*RequestError`, `*VersionError`. `doc.go` is the reference. Test harness in `harness_test.go`. |
+| Client session | `internal/debugger/client/session*.go` | `NewSession(ctx, SessionConfig{Conn, Mode, NotificationBuffer})`, `Start`, `Close`, `Reattach(ctx, conn)`; `State() RunState`; `Coroutines`, `Selection`, `Stack`, `SelectedFrame`, `SelectCoroutine`, `SelectFrame`; `Continue`, `Next`, `StepIn`, `StepOut`, `Pause`, `Terminate`, `Detach`; `Query(ctx, func(ctx, *Conn) error)`; the breakpoint list (`Add*Breakpoint`, `Enable` / `Disable` / `DeleteBreakpoints`, `ClearBreakpoints`, `Breakpoints`); watches; `Sources`, `SourceText`; `Mode` / `SetMode`; `Subscribe() *Subscription`. The "The session" section of `doc.go` is the reference. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -332,6 +333,24 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   a response against events compare `Seq`: both grow in wire order. A
   filler line of `Disassemble` has `Instruction == "invalid"`.
   `Config.Dial` is the seam for an in-memory transport in tests.
+- **From T4.1b, for T4.3, T4.4, T5.4 and T7.** The step methods act on
+  the selected coroutine and return when the request is answered: the
+  count of `next N` and the wait for the next stop are the executor's
+  job, through `Subscribe`. A stop publishes `StateChanged` at once and
+  `Stopped` only after coroutines and stack are fetched; `Selection`
+  and `Stack` are empty in between. Requests about a stop (scopes,
+  variables, later evaluate) go through `Session.Query`, which answers
+  `ErrStale` if the program ran meanwhile. A subscription is a buffered
+  channel (16,384 by default); one that fills is closed with
+  `ErrLagged` and must subscribe again. Breakpoint ids are the
+  client's and stable; disabled breakpoints are left out of what is
+  sent; hit counts are counted by the client from `hitBreakpointIds`;
+  breakpoint commands work while disconnected and `Reattach` sends the
+  list (this is what `restart` uses). `Stack` is the first page (up to
+  10,000 frames). While the program runs the coroutine list is only
+  what `thread` events said since the last stop. After the program
+  exits the state stays `Exited` and a `Disconnected` notification
+  still follows. Watches are stored, not evaluated (T5.4).
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -952,7 +971,7 @@ event channel/callback. All engine tests compile snippets with
 
 ## Phase 4 — Line-mode client
 
-### - [ ] T4.1 — DAP client and session model
+### - [x] T4.1 — DAP client and session model
 
 - **Deps:** T3.3, T3.4. **Parallel:** T4.2.
 - **Spec:** 14 (session model, sources, current context, mode, running
@@ -977,7 +996,7 @@ event channel/callback. All engine tests compile snippets with
     wrappers for the requests the server registers, connection loss.
     Tests: attach, a request cancelled by its context, `busy` retry,
     version mismatch, connection loss is reported.
-  - [ ] **T4.1b — session model.** `client.Session` on top of `Conn`:
+  - [x] **T4.1b — session model.** `client.Session` on top of `Conn`:
     everything else in "Do", and the remaining tests.
 
 ### - [x] T4.2 — Command language
