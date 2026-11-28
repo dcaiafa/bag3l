@@ -699,7 +699,7 @@ event channel/callback. All engine tests compile snippets with
   error; lambdas and pipelines inside expressions; an expression that only
   uses globals compiles without a frame.
 
-### - [ ] T5.2 — Scratch-coroutine executor
+### - [x] T5.2 — Scratch-coroutine executor
 
 - **Deps:** S1, T1.8, T1.7. **Parallel:** T5.1.
 - **Spec:** 11.2 step 3, "Rules during an evaluation".

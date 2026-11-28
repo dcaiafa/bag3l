@@ -479,9 +479,10 @@ type Debugger interface {
   fails before starting.
 - An error injected with `SignalError` while a coroutine is stopped in a
   hook is delivered at the next instruction boundary: the instruction the
-  coroutine was stopped before still runs, and if it is a blocking native
-  call that call is not cancelled (only fibers already blocked are). The
-  engine's terminate-while-stopped path must account for this.
+  coroutine was stopped before still runs. If that instruction is a
+  blocking native call, the call starts with an already-cancelled context
+  (`VM.Block` checks for a pending injected error), so terminating a
+  stopped program does not wait for it.
 - `OnError` is called from `wrapRuntimeError` at the point it first captures
   a stack (`rerr.Stack == nil`), i.e. at the raise site, before defers run
   and before any frame is popped. For an error returned by a native
@@ -866,10 +867,22 @@ Rules during an evaluation:
   every coroutine and cancels every blocked operation), is non-recoverable
   so a `try` in the expression cannot swallow it, and captures no stack on
   the signalling goroutine.
-- The scratch coroutine runs on its own fiber, and the hooks return
-  immediately when the current coroutine is a scratch coroutine. The
-  inspection API takes coroutines explicitly, because `m.co` is the scratch
-  coroutine while an evaluation runs.
+- The scratch coroutine runs on its own fiber (`VM.DebugEval`). While an
+  evaluation runs the VM does not call `OnTrap`, `OnError` or
+  `OnNativeCall`, neither for the scratch coroutine nor for program
+  coroutines the expression starts. `OnBreak` is still called at a patched
+  site, because only the engine knows the original instruction, and must
+  return it without stopping (`VM.DebugEvaluating()` tells the hook).
+  `OnCoroutineStart` / `OnCoroutineExit` are reported for coroutines the
+  expression starts, never for the scratch coroutine, which is also
+  invisible to the inspection API. The inspection API takes coroutines
+  explicitly, because `m.co` is the scratch coroutine while an evaluation
+  runs.
+- A coroutine started by the expression that never blocks keeps the
+  evaluation from returning, and a cancellation cannot interrupt it.
+- One evaluation at a time: a second one fails while the first runs. The
+  engine holds the scheduler for the whole evaluation and must cancel and
+  await it before resuming.
 - Timeouts: `watch` and `hover` contexts abort after 1 s; `repl` has none.
 - Evaluation requires the world to be stopped. `evaluate` while running is
   an error.
