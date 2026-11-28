@@ -954,6 +954,17 @@ event channel/callback. All engine tests compile snippets with
   selection defaults (top Bag3l frame, skipping native frames), frame
   selection, breakpoint bookkeeping across files, stale responses after a
   resume are dropped, connection loss is reported.
+- **Split (fourth session, for size).** Each part goes through the whole
+  per-task loop, in order:
+  - [ ] **T4.1a — connection.** `client.Conn`: dial (tcp / unix), the
+    authentication and attach handshake of spec 13.1, request / response
+    correlation with contexts, the event stream, `busy` retried with
+    jitter, the protocol-version check through `bag3l/status`, typed
+    wrappers for the requests the server registers, connection loss.
+    Tests: attach, a request cancelled by its context, `busy` retry,
+    version mismatch, connection loss is reported.
+  - [ ] **T4.1b — session model.** `client.Session` on top of `Conn`:
+    everything else in "Do", and the remaining tests.
 
 ### - [x] T4.2 — Command language
 
@@ -988,6 +999,17 @@ event channel/callback. All engine tests compile snippets with
   break, continue, next, step, finish, bt, frame, up/down, locals, args,
   globals, stack, regs, list, disassemble, coroutines, info, breakpoints,
   delete, enable/disable, mode.
+- **Split (fourth session, for size).** Each part goes through the whole
+  per-task loop, in order:
+  - [ ] **T4.3a — executor, part 1.** `internal/debugger/cmds`: the
+    executor's frame (dispatch on the `cmdlang` command value, the result
+    types, location resolution, the running-state rule of spec 14, "not
+    available yet") and the commands of spec 15 "Execution", "Breakpoints"
+    and "Stack and coroutines". Executor tests for those commands.
+  - [ ] **T4.3b — executor, part 2.** The commands of spec 15 "Data",
+    "Code" and "Client". Executor tests for those commands.
+  - [ ] **T4.3c — line mode and `bag3l attach`.** `linemode` and the
+    `attach` subcommand; the transcript test.
 
 ### - [ ] T4.4 — Launch mode: `bag3l debug`
 
