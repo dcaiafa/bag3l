@@ -90,6 +90,10 @@ type stopRequest struct {
 
 	// trap says that the hook is OnTrap, which stops before an instruction.
 	trap bool
+
+	// hits are the breakpoints that the stop is for, in ascending order: what the
+	// Stopped event carries. OnBreak sets it.
+	hits []BreakpointID
 }
 
 // command is a function that waits for the stopped world: what AtSafepoint and
@@ -247,7 +251,7 @@ func (e *Engine) stopHere(m *vm.VM, req stopRequest) {
 	rec.gate = req.gate
 	rec.trap = req.trap
 	rec.owner = goid()
-	rec.info = StopInfo{CoroutineID: co.ID()}
+	rec.info = StopInfo{CoroutineID: co.ID(), HitBreakpointIDs: req.hits}
 	rec.at = stopSite{coID: co.ID(), patchSite: patchSite{fn: fn, ip: ip}}
 	e.closeResolvedLocked(rec)
 
@@ -359,16 +363,22 @@ func (e *Engine) endLocked(rec *stopRec) {
 // trap is taken before the instruction is fetched, so a stop in OnTrap at an ip
 // that holds an OpBreak is followed, when the program resumes, by OnBreak for the
 // same ip. A debugger that has reported a stop there must not report a
-// breakpoint as well; OnBreak consumes the mark for the first break at this
-// coroutine and ip and the later tasks use it to skip the report. Nothing reports
-// breakpoints yet, so it is only kept. e.mu must be held.
+// breakpoint as well, and OnBreak consumes the mark, for the first break at this
+// coroutine and ip, to skip the hit.
+//
+// The mark is for the stops the user was told about. A stop that only served
+// safepoints (invisible: no Stopped event, and nothing the user could have
+// seen) must not set it: the breakpoint at the instruction the program was
+// stopped before has not been reported by anyone, and a mark would make OnBreak
+// swallow its hit, because a safepoint happened to land on it. A trap stop that a
+// Pause turned visible counts. The site is looked up when the stop ends, and not
+// when it began, so a breakpoint that the user deleted, or added, during the stop
+// is taken as it is now. e.mu must be held.
 func (e *Engine) markSkipOnceLocked(rec *stopRec) {
-	if !rec.parked || !rec.trap || rec.at.fn == nil {
+	if !rec.parked || !rec.trap || !rec.visible || rec.at.fn == nil {
 		return
 	}
-	e.patchMu.RLock()
-	_, patched := e.patched[rec.at.patchSite]
-	e.patchMu.RUnlock()
+	_, patched := e.bps.Original(rec.at.patchSite)
 	if patched {
 		e.skipOnce = rec.at
 	}

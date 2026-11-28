@@ -20,15 +20,17 @@ const (
 	// StopStep is the end of a step. Nothing produces it yet.
 	StopStep
 
-	// StopBreakpoint is a hit of a source breakpoint. Nothing produces it yet.
+	// StopBreakpoint is a hit of a source breakpoint (breakpoints.go). When
+	// breakpoints of several kinds are hit at once, a source breakpoint decides the
+	// reason, then a function breakpoint, then an instruction breakpoint.
 	StopBreakpoint
 
-	// StopFunctionBreakpoint is a hit of a function breakpoint. Nothing produces it
-	// yet.
+	// StopFunctionBreakpoint is a hit of a function breakpoint, and of no source
+	// breakpoint.
 	StopFunctionBreakpoint
 
-	// StopInstructionBreakpoint is a hit of an instruction breakpoint. Nothing
-	// produces it yet.
+	// StopInstructionBreakpoint is a hit of an instruction breakpoint, and of no
+	// source or function breakpoint.
 	StopInstructionBreakpoint
 
 	// StopDataBreakpoint is a hit of a watchpoint. Nothing produces it yet.
@@ -83,6 +85,13 @@ type StopInfo struct {
 	// when its native function returns, so the state it was reported in can be
 	// stale (spec 7.5).
 	Idle bool
+
+	// HitBreakpointIDs are the breakpoints that caused the stop, in ascending
+	// order: every enabled breakpoint that is bound to the instruction the program
+	// stopped before, of whatever kind. It is nil for a stop that no breakpoint
+	// caused (and is the hitBreakpointIds of the DAP stopped event). The slice is
+	// shared by every copy of the stop and of its event, and must not be changed.
+	HitBreakpointIDs []BreakpointID
 }
 
 // Event is something the engine reports: the events of the debuggee's life, in
@@ -95,13 +104,15 @@ type Event interface {
 }
 
 // Stopped is sent when the world stops for a reason the user sees: a pause, the
-// entry, and later breakpoints and steps. All coroutines are stopped (spec 8:
+// entry, a breakpoint, and later steps. All coroutines are stopped (spec 8:
 // all-stop). A stop that only makes room for a safepoint (AtSafepoint) is not
-// reported.
+// reported. HitBreakpointIDs is set for the stops that breakpoints cause, as for
+// StopInfo.
 type Stopped struct {
-	Reason      StopReason
-	CoroutineID uint32
-	Idle        bool
+	Reason           StopReason
+	CoroutineID      uint32
+	Idle             bool
+	HitBreakpointIDs []BreakpointID
 }
 
 // Info returns the stop as a StopInfo.
@@ -152,7 +163,11 @@ func (s Stopped) String() string {
 	if s.Idle {
 		idle = " idle"
 	}
-	return fmt.Sprintf("Stopped{%v co=%d%s}", s.Reason, s.CoroutineID, idle)
+	hits := ""
+	if len(s.HitBreakpointIDs) > 0 {
+		hits = fmt.Sprintf(" hit=%v", s.HitBreakpointIDs)
+	}
+	return fmt.Sprintf("Stopped{%v co=%d%s%s}", s.Reason, s.CoroutineID, idle, hits)
 }
 
 func (c Continued) String() string {

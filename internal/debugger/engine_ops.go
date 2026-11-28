@@ -146,7 +146,9 @@ func (e *Engine) Continue() error {
 //   - After Terminate: ErrTerminating.
 //
 // A pause that races with the end of the program resolves to the end: no Stopped
-// event is sent and nothing waits.
+// event is sent and nothing waits. A pause that is on its way when the program
+// reaches a patched instruction is answered by the breakpoint: there is one stop,
+// whose reason is the breakpoint's, and the pause is satisfied by it (see OnBreak).
 func (e *Engine) Pause() error {
 	for {
 		e.mu.Lock()
@@ -220,14 +222,14 @@ func (e *Engine) Pause() error {
 //     sent.
 //   - Exited: nothing to do.
 //
-// A limitation that is the VM's, not the engine's: an error injected while a
-// coroutine is stopped in a hook is delivered at the next instruction boundary.
-// The instruction the coroutine was stopped before still runs, and if it is a
-// native call that blocks (sleep, a read), the call is not cancelled, because
-// SignalError cancels only the coroutines that are blocked when it is called, and
-// this one was not. Terminate then returns at once, and the program ends when the
-// call does. A stop that is not immediately before such a call (all the stops of
-// a statement that begins with anything but the call) is not affected.
+// An error injected while a coroutine is stopped in a hook is delivered at the
+// next instruction boundary, so the instruction the coroutine was stopped before
+// still runs. If it is a native call that blocks (sleep, a read) the call does not
+// wait: SignalError cancels only the coroutines that are blocked when it is
+// called, and this one was not, but VM.Block looks for an error that was injected
+// and has not been taken yet, and cancels a call it is entered with. So a program
+// that is stopped right before sleep(3600), at an instruction breakpoint on the
+// call, ends at once when it is terminated, and not an hour later.
 func (e *Engine) Terminate() error {
 	e.mu.Lock()
 	if e.state == StateExited {
@@ -278,7 +280,10 @@ func (e *Engine) Terminate() error {
 // consistent.
 //
 // A safepoint is a short stop that is not reported: no Stopped and no Continued
-// event, and the engine is Stopping, not Stopped. fn runs on the goroutine that
+// event, and the engine is Stopping, not Stopped. The exception is a safepoint that
+// is on its way when the program reaches a patched instruction: the breakpoint
+// answers it (see OnBreak), the stop is reported as the breakpoint's, fn runs in it,
+// and the program stays stopped until it is continued. fn runs on the goroutine that
 // owns the stop: the fiber's own, parked in its hook (so DebugCurrentCoroutine and
 // the rest of the inspection API are valid in it), or, when every coroutine is
 // blocked, a goroutine of the engine that has acquired their state. What happens
