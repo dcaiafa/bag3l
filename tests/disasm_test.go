@@ -204,9 +204,9 @@ var (
 	}
 )
 
-// codeOf returns the opcodes of the instructions of the functions of the programs,
-// and the operators that their EvalBinOp instructions carry.
-func codeOf(progs ...*vm.Program) (ops map[vm.OpCode]bool, operators map[vm.Op]bool) {
+// disasmCodeOf returns the opcodes of the instructions of the functions of the
+// programs, and the operators that their EvalBinOp instructions carry.
+func disasmCodeOf(progs ...*vm.Program) (ops map[vm.OpCode]bool, operators map[vm.Op]bool) {
 	ops = map[vm.OpCode]bool{}
 	operators = map[vm.Op]bool{}
 	for _, prog := range progs {
@@ -224,7 +224,7 @@ func codeOf(progs ...*vm.Program) (ops map[vm.OpCode]bool, operators map[vm.Op]b
 
 func TestDisassembleGoldenCoversTheInstructionSet(t *testing.T) {
 	golden := compileDisasmGolden(t)
-	ops, operators := codeOf(golden)
+	ops, operators := disasmCodeOf(golden)
 
 	for op := vm.OpNop; op <= vm.OpBreak; op++ {
 		if _, absent := notEmittedOpCodes[op]; absent {
@@ -254,7 +254,7 @@ func TestDisassembleGoldenCoversTheInstructionSet(t *testing.T) {
 		progs = append(progs, compileOrFail(t, code))
 	}
 	progs = append(progs, compileFiles(t, twoPackageFiles(), "main.b3", false))
-	ops, operators = codeOf(progs...)
+	ops, operators = disasmCodeOf(progs...)
 	for op, why := range notEmittedOpCodes {
 		require.False(t, ops[op], "a program has a %s, which %s: update notEmittedOpCodes", op, why)
 	}
@@ -263,9 +263,9 @@ func TestDisassembleGoldenCoversTheInstructionSet(t *testing.T) {
 	}
 }
 
-// lineOf returns the number of the line of src that has needle, which is the
-// first line of src for the first line.
-func lineOf(t *testing.T, src, needle string) int {
+// disasmLineOf returns the number of the line of src that has needle, counting
+// from 1 for the first line of src.
+func disasmLineOf(t *testing.T, src, needle string) int {
 	t.Helper()
 	i := strings.Index(src, needle)
 	require.GreaterOrEqual(t, i, 0, "%q is not in the source", needle)
@@ -306,8 +306,8 @@ func disasmOnly(t *testing.T, lines []vm.DisasmLine, op vm.OpCode) vm.DisasmLine
 	return found[0]
 }
 
-// target is the ip an instruction that jumps goes to.
-func target(l vm.DisasmLine) int { return int(l.Instr.Op1()) }
+// disasmTarget is the ip an instruction that jumps goes to.
+func disasmTarget(l vm.DisasmLine) int { return int(l.Instr.Op1()) }
 
 // The line that loads or stores a variable has its name. The program has the
 // variables of a function in every way the compiler can reach them.
@@ -543,12 +543,12 @@ func f() {
 
 		// The loop goes back to the predicate, which is where the statement starts,
 		// and leaves for the statement after it.
-		require.Equal(t, stmts[lineOf(t, src, "while i < 3")], target(back))
-		require.Equal(t, stmts[lineOf(t, src, "return i")], target(exit))
-		require.Equal(t, back.IP+1, target(exit))
-		require.Less(t, target(back), back.IP, "the jump goes back")
-		require.Equal(t, fmt.Sprintf("-> %04x", target(back)), back.Operands)
-		require.Equal(t, fmt.Sprintf("-> %04x", target(exit)), exit.Operands)
+		require.Equal(t, stmts[disasmLineOf(t, src, "while i < 3")], disasmTarget(back))
+		require.Equal(t, stmts[disasmLineOf(t, src, "return i")], disasmTarget(exit))
+		require.Equal(t, back.IP+1, disasmTarget(exit))
+		require.Less(t, disasmTarget(back), back.IP, "the jump goes back")
+		require.Equal(t, fmt.Sprintf("-> %04x", disasmTarget(back)), back.Operands)
+		require.Equal(t, fmt.Sprintf("-> %04x", disasmTarget(exit)), exit.Operands)
 	})
 
 	t.Run("if else", func(t *testing.T) {
@@ -567,17 +567,17 @@ func f(x) {
 		stmts := disasmStmtIPs(lines)
 
 		toElse := disasmOnly(t, lines, vm.OpJumpIfFalse)
-		require.Equal(t, stmts[lineOf(t, src, `print("else")`)], target(toElse))
+		require.Equal(t, stmts[disasmLineOf(t, src, `print("else")`)], disasmTarget(toElse))
 
 		// Each section ends with a jump to the end of the statement, the last one
 		// too, which jumps to the instruction that follows it.
 		ends := disasmOps(lines, vm.OpJump)
 		require.Len(t, ends, 2)
-		after := stmts[lineOf(t, src, `print("after")`)]
-		require.Equal(t, after, target(ends[0]))
-		require.Equal(t, after, target(ends[1]))
-		require.Equal(t, ends[1].IP+1, target(ends[1]))
-		require.Equal(t, ends[0].IP+1, target(toElse), "the else block comes right after the jump over it")
+		after := stmts[disasmLineOf(t, src, `print("after")`)]
+		require.Equal(t, after, disasmTarget(ends[0]))
+		require.Equal(t, after, disasmTarget(ends[1]))
+		require.Equal(t, ends[1].IP+1, disasmTarget(ends[1]))
+		require.Equal(t, ends[0].IP+1, disasmTarget(toElse), "the else block comes right after the jump over it")
 	})
 
 	t.Run("short circuit", func(t *testing.T) {
@@ -594,7 +594,7 @@ func f(a, b) {
 		// the drop and the evaluation, to the store.
 		skip := disasmOnly(t, lines, vm.OpJumpIfTrue)
 		store := disasmOnly(t, lines, vm.OpStoreLocal)
-		require.Equal(t, store.IP, target(skip))
+		require.Equal(t, store.IP, disasmTarget(skip))
 		require.Equal(t, "either", store.Comment)
 	})
 
@@ -619,9 +619,9 @@ func f() {
 		// The catch block starts after the instruction that leaves the try block,
 		// with the store of the error into e, and the try block leaves for the
 		// statement after the catch block.
-		require.Equal(t, end.IP+1, target(begin))
-		require.Equal(t, stmts[lineOf(t, src, `print("after")`)], target(end))
-		catch := lines[target(begin)]
+		require.Equal(t, end.IP+1, disasmTarget(begin))
+		require.Equal(t, stmts[disasmLineOf(t, src, `print("after")`)], disasmTarget(end))
+		catch := lines[disasmTarget(begin)]
 		require.Equal(t, "StoreLocal", catch.Mnemonic)
 		require.Equal(t, "e", catch.Comment, "the store that declares the catch variable is named")
 	})
@@ -637,9 +637,9 @@ func f() {
 						continue
 					}
 					desc := fmt.Sprintf("%s: %s: %s", name, fn.NameForTest(), l)
-					require.GreaterOrEqual(t, target(l), 0, desc)
-					require.Less(t, target(l), len(lines), desc)
-					require.Equal(t, fmt.Sprintf("-> %04x", target(l)), l.Operands, desc)
+					require.GreaterOrEqual(t, disasmTarget(l), 0, desc)
+					require.Less(t, disasmTarget(l), len(lines), desc)
+					require.Equal(t, fmt.Sprintf("-> %04x", disasmTarget(l)), l.Operands, desc)
 					require.Empty(t, l.Comment, desc)
 				}
 			}
@@ -706,13 +706,13 @@ func main() {
 	gen := fnNamed(t, fns, "gen")
 	iter := disasmOnly(t, disasmAll(gen), vm.OpNewIter)
 	body := fnOfKind(t, fns, vm.FnKindIterBody)
-	require.Equal(t, fmt.Sprintf("%d, 2, 2", literalIndex(t, gen, body)), iter.Operands)
+	require.Equal(t, fmt.Sprintf("%d, 2, 2", disasmLiteralIndex(t, gen, body)), iter.Operands)
 	require.Equal(t, "$anon", iter.Comment)
 
 	counter := fnNamed(t, fns, "counter")
 	closure := disasmOnly(t, disasmAll(counter), vm.OpNewClosure)
 	inner := fnOfKind(t, fns, vm.FnKindClosure)
-	require.Equal(t, fmt.Sprintf("%d, 2", literalIndex(t, counter, inner)), closure.Operands)
+	require.Equal(t, fmt.Sprintf("%d, 2", disasmLiteralIndex(t, counter, inner)), closure.Operands)
 	require.Equal(t, "$anon", closure.Comment)
 
 	// The iterator body yields two values, with a number for each.
@@ -722,8 +722,9 @@ func main() {
 	require.Equal(t, "0", disasmOnly(t, disasmAll(body), vm.OpIterRet).Operands)
 }
 
-// literalIndex returns the index of target in the literals of the package of fn.
-func literalIndex(t *testing.T, fn, target *vm.Fn) int {
+// disasmLiteralIndex returns the index of target in the literals of the package
+// of fn.
+func disasmLiteralIndex(t *testing.T, fn, target *vm.Fn) int {
 	t.Helper()
 	for i, lit := range fn.Pkg().Literals {
 		if lit == vm.Value(target) {
@@ -815,10 +816,10 @@ func f(a) {
 		_, fns := compileFns(t, src)
 		lines := disasmAll(fnNamed(t, fns, "f"))
 		stmts := disasmStmtIPs(lines)
-		require.Contains(t, stmts, lineOf(t, src, "var x"))
-		require.Contains(t, stmts, lineOf(t, src, "return x"))
+		require.Contains(t, stmts, disasmLineOf(t, src, "var x"))
+		require.Contains(t, stmts, disasmLineOf(t, src, "return x"))
 
-		decl := lines[stmts[lineOf(t, src, "var x")]]
+		decl := lines[stmts[disasmLineOf(t, src, "var x")]]
 		require.True(t, decl.Stmt)
 		require.Equal(t, "main.b3", decl.File)
 		require.Equal(t, 2, decl.Col, "a statement in a body, after a tab, starts at column 2")
@@ -828,18 +829,18 @@ func f(a) {
 		// function.
 		require.True(t, lines[0].HasLoc)
 		require.False(t, lines[0].Stmt)
-		require.Equal(t, lineOf(t, src, "func f"), lines[0].Line)
+		require.Equal(t, disasmLineOf(t, src, "func f"), lines[0].Line)
 	})
 }
 
-// patchTable keeps the instructions that were patched out of functions, as the
-// engine's table of breakpoints will: it is what Original asks.
-type patchTable struct {
+// disasmPatchTable keeps the instructions that were patched out of functions, as
+// the engine's table of breakpoints will: it is what Original asks.
+type disasmPatchTable struct {
 	*recordingDebugger
 	asked []int
 }
 
-func (p *patchTable) original(fn *vm.Fn, ip int) (vm.Instr, bool) {
+func (p *disasmPatchTable) original(fn *vm.Fn, ip int) (vm.Instr, bool) {
 	p.asked = append(p.asked, ip)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -856,7 +857,7 @@ func TestDisassemblePatchedSites(t *testing.T) {
 			n := len(want)
 			require.GreaterOrEqual(t, n, 2)
 
-			patches := &patchTable{recordingDebugger: &recordingDebugger{}}
+			patches := &disasmPatchTable{recordingDebugger: &recordingDebugger{}}
 			opts := vm.DisasmOptions{Original: patches.original}
 
 			// One site at a time, in the middle of a window.
@@ -942,7 +943,7 @@ func TestDisassembleFromTheBreakHook(t *testing.T) {
 	want := disasmAll(f)
 
 	d := &recordingDebugger{}
-	patches := &patchTable{recordingDebugger: d}
+	patches := &disasmPatchTable{recordingDebugger: d}
 	opts := vm.DisasmOptions{Original: patches.original}
 
 	// Break at the addition in f.
