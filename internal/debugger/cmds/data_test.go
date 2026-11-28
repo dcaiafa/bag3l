@@ -130,3 +130,59 @@ func TestScopeCommandsOfOtherFrames(t *testing.T) {
 	require.ErrorIs(t, err, cmds.ErrNotAvailableYet)
 	require.ErrorContains(t, err, "main")
 }
+
+// argsProgram calls a function that has two parameters with four arguments, and has a
+// local that hides the first parameter, and iterates a generator, which has a parameter.
+const argsProgram = `func f(p, q) {
+	var p = "shadow"
+	var z = 1
+	return z
+}
+
+func gen(a) {
+	yield a
+	yield a + 1
+}
+
+func main() {
+	f(1, 2, 3, 4)
+	for v in gen(7) {
+		print(v)
+	}
+}
+`
+
+// args lists what the debuggee marks as a parameter or an extra argument in Locals: not
+// the locals, and not a parameter that a local hides, which Locals does not list either.
+// The body of a generator has its parameter as a capture, and it is one.
+func TestArgsAreWhatTheDebuggeeMarks(t *testing.T) {
+	d := startDebuggee(t, argsProgram)
+	ex, _ := d.stoppedAtEntry(t.Context())
+	run[cmds.BreakpointAdded](t, ex, "break *f+0")
+	for _, text := range []string{"return z", "yield a + 1"} {
+		run[cmds.BreakpointAdded](t, ex, fmt.Sprintf("break %d", lineOf(t, argsProgram, text)))
+	}
+
+	// At its first instruction a function has not set its frame up, and has no variables.
+	// Then it has all its arguments, until the local that hides p is in scope.
+	require.Equal(t, "instruction breakpoint", run[cmds.Stop](t, ex, "continue").Reason)
+	require.Empty(t, run[cmds.VariableList](t, ex, "args").Variables)
+	run[cmds.Stop](t, ex, "stepi")
+	require.Equal(t, []string{"p", "q", "args[2]", "args[3]"}, names(run[cmds.VariableList](t, ex, "args").Variables))
+
+	require.Equal(t, "breakpoint", run[cmds.Stop](t, ex, "continue").Reason)
+	require.Equal(t, []string{"q", "args[2]", "args[3]", "p", "z"}, names(run[cmds.VariableList](t, ex, "locals").Variables))
+	args := run[cmds.VariableList](t, ex, "args")
+	require.Equal(t, "Arguments", args.Scope)
+	require.Equal(t, []cmds.Variable{
+		{Name: "q", Value: "2", Type: "Int"},
+		{Name: "args[2]", Value: "3", Type: "Int"},
+		{Name: "args[3]", Value: "4", Type: "Int"},
+	}, args.Variables)
+	require.Equal(t, 3, args.Total)
+
+	require.Equal(t, "breakpoint", run[cmds.Stop](t, ex, "continue").Reason)
+	gen := run[cmds.VariableList](t, ex, "args")
+	require.Equal(t, "gen (iterator)", gen.Frame.Function)
+	require.Equal(t, []cmds.Variable{{Name: "a", Value: "7", Type: "Int"}}, gen.Variables)
+}

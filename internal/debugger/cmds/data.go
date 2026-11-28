@@ -127,27 +127,36 @@ func (s *frameScopes) Has(name string) bool {
 	return s.index(name) >= 0
 }
 
-// List reads the variables of the scope called name, the first page of them that the
-// debuggee gives.
-func (s *frameScopes) List(ctx context.Context, name string) (VariableList, error) {
+// read reads the first page of the variables of the scope called name, which is as
+// many as the debuggee gives, with the scope that has them.
+func (s *frameScopes) read(ctx context.Context, name string) (dap.Scope, []dap.Variable, error) {
 	i := s.index(name)
 	if i < 0 {
-		return VariableList{}, s.noScope(name)
+		return dap.Scope{}, nil, s.noScope(name)
 	}
 	vars, err := s.Conn.Variables(ctx, dap.VariablesArguments{VariablesReference: s.Scopes[i].VariablesReference})
 	if err != nil {
+		return dap.Scope{}, nil, err
+	}
+	return s.Scopes[i], vars, nil
+}
+
+// describe makes the answer of variables that were read from the scope called name.
+func (s *frameScopes) describe(name string, vars []dap.Variable, total int) VariableList {
+	list := VariableList{Scope: name, Frame: s.Frame, Variables: make([]Variable, len(vars)), Total: total}
+	for i, v := range vars {
+		list.Variables[i] = variableOf(v)
+	}
+	return list
+}
+
+// List reads the variables of the scope called name.
+func (s *frameScopes) List(ctx context.Context, name string) (VariableList, error) {
+	scope, vars, err := s.read(ctx, name)
+	if err != nil {
 		return VariableList{}, err
 	}
-	list := VariableList{
-		Scope:     name,
-		Frame:     s.Frame,
-		Variables: make([]Variable, len(vars)),
-		Total:     max(s.Scopes[i].NamedVariables, len(vars)),
-	}
-	for j, v := range vars {
-		list.Variables[j] = variableOf(v)
-	}
-	return list, nil
+	return s.describe(name, vars, max(scope.NamedVariables, len(vars))), nil
 }
 
 // noScope is the error of a scope that the frame does not have: a native frame has
@@ -159,35 +168,18 @@ func (s *frameScopes) noScope(name string) error {
 	return fmt.Errorf("the selected frame (%s) has no %s scope", s.Frame.Function, name)
 }
 
-// Parameters lists the arguments of a frame of Bag3l code. They are in its Locals
-// scope, with the locals, and nothing there says which they are. The IL Stack scope
-// does: it names the slots of the arguments after the parameters ("2 arg path"). So the
-// arguments are the variables of Locals that have those names, and the ones that the
-// caller passed beyond the parameters, which Locals lists as args[N]. A local that hides
-// a parameter takes its place in Locals, and is listed for it.
+// Parameters lists the arguments of a frame of Bag3l code. They are in its Locals scope,
+// with the locals, and the debuggee marks them there: the parameters and the arguments
+// that the caller passed beyond them (args[N]) carry the attributes of dapwire. A
+// parameter that a local of the same name hides is not in Locals, and is not listed: the
+// local is in its place.
 func (s *frameScopes) Parameters(ctx context.Context) (VariableList, error) {
-	slots, err := s.List(ctx, scopeILStack)
+	_, vars, err := s.read(ctx, scopeLocals)
 	if err != nil {
 		return VariableList{}, err
 	}
-	names := make(map[string]bool)
-	for _, slot := range slots.Variables {
-		fields := strings.Fields(slot.Name) // The index, the role, and the name if the slot has one.
-		if len(fields) == 3 && fields[1] == "arg" {
-			names[fields[2]] = true
-		}
-	}
-
-	list, err := s.List(ctx, scopeLocals)
-	if err != nil {
-		return VariableList{}, err
-	}
-	list.Scope = scopeArguments
-	list.Variables = slices.DeleteFunc(list.Variables, func(v Variable) bool {
-		return !names[v.Name] && !strings.HasPrefix(v.Name, "args[")
-	})
-	list.Total = len(list.Variables)
-	return list, nil
+	vars = slices.DeleteFunc(vars, func(v dap.Variable) bool { return !isArgument(v) })
+	return s.describe(scopeArguments, vars, len(vars)), nil
 }
 
 // InPackage checks that the package that the user named is the one of the frame.
@@ -209,4 +201,14 @@ func (s *frameScopes) InPackage(ctx context.Context, name string) error {
 // variableOf describes a variable of the debuggee.
 func variableOf(v dap.Variable) Variable {
 	return Variable{Name: v.Name, Value: v.Value, Type: v.Type, HasChildren: v.VariablesReference > 0}
+}
+
+// isArgument reports whether the debuggee says that the variable is a parameter, or an
+// argument that no parameter takes.
+func isArgument(v dap.Variable) bool {
+	if v.PresentationHint == nil {
+		return false
+	}
+	attrs := v.PresentationHint.Attributes
+	return slices.Contains(attrs, dapwire.AttrParam) || slices.Contains(attrs, dapwire.AttrExtraArg)
 }

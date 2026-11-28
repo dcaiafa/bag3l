@@ -90,10 +90,14 @@ func main() {
 		require.True(t, s.Expensive)
 	}
 
-	// variables: the parameters; the local that is not initialized yet is not there.
+	// variables: the parameters, which say that they are; the local that is not
+	// initialized yet is not there.
 	vars := callVariables(t, c, locals.VariablesReference)
 	require.Len(t, vars, 2)
-	require.Equal(t, dap.Variable{Name: "a", Value: "1", Type: "Int", EvaluateName: "a"}, vars[0])
+	require.Equal(t, dap.Variable{
+		Name: "a", Value: "1", Type: "Int", EvaluateName: "a",
+		PresentationHint: &dap.VariablePresentationHint{Attributes: []string{dapwire.AttrParam}},
+	}, vars[0])
 	require.Equal(t, "b", vars[1].Name)
 
 	// setVariable: a literal replaces the value, and the response is the variable.

@@ -2,6 +2,7 @@ package dapserver
 
 import (
 	"github.com/dcaiafa/bag3l/internal/debugger"
+	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/google/go-dap"
 )
@@ -153,7 +154,9 @@ func (g *execution) variables(rc *RequestContext, req *dap.VariablesRequest) (*d
 }
 
 // variableOf describes a variable of the engine as a DAP variable. One that cannot be
-// assigned is marked readOnly.
+// assigned is marked readOnly, and a parameter and an extra argument are marked with the
+// attributes of dapwire (AttrParam, AttrExtraArg), which is all that the client is told
+// of the kind of a variable.
 func variableOf(v debugger.Variable) dap.Variable {
 	out := dap.Variable{
 		Name:               v.Name,
@@ -164,8 +167,18 @@ func variableOf(v debugger.Variable) dap.Variable {
 		NamedVariables:     v.NamedCount,
 		IndexedVariables:   v.IndexedCount,
 	}
+	var attrs []string
 	if v.ReadOnly {
-		out.PresentationHint = &dap.VariablePresentationHint{Attributes: []string{"readOnly"}}
+		attrs = append(attrs, "readOnly")
+	}
+	switch v.Kind {
+	case debugger.KindParam:
+		attrs = append(attrs, dapwire.AttrParam)
+	case debugger.KindExtraArg:
+		attrs = append(attrs, dapwire.AttrExtraArg)
+	}
+	if len(attrs) > 0 {
+		out.PresentationHint = &dap.VariablePresentationHint{Attributes: attrs}
 	}
 	return out
 }

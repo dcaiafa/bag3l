@@ -1235,6 +1235,11 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
   `stackTrace` has at most 10,000 items whatever `count` / `levels` ask
   for, `disassemble` at most 4,096 instructions, and a request that sets
   more than 10,000 breakpoints is refused.
+- A variable that is a parameter of its frame's function has the attribute
+  `bag3l.param` in `presentationHint.attributes`, and one that is an
+  argument the caller passed beyond the parameters (`args[N]`) has
+  `bag3l.extraArg`; `readOnly` goes with them where it applies. A client
+  tells the parameters from the locals in the Locals scope by them.
 - `bag3l/coroutines` needs a stop (`notStopped` otherwise). The bodies of
   the `bag3l/*` requests are defined in `dapwire/code_messages.go`.
 

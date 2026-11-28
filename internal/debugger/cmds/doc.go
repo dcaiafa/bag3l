@@ -87,8 +87,8 @@
 //
 // # Where spec 15 is silent
 //
-// These are choices, not requirements; a test covers each, except the limits of args and
-// the number of instructions that disassemble lists at most.
+// These are choices, not requirements; a test covers each, except the number of
+// instructions that disassemble lists at most.
 //
 //   - up and down move N frames and stop at the last frame there is, which is an error
 //     only if the selected frame is that one already. frame, up and down show the frame.
@@ -109,14 +109,13 @@
 //   - A column is passed on as it is written: the debuggee counts UTF-16 code units
 //     (cmdlang counts bytes, which is the same for ASCII).
 //   - args of a native frame is its Arguments scope. A frame of Bag3l code has no such
-//     scope: its parameters are in Locals, and nothing there tells them from the locals
-//     but the IL Stack scope, which names the slots of the arguments after them ("1 arg
-//     y"). So args reads both, and lists the variables of Locals that have the names of
-//     those slots, and the args[N] that the caller passed beyond the parameters. A local
-//     that hides a parameter takes its place in Locals, and is listed for it. A frame that
-//     is still in its prologue has no variables in Locals, and the body of a generator and
-//     the thunk of a defer have their parameters there as captures, with no argument
-//     slots to name them: none of these has arguments here.
+//     scope: its parameters are in Locals, with the locals, where the debuggee marks them
+//     (the attributes bag3l.param and bag3l.extraArg of the presentation hint, spec 13.3).
+//     So args lists the variables of Locals that carry one: the parameters, and the
+//     arguments that the caller passed beyond them (args[N]). A parameter that a local of
+//     the same name hides, where the local is in scope, is not in Locals and is not
+//     listed: the local is in its place, and is no argument. A frame that is still in its
+//     prologue has no variables in Locals, and so no arguments.
 //   - globals PKG is about the package of the selected frame, the only one whose globals the
 //     debuggee gives the values of (the others are read through evaluation, T5.4): any
 //     other package fails with ErrNotAvailableYet. info packages has the names of the

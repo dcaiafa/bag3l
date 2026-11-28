@@ -62,7 +62,7 @@ func HelpText() string {
 	for _, f := range locationForms {
 		formWidth = max(formWidth, len(f.Form))
 	}
-	fmt.Fprintf(&sb, "\nLocations (for %s)\n", joinWords(takers))
+	fmt.Fprintf(&sb, "\nLocations (for %s)\n", joinWords(takers, "and"))
 	for _, f := range locationForms {
 		fmt.Fprintf(&sb, "  %-*s  %s\n", formWidth, f.Form, f.Meaning)
 	}
@@ -120,14 +120,14 @@ func (s *CommandSpec) takesLocation() bool {
 	return false
 }
 
-// joinWords joins words as "a, b and c".
-func joinWords(words []string) string {
+// joinWords joins words as "a, b and c", with the conjunction that conj is.
+func joinWords(words []string, conj string) string {
 	switch len(words) {
 	case 0:
 		return ""
 	case 1:
 		return words[0]
 	default:
-		return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+		return strings.Join(words[:len(words)-1], ", ") + " " + conj + " " + words[len(words)-1]
 	}
 }
