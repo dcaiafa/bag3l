@@ -117,11 +117,21 @@ type proc struct {
 // start runs bag3l with args. The process is killed when the test ends.
 func start(t *testing.T, args ...string) *proc {
 	t.Helper()
+	return startWithInput(t, "", args...)
+}
+
+// startWithInput is start for a process whose standard input is the text, which a person
+// would type; there is none if the text is empty.
+func startWithInput(t *testing.T, input string, args ...string) *proc {
+	t.Helper()
 	p := &proc{
 		cmd:    exec.Command(bag3lBin, args...),
 		stdout: newOutput(),
 		stderr: newOutput(),
 		exited: make(chan struct{}),
+	}
+	if input != "" {
+		p.cmd.Stdin = strings.NewReader(input)
 	}
 	p.cmd.Stdout = p.stdout
 	p.cmd.Stderr = p.stderr

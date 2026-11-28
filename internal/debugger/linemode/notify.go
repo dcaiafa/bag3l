@@ -1,0 +1,164 @@
+package linemode
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+)
+
+// This file is what the front end shows of what the session tells it.
+
+// notes returns the channel of the session's notifications, which is nil once the
+// session has ended the subscription: nothing is ever received from it then.
+func (f *Frontend) notes() <-chan client.Notification {
+	if f.sub == nil {
+		return nil
+	}
+	return f.sub.C()
+}
+
+// notesEnded is what the front end does when the session has ended its subscription.
+// One that was dropped for lagging is made again, and the user is told that some of what
+// happened was missed. After a closed session there is nothing to hear any more.
+func (f *Frontend) notesEnded() error {
+	if errors.Is(f.sub.Err(), client.ErrLagged) {
+		f.sub = f.sess.Subscribe()
+		f.say("The debugger did not keep up with the debuggee, and missed some of what happened (status shows where the program is)")
+		return nil
+	}
+	f.sub = nil
+	return client.ErrSessionClosed
+}
+
+// handle shows a notification, and reports whether it ended the wait for the program: a
+// stop, the exit, or the loss of the connection.
+//
+// What is shown of the stops and the exit depends on whether a command that waits for
+// the program is running. That command is told of them, and answers with them, and what
+// it answers is shown (as a stop that is shown twice would be wrong); so they are held
+// until the command is done, which shows them if they turn out not to be its answer.
+// The stops of a step with a count that are not the last are the ones that it passes.
+// Otherwise a stop is news that nobody asked for, and is shown as it comes.
+func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled bool) {
+	switch n := n.(type) {
+	case client.Output:
+		f.DebuggeeOutput(n.Category, n.Text)
+	case client.Stopped:
+		if f.waiting {
+			f.held = append(f.held, n)
+			return false
+		}
+		f.showStop(ctx, n)
+		return true
+	case client.StateChanged:
+		switch n.State.Kind {
+		case client.StateExited:
+			if f.waiting {
+				f.held = append(f.held, n)
+				return false
+			}
+			exited := cmds.Exited{ExitCode: n.State.ExitCode}
+			f.emit(func(r renderer) string { return r.result(exited, nil) })
+			return true
+		case client.StateDisconnected:
+			// Closed is the end that was asked for. A command that waits reports the loss itself.
+			if !f.waiting && !errors.Is(n.State.Err, client.ErrClosed) {
+				f.say("Lost the connection to the debuggee: " + n.State.Err.Error())
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// showStop shows a stop that no command waited for. The notification has the reason
+// of the stop and the session has the frame that it selected.
+func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
+	stop := cmds.Stop{
+		Reason:      n.Stop.Reason,
+		Description: n.Stop.Description,
+		Text:        n.Stop.Text,
+		Coroutine:   n.Stop.CoroutineID,
+		Breakpoints: n.Stop.Breakpoints,
+	}
+	if n.Err == nil {
+		res, err := f.ex.Execute(ctx, cmdFrame)
+		shown, ok := res.(cmds.SelectedFrame)
+		if err == nil && ok {
+			stop.Frame = &shown.Frame
+		}
+	}
+	at := f.placeFor(ctx, stop)
+	f.emit(func(r renderer) string { return r.result(stop, at) })
+	if n.Err != nil {
+		f.say("What the stop shows could not be fetched: " + n.Err.Error())
+	}
+	// The expressions of display are shown here, after the stop, once they can be
+	// evaluated (spec 17).
+}
+
+// placeFor looks up what is shown with the frame that a result is about: nil if it is
+// about none.
+func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
+	var frame *cmds.Frame
+	switch res := res.(type) {
+	case cmds.Stop:
+		frame = res.Frame
+	case cmds.SelectedFrame:
+		frame = &res.Frame
+	case cmds.SelectedCoroutine:
+		frame = res.Frame
+	}
+	if frame == nil {
+		return nil
+	}
+	return f.look(ctx, *frame)
+}
+
+// look finds what a frame is shown with. It is the selected frame of the session, which
+// is what the commands that give the arguments and the instruction are about.
+func (f *Frontend) look(ctx context.Context, frame cmds.Frame) *place {
+	p := &place{frame: frame}
+	res, err := f.ex.Execute(ctx, cmdArgs)
+	args, ok := res.(cmds.VariableList)
+	if err == nil && ok {
+		p.args, p.hasArgs = args.Variables, true
+	}
+
+	if f.sess.Mode() == client.ModeIL {
+		res, err = f.ex.Execute(ctx, cmdDisassemble)
+		dis, ok := res.(cmds.Disassembly)
+		if err == nil && ok {
+			for i, in := range dis.Instructions {
+				if in.Current {
+					p.instr, p.ip, p.hasInstr = in.Text, i, true
+				}
+			}
+		}
+	} else if frame.File != "" && frame.Line > 0 {
+		p.source, p.hasSource = f.sourceLine(ctx, frame.File, frame.Line)
+	}
+	return p
+}
+
+// sourceLine returns the text of a line of a file of the program, as the debuggee has it.
+func (f *Frontend) sourceLine(ctx context.Context, file string, line int) (string, bool) {
+	for _, src := range f.sess.Sources() {
+		if src.Path != file {
+			continue
+		}
+		text, err := f.sess.SourceText(ctx, src)
+		if err != nil {
+			return "", false
+		}
+		lines := strings.Split(text, "\n")
+		if line > len(lines) {
+			return "", false
+		}
+		return strings.TrimSuffix(lines[line-1], "\r"), true
+	}
+	return "", false
+}

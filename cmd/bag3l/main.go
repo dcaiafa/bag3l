@@ -75,6 +75,12 @@ func fatal(err error) {
 }
 
 func main() {
+	// attach is a subcommand only as the first argument: a script of that name is run
+	// with bag3l ./attach.
+	if len(os.Args) > 1 && os.Args[1] == "attach" {
+		os.Exit(runAttach(os.Args[2:]))
+	}
+
 	var err error
 
 	var wg sync.WaitGroup
