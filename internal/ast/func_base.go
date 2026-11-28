@@ -223,6 +223,10 @@ func (f *Func) NewCapture(sym symbol.Symbol) *symbol.CaptureSymbol {
 	}
 	c.SetName(sym.Name())
 	c.SetPos(sym.Pos())
+	// What cannot be assigned to cannot be assigned to through a capture either.
+	// A program has no variable like that: its read-only symbols (functions and
+	// imports) are not captured. The debugger's pseudo-variables are.
+	c.SetReadOnly(sym.ReadOnly())
 	f.captures = append(f.captures, c)
 	if !f.scope.PutSymbol(nil, c) {
 		// This cannot happen because the caller should have already ensured that

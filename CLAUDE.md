@@ -36,12 +36,18 @@ Pipeline from source to execution:
 1. **Parse** (`internal/parser`): A loxlex-generated lexer/parser
    (`lexer.gen.go`, `parser.gen.go`) consumes `.b3` source and produces an AST
    in `internal/ast`. Grammar lives in `parser.lox` / `lexer.lox`; regenerate
-   with `go generate`.
+   with `go generate`. `$` is not valid in an identifier and is a lexical error in
+   a program. Only `parser.ParseEvalUnit`, which parses a debugger expression, makes
+   the lexer's `DBGVAR` token (`$name`), and turns the names it is given (`$ret`,
+   `$error`) into identifiers.
 2. **Compile** (`internal/compiler`): Resolves imports via `internal/mod`
    (package resolver) and `internal/fs` (pluggable filesystem), runs scope
    analysis (`internal/scope`, `internal/symbol`), and emits bytecode using
    `internal/vm/emitter.go` into `vm.CompiledPackage` / `vm.Program`. Errors
-   flow through `internal/errlogger`.
+   flow through `internal/errlogger`. `compiler.CompileEval`
+   (`internal/compiler/eval.go`) compiles one expression for the debugger in the
+   scope of a stopped frame, from the debug tables and without touching the
+   program; see "Expressions in the scope of a frame" in `docs/vm.md`.
 3. **Execute** (`internal/vm`): Stack-based VM (`vm.go`, `instr.go`) with
    first-class iterators (`iterator.go`), regex, maps (`Object`), lists
    (`Array`), and closures. Concurrency uses cooperative coroutines built on

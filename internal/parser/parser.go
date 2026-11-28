@@ -14,13 +14,48 @@ import (
 )
 
 func ParseUnit(filename string, input []byte, errLogger errlogger.ErrLogger) (*ast.Unit, error) {
+	return parseUnit(filename, input, nil, errLogger)
+}
+
+// ParseEvalUnit is ParseUnit for the text of a debugger expression, which is
+// parsed as a unit like any other text.
+//
+// It differs in one thing: the text may name the debugger pseudo-variables in
+// pseudoVars, such as "$ret", which the parser sees as ordinary identifiers of
+// that name. Any other `$name` is a lexical error, "unknown debugger variable
+// $name", so the names the compiler uses internally cannot be reached. In
+// ParseUnit every `$name` is the lexical error it has always been, "unexpected
+// character '$'".
+func ParseEvalUnit(
+	filename string,
+	input []byte,
+	pseudoVars []string,
+	errLogger errlogger.ErrLogger,
+) (*ast.Unit, error) {
+	// The set is never nil, even when there are no pseudo-variables, so that the
+	// lexer knows the text is a debugger expression.
+	vars := make(map[string]bool, len(pseudoVars))
+	for _, v := range pseudoVars {
+		vars[v] = true
+	}
+	return parseUnit(filename, input, vars, errLogger)
+}
+
+// parseUnit parses input. pseudoVars is nil for an ordinary program, and the set
+// of the `$name` identifiers the text may use for a debugger expression.
+func parseUnit(
+	filename string,
+	input []byte,
+	pseudoVars map[string]bool,
+	errLogger errlogger.ErrLogger,
+) (*ast.Unit, error) {
 	file := gotoken.NewFileSet().AddFile(filename, -1, len(input))
 	parser := &parser{
 		file:      file,
 		errLogger: errlogger.NewErrLoggerBase(errLogger),
 	}
 
-	lexer := newLexer(file, filename, input)
+	lexer := newLexer(file, filename, input, pseudoVars)
 	ok := parser.parse(lexer)
 	if parser.errLogger.Error() != nil {
 		return nil, parser.errLogger.Error()
