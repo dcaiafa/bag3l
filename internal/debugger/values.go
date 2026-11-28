@@ -89,9 +89,9 @@ const (
 	maxFullTextRunes = 1 << 20
 )
 
-// MaxChildren is the most children that Children returns for a request that does
-// not say how many it wants (count 0 or less). A collection that has more is read
-// in pages, and its size is in the counts of the Variable or the Scope.
+// MaxChildren is the most children that Children returns, whatever count it is
+// asked for (0 or less is all of them). A collection that has more is read in
+// pages, and its size is in the counts of the Variable or the Scope.
 const MaxChildren = 10000
 
 // Summary returns the summary of v, per spec 10.2, as the package comment above

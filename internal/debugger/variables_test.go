@@ -2,6 +2,7 @@ package debugger_test
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -254,6 +255,51 @@ func main() {
 	require.NoError(t, err)
 	require.Len(t, all, debugger.MaxChildren, "a request for all is bounded")
 	require.Equal(t, 10000, debugger.MaxChildren)
+	env.finish()
+}
+
+// A count above MaxChildren is cut to it, as a request for all of them is: the
+// count comes from a client, and the children of a page are built before anything
+// can refuse the page for its size, so a count of 2^62 on a long list would have
+// the debuggee build all of it. What is left is read by paging.
+func TestVariablesCountAboveTheBoundIsCut(t *testing.T) {
+	const size = debugger.MaxChildren + 500
+	src := `
+import "dbg"
+
+func main() {
+	var xs = dbg.big()
+	dbg.pause()
+	dbg.tick()
+}
+`
+	env := varsStart(t, src, dbgtest.WithNative("big", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
+		items := make([]vm.Value, size)
+		for i := range items {
+			items[i] = vm.NewInt(int64(i))
+		}
+		return []vm.Value{vm.NewListWithSlice(items)}, nil
+	}))
+	xs := env.local("xs")
+	require.Equal(t, size, xs.IndexedCount)
+
+	for _, count := range []int{debugger.MaxChildren + 1, size, 1 << 40, math.MaxInt} {
+		page, err := env.e.Children(xs.Handle, 0, count)
+		require.NoError(t, err)
+		require.Len(t, page, debugger.MaxChildren, "count %d", count)
+	}
+
+	// The page that starts where the cut one ended has the rest.
+	rest, err := env.e.Children(xs.Handle, debugger.MaxChildren, math.MaxInt)
+	require.NoError(t, err)
+	require.Len(t, rest, size-debugger.MaxChildren)
+	require.Equal(t, []string{"[10000]", "[10499]"}, []string{rest[0].Name, rest[len(rest)-1].Name})
+
+	// A count that is within the bound is as it was.
+	page, err := env.e.Children(xs.Handle, 5, debugger.MaxChildren)
+	require.NoError(t, err)
+	require.Len(t, page, debugger.MaxChildren)
+	require.Equal(t, "[5]", page[0].Name)
 	env.finish()
 }
 

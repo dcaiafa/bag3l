@@ -106,10 +106,12 @@ func stoppedError(err error) error {
 // pageRange returns the part [lo, hi) of n items that a request for count items
 // starting at start asks for. A start below 0 is 0 and one past the end is the end,
 // so a page outside the collection is empty. A count of 0 or less asks for all of
-// them, and no more than MaxChildren come back for it.
+// them. No page has more than MaxChildren items, whatever the count: the items of a
+// page are built before anything can refuse the page for its size, and the count
+// comes from a client.
 func pageRange(start, count, n int) (lo, hi int) {
 	lo = min(max(start, 0), n)
-	if count <= 0 {
+	if count <= 0 || count > MaxChildren {
 		count = MaxChildren
 	}
 	if count > n-lo {
@@ -119,8 +121,9 @@ func pageRange(start, count, n int) (lo, hi int) {
 }
 
 // Frames returns the frames of a coroutine's call stack from the innermost, in the
-// page that start and count ask for (a count of 0 or less is all of them), and the
-// total number of frames the coroutine has, whatever the page. The coroutine is
+// page that start and count ask for (a count of 0 or less is all of them, and no
+// page has more than MaxChildren), and the total number of frames the coroutine
+// has, whatever the page. The coroutine is
 // any one that is alive: the one that stopped, one that is blocked in a native
 // function or one that is ready; for an idle stop the one that the stop reports is
 // a blocked one. An id that is not a live coroutine is ErrNoSuchCoroutine.
