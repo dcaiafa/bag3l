@@ -165,6 +165,7 @@ The reference for every API below is its doc comments, not this plan.
 | DAP server | `internal/debugger/dapserver` (+ `daptest`) | Listener, auth, lifecycle, `Register`, `OnAttach` / `OnDetach` / `OnConnectionLost`, `EventSink`. `doc.go` is the reference. |
 | CLI wiring | `cmd/bag3l/debug.go` | `addDebugFlags`, `debugFlags.Validate`, `runDebugged(debugConfig)`: engine, sink and server are created there and only with `--debug-listen`. Handler groups register at the boxed comment in `runDebugged`. Subprocess tests in `debug_test.go` (binary built once in `TestMain`). |
 | DAP code requests | `internal/debugger/dapserver/code*.go`, `dapwire/code_messages.go` | `RegisterCode(srv, eng)`: `breakpointLocations`, `disassemble`, `source`, `loadedSources`, the four `bag3l/*` requests (`dapwire.CmdCoroutines` / `CmdFunctions` / `CmdFunctionAt` / `CmdPackages` and their types). `sourceTable` with `codeGroup.sourceOf` / `resolve` maps a `dap.Source` to a file and back. `NewOutputForwarder(srv)` with `WrapStdout` / `WrapStderr`; `libio.SetStderr`, `vm.SetErrLogger`. |
+| DAP execution requests | `internal/debugger/dapserver/exec*.go` | `RegisterExecution(srv, eng)`: the breakpoint, `threads`, `stackTrace`, `scopes`, `variables`, `setVariable` (literals), `continue`, step and `pause` handlers; the detach hook that clears breakpoints. `Server.OnEngineEvent(f)` lets a group observe engine events. `engineCall` / `engineDo` run an engine call that gives up when the request's context is done. `sourceLines.For(sess.Client())` converts lines and columns (the one conversion for the package); `sourceTable` (`Describe`, `PathOf`, `Text`, `codeGroup.resolve`) is the one source table. Test harness `startExec` in `exec_test.go`. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -265,6 +266,14 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   unknown file answers an empty list. The body shapes of the `bag3l/*`
   requests are in `dapwire/code_messages.go` (the spec gives purposes
   only); T4.1 reads them there.
+- **From T3.3.** Spec 13, "Details fixed by the implementation", has
+  the decisions. Open ends for later tasks: the engine's waiting methods
+  take no context (`engineCall` runs each on a goroutine and the detach
+  hook waits for those; T5.3 could give them one); `ValueFormat.Hex` is
+  passed by `variables` but the engine does not apply it (T5.4);
+  `setExceptionBreakpoints` is unregistered although the capabilities
+  advertise its filters, so a standard client gets an error response at
+  attach until T6.1 (E6 will see it); no `breakpoint` events yet (T6.2).
 - **T3.3 (execution and inspection requests).** Register handlers with
   `dapserver.Register`, one file per group. Register an `OnDetach` hook
   that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
@@ -859,7 +868,7 @@ event channel/callback. All engine tests compile snippets with
   until a client attaches and configures; `--debug-nowait` runs
   immediately; flag validation errors.
 
-### - [ ] T3.3 — Execution and inspection requests
+### - [x] T3.3 — Execution and inspection requests
 
 - **Deps:** T3.1, T2.3, T2.4, T2.5, T2.6. **Parallel:** T3.2, T3.4.
 - **Spec:** 13.3 (rows: `setBreakpoints`, `setFunctionBreakpoints`,
