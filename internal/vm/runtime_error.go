@@ -61,6 +61,9 @@ func (e *RuntimeError) Injected() bool {
 // the hook sees the failing frame, its locals and its operand stack as the failing
 // instruction left them. Each call site must therefore call it before it does
 // anything that can run Bag3l code, closing an iterator included.
+//
+// The hook is not called while a debugger evaluation runs (DebugEvaluating): an
+// error stop is disabled for it. The stack is captured all the same.
 func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 	if *err == nil {
 		return nil
@@ -69,7 +72,7 @@ func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 	*err = rerr
 	if rerr.Stack == nil {
 		rerr.Stack = vm.GetStackInfo()
-		if vm.dbg != nil {
+		if vm.dbg != nil && !vm.DebugEvaluating() {
 			vm.dbg.OnError(vm, rerr)
 		}
 	}

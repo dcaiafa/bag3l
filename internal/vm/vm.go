@@ -149,6 +149,12 @@ type VM struct {
 	// not an atomic: see SetNativeCallHook.
 	nativeCallHook bool
 
+	// eval is the debugger evaluation in progress, or nil: DebugEval sets it for
+	// the duration of the call. The slow paths that call the hooks read it to stay
+	// silent during an evaluation (DebugEvaluating), and the interrupt slow path to
+	// deliver the abort of the evaluation to its coroutine.
+	eval atomic.Pointer[debugEval]
+
 	// dbg is the attached debugger, or nil. SetDebugger sets it before Run.
 	//
 	// It must stay the last field: the interpreter loop reads co and interrupt
@@ -244,7 +250,7 @@ func (m *VM) newCoroutine() *coroutine {
 
 func (m *VM) StartCoroutine(callable Value) error {
 	co := m.newCoroutine()
-	co.PushContext(m.co.TopContext())
+	co.PushContext(m.co.StartContext())
 
 	f := co.NewFrame()
 
@@ -280,13 +286,71 @@ func (m *VM) PopContext() context.Context {
 	return m.co.PopContext()
 }
 
+// Block runs f, a blocking operation of a native function, on the running
+// coroutine's fiber while the other coroutines go on. The context f gets is
+// cancelled by SignalError, which is how an injected error cuts the operation
+// short: f returns, usually with an error of its own, and the interpreter
+// replaces it with the injected one (see "Interrupts and shutdown" in
+// docs/vm.md).
+//
+// An injected error that has not reached the coroutine yet cannot be left to
+// SignalError's cancellation, which only reaches the fibers that are blocked when
+// it runs. A fiber that enters Block later, such as one that was stopped in a
+// debugger hook when the error arrived and is about to call sleep, would block
+// for as long as the operation lasts. So Block looks for such an error itself,
+// and if there is one, f gets a context that is already cancelled and returns at
+// once. There are two places the error can be:
+//
+//   - Published by SignalError and not taken yet (injectedErrorPending). The
+//     check is made after the fiber has joined the blocked list, which makes it
+//     lose no wake-up in either order with SignalError.
+//   - Taken, by a coroutine that ran while this one was not running: it is in
+//     pendingErr, waiting for the next instruction boundary, which a native
+//     function that blocks twice has not reached.
 func (m *VM) Block(f func(ctx context.Context)) {
 	self := m.co
 
+	// Read here, while this fiber is still the active one: once it has blocked
+	// another fiber runs, and writes pendingErr when it takes an error.
+	pending := self.pendingErr != nil
+
 	m.sched.Block(self.TopContext(), func(ctx context.Context) {
+		// The fiber is in the blocked list by now.
+		if pending || m.injectedErrorPending() {
+			ctx = cancelledContext(ctx)
+		}
 		f(ctx)
 	})
 	m.co = self
+}
+
+// cancelledContext returns a child of ctx that is already cancelled.
+func cancelledContext(ctx context.Context) context.Context {
+	ctx, cancel := context.WithCancel(ctx)
+	cancel()
+	return ctx
+}
+
+// injectedErrorPending reports whether SignalError has published an error that no
+// coroutine has taken yet. See Block, which calls it from a blocked fiber.
+//
+// SignalError publishes the error and cancels the blocked fibers inside one
+// critical section of m.mu, so this, which takes m.mu, is either entirely before
+// it or entirely after. If it is before, the fiber that asks is in the blocked
+// list (it asks after joining it) when SignalError cancels the blocked fibers,
+// and is cancelled by it. If it is after, either the error is still published,
+// and is found here, or a coroutine has taken it. That coroutine ran after this
+// fiber blocked, because this one was the active fiber until then, and
+// takeInjectedError cancels the blocked fibers when it takes an error, this one
+// included. A coroutine that took the error before this fiber became active has
+// left it in this coroutine's pendingErr, which Block reads first.
+//
+// It takes m.mu, so it must not be called with the scheduler's mutex held:
+// SignalError takes the scheduler's mutex while it holds m.mu.
+func (m *VM) injectedErrorPending() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.injectedErr != nil
 }
 
 func (m *VM) Call(callable Value, args []Value, nret int) ([]Value, error) {
@@ -378,11 +442,12 @@ func (m *VM) callExtFn(
 // frame callExtFn has just pushed. It is a function of its own, and kept out of
 // line, so that callExtFn gains one test and no call sequence: it is only called
 // when m.nativeCallHook is set. It also checks for a debugger, because
-// SetNativeCallHook can be called before SetDebugger.
+// SetNativeCallHook can be called before SetDebugger, and for a debugger
+// evaluation, during which the hook is not called (DebugEvaluating).
 //
 //go:noinline
 func (m *VM) callNativeCallHook(extFn Callable) {
-	if m.dbg != nil {
+	if m.dbg != nil && !m.DebugEvaluating() {
 		m.dbg.OnNativeCall(m, extFn)
 	}
 }
@@ -683,19 +748,29 @@ func (m *VM) processInterrupt() {
 // error is delivered first. Then, if the debug bit is set and a debugger is
 // attached, OnTrap is called, unless the delivery left an error pending for the
 // running coroutine: the loop is about to return that error instead of executing
-// the instruction, so there is nothing to trap before.
+// the instruction, so there is nothing to trap before. OnTrap is not called
+// either while a debugger evaluation runs (DebugEvaluating), whichever coroutine
+// is the running one: the debug bit may stay set through an evaluation, and this
+// is where its effect is held off.
 func (m *VM) processInterruptSlow() {
 	bits := atomic.LoadInt32(&m.interrupt)
 	if bits&intrError != 0 {
 		m.takeInjectedError()
 	}
-	if bits&intrDebug != 0 && m.dbg != nil && m.co.pendingErr == nil {
+	if bits&intrDebug != 0 && m.dbg != nil && m.co.pendingErr == nil && !m.DebugEvaluating() {
 		m.dbg.OnTrap(m)
 	}
 }
 
-// takeInjectedError hands the error injected by SignalError to every coroutine.
-// It clears only intrError: intrDebug is sticky.
+// takeInjectedError hands the errors injected from outside to the coroutines that
+// are to surface them: the one SignalError injected, to every coroutine, and the
+// one that the abort of a debugger evaluation addressed to its scratch coroutine
+// alone (debugEval.Take). It clears only intrError: intrDebug is sticky.
+//
+// When it takes the error of SignalError it also cancels the blocked fibers, as
+// SignalError itself did. SignalError reached only the fibers that were blocked
+// at that moment; one that blocked afterwards, and before this took the error,
+// would otherwise be left to finish its operation. See Block.
 func (m *VM) takeInjectedError() {
 	atomic.AndInt32(&m.interrupt, ^intrError)
 
@@ -712,6 +787,17 @@ func (m *VM) takeInjectedError() {
 			co := f.Data.(*coroutine)
 			co.pendingErr = err
 		})
+		m.sched.CancelBlocked()
+	}
+
+	// After the other, so that the abort of an evaluation, which is not
+	// recoverable, is what the scratch coroutine surfaces when both are there.
+	e := m.eval.Load()
+	if e != nil {
+		co, evalErr := e.Take()
+		if evalErr != nil {
+			co.pendingErr = evalErr
+		}
 	}
 }
 
@@ -1221,6 +1307,10 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 //
 // Only one error is kept: if several are injected before the program surfaces
 // the first, the last one wins.
+//
+// A coroutine that is stopped in a debugger hook when the error is injected, and
+// goes on to call a function that blocks (sleep), is cancelled when it blocks:
+// see Block.
 func (m *VM) SignalError(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
