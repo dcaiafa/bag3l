@@ -199,7 +199,10 @@ func newRequestContext(ctx context.Context, seq int, command string, sess *Sessi
 // Context is done when the client's session ends: it disconnected, the
 // connection was lost, or the server was closed. A handler that can take long
 // must watch it, and return when it is done: the session does not finish, and
-// Close does not return, until the handlers of the session have.
+// Close does not return, until the handlers of the session have. A client that
+// disconnects makes it done before the hooks run and the program resumes, and
+// waits for the handler that runs: a handler that does not return holds the
+// disconnect up, and the program stopped.
 func (rc *RequestContext) Context() context.Context { return rc.ctx }
 
 // Seq is the sequence number of the request.

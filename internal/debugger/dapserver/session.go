@@ -61,15 +61,19 @@ func (s *Session) Client() dap.InitializeRequestArguments { return s.client }
 // Unix socket, which has none.
 func (s *Session) RemoteAddr() string { return s.remote }
 
-// Context is done when the session ends.
+// Context is done when the session ends: the client disconnected, the connection
+// was lost, or the server was closed. It is done already when the hooks of the end of
+// the session run, since the handlers are ended before them.
 func (s *Session) Context() context.Context { return s.ctx }
 
 // SendEvent sends ev to the client. It is ordered with the events the server
 // forwards from the engine, and, like them, it is sent after the response to the
 // request that is being handled, and not before the client has finished
 // configuring (configurationDone). Header fields that go-dap leaves blank are
-// filled in. It does nothing once the session has ended, and does not block on a
-// client that does not read: a write that cannot be done closes the connection.
+// filled in. It does nothing once the session has ended. It only queues the event,
+// which a goroutine of the session writes: it never waits for the client, so it may
+// be called from any goroutine, the VM's too. A client that does not read for 30
+// seconds, or lets 65536 events pile up, has its connection closed.
 func (s *Session) SendEvent(ev dap.EventMessage) {
 	s.events.Event(ev, nil)
 }

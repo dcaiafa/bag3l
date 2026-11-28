@@ -34,6 +34,7 @@ func (c *clientConn) runSession(att *attachRequest) {
 	h := c.hub
 	c.ctx, c.cancel = context.WithCancel(h.Context())
 	defer c.cancel()
+	c.workerDone = make(chan struct{})
 
 	// Two holds on the events: the client has not finished configuring, and the
 	// attach request, which is answered next, is in flight.
@@ -46,15 +47,25 @@ func (c *clientConn) runSession(att *attachRequest) {
 		SourceReferences: att.args.SourceReferences,
 	}, att.client, c.remote, c.ctx, ob)
 
-	workerDone := make(chan struct{})
-	how := c.serveSession(sess, att, workerDone)
-	c.finishSession(sess, how, workerDone)
+	how := c.serveSession(sess, att)
+	c.finishSession(sess, how)
 }
 
 // serveSession answers the attach, starts the worker, and reads the connection
 // until the session ends.
-func (c *clientConn) serveSession(sess *Session, att *attachRequest, workerDone chan struct{}) ending {
+func (c *clientConn) serveSession(sess *Session, att *attachRequest) ending {
 	h := c.hub
+
+	// The deadline of the pre-auth phase is over: the rules of an attached client
+	// take its place before the hooks run, so that a slow attach hook, or a client
+	// that used most of its 10 seconds, does not make the response to attach fail.
+	// If this fails the connection is closed already: the sends below fail, and the
+	// session ends as one whose connection was lost, after the attach hooks it is
+	// paired with.
+	err := c.attachedLimits()
+	if err != nil {
+		c.fail(err)
+	}
 	h.Hooks().Run(hookAttach, sess, h.Logf)
 
 	// The response, then initialized, in that order on the wire: no event of the
@@ -66,51 +77,64 @@ func (c *clientConn) serveSession(sess *Session, att *attachRequest, workerDone 
 	default:
 		resp = &dap.AttachResponse{Response: dapwire.ResponseTo(att.req)}
 	}
-	_, err := c.wire.Send(resp)
+	_, err = c.wire.Send(resp)
 	if err == nil {
 		_, err = c.wire.Send(&dap.InitializedEvent{Event: dapwire.EventHeader("initialized")})
 	}
-	if err == nil {
-		err = c.wire.SetReadDeadline(time.Time{})
-	}
-	if err == nil {
-		err = c.wire.SetWriteDeadline(time.Time{})
-	}
 	if err != nil {
 		c.fail(err)
-		close(workerDone)
+		close(c.workerDone)
 		return endLost
 	}
-	c.wire.SetWriteTimeout(attachedWriteTimeout)
 	c.currentOutbox().Release() // The attach request is answered. The configuration hold remains.
 
 	started := h.Go(func() {
-		defer close(workerDone)
+		defer close(c.workerDone)
 		c.worker()
 	})
 	if !started {
-		close(workerDone)
+		close(c.workerDone)
 		return endLost
 	}
 	return c.readLoop(sess)
 }
 
-// finishSession ends the session. The connection is closed first, so that the
-// peer sees it end; then, unless the client detached (its hooks have run) or the
-// server is closing, the connection-lost hooks run, while the slot is still taken, so
-// that the hooks of one session never overlap the attach hooks of the next; then
-// the slot is released; and last the worker is waited for, which ends as soon as
-// its current handler returns (its context is done).
-func (c *clientConn) finishSession(sess *Session, how ending, workerDone <-chan struct{}) {
+// attachedLimits puts the rules of an attached client in place of the deadline of
+// the pre-auth phase: nothing limits how long a read waits (an idle client is not an
+// error), and every write has attachedWriteTimeout.
+func (c *clientConn) attachedLimits() error {
+	err := c.wire.SetReadDeadline(time.Time{})
+	if err != nil {
+		return err
+	}
+	err = c.wire.SetWriteDeadline(time.Time{})
+	if err != nil {
+		return err
+	}
+	c.wire.SetWriteTimeout(attachedWriteTimeout)
+	return nil
+}
+
+// finishSession ends the session. The outbox is closed, the context of the session
+// is cancelled (which tells the handler that runs to return) and the connection is
+// closed first, so that the peer sees it end; then the worker and the writer of the
+// events are waited for, so that nothing of the session is running when the hooks
+// do; then, unless the client detached (its hooks have run) or the server is
+// closing, the connection-lost hooks run, while the slot is still taken, so that the
+// hooks of one session never overlap the attach hooks of the next; and last the slot
+// is released.
+func (c *clientConn) finishSession(sess *Session, how ending) {
 	h := c.hub
-	c.currentOutbox().Close()
+	ob := c.currentOutbox()
+	ob.Close()
 	c.cancel()
 	c.CloseTransport()
+	<-c.workerDone
+	ob.Wait()
 	if how == endLost && !h.Closed() {
 		h.Hooks().Run(hookLost, sess, h.Logf)
 	}
 	h.Release(c)
-	<-workerDone
 }
 
 // readLoop reads the requests of the attached client until the session ends. It
@@ -202,7 +226,7 @@ func (c *clientConn) dispatch(sess *Session, req dap.RequestMessage) (ending, bo
 		fn = entry.fn
 		hold = entry.holdsEvents
 	}
-	if !c.enqueue(func() { c.execute(sess, req, fn, hold) }) {
+	if !c.enqueue(func() { c.executeQueued(sess, req, fn, hold) }) {
 		c.fail(errTooMany)
 		return endLost, true
 	}
@@ -213,6 +237,35 @@ func (c *clientConn) dispatch(sess *Session, req dap.RequestMessage) (ending, bo
 // does (unless the handler was registered DoNotHoldEvents), so that nothing the
 // handler causes is sent before it.
 func (c *clientConn) execute(sess *Session, req dap.RequestMessage, fn RawHandler, hold bool) {
+	c.run(sess, req, fn, hold, c.respond)
+}
+
+// executeQueued is execute for a request that waited for the worker. The session may
+// have ended meanwhile (the client disconnected, the connection was lost, the
+// server is closing): a request that has not started is dropped, and one whose
+// handler was running when the session ended is not answered. Nobody is waiting for
+// the answer, and, after a disconnect, the response to it is the last thing the
+// client is sent.
+func (c *clientConn) executeQueued(sess *Session, req dap.RequestMessage, fn RawHandler, hold bool) {
+	if c.ctx.Err() != nil {
+		return
+	}
+	c.run(sess, req, fn, hold, func(seq int, command string, out dap.Message) {
+		if c.ctx.Err() == nil {
+			c.respond(seq, command, out)
+		}
+	})
+}
+
+// run runs a handler, with the events held while it does if hold, and gives its
+// response, dressed as the message to send, to reply before the hold is given back.
+func (c *clientConn) run(
+	sess *Session,
+	req dap.RequestMessage,
+	fn RawHandler,
+	hold bool,
+	reply func(seq int, command string, out dap.Message),
+) {
 	hdr := req.GetRequest()
 	ob := c.currentOutbox()
 	if hold {
@@ -220,7 +273,7 @@ func (c *clientConn) execute(sess *Session, req dap.RequestMessage, fn RawHandle
 		defer ob.Release()
 	}
 	out := c.invoke(sess, req, fn)
-	c.respond(hdr.Seq, hdr.Command, out)
+	reply(hdr.Seq, hdr.Command, out)
 }
 
 // respond writes a response. One that is too big for the client is replaced by an
@@ -320,6 +373,17 @@ func (c *clientConn) nextTask() func() {
 			return nil
 		}
 	}
+}
+
+// stopWorker ends the worker, for a client that detaches: the requests that wait are
+// dropped, the context of the session is cancelled, which is what tells the handler
+// that runs to return, and that handler is waited for. When it returns no handler of
+// the session is running, and none will: what the hooks and the resume that follow
+// do cannot be undone by a handler that was still on its way. It is called by the
+// goroutine that reads, never by the worker.
+func (c *clientConn) stopWorker() {
+	c.cancel()
+	<-c.workerDone
 }
 
 // CloseAfterResponse asks for the session to end once the response being written

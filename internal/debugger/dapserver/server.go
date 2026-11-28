@@ -200,9 +200,11 @@ func (s *Server) Handle(command string, h RawHandler, opts ...HandlerOption) err
 }
 
 // OnAttach registers f to be called when a client attaches, after its token has
-// been accepted and before the response to attach is sent. The hooks of a kind
-// are called in the order they were registered, on the goroutine of the
-// connection, one at a time: they never overlap the hooks of another session,
+// been accepted and before the response to attach is sent. The 10 seconds of the
+// phase before attach are over by then, and the rules of an attached client are in
+// force: a slow hook delays the response to attach, and does not make it fail. The
+// hooks of a kind are called in the order they were registered, on the goroutine of
+// the connection, one at a time: they never overlap the hooks of another session,
 // since the slot is held while they run. A hook must not call Close or wait for a
 // session to end. A hook that panics is logged, and the others run.
 func (s *Server) OnAttach(f func(*Session)) { s.hub.Hooks().Add(hookAttach, f) }
@@ -210,9 +212,12 @@ func (s *Server) OnAttach(f func(*Session)) { s.hub.Hooks().Add(hookAttach, f) }
 // OnDetach registers f to be called when the client detaches cleanly: it sent
 // disconnect without terminateDebuggee. It is called before the program is
 // resumed, which is where the breakpoint handlers remove every breakpoint and
-// watchpoint (spec 5). A handler of the session that is still running may be
-// running at the same moment: the state a group shares between its handlers and
-// its hooks needs its own lock. See OnAttach for the rest.
+// watchpoint (spec 5), and after the handlers of the session have ended: the
+// requests that waited were dropped, and the one that was running was told to stop
+// (the context of the session, which is done by the time the hook runs) and has
+// returned. So no handler of the session runs while the hook does, and none starts
+// after it: a setBreakpoints cannot undo what the hook removed. See OnAttach for the
+// rest.
 func (s *Server) OnDetach(f func(*Session)) { s.hub.Hooks().Add(hookDetach, f) }
 
 // OnConnectionLost registers f to be called when a session ends in any way but a
@@ -221,16 +226,19 @@ func (s *Server) OnDetach(f func(*Session)) { s.hub.Hooks().Add(hookDetach, f) }
 // the client asked for the program to end. The state of the debugger and of the
 // program is preserved: a stopped program stays stopped and nothing is removed, and
 // a hook has nothing to undo but what belonged to the connection itself (the
-// forwarding of output). It is not called when the server is closed. See OnAttach
-// for the rest.
+// forwarding of output). It is called after the handlers of the session have
+// returned (their context is done), as OnDetach is. It is not called when the
+// server is closed. See OnAttach for the rest.
 func (s *Server) OnConnectionLost(f func(*Session)) { s.hub.Hooks().Add(hookLost, f) }
 
 // SendEvent sends ev to the attached client, if there is one: it is how a handler
 // group reports what the engine's events do not carry (a breakpoint that changed,
 // output). It is ordered like the events the server forwards: after the response
 // to the request being handled, and after the client has finished configuring. It
-// does nothing when no client is attached, and does not block on a client that
-// does not read.
+// does nothing when no client is attached. It only queues the event, which a
+// goroutine of the session writes: it never waits for the client, so it may be
+// called from any goroutine, the VM's too. A client that does not read for 30
+// seconds, or lets 65536 events pile up, has its connection closed.
 func (s *Server) SendEvent(ev dap.EventMessage) {
 	c := s.hub.Attached()
 	if c == nil {
@@ -269,11 +277,6 @@ func (s *Server) acceptLoop() {
 		}
 		backoff = 0
 
-		s.hub.WaitPenalty()
-		if s.hub.Closed() {
-			_ = nc.Close()
-			return
-		}
 		c := newClientConn(s.hub, nc)
 		s.hub.Admit(c, c.Serve)
 	}

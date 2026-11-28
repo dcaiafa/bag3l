@@ -145,6 +145,57 @@ func TestDisconnectDetaches(t *testing.T) {
 	}
 }
 
+// A disconnect that detaches ends the handlers before it touches anything else: the
+// one that runs is told to stop (its context is cancelled) and is waited for, the
+// ones that wait never run, and only then do the detach hooks run and the program
+// resume. A setBreakpoints that was pipelined behind a slow request cannot install
+// breakpoints for a client that is gone, behind the hook that removed them all.
+func TestDisconnectEndsTheHandlersBeforeTheHooksRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		engine := newFakeEngine(debugger.StateStopped)
+		h := startServer(t, withEngine(engine))
+		started := make(chan struct{})
+		release := make(chan struct{})
+		err := dapserver.Register(h.srv, "evaluate",
+			func(rc *dapserver.RequestContext, req *dap.EvaluateRequest) (*dap.EvaluateResponse, error) {
+				close(started)
+				select {
+				case <-rc.Context().Done():
+					engine.Mark("evaluate:cancelled")
+				case <-release:
+					engine.Mark("evaluate:finished by itself")
+				}
+				return &dap.EvaluateResponse{}, nil
+			})
+		require.NoError(t, err)
+		err = dapserver.Register(h.srv, "setBreakpoints",
+			func(rc *dapserver.RequestContext, req *dap.SetBreakpointsRequest) (*dap.SetBreakpointsResponse, error) {
+				engine.Mark("setBreakpoints:ran")
+				return &dap.SetBreakpointsResponse{Body: dap.SetBreakpointsResponseBody{Breakpoints: []dap.Breakpoint{}}}, nil
+			})
+		require.NoError(t, err)
+		// What the hook does lets the slow handler go on, if it is still running.
+		h.srv.OnDetach(func(*dapserver.Session) {
+			engine.Mark("hook:detach")
+			close(release)
+		})
+
+		c := h.dial()
+		c.Connect(dapwire.AttachArguments{Token: testToken})
+		c.Send(&dap.EvaluateRequest{Request: dapwire.RequestHeader("evaluate")})
+		<-started
+		c.Send(&dap.SetBreakpointsRequest{Request: dapwire.RequestHeader("setBreakpoints")})
+
+		// The requests that were not answered stay unanswered: the response to the
+		// disconnect is the first thing the client gets.
+		require.IsType(t, &dap.DisconnectResponse{}, c.Disconnect(false))
+		require.Error(t, c.ExpectClosed())
+		synctest.Wait()
+
+		require.Equal(t, []string{"evaluate:cancelled", "hook:detach", "Start", "Continue"}, engine.Calls())
+	})
+}
+
 // What a program that needs nothing says is tolerated when a client detaches, and
 // what is unexpected is logged.
 func TestDisconnectToleratesWhatTheEngineSays(t *testing.T) {
@@ -260,6 +311,44 @@ func TestTerminateThenTheClientCloses(t *testing.T) {
 		c.Close()
 		synctest.Wait()
 		require.Equal(t, []string{"Terminate"}, engine.Calls())
+	})
+}
+
+// terminate after the program has exited has nothing to end and no terminated to
+// wait for, since the client has been told already, or is owed it. The request is
+// answered and the connection is closed, once what is owed has been sent.
+func TestTerminateAfterTheProgramExited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sink := dapserver.NewEventSink()
+		engine := newFakeEngine(debugger.StateExited)
+		h := startServer(t, withEngine(engine), withSink(sink))
+		deliver(sink, debugger.Exited{}, debugger.Terminated{})()
+		terminate := func() dap.RequestMessage {
+			return &dap.TerminateRequest{Request: dapwire.RequestHeader("terminate")}
+		}
+
+		// A client that has been told of the end of the program.
+		told := h.dial()
+		told.Connect(dapwire.AttachArguments{Token: testToken})
+		told.ConfigurationDone()
+		daptest.ExpectEvent[*dap.ExitedEvent](told)
+		daptest.ExpectEvent[*dap.TerminatedEvent](told)
+		resp := told.Call(terminate())
+		require.IsType(t, &dap.TerminateResponse{}, resp)
+		require.True(t, resp.GetResponse().Success)
+		require.Error(t, told.ExpectClosed())
+		synctest.Wait() // The session is over, and the slot is free.
+
+		// One that asks before it has configured is owed exited and terminated: they
+		// come after the response, and the connection is closed after them.
+		owed := h.dial()
+		owed.Connect(dapwire.AttachArguments{Token: testToken})
+		resp = owed.Call(terminate())
+		require.IsType(t, &dap.TerminateResponse{}, resp)
+		require.True(t, resp.GetResponse().Success)
+		daptest.ExpectEvent[*dap.ExitedEvent](owed)
+		daptest.ExpectEvent[*dap.TerminatedEvent](owed)
+		require.Error(t, owed.ExpectClosed())
 	})
 }
 

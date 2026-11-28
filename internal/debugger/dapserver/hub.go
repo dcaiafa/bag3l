@@ -43,8 +43,10 @@ const (
 // locks are never held when the server is called, and the server holds none of its
 // own when it calls the engine, which is why the engine's methods can be called
 // from anywhere here. The event handler runs on the engine's event goroutine and
-// takes hub.mu and then, outside it, outbox.mu: a slow client can delay the next
-// event, never the program or the engine's methods.
+// takes hub.mu and then, outside it, outbox.mu, which it holds only to queue the
+// event: the client's writer is the one that writes it, so a slow client delays
+// nothing here, and never the program or the engine's methods. outbox.mu is never
+// held across a write, so the write lock is not taken under any other.
 type hub struct {
 	// Set by newHub and never changed.
 	engine   Engine
@@ -118,33 +120,52 @@ func newHub(cfg hubConfig) *hub {
 // the order the connections are accepted is what makes the first to arrive the one
 // that gets the slot.
 //
+// While the pause after a failed attempt lasts (BeginPenalty) nothing is admitted:
+// Admit waits for it to end, or for the hub to close. The pause is looked at in the
+// same step as the slot is decided, so a connection that was accepted just before
+// the pause began cannot be admitted into it: BeginPenalty gives up the slot and
+// starts the pause in one step too, and a connection decided before it was refused,
+// since the slot was taken, and one decided after it waits.
+//
 // There is one slot, shared by the connection that is in pre-auth and the client
 // that is attached: at most one connection is ever past the first message. A
 // second connection is refused whether the first has attached or is still
 // authenticating: if it could authenticate meanwhile, a peer could try tokens in
 // parallel, and one that stalls could not be told from one that is slow.
 func (h *hub) Admit(c *clientConn, serve func(role connRole)) {
-	h.mu.Lock()
-	if h.closed {
+	for {
+		h.mu.Lock()
+		if h.closed {
+			h.mu.Unlock()
+			c.CloseTransport()
+			return
+		}
+		pause := h.penalty
+		if pause != nil {
+			h.mu.Unlock()
+			select {
+			case <-pause:
+			case <-h.ctx.Done():
+			}
+			continue
+		}
+		role := roleActive
+		switch {
+		case h.active == nil:
+			h.active = c
+		case h.refusing < maxRefusals:
+			role = roleRefuse
+			h.refusing++
+		default:
+			h.mu.Unlock()
+			c.CloseTransport()
+			return
+		}
+		h.conns[c] = struct{}{}
+		h.wg.Go(func() { serve(role) })
 		h.mu.Unlock()
-		c.CloseTransport()
 		return
 	}
-	role := roleActive
-	switch {
-	case h.active == nil:
-		h.active = c
-	case h.refusing < maxRefusals:
-		role = roleRefuse
-		h.refusing++
-	default:
-		h.mu.Unlock()
-		c.CloseTransport()
-		return
-	}
-	h.conns[c] = struct{}{}
-	h.wg.Go(func() { serve(role) })
-	h.mu.Unlock()
 }
 
 // Retire is called when the goroutine of a connection ends.
@@ -176,9 +197,8 @@ func (h *hub) Release(c *clientConn) {
 }
 
 // BeginPenalty is what a failed authentication attempt does: it gives up the
-// slot and starts the pause after which the server accepts again, which the
-// accept loop honors (WaitPenalty). The caller sleeps, and then calls the
-// function it returns.
+// slot and starts the pause after which the server admits connections again,
+// which Admit honors. The caller sleeps, and then calls the function it returns.
 func (h *hub) BeginPenalty(c *clientConn) (end func()) {
 	h.mu.Lock()
 	if h.active == c {
@@ -194,22 +214,6 @@ func (h *hub) BeginPenalty(c *clientConn) (end func()) {
 		}
 		h.mu.Unlock()
 		close(pause)
-	}
-}
-
-// WaitPenalty returns when no pause after a failed attempt is in effect, or the
-// server is closed. The accept loop calls it for every connection it accepts,
-// before it admits it.
-func (h *hub) WaitPenalty() {
-	h.mu.Lock()
-	pause := h.penalty
-	h.mu.Unlock()
-	if pause == nil {
-		return
-	}
-	select {
-	case <-pause:
-	case <-h.ctx.Done():
 	}
 }
 

@@ -249,6 +249,40 @@ func TestAttachWhileStoppedLearnsTheStop(t *testing.T) {
 	require.Equal(t, 3, st.ThreadID)
 }
 
+// The stopped event carries the ids of the breakpoints that caused the stop (spec
+// 13.4, hitBreakpointIds), both when it is forwarded and when a client that attaches
+// later is told of a stop that happened before.
+func TestStoppedEventCarriesTheHitBreakpointIDs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sink := dapserver.NewEventSink()
+		h := startServer(t, withSink(sink), withEngine(newFakeEngine(debugger.StateRunning)))
+
+		c := h.dial()
+		c.Connect(dapwire.AttachArguments{Token: testToken})
+		c.ConfigurationDone()
+		wait := deliver(sink, debugger.Stopped{
+			Reason:           debugger.StopBreakpoint,
+			CoroutineID:      2,
+			HitBreakpointIDs: []debugger.BreakpointID{3, 7},
+		})
+		live := daptest.ExpectEvent[*dap.StoppedEvent](c)
+		wait()
+		require.Equal(t, []int{3, 7}, live.Body.HitBreakpointIds)
+		require.Contains(t, h.lastServerFrame(), `"hitBreakpointIds":[3,7]`)
+
+		// The client goes away and the program stays stopped: the next client is told.
+		c.Close()
+		synctest.Wait()
+		late := h.dial()
+		late.Connect(dapwire.AttachArguments{Token: testToken})
+		late.ConfigurationDone()
+		told := daptest.ExpectEvent[*dap.StoppedEvent](late)
+		require.Equal(t, "breakpoint", told.Body.Reason)
+		require.Equal(t, 2, told.Body.ThreadId)
+		require.Equal(t, []int{3, 7}, told.Body.HitBreakpointIds)
+	})
+}
+
 // A program that resumed before the client attached has nothing to tell.
 func TestAttachWhileRunningHasNoStopToLearn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
