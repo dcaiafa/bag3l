@@ -33,6 +33,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
+| `debug_hold.go` | `DebugHold` and `DebugRelease`: the scheduler's hold, for the debugger engine, which cannot reach the unexported scheduler. See "Hold and exclusive execution" |
 | `inspect.go` | The inspection API of the debugger: the coroutines, frames, slots, variables, captures, globals and generators of a program that is stopped. See "Inspection API" |
 | `debug_eval.go` | `DebugEval`, which runs the debugger's expressions on a scratch coroutine while the program is stopped, `DebugEvaluating`, and the state of an evaluation that its abort shares with the interpreter. See "Debugger evaluation" |
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
@@ -738,9 +739,12 @@ a different fiber. The loop has no preemption point of its own (apart from
 ### Hold and exclusive execution
 
 For the debugger (`docs/debugger.md` section 7.5) `fiber.Scheduler` can stop
-the world and run code of its own on the stopped program. `VM.DebugEval` runs the
-debugger's expressions under `RunExclusive`, with the scheduler held by its caller
-(see "Debugger evaluation"); the inspection API lists coroutines with `Snapshot`.
+the world and run code of its own on the stopped program. The VM passes `Hold`
+and `Release` on to the debugger engine as `VM.DebugHold` and `VM.DebugRelease`
+(`debug_hold.go`, whose doc comments restate what the caller has to know).
+`VM.DebugEval` runs the debugger's expressions under `RunExclusive`, with the
+scheduler held by its caller (see "Debugger evaluation"); the inspection API
+lists coroutines with `Snapshot`.
 The invariants are the doc comments on `Hold`, `Release` and `RunExclusive` in
 `internal/fiber/scheduler.go`; in short:
 
@@ -902,7 +906,10 @@ offsets; a test checks it.
 
 A hook is called synchronously on the goroutine that was running the VM, and
 the VM goes on when it returns, so a hook stops the world by not returning.
-Hooks never run concurrently with each other.
+Hooks never run concurrently with each other. The implementation of the interface
+is the debugger engine (`internal/debugger`): its package documentation describes
+how it stops and resumes the world from these hooks (the states, the stop protocol,
+safepoints, events and the locks), and what it does with each of them.
 
 | Hook | Called | On |
 | --- | --- | --- |
