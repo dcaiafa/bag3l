@@ -425,7 +425,7 @@ event channel/callback. All engine tests compile snippets with
   stopped; continue after the program exited is an error; terminate while
   stopped and while running; no goroutine leak after exit (`-race`).
 
-### - [ ] T2.2 — Program index
+### - [x] T2.2 — Program index
 
 - **Deps:** T1.3, T1.9. **Parallel:** T2.1, T4.2.
 - **Spec:** 9.1 (binding and file matching), 9.2 (names), 13.3 (addresses).

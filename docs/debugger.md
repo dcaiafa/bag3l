@@ -638,10 +638,20 @@ condition).
   a column inside the lambda binds to its body, not to the pipeline
   statement. `breakpointLocations` lists the candidates on a line.
 - A line with no statement start binds to the next line that has one in the
-  same file; the adjusted position is reported back.
+  same file; the adjusted position is reported back. The same happens for
+  a column past the last statement start of its line: only statement-start
+  columns bind, so a column in the middle of a statement moves forward.
+- One source position can be a statement start at several instructions
+  (the `for` header: on entry and per iteration). A breakpoint there is
+  patched at every one of them.
 - File matching: exact path as recorded by the compiler first; otherwise a
   unique suffix match on path components (so `wc.b3:10` and remote absolute
-  paths both work). Ambiguity is an error listing the candidates.
+  paths both work). Ambiguity is an error listing the candidates. The
+  suffix relation is checked in both directions, so an absolute client
+  path matches a recorded relative one; when one recorded path is itself a
+  suffix of another (`main.b3` and `p/main.b3`) an absolute path can match
+  both and is ambiguous. `bag3l/status` reports the debuggee's working
+  directory so a client can turn its paths into the recorded form.
 - A breakpoint in a file that is not part of the program is reported as
   unverified (all packages are compiled before execution, so there is no
   late loading to wait for).
@@ -649,7 +659,12 @@ condition).
 ### 9.2 Function breakpoints
 
 - Names: `f` (main package), `pkg.f`, builtins such as `str.split` or
-  `print`.
+  `print`. `pkg` is a package's full name or a unique suffix of it
+  (`hex.encode` for `encoding/hex`). A plain `f` is looked up among the
+  main package's functions first, including the named functions of a
+  script without `func main` (which are closures of the synthesized
+  `main`), then among the global builtins; a user function shadows a
+  builtin of the same name.
 - Bag3l functions: binds to the first statement start after
   `OpInitCallFrame`, so parameters are padded and readable. For a generator
   it binds to the outer function (the call), not each resume. A function
@@ -1030,7 +1045,7 @@ For what DAP cannot express. All are optional for a client.
 | `bag3l/functions` | Functions matching a filter: name, package, kind, source range, base address, instruction count |
 | `bag3l/functionAt` | The function containing an address or a source position (lets a client disassemble a whole function without guessing bounds) |
 | `bag3l/packages` | Packages with their imports and global names |
-| `bag3l/status` | Running/stopped, stop reason, program path and arguments, VM version, protocol version |
+| `bag3l/status` | Running/stopped, stop reason, program path and arguments, working directory, VM version, protocol version |
 
 `bag3l/status` carries a protocol version integer; the built-in client
 refuses a debuggee with a different major version.
