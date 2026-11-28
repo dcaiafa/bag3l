@@ -2,7 +2,7 @@
 // section 17): a prompt that reads commands of the command language
 // (internal/debugger/cmdlang), has them run by the executor (internal/debugger/cmds)
 // against the session (internal/debugger/client), and shows what comes of it as text. It
-// is the front end of "bag3l attach", and of "bag3l debug --no-tui" to come; the TUI is
+// is the front end of "bag3l attach" and of "bag3l debug", until the TUI exists; the TUI is
 // another front end of the same session and executor, and shares none of this code.
 //
 // # Using it
@@ -12,10 +12,11 @@
 // that delivers Ctrl-C. It subscribes to the session at once, so it is made before
 // Session.Start. After Start, AwaitStop waits for the stop at the entry of the program (a
 // program that was asked to stop there, and has not started), and shows it; Run then
-// reads and runs commands until the user quits or the input ends, and says which. RunScript
-// runs the commands of a text, which is what --init, --exec and the source command are:
-// a command that fails ends it, unless it starts with "-" (spec 17). The code that
-// launches a debuggee and captures its output hands it to DebuggeeOutput.
+// reads and runs commands until the user quits or the input ends, and says which
+// (QuitResult says what a quit did to the debuggee). RunScript runs the commands of a
+// text, which is what --init, --exec and the source command are: a command that fails
+// ends it, unless it starts with "-" (spec 17). The code that launches a debuggee and
+// captures its output hands it to DebuggeeOutput.
 //
 // The front end closes neither the session nor the executor, and does not detach: that is
 // for the code that knows what the end of the input means (attach mode detaches, and leaves

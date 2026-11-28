@@ -54,8 +54,8 @@ type Config struct {
 type End int
 
 const (
-	// EndInput: the input ended. Attach mode detaches then, and launch mode ends as T4.4
-	// and T4.5 decide.
+	// EndInput: the input ended. Attach mode detaches then, and launch mode ends the
+	// debuggee (bag3l debug; what the end of the input of a script does is T4.5's).
 	EndInput End = iota + 1
 
 	// EndQuit: the user quit. The executor did what quitting is for the debuggee.
@@ -82,7 +82,8 @@ type Frontend struct {
 	held     []client.Notification
 	last     *cmdlang.Command // ...the last command that an empty line repeats...
 	depth    int              // ...the nesting of source...
-	quit     bool             // ...and whether a command quit.
+	quit     bool             // ...whether a command quit...
+	quitRes  cmds.Quit        // ...and what it did to the debuggee.
 
 	// mu guards what is written, and the state of the writing: everything below.
 	mu         sync.Mutex
@@ -128,6 +129,13 @@ func (f *Frontend) Close() {
 		f.sub.Unsubscribe()
 	}
 }
+
+// QuitResult returns the answer of the quit command that ended Run (EndQuit), which says
+// what the executor did to the debuggee: Killed, if it was alive and was told to end.
+// Launch mode needs it for its exit status, since a program that quit ended and one that
+// had ended before look the same a moment later. It is for the goroutine that called Run,
+// after it returned.
+func (f *Frontend) QuitResult() cmds.Quit { return f.quitRes }
 
 // DebuggeeOutput shows what the debuggee wrote: category is "stdout" or "stderr", or
 // "console" for a notice of the debuggee, and the text is not necessarily whole lines.
