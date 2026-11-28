@@ -372,7 +372,7 @@ to resolve.
   immediately; `Release` without `Hold` panics or is a documented no-op
   (pick per S1); existing scheduler tests pass.
 
-### - [ ] T1.9 — Disassembler
+### - [x] T1.9 — Disassembler
 
 - **Deps:** T1.5, T1.3. **Parallel:** T1.7, T1.8.
 - **Spec:** 13.3 ("Instruction addresses" and the paragraph after it), 16.1
