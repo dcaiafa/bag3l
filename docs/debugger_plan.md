@@ -77,6 +77,200 @@ language) has no dependencies and can fill a free slot at any time.
 
 ---
 
+## Status and handoff
+
+Read this section before starting. It records where a first run of the plan
+stopped and what a new tech lead cannot learn from the task texts alone.
+**Where a note here and a task's text disagree, the note wins; where the
+spec and a task's text disagree, the spec wins** (the spec was updated after
+every spike and task; the task texts were not).
+
+### State
+
+- Integration branch: `debugger`. It is not pushed. `main` is an ancestor
+  of it. No worktrees and no `task/*` branches are left over.
+- The run was stopped on purpose by the user after 24 of 55 tasks, not
+  because something failed. The branch is green: `go build ./...`,
+  `make test` (both passes), and `go test -race ./internal/debugger/...
+  ./internal/vm/ ./internal/fiber/ ./tests/`.
+- `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
+  (unbuffered signal channel, issue #40). It predates this work. Judge vet
+  by "no new findings".
+- Done: S1–S6, T1.1–T1.9, E1, T2.1, T2.2, T2.3, T2.5, T3.1, T4.2, T5.1,
+  T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
+- Ready to start (dependencies merged): T2.4, T2.6, T3.2, T3.4, T5.3, T6.4.
+  Next after those: T3.3 (needs T2.4, T2.6), T6.3 (needs T5.3), T5.4
+  (needs T5.3 and T4.3), T4.1 (needs T3.3, T3.4).
+
+### Decisions the user made during the run
+
+- Evaluation binds non-lifted frame variables by copy in / copy out, not
+  by pointing into the stack (spec 11.2 step 2). Approved explicitly.
+- The module is on **Go 1.26** (`go.mod`). `testing/synctest` is imported
+  directly; no `//go:build go1.25` tags. Bubble Tea is taken at current v2
+  releases, not the older versions spike S6 pinned.
+- **tmux 3.8 is installed**, so E5 runs as specified. S6 never ran inside
+  tmux (it was not installed then); its tmux driver script (S6.md appendix
+  B) has never run against a real tmux.
+- Pre-existing bugs found along the way are filed as GitHub issues #30–#41
+  on `dcaiafa/bag3l`. They are **not** to be fixed inside debugger tasks.
+  Two were fixed on this branch because the debugger needed them: the
+  `SignalError` data race (T1.4) and a lexer hang on a lone backquote
+  (T5.1, commit `016df4a`).
+- Commits follow the user's `git-commit` skill: plain ASCII, no
+  `Co-Authored-By` line. Juniors must be told to commit and never push.
+- Parallelism follows the `Parallel` fields. The user allowed exceptions
+  case by case (T5.1 alongside T1.5); tasks in different packages were
+  also run together. Ask before going further than that.
+
+### Where things are
+
+The reference for every API below is its doc comments, not this plan.
+
+| Area | Files | What is there |
+| --- | --- | --- |
+| VM hooks | `internal/vm/debug.go` | `Debugger` interface (all seven hooks wired), `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, `PatchBreak`, `RestoreInstr`, `Instrs` |
+| VM inspection | `internal/vm/inspect.go`, `debug_values.go` | `DebugCoroutines`, `DebugCurrentCoroutine`, `DebugCoroutine`, `DebugFrame` (slots, variables, captures), globals, `ILIterator.DebugInfo` / `DebugFrame`, closure accessors |
+| VM evaluation | `internal/vm/debug_eval.go`, `eval.go`, `debug_hold.go` | `DebugEval(ctx, callable, args, nret)`, `DebugEvaluating`, `NewClosure`, `AliasGlobals`, `DebugHold` / `DebugRelease` |
+| Debug tables | `internal/vm/location.go`, `debuginfo.go`, `pkgdebuginfo.go`, `program.go` | `Fn.Locations`, `Fn.DebugInfo`, `CompiledPackage.DebugInfo`, `Fns`, `Program.MainFn` |
+| Disassembly | `internal/vm/disasm.go`, `address.go` | `Disassemble`, `DisasmLine`, address encode / decode / format / parse, `Program.AddrOf` / `FnAt` |
+| Scheduler | `internal/fiber/scheduler.go` | `Hold`, `Release`, `RunExclusive`, `Snapshot`, `Fiber.ID` |
+| Eval compile | `internal/compiler/eval.go`, `eval_resolver.go`; `internal/parser` | `CompileEval(EvalScope, text)`, `ParseEvalUnit`, the `DBGVAR` token; `Compiler.SetRetainSources` |
+| Engine | `internal/debugger/engine*.go`, `events.go` | States, stop protocol, `Start`, `Continue`, `Pause`, `Terminate`, `AtSafepoint`, `WhileStopped`, events. **Read the package doc at the top of `engine.go` first.** |
+| Program index | `internal/debugger/index*.go` | `Engine.Index()`: file and line resolution, function lookup, `EntryIP`, `LocationOf`, addresses |
+| Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |
+| Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
+| Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
+| Command language | `internal/debugger/cmdlang` | Parsing only; 49 commands; package doc is the reference |
+| DAP wire | `internal/debugger/dapwire` | Bounded framing, `Conn`, codec with `bag3l/status`, `ErrorTo` |
+| DAP server | `internal/debugger/dapserver` (+ `daptest`) | Listener, auth, lifecycle, `Register`, `OnAttach` / `OnDetach` / `OnConnectionLost`, `EventSink`. `doc.go` is the reference. |
+| Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
+| VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
+
+Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
+(1,000–3,000 lines). Point a junior at the sections it needs, by number.
+
+### Facts that differ from the task texts
+
+- The inspection API is in `inspect.go`, not `debug.go` (T1.7).
+- `DebugEval` takes a ready callable and a context; it does not take
+  captures or options (T5.2). The caller holds the scheduler for the whole
+  call, and `Release` of the last hold during it panics.
+- The scheduler API is `Hold() (idle <-chan struct{})`, `Release()`,
+  `RunExclusive(f *Fiber) bool`.
+- The start gate is the main coroutine's `OnCoroutineStart` hook, not a
+  trap at the first instruction.
+- Generators: `finished` and `closed` are one state (the VM cannot tell
+  them apart).
+- A package's index is its position in `Program.Packages`;
+  `CompiledPackage.Index` is 0 for every builtin package. The `Deps` order
+  of a non-main package is random per compilation.
+- While an evaluation runs the VM suppresses `OnTrap`, `OnError` and
+  `OnNativeCall` for every coroutine; `OnBreak` is still called and must
+  return the original instruction without stopping (the engine does).
+- Columns in the position table are 1-based byte offsets; DAP wants UTF-16
+  units by default. The conversion belongs in the DAP layer (T3.3, T3.4).
+
+### Notes for the remaining tasks
+
+- **T2.4 (stepping).** Model it on the entry stop in `OnTrap`
+  (`engine_hooks.go`): the trap bit is set only while something needs it
+  (`syncTrapLocked`). The skip-once mark is set only for stops the user was
+  told about. When a step stop and a breakpoint coincide, the first hook
+  wins and the breakpoint is not counted. `$ret` has a reserved place: the
+  `pseudoVars` hook in `scopes_vars.go`. Use `Index().LocationOf` for
+  statement starts, and compare lines only at statement starts.
+- **T2.6 (coroutines).** `CoroutineStarted` / `CoroutineExited` are
+  already emitted; `Frames` already works for any live coroutine. What is
+  missing is the list with names, states, entry function and top location.
+  A blocked coroutine can turn ready during a stop.
+- **T3.2 (CLI flags).** The CLI links no debugger package today
+  (`go list -deps ./cmd/bag3l` shows none); keep it that way without the
+  flag. Wire engine and server with `dapserver.NewEventSink` as the
+  package doc shows. After the program exits, closing the server at once
+  can lose unread data in TCP buffers: wait for the client or a short
+  grace period. The server maps any error to exit code 1; refine here if
+  the CLI's own exit codes differ.
+- **T3.3 (execution and inspection requests).** Register handlers with
+  `dapserver.Register`, one file per group. Register an `OnDetach` hook
+  that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
+  handlers that can run long. All ids are positive and body slices
+  non-nil (S5.md section 7 lists the go-dap pitfalls).
+- **T3.4 (code, source, custom requests).** `bag3l/status` exists; add
+  the other four custom requests to `dapwire.NewCodec`. Disassemble with
+  `vm.Disassemble` and `Engine.OriginalInstr` as its `Original` lookup.
+  Sources come from `PkgDebugInfo.Sources`.
+- **T5.3 (engine evaluation).** Bind as `tests/eval_harness_test.go`
+  does, but through the inspection API (`DebugFrame.Var` / `SetVar`,
+  `Captures`). After it, `internal/vm/eval_fortest.go` can go. `Pause`
+  must cancel the evaluation's context and wait for `DebugEval` to return
+  before the stop can end. A coroutine started by the expression that
+  never blocks keeps the evaluation from returning. Collection handles
+  already record the frame they were reached from, for expression-valued
+  `SetChild`.
+- **T5.4.** `CompileEval` reads only immutable data, so `completions` can
+  call it without a safepoint. An expression that calls a function
+  returning nothing fails at run time; present that case specially.
+- **T6.1 (error breakpoints).** `OnError` also fires for errors injected
+  by `SignalError` (`RuntimeError.Injected()`), and a coroutine blocked in
+  a native call raises the native's cancellation error first: ignore both
+  through the engine's `terminating` state.
+- **T6.3 (generators).** `values.go` renders an iterator summary and no
+  children; adding children is one more handle kind.
+- **T6.4 (native breakpoints).** The breakpoint table already keeps the
+  `FuncRef` of a function breakpoint and reports native ones as
+  unverified ("not supported yet"). Native iterators advanced by `next` /
+  `for` do not pass through the native-call hook.
+- **T7.1 (TUI shell).** Import paths are `charm.land/bubbletea/v2`,
+  `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`; take current releases
+  (S6.md sections 3.5 and 3.6). S6.md section 9.2 lists additions to
+  T7.1–T7.6, T8.1 and E5; apply them. All debuggee text is sanitized
+  before display (spec 16.4).
+- **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
+  `dapwire`; it is the seed of the real client.
+- **E2.** The server already has fuzz tests for framing, pre-auth and the
+  attached read loop, and the decisions in spec 5 "Details fixed by the
+  implementation". It was merged on the strength of its tests and report,
+  without a line-by-line review.
+- **E4, E7.** Use E1's method (E1.md; the harness source is in its
+  appendices, the scratch copy is gone): several code layouts per build,
+  retired instructions as well as wall time, an A/A control. One build's
+  wall time is not evidence: layout alone moves it by about 3%. E1
+  measured commit `8219aac`; T5.2 and everything after it are not in its
+  numbers.
+- **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
+  an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
+
+### How the first run went, and what to do differently
+
+- A junior took 30 to 100 minutes and 350k to 800k tokens per task, and
+  produced two to four times as much test code as code. Much of that came
+  from the tech lead's prompts asking for more than the task: mutation
+  sweeps, timing studies per task, fuzz runs, long test lists. Recommended,
+  and not yet ruled on by the user: ask only for the tests the task lists
+  plus what a named risk justifies; leave performance to E-tasks; fuzz
+  only parsers and wire input; cap a junior's final message at about 40
+  lines; split tasks whose non-test code would pass about 1,000 lines;
+  run each phase in a fresh session; have the engine and DAP server
+  reviewed independently before building more on them.
+- Juniors are sometimes refused permission to write a report file
+  ("Subagents should return findings as text"). Tell them to return the
+  report between `BEGIN` / `END` marker lines in that case, and save it
+  verbatim yourself.
+- The scratch directory can be wiped between sessions. Nothing a later
+  task needs may live only there.
+- A usage limit can cut juniors off mid-task. Their work is saved; resume
+  the same agent with a message rather than starting a new one.
+- When two tasks extend one package in parallel, give each a file-name
+  prefix and ask for a list of every hunk in shared files. The file map
+  in `docs/vm.md` conflicts on almost every merge: keep both rows.
+- For a docs-only merge (a spike or evaluation report), build and vet are
+  enough; run `make test` at the next code merge.
+- Tick a task here when it is merged and green, and record anything that
+  changes the spec in the spec, in its own commit.
+
+---
+
 ## Phase 0 — Spikes
 
 ### - [x] S1 — Scheduler hold and exclusive execution
