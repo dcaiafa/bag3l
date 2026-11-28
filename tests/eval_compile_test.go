@@ -483,7 +483,7 @@ func TestCompileEvalWritesNothingWhenItFails(t *testing.T) {
 		"nosuch + 1", "nosuch1 + nosuch2", "x +", "x @ 1", "", "1; 2", "var z = 1",
 		"helper = 1", "str = 1", "str.to_upper = 1", "$ret", "$", "str", "_",
 		"(func() { var a = 1; var a = 2 })()", "x = = 1", `"unterminated`,
-		"f\"{nosuch}\"", "e`echo {nosuch}`", "(func(a, a) { })()",
+		"f\"{nosuch}\"", "e`echo {nosuch}`", "(func(a, a) { })()", "x + `",
 	}
 
 	var failed int
@@ -495,7 +495,7 @@ func TestCompileEvalWritesNothingWhenItFails(t *testing.T) {
 			}
 		}
 	})
-	require.GreaterOrEqual(t, failed, len(texts)-1)
+	require.Equal(t, len(texts), failed)
 
 	// The capture works: the compiler of a program writes what it finds wrong to the
 	// standard error.
@@ -770,7 +770,7 @@ var evalSweepTexts = []string{
 	"{1: 2}", "{[1]: 2}", "{[x]: [x]}", "f\"{\"", "f\"{x\"", "f\"}\"", "f\"\\x\"", "\"\\q\"", "'ab'", "''",
 	"0x10", "1e5", "1.", ".5", "1..2", "--x", "- -x", "not not x", "x == == 1", "x < > 1",
 	"x ?? 1", "x ?? 1 :", "x ?? : 2", "%d", "x %d", "x%", "x % 2", "x %= 2", "x <> 2", "x != 2", "x >= 2", "x <= 2",
-	"@", "x @", "x $", "\x00", "\xff", "é", "x é", "(func() { é })()", "\r\n", "x\r\ny", "\t",
+	"@", "x @", "x $", "x `", "`", "`abc", "x + `", "f\"{`abc}\"", "(func() { return ` })()", "\x00", "\xff", "é", "x é", "(func() { é })()", "\r\n", "x\r\ny", "\t",
 }
 
 // TestCompileEvalNeverPanics compiles a wide sweep of texts and requires that none

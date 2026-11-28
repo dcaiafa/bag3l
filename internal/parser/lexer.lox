@@ -93,7 +93,9 @@ FORMAT = '%' [ +\-#.0-9]* [bcdeEfFgGoOqstUvxX]
 
 @frag '`' @push_mode(RawString)
 @mode RawString {
-  @frag ~[`]*
+  // One or more: a fragment that can be empty matches at the end of the input too,
+  // and the lexer then asks the state machine about it forever.
+  @frag ~[`]+
   RAW_STRING = '`' @pop_mode
 }
 

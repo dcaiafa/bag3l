@@ -752,3 +752,13 @@ func TestDollarNamesAreStillAnErrorInPrograms(t *testing.T) {
 	// `$` in the text of a string, a raw string and a comment is not a name.
 	RunO(t, "print(\"$ret\", `$error`, f\"$exec {1}\") // $ret", "$ret $error $exec 1")
 }
+
+// TestUnterminatedRawStringIsAnError checks that a program with a raw string that
+// is not closed is rejected, where it used to hang the compiler.
+func TestUnterminatedRawStringIsAnError(t *testing.T) {
+	_, err := compile("print(`abc")
+	require.EqualError(t, err, "main.b3:1:7: unexpected EOF")
+
+	_, err = compile("var x = `abc\nprint(x)\n")
+	require.EqualError(t, err, "main.b3:1:9: unexpected EOF")
+}
