@@ -163,10 +163,10 @@ func newViewOptions(opts []ViewOption) viewOptions {
 }
 
 // Children returns the children of what a handle stands for, in the page that start
-// and count ask for. A count of 0 or less asks for all of them, and no more than
-// MaxChildren come back for it: a collection that has more is read in pages, and
-// how many it has is in the counts of the Variable or Scope the handle came from. A
-// start past the end gives an empty page, and not an error.
+// and count ask for. A count of 0 or less asks for all of them. No more than
+// MaxChildren come back, whatever the count: a collection that has more is read in
+// pages, and how many it has is in the counts of the Variable or Scope the handle
+// came from. A start past the end gives an empty page, and not an error.
 //
 // A handle comes from a Scope, or from a Variable that has children:
 //
