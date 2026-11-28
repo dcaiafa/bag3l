@@ -34,10 +34,11 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
 | `inspect.go` | The inspection API of the debugger: the coroutines, frames, slots, variables, captures, globals and generators of a program that is stopped. See "Inspection API" |
+| `debug_eval.go` | `DebugEval`, which runs the debugger's expressions on a scratch coroutine while the program is stopped, `DebugEvaluating`, and the state of an evaluation that its abort shares with the interpreter. See "Debugger evaluation" |
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
 | `disasm.go` | The names of the opcodes and of the operators (`OpCode.String`, `Op.String`) with the shape of each opcode's operands (`opInfos`), and `Disassemble`, which decodes bytecode into `DisasmLine`s. See "Disassembler and instruction addresses" |
 | `address.go` | The 64-bit instruction addresses of the debugger protocol: `EncodeAddr`, `DecodeAddr`, `FormatAddr`, `ParseAddr`, `(*Program).AddrOf`, `(*Program).FnAt` |
-| `fortest.go`, `eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `eval_fortest.go` has the view of the frames a test needs to play the debugger's part in an evaluation |
+| `fortest.go`, `eval_fortest.go`, `debug_eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `eval_fortest.go` has the view of the frames a test needs to play the debugger's part in an evaluation, and `debug_eval_fortest.go` what a test needs to stop the world and look at a coroutine's pending error to test `DebugEval` |
 | `nil.go` | Empty placeholder file |
 
 ## Program model
@@ -113,8 +114,17 @@ type coroutine struct {
     framePool     []*frame            // freelist for frame structs
     pendingErr    error               // error injected by SignalError
     contextStack  []context.Context
+    scratch       bool                // the coroutine of a debugger evaluation
+    childCtx      context.Context     // what coroutines started by this one inherit, if not nil
 }
 ```
+
+`scratch` and `childCtx` are set only for the scratch coroutine of a debugger
+evaluation (see "Debugger evaluation"): the inspection API does not report a scratch
+coroutine, and `StartCoroutine` gives a coroutine started by one `childCtx` (through
+`StartContext`) instead of its top context, which the end of the evaluation
+cancels. They come after the other fields, so that the offsets of the hot ones are
+as they were.
 
 The operand stack is unified: arguments, locals, captures, and
 temporaries all live on it. No instruction takes a pointer *into* the operand
@@ -696,7 +706,9 @@ by calling `Block` or `SwitchToNew`.
   exited. It then runs `shutdown` and returns the first error a coroutine
   ended with.
 - `VM.StartCoroutine(callable)` creates a new coroutine and uses
-  `Scheduler.SwitchToNew` to run it immediately, parking the current fiber.
+  `Scheduler.SwitchToNew` to run it immediately, parking the current fiber. The new
+  coroutine's base context is the starter's `StartContext()`: its top context, except
+  for a scratch coroutine, whose children get `childCtx` (see "Debugger evaluation").
 - `VM.Block(f)` is the bridge for blocking native operations. The active
   fiber goes into the `blocked` queue while `f(ctx)` runs concurrently on
   this fiber's goroutine; other ready fibers can be scheduled in the
@@ -713,6 +725,10 @@ re-establishing `m.co`:
 - `StartCoroutine` saves `prev := m.co`, switches, then restores
   `m.co = prev` after coming back.
 - `Block` does the same with `self := m.co`.
+- `DebugEval` sets `m.co` to its scratch coroutine inside the scratch fiber's
+  function, and restores what it found in a `defer` of that function, before the
+  fiber terminates and the scheduler hands the active slot back (see "Debugger
+  evaluation").
 
 The interpreter loop itself never reschedules implicitly — only operations
 that go through `Block`/`StartCoroutine`/`SwitchToNew` can move execution to
@@ -722,10 +738,11 @@ a different fiber. The loop has no preemption point of its own (apart from
 ### Hold and exclusive execution
 
 For the debugger (`docs/debugger.md` section 7.5) `fiber.Scheduler` can stop
-the world and run code of its own on the stopped program. The VM does not use
-`Hold`, `Release` or `RunExclusive` yet; the inspection API lists coroutines with
-`Snapshot`. The invariants are the doc comments on `Hold`, `Release` and
-`RunExclusive` in `internal/fiber/scheduler.go`; in short:
+the world and run code of its own on the stopped program. `VM.DebugEval` runs the
+debugger's expressions under `RunExclusive`, with the scheduler held by its caller
+(see "Debugger evaluation"); the inspection API lists coroutines with `Snapshot`.
+The invariants are the doc comments on `Hold`, `Release` and `RunExclusive` in
+`internal/fiber/scheduler.go`; in short:
 
 - `Hold() (idle <-chan struct{})` stops the scheduler from dispatching until
   the matching `Release()`. It never waits and it nests. A fiber that finishes
@@ -763,7 +780,7 @@ the world and run code of its own on the stopped program. The VM does not use
 
 `RunExclusive` hands control back to the parked fiber when `f` terminates, so
 VM code run under it shares `m.co` with that fiber and must restore it before
-the fiber ends, as `Block` does.
+the fiber ends, as `Block` does; `DebugEval` does.
 
 ## Interrupts and shutdown
 
@@ -774,7 +791,7 @@ every instruction. It is a bitmask (the constants are in `debug.go`):
 
 | Bit | Set by | Meaning |
 | --- | --- | --- |
-| `intrError` | `SignalError` | An error was injected and has not been taken yet. One-shot: cleared when the error is handed to the coroutines. |
+| `intrError` | `SignalError`, the abort of an evaluation | An error was injected and has not been taken yet: by `SignalError`, for every coroutine, or by the abort of a debugger evaluation, for its scratch coroutine alone (see "Debugger evaluation"). One-shot: cleared when the errors are handed to the coroutines. |
 | `intrDebug` | `SetDebugTrap(true)` | The debugger wants control before the next instruction. Sticky: only `SetDebugTrap(false)` clears it. |
 
 Zero, the common case, means "keep going". Every writer changes only its own
@@ -805,6 +822,42 @@ stack of the coroutine that raises the error first, at the point where the
 error is delivered. If that coroutine was blocked in a native function, the
 function's frame is already gone.
 
+#### A fiber that blocks after `SignalError`
+
+`CancelBlocked` is a pulse: it reaches the fibers that are blocked when it runs. A
+fiber that enters `Block` afterwards, and before the error is delivered to it, would
+block for as long as its operation lasts, with the error pending. The case that
+matters is a coroutine that is stopped in a debugger hook when the program is
+terminated (`OnTrap` or `OnBreak` before the call of `sleep(3600)`, `OnNativeCall`
+for `sleep`): the hook returns, the instruction it stopped before runs, and the
+native function blocks. `VM.Block` therefore looks for such an error itself, after
+the fiber has joined the blocked list, and if there is one it hands `f` a context
+that is already cancelled, so that the native function returns at once and the
+interpreter replaces what it returns with the injected error. Two places hold the
+error, and `Block` looks in both:
+
+- `injectedErr`, where `SignalError` published it and no coroutine has taken it
+  (`injectedErrorPending`, under `VM.mu`). `SignalError` publishes the error and calls
+  `CancelBlocked` inside one critical section of `VM.mu`, and `Block` asks, under
+  `VM.mu`, after it has joined the blocked list, so the two are ordered one way or the
+  other. If `Block` asks first, the fiber is in the list when `CancelBlocked` runs, and
+  is cancelled by it. If it asks after, it finds the error, unless a coroutine has taken
+  it meanwhile. That coroutine ran after the fiber blocked (the fiber was the active one
+  until then), and `takeInjectedError` calls `CancelBlocked` when it takes an error, so
+  it cancels the fiber, which is in the list. No order loses the wake-up.
+- `pendingErr` of the coroutine, where a coroutine that ran while this one was not
+  running left the error it took for every coroutine. It is read before the fiber
+  blocks, while it is still the active one, which is when no other fiber writes the
+  field. It matters for a native function that blocks twice in a row (a read in
+  chunks): the first operation is cancelled, the error is taken for it by another
+  coroutine, and when it goes on the second one has nothing else to cancel it.
+
+Nothing of this is on a hot path: `Block` is a blocking operation, which costs a
+goroutine switch anyway, and the interpreter loop is not touched. The scratch
+coroutine of an evaluation is not a special case: a global error reaches it like any
+coroutine, and its own abort needs no check, because its blocking context is
+cancelled once and for all (see "Debugger evaluation").
+
 ### `processInterrupt`
 
 `resumeWithoutRecovery` calls `processInterrupt` before every instruction. It
@@ -820,10 +873,14 @@ inlined into the loop:
   so nothing may be added to it.
 - `processInterruptSlow`, out of line. It delivers `intrError` first:
   `takeInjectedError` clears the bit and copies the injected error to *every*
-  coroutine's `pendingErr`, so that whichever fiber resumes next surfaces it.
-  Then, if `intrDebug` is set, a debugger is attached and no error is pending
-  for the running coroutine, it calls `Debugger.OnTrap`. When an error is
-  pending the loop returns it instead of executing the instruction, so there is
+  coroutine's `pendingErr`, so that whichever fiber resumes next surfaces it, and
+  cancels the blocked fibers (see "A fiber that blocks after `SignalError`"). If the
+  abort of a debugger evaluation is pending it hands that to the scratch coroutine
+  only, after the other, so that the abort, which is not recoverable, is what the
+  scratch coroutine surfaces when both are there. Then, if `intrDebug` is set, a
+  debugger is attached, no error is pending for the running coroutine and no debugger
+  evaluation is running (`DebugEvaluating`), it calls `Debugger.OnTrap`. When an error
+  is pending the loop returns it instead of executing the instruction, so there is
   nothing to trap before.
 
 The loop's `defer`, which runs whenever the loop ends, calls
@@ -849,25 +906,42 @@ Hooks never run concurrently with each other.
 
 | Hook | Called | On |
 | --- | --- | --- |
-| `OnTrap(m)` | Before the instruction at `co.ip`, once per instruction while `intrDebug` is set. Not when an injected error is about to be delivered, and not where the loop ends. The hook can clear the bit. | The running coroutine's fiber |
-| `OnCoroutineStart(m, id)` | Once per coroutine, the main one included, from `newCoroutine`'s startup closure: `m.co` is the coroutine and it has run no instruction. A coroutine started by `StartCoroutine` runs at once, so this is before its starter continues. | The coroutine's fiber |
-| `OnCoroutineExit(m, id, err)` | Once per coroutine that started, when its function has finished: all frames are gone and the error is logged. `err` is the error it ended with, nil if none. | The coroutine's fiber |
-| `OnExit(m, err)` | Once per `Run`, as the last thing before it returns: every coroutine has exited and `shutdown` has run. `err` is what `Run` returns, the first error a coroutine ended with. `m.co` is stale. Also called when `Run` fails before it starts (more arguments than an operand stack holds), with that error: no coroutine started and `shutdown` did not run. | The goroutine that called `Run`, which is no fiber's |
-| `OnBreak(m)` | When the interpreter reaches an `OpBreak`: `co.ip` is the patched instruction, which has not executed. It returns the original instruction, which then executes without being fetched again, so it must never return `OpBreak`. When `intrDebug` is set, `OnTrap` for the same ip comes first. | The running coroutine's fiber |
-| `OnError(m, err)` | The first time an error is raised: `wrapRuntimeError` calls it at the point where it first captures the error's stack trace (`err.Stack == nil`), once `err.Stack` is set, before defers run and before any frame is popped. Not for the later wraps of the same error. See "`OnError`". | The raising coroutine's fiber |
-| `OnNativeCall(m, fn)` | Before a native function runs, when `SetNativeCallHook(true)` was called and a debugger is attached: `callExtFn` calls it with the native frame on the call stack, before it reads the arguments. Not for the `next` function of a native iterator, which `iterNext` calls directly. See "`OnNativeCall` and `SetNativeCallHook`". | The calling coroutine's fiber |
+| `OnTrap(m)` | Before the instruction at `co.ip`, once per instruction while `intrDebug` is set. Not when an injected error is about to be delivered, not where the loop ends, and not during a debugger evaluation. The hook can clear the bit. | The running coroutine's fiber |
+| `OnCoroutineStart(m, id)` | Once per coroutine, the main one included, from `newCoroutine`'s startup closure: `m.co` is the coroutine and it has run no instruction. A coroutine started by `StartCoroutine` runs at once, so this is before its starter continues. Not for the scratch coroutine of an evaluation, but for the coroutines the evaluation starts, with `DebugEvaluating()` true. | The coroutine's fiber |
+| `OnCoroutineExit(m, id, err)` | Once per coroutine that started, when its function has finished: all frames are gone and the error is logged. `err` is the error it ended with, nil if none. Not for a scratch coroutine; for one that an evaluation started, with `DebugEvaluating()` true if it finishes during the evaluation. | The coroutine's fiber |
+| `OnExit(m, err)` | Once per `Run`, as the last thing before it returns: every coroutine has exited and `shutdown` has run. `err` is what `Run` returns, the first error a coroutine ended with. `m.co` is stale. Also called when `Run` fails before it starts (more arguments than an operand stack holds), with that error: no coroutine started and `shutdown` did not run. Not affected by evaluations. | The goroutine that called `Run`, which is no fiber's |
+| `OnBreak(m)` | When the interpreter reaches an `OpBreak`: `co.ip` is the patched instruction, which has not executed. It returns the original instruction, which then executes without being fetched again, so it must never return `OpBreak`. When `intrDebug` is set, `OnTrap` for the same ip comes first. Also called during an evaluation, because only the debugger knows the original: the hook must see `DebugEvaluating()` and return it at once, without stopping. | The running coroutine's fiber |
+| `OnError(m, err)` | The first time an error is raised: `wrapRuntimeError` calls it at the point where it first captures the error's stack trace (`err.Stack == nil`), once `err.Stack` is set, before defers run and before any frame is popped. Not for the later wraps of the same error, and not during a debugger evaluation. See "`OnError`". | The raising coroutine's fiber |
+| `OnNativeCall(m, fn)` | Before a native function runs, when `SetNativeCallHook(true)` was called and a debugger is attached: `callExtFn` calls it with the native frame on the call stack, before it reads the arguments. Not for the `next` function of a native iterator, which `iterNext` calls directly, and not during a debugger evaluation. See "`OnNativeCall` and `SetNativeCallHook`". | The calling coroutine's fiber |
 
 `id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
 debugger's thread id: positive, unique, never reused, not necessarily
 consecutive. The main coroutine is 1. A coroutine that cannot start (the
 callable of `co.start` is not a function) still takes an id.
 
-After a stop in `OnTrap`, an error injected while the world was stopped is
-delivered at the next boundary, so the instruction the trap was before runs
-first. If that instruction blocks in a native function, the error does not
-interrupt it: `SignalError` cancels the fibers that are blocked when it is
-called, and this one was not. (The window is a single instruction when no
-debugger is stopped.)
+**During a debugger evaluation** (`DebugEval`; `VM.DebugEvaluating()` is true) the
+debugger is using the stopped program and the hooks hold off, for the scratch
+coroutine and for the program coroutines that the evaluation starts and that run
+meanwhile ("Breakpoints, watchpoints, stepping and error stops are disabled",
+`docs/debugger.md` section 11.2): `OnTrap`, `OnError` and `OnNativeCall` are not
+called, `OnBreak` is, and has to return the original instruction without stopping,
+and `OnCoroutineStart` and `OnCoroutineExit` are called for the coroutines the
+evaluation starts and not for the scratch one. The checks are in the paths that are
+already out of line (`processInterruptSlow`, `wrapRuntimeError`,
+`callNativeCallHook`), not in the interpreter loop: the debug bit and the native
+call flag can stay set through an evaluation, and then every instruction of it takes
+the slow path, which tests `DebugEvaluating` and returns. The VM cannot make
+`OnBreak` follow its rule; `DebugEvaluating` is how the hook knows it must. See
+"Debugger evaluation".
+
+After a stop in a hook, an error injected while the world was stopped is delivered
+at the next instruction boundary, so the instruction the stop was before runs first:
+after `OnTrap`, the one the trap was before, after `OnNativeCall` the native function.
+If that instruction blocks in a native function the error still interrupts it: `Block`
+cancels a fiber that blocks while an error is pending (see "A fiber that blocks after
+`SignalError`"), so `sleep(3600)` returns at once, and the program ends without the
+hour. A coroutine that was stopped in `OnCoroutineStart` meets the error at its first
+instruction boundary, before any instruction runs.
 
 `VM.DebugCurrent()` returns the function the running coroutine is executing and
 the ip of its next instruction: in `OnTrap` and `OnBreak` the instruction about to
@@ -1079,12 +1153,17 @@ The API cannot tell that it is not: it checks only that what it was asked for ex
 whose job is to report it: during an evaluation `VM.co` is the scratch coroutine and
 when the world is idle it is stale. Everything else takes a `DebugCoroutine`, or a
 `DebugFrame` of one. The one place of the API that knows a fiber's `Data` is a program
-coroutine is `programCoroutine`, where scratch coroutines will be told apart.
+coroutine is `programCoroutine`, where the scratch coroutines of evaluations are told
+apart (`coroutine.scratch`): `DebugCoroutines` does not list one, while the evaluation
+runs, and `DebugCurrentCoroutine` reports none (`ok` is false) in a hook that runs on
+one, `OnBreak` at a site the expression reached, so that no handle to a coroutine the
+program does not have gets out. In a hook that runs on a program coroutine that the
+evaluation started it is that coroutine.
 
 | Call | Gives |
 | --- | --- |
-| `(*VM).DebugCoroutines() []DebugCoroutine` | Every live coroutine, by id. Not the one inside `OnCoroutineExit`, which has no frames |
-| `(*VM).DebugCurrentCoroutine() (DebugCoroutine, bool)` | The coroutine of the running hook, as running |
+| `(*VM).DebugCoroutines() []DebugCoroutine` | Every live coroutine, by id. Not the one inside `OnCoroutineExit`, which has no frames, nor a scratch coroutine |
+| `(*VM).DebugCurrentCoroutine() (DebugCoroutine, bool)` | The coroutine of the running hook, as running; none when it is a scratch coroutine |
 | `DebugCoroutine.ID()`, `Info()`, `NumFrames()`, `Frame(i)`, `Frames()` | Id (the fiber's, which the hooks report), a `DebugCoroutineInfo`, the call depth, a frame |
 
 `DebugCoroutineInfo` has the `ID`, the `State`, the `Entry` function (the outermost
@@ -1216,6 +1295,139 @@ is a frame of some coroutine, found by looking in the frames of every coroutine 
 one whose `Info().Iter` is the generator, and its locals are on that coroutine's stack;
 the iterator's saved state is stale while it runs, so `DebugInfo` leaves it out. A native
 iterator has what the `Iterator` interface has: `Type`, `IterNRet` and `IsClosed`.
+
+### Debugger evaluation
+
+`debug_eval.go` runs the expressions of the debugger (`docs/debugger.md` section 11.2).
+The engine compiles the text with `compiler.CompileEval`, binds the variables it names
+to boxes, builds the closure with `NewClosure` and calls
+
+```go
+func (m *VM) DebugEval(ctx context.Context, callable Value, args []Value, nret int) ([]Value, error)
+```
+
+which runs `callable(args...)` on a scratch coroutine while the world is stopped and
+returns its `nret` results (as `VM.Call` does: a nil slice for 0, an error if the function
+returns fewer) or the error it ended with. `DebugEvaluating()` is true from the moment
+the call begins until it returns; the hooks read it (see "Debugger hooks"). The doc
+comment of `DebugEval` is the contract; this is the shape of it.
+
+**Who calls it, and what it needs.** The world is stopped and the caller holds it:
+`DebugEval` takes no hold of the scheduler and releases none, and without one it panics
+(`RunExclusive`'s precondition). The caller is the parked coroutine's own goroutine, from
+inside its hook, or any other goroutine that is ordered after the park (a channel, a
+mutex), or, with every coroutine blocked, after the receive from the `idle` channel of
+`Hold`. The engine must not drop the last hold before `DebugEval` returns: `Release`
+panics when it would, so a `continue` during an evaluation fails loudly instead of
+running a fiber next to the exclusive one. To resume, it cancels the evaluation's context
+and waits for the call first. One evaluation runs at a time: a second call, from another
+goroutine or from a native function the evaluation called, returns `ErrEvalInProgress`.
+`ErrNotRunning` is what it returns when `Run` has not started, has returned or is about
+to (`RunExclusive` returns false). Both are errors of the call and run nothing. A `ctx` that
+is already done does not run anything either.
+
+**The scratch coroutine** is new for every call, with its own operand stack
+(`initialStackSize`) and call stack, and its own fiber, which `RunExclusive` runs as the
+active fiber while the parked one stays visible to `ForEachFiber`. It needs a fiber of its
+own because `Scheduler.Block` and `SwitchToNew` find the calling fiber through `s.active`,
+because there is no fiber to borrow when the world is idle, because `Fiber.Data` of the
+parked fiber has to keep pointing at the parked coroutine (`takeInjectedError` reaches
+every coroutine through it), and because it gets a goroutine of its own, so the deep
+recursion of an evaluation does not land on the parked fiber's. The fiber's function is
+the only code that touches `m.co`:
+
+```go
+saved := m.co
+m.co = co
+defer func() { m.co = saved }()
+```
+
+It runs before the fiber's termination hands the active slot back, which is the rule
+`Block` follows too. The fiber takes an id from the scheduler like any fiber, so the ids
+of the coroutines that start afterwards skip it. Everything the evaluation runs acts on
+the scratch coroutine through `m.co`: `Context`, `Block`, `StartCoroutine`, `Call`, the
+stack traces of its errors. The inspection API takes coroutines explicitly, so the
+parked one is inspected as usual while the evaluation runs, and does not list the
+scratch one.
+
+**What it does to the program.** The program's coroutines stay held. If the expression
+blocks (`sleep`, I/O) the call waits, and the coroutines whose own operations finish
+meanwhile queue as ready. A coroutine the expression starts (`co.start`) runs until it
+first blocks or finishes, because `SwitchToNew` is a hand-off, and is held afterwards like
+any other. It belongs to the program: `OnCoroutineStart` and `OnCoroutineExit` are called
+for it, and it goes on after `Release`. It must not inherit the evaluation's context.
+`StartCoroutine` takes the base context of a new coroutine from its starter, and the
+evaluation's blocking context is cancelled when the evaluation ends or is aborted, which
+would fail the child's next `sleep`. A scratch coroutine therefore has `childCtx`, the
+values of `ctx` without its cancellation (`context.WithoutCancel`), and
+`coroutine.StartContext()` returns it. If a child never blocks and never finishes, the
+evaluation does not return: nothing preempts it, and the abort addresses the scratch
+coroutine alone.
+
+**Errors.** A failure of the callable is a `*RuntimeError` with the scratch coroutine's
+stack (`errors.As`): a runtime fault, a stack overflow (the trace is the evaluation's
+10001 frames, not the parked coroutine's), a `throw`. A callable that cannot be called
+(nil, an int) gets the same type. Nothing goes to the error logger (the fiber's function
+is not `newCoroutine`'s, which logs and sets `firstErr`), the program's exit status is
+not touched, and the program's coroutines are as they were: the same frames, slots,
+registers and states, and no error pending for any of them. The only changes are the
+expression's own side effects, and what time did to the operations that were in flight.
+A Go panic in the expression, in a native function it reached, is recovered where the
+fiber begins and returned as a non-recoverable error; the fiber ends through its usual
+handler, so the scheduler is consistent. (A panic inside the function a native passes to
+`VM.Block` leaves that fiber in the blocked list: it is not contained.) A callable that
+is native, which never runs the interpreter loop, gets an error addressed to it from
+`DebugEval` itself, after the call.
+
+**Cancellation.** `ctx` is the engine's pause request or timeout (`watch` and `hover`: 1 s,
+`repl`: none). `context.AfterFunc(ctx, ...)` runs `abortEval` on a goroutine of its own
+when it ends, which does, in this order:
+
+1. *publish* the error: `debugEval.Publish` stores a `*RuntimeError` for the scratch
+   coroutine, non-recoverable so that a `try` in the expression cannot swallow it, with no
+   stack so that nothing reads `m.co` from the wrong goroutine (`resume` captures it where
+   the interpreter raises it), and `abortEval` ORs `intrError` into the interrupt word;
+2. *cancel* the blocking context of the scratch coroutine.
+
+A cancelled native such as `sleep` returns an error of its own, which a `try` could
+catch. With the abort published first, it is already pending when the native returns, and
+the deferred check at the end of the interpreter loop replaces the native's error with
+it. In the other order there is a window where it is not. The scratch coroutine's
+blocking context is deliberately not a child of `ctx`: the `context` package cancels a
+child before `abortEval` publishes anything. It is `WithCancel(WithoutCancel(ctx))`, which
+has no parent registration and no goroutine.
+
+The abort is not `SignalError`, which injects into every coroutine, cancels every blocked
+fiber's operation and would fail the debuggee. It has a slot of its own, on the
+`debugEval` that `VM.eval` points at, which `takeInjectedError` hands to the scratch
+coroutine alone, as a plain field write on the interpreter's goroutine. The program's
+coroutines keep their pending errors, their contexts and their blocked operations. A
+coroutine that is about to block needs no extra care, unlike for `SignalError`: the
+blocking context is cancelled once and for all and every blocking operation of the scratch
+coroutine derives from it, so one that starts after the cancel starts cancelled.
+
+An abort leaves nothing behind. The slot is per evaluation, so an error published for
+one cannot be delivered to the next, nor to the program. `Finish` marks the evaluation as
+over (an abort that arrives after that does nothing) and drops what nobody took; the
+interrupt bit it may have set is taken by the next boundary, which finds nothing. An
+abort that races with completion gives either the results or the abort error, never both,
+and never a half of each: the abort error satisfies `errors.Is` for `ErrEvalAborted` and
+for what `ctx` says (`context.Canceled`, `context.DeadlineExceeded`, the cause), and a
+`ctx` that is already done fails the call before it runs.
+
+`SignalError` during an evaluation, the engine's terminate, fails the evaluation with the
+error injected, which reaches every coroutine, the scratch one included, and the program's
+coroutines get it too. If both an abort and an injected error are pending the scratch
+coroutine surfaces the abort. The error's stack, set by whichever coroutine raises it
+first, is then the scratch coroutine's.
+
+**Not covered.** An evaluation that advances a generator whose slots the engine bound
+boxes into leaves those boxes pointing into the old stack (`resumeILIterator` replaces
+`iter.stack`): the engine binds a generator's variables through the iterator or forbids
+advancing it. `DebugEval` does not know. The tests are in
+`tests/debugger_eval_test.go` and `tests/debugger_eval_synctest_test.go`, with the
+`*ForTest` accessors of `debug_eval_fortest.go` to stop the world and to see the error
+pending for a coroutine.
 
 ### Shutdown
 
@@ -1531,7 +1743,8 @@ in, the globals and functions of the frame's package, its package-scope imports,
 - A variable of the frame is a **capture** of the function, and `EvalProgram.Captures`
   lists them in capture order. The caller binds each to a `ValueRef`, builds the
   closure with `vm.NewClosure(fn, boxes)` and calls it: it has no frame of its own to
-  run in, so the closure cannot be made by `OpNewClosure`.
+  run in, so the closure cannot be made by `OpNewClosure`. The engine runs the closure
+  with `VM.DebugEval`, on a scratch coroutine (see "Debugger evaluation").
 - The eval package's `Deps` are `[itself, frame.Deps[1:]..., frame]`: an import of the
   frame's package keeps the index it has in the frame's package, and a function of
   the frame's package is `OpLoadLiteral idx, len(frame.Deps)`. The package's

@@ -10,8 +10,10 @@ import (
 // only its own bit, with an atomic OR (set) or AND (clear), so the bits never
 // overwrite each other.
 const (
-	// intrError: an error was injected by SignalError and has not been taken
-	// yet. One-shot: it is cleared when the error is handed to the coroutines.
+	// intrError: an error was injected from outside and has not been taken yet:
+	// by SignalError, for every coroutine, or by the abort of a debugger
+	// evaluation (DebugEval), for its scratch coroutine alone. One-shot: it is
+	// cleared when the errors are handed to the coroutines.
 	intrError int32 = 1 << iota
 
 	// intrDebug: the debugger wants control before the next instruction.
@@ -38,6 +40,24 @@ const (
 //
 // While the debug bit is set, Bag3l code that a hook runs (with Call, say) is
 // trapped like any other, instruction by instruction.
+//
+// # During an evaluation
+//
+// While a debugger evaluation runs (VM.DebugEval; VM.DebugEvaluating is true) the
+// debugger is using the stopped program, and the hooks hold off. The scratch
+// coroutine and the program coroutines that the evaluation starts and that run
+// meanwhile are not stopped, stepped or reported:
+//
+//   - OnTrap, OnError and OnNativeCall are not called. The debug bit and the
+//     native call flag may stay set; the VM pays a slow path for it and stays
+//     silent.
+//   - OnBreak is still called at a patched site, because only the debugger knows
+//     the original instruction. It must return it without stopping (see OnBreak).
+//   - OnCoroutineStart and OnCoroutineExit are called for the program coroutines
+//     that the evaluation starts, with DebugEvaluating true, which is how the
+//     debugger knows not to stop there. They are not called for the scratch
+//     coroutine.
+//   - OnExit is not affected.
 type Debugger interface {
 	// OnTrap is called when the debug bit is set (SetDebugTrap), before the
 	// instruction at the running coroutine's ip executes. It is called once per
@@ -47,7 +67,8 @@ type Debugger interface {
 	// It is not called when an injected error is about to be delivered to the
 	// running coroutine, because the interpreter then returns the error instead
 	// of executing the instruction, nor where the interpreter loop ends, because
-	// no instruction follows.
+	// no instruction follows. Nor is it called while a debugger evaluation runs
+	// (DebugEvaluating), even if the bit is set.
 	OnTrap(m *VM)
 
 	// OnBreak is called when the interpreter reaches an OpBreak, which
@@ -70,6 +91,16 @@ type Debugger interface {
 	// the same ip. The VM does nothing about that: a debugger that has already
 	// reported a stop at the instruction must keep track of it (a skip-once mark
 	// per coroutine and ip) so as not to report a breakpoint there as well.
+	//
+	// While a debugger evaluation runs (DebugEvaluating) breakpoints are
+	// disabled, but the VM still calls OnBreak at a patched site, because the
+	// original instruction is only in the debugger's table. The hook must then
+	// return the original at once, without stopping and without any bookkeeping of
+	// a stop (a skip-once mark, an event): a hook that stops here parks the scratch
+	// coroutine, or a program coroutine that the evaluation started, and the
+	// evaluation waits for it. The VM cannot enforce this. The running coroutine is
+	// then not necessarily one of the program's: DebugCurrentCoroutine reports none
+	// when it is the scratch one. DebugCurrent works as in any other hook.
 	OnBreak(m *VM) Instr
 
 	// OnError is called the first time an error is raised: at the raise site,
@@ -127,6 +158,10 @@ type Debugger interface {
 	// IterNext, IterClose, StartCoroutine), which would run on top of the
 	// failing frame, and it must not panic. When it returns, the error goes on
 	// exactly as it would have without a debugger.
+	//
+	// It is not called while a debugger evaluation runs (DebugEvaluating): an
+	// error that the scratch coroutine raises is the evaluation's failure, which
+	// DebugEval returns, and not a stop.
 	OnError(m *VM, err *RuntimeError)
 
 	// OnNativeCall is called before a native function runs, when the debugger
@@ -150,6 +185,9 @@ type Debugger interface {
 	//
 	// What a hook may do is the same as for OnError, except that it may also
 	// toggle the flag (SetNativeCallHook), which takes effect for the next call.
+	//
+	// It is not called while a debugger evaluation runs (DebugEvaluating), even
+	// if the flag is set.
 	OnNativeCall(m *VM, fn Callable)
 
 	// OnCoroutineStart is called once for every coroutine, the main one
@@ -165,6 +203,11 @@ type Debugger interface {
 	//
 	// A coroutine started by another one (StartCoroutine) begins running at
 	// once, so the hook is called before the starter continues.
+	//
+	// It is not called for the scratch coroutine of a debugger evaluation. It is
+	// called for a program coroutine that the evaluation starts, while the
+	// evaluation runs: DebugEvaluating is then true, and the hook must not stop,
+	// because the evaluation waits for the coroutine to block or finish.
 	OnCoroutineStart(m *VM, id uint32)
 
 	// OnCoroutineExit is called once for every coroutine whose OnCoroutineStart
@@ -173,6 +216,10 @@ type Debugger interface {
 	// is the error the coroutine ended with, which is nil when it ended
 	// normally. Run returns it if this is the first coroutine that ended with
 	// an error.
+	//
+	// Like OnCoroutineStart, it is not called for a scratch coroutine, and is
+	// called, with DebugEvaluating true, for a program coroutine that finishes
+	// while an evaluation runs, which can only be one that the evaluation started.
 	OnCoroutineExit(m *VM, id uint32, err error)
 
 	// OnExit is called once per call of Run, when Run is about to return, on the

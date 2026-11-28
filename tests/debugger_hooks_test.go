@@ -67,6 +67,10 @@ type hookEvent struct {
 
 	// shuttingDown is VM.ShuttingDown() as seen by exit.
 	shuttingDown bool
+
+	// evaluating is VM.DebugEvaluating() as seen by the hook: true for a hook that
+	// runs while a debugger evaluation does.
+	evaluating bool
 }
 
 func (e hookEvent) String() string {
@@ -216,11 +220,12 @@ func hookFrame(m *vm.VM, i int) vm.DebugFrame {
 // eventAt returns an event for a hook of the running coroutine.
 func eventAt(m *vm.VM, kind hookKind, id uint32, err error) hookEvent {
 	e := hookEvent{
-		kind: kind,
-		id:   id,
-		cur:  currentCoroutineID(m),
-		err:  err,
-		gid:  goroutineID(),
+		kind:       kind,
+		id:         id,
+		cur:        currentCoroutineID(m),
+		err:        err,
+		gid:        goroutineID(),
+		evaluating: m.DebugEvaluating(),
 	}
 	fn, ip := m.DebugCurrent()
 	if fn != nil {
@@ -261,6 +266,7 @@ func (d *recordingDebugger) OnExit(m *vm.VM, err error) {
 		err:          err,
 		gid:          goroutineID(),
 		shuttingDown: m.ShuttingDown(),
+		evaluating:   m.DebugEvaluating(),
 	})
 }
 

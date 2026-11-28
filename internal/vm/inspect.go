@@ -225,20 +225,26 @@ type DebugCoroutineInfo struct {
 // if the fiber is not one.
 //
 // It is the one place of the inspection API that knows what a fiber's Data is.
-// Today every fiber of the scheduler runs a program coroutine, but the debugger
-// will run evaluations on fibers of its own (a scratch coroutine), which show up
-// in the scheduler while an evaluation runs and which the enumeration must not
-// report. This is where they are told apart.
+// The debugger runs its evaluations on fibers of its own (VM.DebugEval), whose
+// coroutine is a scratch coroutine: it shows up in the scheduler while the
+// evaluation runs, and the enumeration must not report it. This is where it is
+// told apart.
 func programCoroutine(f *fiber.Fiber) (*coroutine, bool) {
 	co, ok := f.Data.(*coroutine)
-	return co, ok
+	if !ok || co.scratch {
+		return nil, false
+	}
+	return co, true
 }
 
 // DebugCoroutines returns a handle for every coroutine that is alive, ordered by
 // id: the one that hit the stop, which is running, those waiting to be dispatched
 // and those blocked in native functions. A coroutine that has exited is not in
 // it, and neither is one that is exiting: the one inside Debugger.OnCoroutineExit
-// has no frames left. The engine learns of exits from that hook.
+// has no frames left. The engine learns of exits from that hook. Nor is the
+// scratch coroutine of a debugger evaluation (VM.DebugEval) while the evaluation
+// runs: it is the debugger's and not the program's. The coroutines that an
+// evaluation started are listed like any other.
 //
 // It is valid only while the world is stopped, which is when no coroutine is
 // executing Bag3l code. That is the case inside any Debugger hook (on the hook's
@@ -275,10 +281,16 @@ func (m *VM) DebugCoroutines() []DebugCoroutine {
 // is the new coroutine, with its function's frame and no instruction run; in
 // OnCoroutineExit it is the exiting one, with no frames left. In OnExit it is the
 // last coroutine that ran, which is stale, and ok is false only if no coroutine
-// ever ran. During a debugger evaluation VM.co is the scratch coroutine, which is
-// what this returns.
+// ever ran.
+//
+// During a debugger evaluation (VM.DebugEval, VM.DebugEvaluating) VM.co is the
+// scratch coroutine, which is not one of the program's: in a hook that runs on it
+// (OnBreak, at a site the expression reached) ok is false, and the handle is the
+// zero one, so that no handle to the scratch coroutine gets out. In a hook that
+// runs on a program coroutine that the evaluation started (OnCoroutineStart,
+// OnCoroutineExit, OnBreak) it is that coroutine, as always.
 func (m *VM) DebugCurrentCoroutine() (co DebugCoroutine, ok bool) {
-	if m.co == nil {
+	if m.co == nil || m.co.scratch {
 		return DebugCoroutine{}, false
 	}
 	return DebugCoroutine{co: m.co, state: CoroutineRunning}, true
