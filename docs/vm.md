@@ -33,6 +33,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
+| `inspect.go` | The inspection API of the debugger: the coroutines, frames, slots, variables, captures, globals and generators of a program that is stopped. See "Inspection API" |
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
 | `disasm.go` | The names of the opcodes and of the operators (`OpCode.String`, `Op.String`) with the shape of each opcode's operands (`opInfos`), and `Disassemble`, which decodes bytecode into `DisasmLine`s. See "Disassembler and instruction addresses" |
 | `address.go` | The 64-bit instruction addresses of the debugger protocol: `EncodeAddr`, `DecodeAddr`, `FormatAddr`, `ParseAddr`, `(*Program).AddrOf`, `(*Program).FnAt` |
@@ -164,7 +165,9 @@ and replaces `co.stack`. Consequences worth knowing:
   readable and holds the right values, but it is no longer the live stack.
 - While an `ILIterator` runs, `co.stack` *is* the iterator's stack, so growth
   happens there. `call` and `iterNext` store `co.stack` back into the
-  iterator before switching to the caller's stack.
+  iterator before switching to the caller's stack. The caller's stack is held,
+  while the body runs, by the frame of the body (`hostStack`, see "Frames"),
+  which is how the debugger reaches the frames below it.
 - Stacks never shrink.
 - Slots above `sp` are not cleared when values are popped, so a stack that
   was once deep keeps those values reachable by the GC until the slots are
@@ -201,10 +204,11 @@ type frame struct {
     caps       []ValueRef      // closure / iterator captures
     tryCatches []tryCatch
     defers     []*Closure
-    pipeline   bool
     ip         int             // saved across nested PushFrame
     bp         int             // base pointer into the operand stack
     deferring  deferMode       // set while the frame runs its defers; see "Defer"
+    hostStack  []Value         // iterator body frames only: where the frames below live
+    hostSp     int             // iterator body frames only: the host's sp when it resumed
 }
 ```
 
@@ -212,6 +216,15 @@ Frames are allocated lazily and recycled through `coroutine.framePool`.
 `PushFrame` saves the previous frame's `ip` and switches the cached `pkg`,
 `globals`, `instrs`, and `ip`; `PopFrame` zeros the frame, returns it to the
 pool, and restores the previous frame's view.
+
+`hostStack` and `hostSp` are set by `resumeILIterator`, on the frame it pushes for
+the body of a generator, and by nothing else (it is the one place the operand
+stack is swapped, apart from growing). The body runs on the generator's own stack,
+so the stack of whoever resumed it, the host, is otherwise held only by a Go local of
+`resumeILIterator`: the two fields keep it where the debugger can find it, together
+with the host's `sp`, which is where the region of the frame below ends. The
+interpreter never reads them. A frame is 192 bytes with them, 160 without, and
+resuming a generator costs two assignments more. See "Inspection API".
 
 The operand stack layout for a Bag3l function frame at steady state:
 
@@ -503,7 +516,8 @@ On every `Next()`, the VM:
 
 1. Saves the host coroutine's `stack`/`sp` (`rstack`, `rsp`).
 2. Swaps in the iterator's `stack`/`sp` and pushes a frame whose `ip`,
-   `bp`, `tryCatches`, `defers`, `nlocals`, and `caps` come from the iterator.
+   `bp`, `tryCatches`, `defers`, `nlocals`, and `caps` come from the iterator,
+   and which records `rstack` and `rsp` (`hostStack`, `hostSp`: see "Frames").
 3. Runs `runFrame` until `OpIterYield` (yield) or `OpIterRet`/`OpRet` (done).
 4. Copies the yielded values back to the host stack and restores the host
    `stack`/`sp`.
@@ -709,7 +723,8 @@ a different fiber. The loop has no preemption point of its own (apart from
 
 For the debugger (`docs/debugger.md` section 7.5) `fiber.Scheduler` can stop
 the world and run code of its own on the stopped program. The VM does not use
-this yet. The invariants are the doc comments on `Hold`, `Release` and
+`Hold`, `Release` or `RunExclusive` yet; the inspection API lists coroutines with
+`Snapshot`. The invariants are the doc comments on `Hold`, `Release` and
 `RunExclusive` in `internal/fiber/scheduler.go`; in short:
 
 - `Hold() (idle <-chan struct{})` stops the scheduler from dispatching until
@@ -736,6 +751,15 @@ this yet. The invariants are the doc comments on `Hold`, `Release` and
   That the world is stopped cannot be detected: calling it while a fiber
   executes deadlocks the program. `Release` panics if it would drop the last
   hold while `f` runs.
+- `Snapshot() []Status` lists the fibers that `ForEachFiber` visits, each with its
+  `State`, read in one critical section: `Running` (the active fiber, and the one
+  parked underneath a `RunExclusive`), `Ready` (in the ready queue, whether it
+  called `SwitchToNew` or finished its `Block`) or `Blocked` (inside `Block`). The
+  inspection API builds the state of a coroutine on it. A fiber is not `Blocked`
+  for the whole of a stop: it becomes `Ready` when its blocking function returns,
+  which a hold does not prevent. Unlike `ForEachFiber`, whose callback runs with
+  the scheduler's mutex held and so may not call the scheduler, it takes the mutex
+  itself and returns a copy.
 
 `RunExclusive` hands control back to the parked fiber when `f` terminates, so
 VM code run under it shares `m.co` with that fiber and must restore it before
@@ -1030,6 +1054,168 @@ The rules, which the debugger has to keep:
   `OnBreak` for the same ip. The VM does nothing about it; the debugger keeps a
   skip-once mark per coroutine and ip to avoid reporting two stops for one
   instruction.
+
+### Inspection API
+
+`inspect.go` is how the debugger engine looks at and changes the program it has
+stopped: the coroutines and their frames, the slots of the operand stack, the
+variables, the captures, the globals and the generators. Every exported function and
+type has a doc comment that says when it is valid and what it returns for native
+frames, indices out of range and variables that are not initialized yet; this is the
+shape of it.
+
+**The world is stopped.** All of it is valid only then, which is when no goroutine
+executes Bag3l code: inside a `Debugger` hook, on the hook's own goroutine (the
+coroutine that hit the stop); on another goroutine while that coroutine is parked in
+its hook; and on any goroutine while the scheduler is held and no fiber is active, with
+every coroutine blocked in a native function. In the second and third mode something
+has to order the calls after the park, and the resumption after the calls: a channel
+operation, a mutex, and for the engine `Hold`'s idle channel and `Release`. Nothing
+here locks except `DebugCoroutines`, which takes the scheduler's mutex to list the
+fibers. A handle (`DebugCoroutine`, `DebugFrame`) is good until the program runs again.
+The API cannot tell that it is not: it checks only that what it was asked for exists.
+
+**Coroutines are explicit.** No function reads `VM.co` but `DebugCurrentCoroutine`,
+whose job is to report it: during an evaluation `VM.co` is the scratch coroutine and
+when the world is idle it is stale. Everything else takes a `DebugCoroutine`, or a
+`DebugFrame` of one. The one place of the API that knows a fiber's `Data` is a program
+coroutine is `programCoroutine`, where scratch coroutines will be told apart.
+
+| Call | Gives |
+| --- | --- |
+| `(*VM).DebugCoroutines() []DebugCoroutine` | Every live coroutine, by id. Not the one inside `OnCoroutineExit`, which has no frames |
+| `(*VM).DebugCurrentCoroutine() (DebugCoroutine, bool)` | The coroutine of the running hook, as running |
+| `DebugCoroutine.ID()`, `Info()`, `NumFrames()`, `Frame(i)`, `Frames()` | Id (the fiber's, which the hooks report), a `DebugCoroutineInfo`, the call depth, a frame |
+
+`DebugCoroutineInfo` has the `ID`, the `State`, the `Entry` function (the outermost
+frame's), `BlockedIn` and `NumFrames`. The state is the scheduler's (`Snapshot`):
+
+| State | The fiber is | `BlockedIn` |
+| --- | --- | --- |
+| `CoroutineRunning` | the active fiber, which is parked in the hook; or the one parked under a `RunExclusive` | nil |
+| `CoroutineReady` | in the ready queue: it called `SwitchToNew` (it is inside `co.start`), or its native function has returned | nil |
+| `CoroutineBlocked` | inside `Block`, in a native function that has not returned | that function's `Callable`: a `*NativeFn` has a `Name` |
+
+A coroutine can only be ready or blocked inside a native function, so the innermost
+frame of those is the native frame. A blocked coroutine becomes ready, while the world
+is stopped, when its native function returns, so the state is the one the handle was
+made with.
+
+**Frames.** `Frame(i)` counts from the innermost frame, which is 0, as a stack trace
+does (`GetFrameCrumb`, `RuntimeError.Stack`); the outermost is `NumFrames()-1`. A
+`DebugFrame` is a handle, `(coroutine, index)`, and `Info()` returns a
+`DebugFrameInfo` snapshot, which costs as much as the index, since `sp` is known only for
+the innermost frame. It has `Fn` for a Bag3l frame (the generator body, for a
+generator) or `Native` for a native one, `Iter`, `IP`, `BP`, `SP`, `NArg`, `ArgSlots`,
+`NLocals`, `NRet`, `NCaptures`, `TryDepth` and `PendingDefers`.
+
+- **ip.** The innermost frame's is the coroutine's `co.ip`; every other frame's is the
+  saved call-site ip, the call instruction (and not the one the call returns to). A
+  native frame has none, and says -1.
+
+  | Stop | Frame 0 | Its `IP` |
+  | --- | --- | --- |
+  | `OnTrap`, `OnBreak` | the running function | the instruction about to execute; at `OnBreak`, the patched site |
+  | `OnError`, an instruction failed | the failing function | the instruction that failed |
+  | `OnError`, a native function failed; `OnNativeCall` | the native frame | -1; frame 1 is the caller, at its call |
+  | `OnCoroutineStart` | the coroutine's function | 0: it has run nothing |
+  | a ready or blocked coroutine | the native frame it is inside | -1 |
+
+- **sp.** The innermost frame's is `co.sp`. A frame's region of the operand stack
+  is `[bp-argSlots, sp)`, so the one below ends where the frame above begins: for a
+  function above, at its first argument slot (the callable that the call pushed is
+  the last slot of the caller's region, a temporary; the arguments are the callee's),
+  and for a generator body above, at the host's `sp` that it recorded, which
+  includes what the host pushed for the call (the callable and the ignored
+  arguments of a direct `it(x)`).
+- **bp.** The register, except for the innermost frame of a Bag3l function that has
+  not run its first instruction, `OpInitCallFrame`, which sets it: at ip 0, in
+  `OnTrap`, `OnBreak`, `OnCoroutineStart` or an `OnError` of the prologue (a stack
+  overflow). There the register is stale, and `BP` is `SP`, where the first local will
+  be: the arguments, which are all the frame has, are the slots below it, `ArgSlots` is
+  `NArg` (the omitted parameters are not padded yet) and `NLocals` is 0.
+- A frame that is not a generator body has no `Iter`; a native frame has no locals, no
+  variables, no captures and no try blocks.
+
+**Slots.** A frame's region has three kinds of slot, `SlotArg` (`[bp-argSlots, bp)`:
+declared parameters, padded ones, and extra arguments beyond them), `SlotLocal`
+(`[bp, bp+nLocals)`, numbered like `LocalInfo.Slot`, compiler temporaries included) and
+`SlotTemp` (from `bp+nLocals` to `sp`: operands, the callable and arguments of a call
+being made). `Slot` and `SetSlot` are the raw view, with an index of a kind, and `Slots()`
+lists every slot of the region with its kind, as the IL stack shows them. A native
+frame's arguments are its slots, and what a hook leaves in them is what the function
+gets.
+
+`Var` and `SetVar` are the variable view, by `VarOrigin` (a parameter index, a local
+slot or a capture index, as in the debug table): the value, which for a variable the
+debug table says is lifted is read through the box in its slot. The raw view shows the
+box.
+
+- A raw write to a slot that holds a box is refused (`ErrSlotIsBox`: it would cut the
+  variable off from the closures that share it); a write of the variable goes through
+  the box. Raw writes to temporaries are not checked, and a value of the wrong type for
+  the instruction that will use it crashes the VM.
+- A lifted local holds nil, not a box, until its declaration runs
+  (`OpInitLiftedLocal`): `Var` and `SetVar` return `ErrUninitialized`. A lifted
+  parameter is not boxed until `OpLiftArg` runs, at the end of the prologue: until
+  then it is read and written as the slot.
+- Scopes are the caller's: a local is read whether or not the ip is in its scope.
+- Indices out of range, an unknown kind, and a local or variable of a native frame are
+  errors (`ErrNoSuchSlot`, `ErrNoSuchVariable`, `ErrNativeFrame`), never panics.
+
+**Which operand stack.** The slots of a frame live on an operand stack, which the VM
+replaces when it grows, and which is not the coroutine's for every frame: the body of a
+generator runs on the generator's stack. `viewOf` resolves a frame by walking down the
+call stack from the innermost, keeping the stack and the `sp` of the frame it is at:
+
+| Frame | Its slots are on | Its region ends at |
+| --- | --- | --- |
+| the innermost | `co.stack` | `co.sp` |
+| below an ordinary frame `f` | the stack of `f` | `f.bp - f.argSlots` |
+| below the body of a generator `f` | `f.hostStack` | `f.hostSp` |
+| a suspended generator | `iter.stack` | `iter.sp` |
+
+This covers a frame under one generator body, under two nested ones (a generator that
+consumes another), under a native function that resumed a generator (`map` over a
+generator), and a function that a generator body called, which runs on the generator's
+stack like the body. The operand stack is swapped only in `resumeILIterator`; native
+frames and `VM.Call` push on whatever stack is current, and `StartCoroutine` makes a
+coroutine of its own with its own stack. No function returns or keeps a slice or pointer
+into a stack: they read and write by index on the stack that is current when they are
+called, so a handle taken before a call that grew the stack still writes where the
+program reads.
+
+**Captures, boxes and globals.** `Capture(i)` and `SetCapture(i, v)` read and write
+through the box of capture `i` (`Captures()` copies the boxes, which are heap cells, so
+they stay good); `ValueRef.DebugGet` and `DebugSet` are the box itself. Globals are
+stored on the package, not the VM: `NewVM` allocates them for every package of its
+program, so `(*CompiledPackage).DebugGlobal(i)` and `DebugSetGlobal(i, v)` take the
+package (a frame's is `Fn.Pkg()`), by the index of `GlobalInfo.Index`, and until a VM exists
+every index is out of range.
+
+**Generators.** `(*ILIterator).DebugInfo()` gives an `ILIteratorInfo`: the state, `Fn`
+(the `iterBody`; the function the user wrote is its `Parent`), `NRet`, `Closed`, a copy of
+the captures, and, for a suspended generator, the saved ip (where it continues, so the
+yield is the instruction before) and the pending defers. The state is told from the
+fields the iterator has:
+
+| State | When |
+| --- | --- |
+| `ILIteratorNotStarted` | not running, not closed, saved ip 0 |
+| `ILIteratorSuspended` | not running, not closed, saved ip after a yield |
+| `ILIteratorRunning` | `running`: the body is a frame of the coroutine that runs it |
+| `ILIteratorFinished` | not running, saved ip -1 or closed |
+
+The spec's "finished" and "closed" are one state: the VM sets the ip to -1 and the closed
+flag in a generator that ran to its end, one that failed, and one that was closed
+early, so they cannot be told apart. `(*ILIterator).DebugFrame()` is the frame of a
+suspended generator, with the methods of a frame (`Index` -1, no arguments, its locals
+and operand stack from the iterator's stack, which the saved registers describe) and
+`ErrNotSuspended` for the other states. A running generator has no such frame: its body
+is a frame of some coroutine, found by looking in the frames of every coroutine for the
+one whose `Info().Iter` is the generator, and its locals are on that coroutine's stack;
+the iterator's saved state is stale while it runs, so `DebugInfo` leaves it out. A native
+iterator has what the `Iterator` interface has: `Type`, `IterNRet` and `IsClosed`.
 
 ### Shutdown
 

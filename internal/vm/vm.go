@@ -113,6 +113,19 @@ type frame struct {
 	// never cleared: the frame is popped as soon as they are done, and popping
 	// zeroes it. It is not set for a frame that has no defers.
 	deferring deferMode
+
+	// hostStack and hostSp are set only on the frame that resumeILIterator pushes
+	// for the body of a generator (iter is not nil), and say where the frames below
+	// it are. The body runs on the generator's own operand stack, which is
+	// coroutine.stack for as long as it runs, so the stack of whoever resumed it is
+	// otherwise held only in a Go local of resumeILIterator. hostStack is that
+	// stack, and hostSp the host's sp when the generator was resumed: the end of
+	// the region of the frame below. The inspection API resolves the slots of every
+	// frame below an iterator body through them (see inspect.go). Nothing in the
+	// interpreter reads them. They are valid while the frame is on the call stack,
+	// and popping the frame clears them.
+	hostStack []Value
+	hostSp    int
 }
 
 type VM struct {
@@ -542,6 +555,12 @@ func (m *VM) resumeILIterator(iter *ILIterator, nret int) (bool, error) {
 	f.nLocals = iter.nlocals
 	f.ip = iter.ip
 	f.bp = iter.bp
+
+	// The body is about to run on iter.stack, so the stack of the frames below
+	// is only reachable through the frame from here on: record it, for the
+	// inspection API.
+	f.hostStack = rstack
+	f.hostSp = rsp
 
 	m.co.stack = iter.stack
 	m.co.sp = iter.sp
