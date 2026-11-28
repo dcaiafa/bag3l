@@ -988,6 +988,29 @@ Rules during an evaluation:
 - Selecting a coroutine in the client changes which stack is shown; it does
   not change which coroutine runs next (scheduling is not controllable).
 
+Details fixed by the implementation (`internal/debugger/coroutines.go`):
+
+- The list that `threads` and `bag3l/coroutines` show (`Engine.Coroutines`) is
+  read from the stopped program, so it exists only at a stop. It holds the live
+  coroutines, by id. A coroutine that has exited is not in it: `exited` is the
+  client's state, which learns of the exit from the `thread` event and may go
+  on showing the coroutine.
+- `main` is the coroutine with id 1. The entry function is named as the
+  coroutine's outermost frame is (10.2): `<lambda>` for a function literal.
+- When the world stops idle, with every coroutine blocked, no coroutine is
+  `running`; the stop reports the lowest blocked one.
+- A state is read once, when the list is made. A coroutine whose native
+  function has returned, while the hold keeps it from running, is `ready` and
+  has no blocked-in function. A later list in the same stop can show a
+  `blocked` coroutine `ready`, and never the reverse.
+- The top location is that of the innermost Bag3l frame, so a `blocked` or
+  `ready` coroutine shows where it called the native function from. The list
+  gives that frame's id, which `scopes` takes.
+- The `CoroutineExited` event carries the error the coroutine ended with,
+  whatever it is: its text is the message followed by the raise-site stack
+  (`vm.RuntimeError.Message()` gives the message alone), and an exit that
+  `Terminate` causes carries `ErrTerminated`.
+
 ### 12.2 Generators (`ILIterator`)
 
 A generator value expands to:
