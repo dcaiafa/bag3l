@@ -34,6 +34,8 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
+| `disasm.go` | The names of the opcodes and of the operators (`OpCode.String`, `Op.String`) with the shape of each opcode's operands (`opInfos`), and `Disassemble`, which decodes bytecode into `DisasmLine`s. See "Disassembler and instruction addresses" |
+| `address.go` | The 64-bit instruction addresses of the debugger protocol: `EncodeAddr`, `DecodeAddr`, `FormatAddr`, `ParseAddr`, `(*Program).AddrOf`, `(*Program).FnAt` |
 | `fortest.go`, `eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `eval_fortest.go` has the view of the frames a test needs to play the debugger's part in an evaluation |
 | `nil.go` | Empty placeholder file |
 
@@ -326,17 +328,84 @@ fields:
 - `OpCall`: `op1` packs `(narg | expandFlag)`; `op2` is `nret`.
   Flags: `CallExpandFlag = 0x80000000`, `CallArgCountMask = 0x7FFFFFFF`.
 - `OpNewIter`: `op1` packs `fnIndex (24 bits low) | iterNRet (8 bits high)`;
-  `op2` is the capture count.
-- `OpNewClosure`: `op1` is the function literal index; `op2` is the capture
+  `op2` is the capture count. `fnIndex` is a literal of the package of the
+  function that runs the instruction, not of a `Deps` entry.
+- `OpNewClosure`: `op1` is the function literal index, in the package of the
+  function that runs the instruction like `OpNewIter`'s; `op2` is the capture
   count.
 - `OpLoadIndex`: `op2 & OptionalIndexFlag` (`0x0001`) marks an optional
   index (`?.` / `?[]`) so a missing key yields nil instead of an error.
 - `OpLoadLiteral`: `op1` is the literal index; `op2` is the dependency index
   into `pkg.Deps` (allowing cross-package access to constants/functions).
+  `Deps[0]` is the package itself, in every package that has code, which is why
+  the loads of the package's own string, number and function literals have `op2`
+  0.
+
+Every opcode, with what its operands are. An operand that is not listed is 0 and
+is not read by the interpreter. The ips of a jump are absolute: the interpreter
+sets `ip` to `op1 - 1` and then increments it. `computeMaxStack`'s switch has the
+stack effect of each opcode.
+
+| Opcode | `op1` | `op2` | Effect |
+| --- | --- | --- | --- |
+| `OpNop` | | | Nothing. The compiler does not emit it |
+| `OpJump` | target ip | | Jumps |
+| `OpJumpIfTrue`, `OpJumpIfFalse` | target ip | | Pops the top; jumps if it is true (false) |
+| `OpDup` | | | Pushes a copy of the top |
+| `OpPop` | count | | Pops `op1` values |
+| `OpCall` | `narg`, with `CallExpandFlag` | `nret` | See "Calling convention" |
+| `OpNil` | | | Pushes nil |
+| `OpNewClosure` | function literal index | capture count | Pops `op2` boxes, pushes a `*Closure` of the function |
+| `OpNewInt` | the value (unsigned 32 bits) | | Pushes an `Int` |
+| `OpNewBool` | 0 or 1 (any other number is true) | | Pushes a `Bool` |
+| `OpNewMap`, `OpNewArray` | | | Push an empty map (list) |
+| `OpLoadGlobal` | global index | | Pushes `globals[op1]` of the package of the running function |
+| `OpLoadLocal`, `OpLoadLocalDeref` | local slot | | Pushes the slot (what the box holds) |
+| `OpLoadArg`, `OpLoadArgDeref` | argument index | | Pushes the argument (what the box holds) |
+| `OpLoadCapture`, `OpLoadCaptureBox` | capture index | | Pushes what the capture's box holds (the box) |
+| `OpLoadLiteral` | literal index | `Deps` index | Pushes `Deps[op2].Literals[op1]` |
+| `OpEvalBinOp` | an `Op`, the operator | | Pops two operands, pushes the result |
+| `OpNot`, `OpUnaryMinus` | | | Replace the top with the result |
+| `OpMapPutNoPop` | | | Puts key and value into the map below them, pops both |
+| `OpLoadIndex` | | `OptionalIndexFlag` | Pops container and key, pushes the element |
+| `OpArrayAppendNoPop` | | | Appends the top to the list below it, pops it |
+| `OpArrayExpandElemNoPop` | | | Appends the elements of the top, an iterable, to the list below it, pops it |
+| `OpRet` | number of values the `return` lists | | Returns the values above the locals, as many as the caller asked for (`nret`). `op1` is not read |
+| `OpStoreLocal`, `OpStoreLocalDeref` | local slot | | Pops into the slot (through the box) |
+| `OpStoreArg`, `OpStoreArgDeref` | argument index | | Pops into the argument (through the box) |
+| `OpStoreGlobal` | global index | | Pops into `globals[op1]` |
+| `OpStoreCapture` | capture index | | Pops into the capture's box |
+| `OpStoreIndex` | | | Pops value, container and key; sets the element |
+| `OpInitCallFrame` | number of locals | | The prologue; see "Frames" |
+| `OpMakeIter` | | | Replaces the top with an iterator over it. The compiler does not emit it |
+| `OpBeginTry` | ip of the catch handler | | Pushes a try block |
+| `OpEndTry` | ip after the catch block | | Pops the try block, jumps |
+| `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
+| `OpThrow` | | | Pops and throws |
+| `OpDefer` | | | Pops a closure into the frame's defers |
+| `OpSlice` | | | Pops begin and end, replaces the target below them with the slice |
+| `OpIterYield` | number of values yielded | | Suspends the generator. `op1` is not read by the interpreter, only by `computeMaxStack` |
+| `OpIterRet` | number of values (0) | | Ends the generator. `op1` is not read |
+| `OpNewIter` | function literal index, with `iterNRet` in the top 8 bits | capture count | Pops `op2` boxes, pushes an `*ILIterator` |
+| `OpLiftArg` | argument index | | Boxes the argument in place |
+| `OpInitLocal` | local slot | | Sets the slot to nil. Emitted for a variable declared in a loop body |
+| `OpInitLiftedLocal` | local slot | | Puts a new box in the slot |
+| `OpInitGlobal` | global index | | Sets the global to nil. The compiler does not emit it |
+| `OpBreak` | | | A debugger's patch. See "Breakpoints: `OpBreak`" |
+
+The `Op` of an `OpEvalBinOp` is `OpAdd`, `OpSub`, `OpMult`, `OpDiv`, `OpMod`, `OpLT`,
+`OpLE`, `OpGT`, `OpGE`, `OpEq` or `OpNE`; `OpUMinus`, the operator of `OpUnaryMinus`, is
+not emitted in an `OpEvalBinOp`, and nothing emits `OpMod`: the grammar has no operator
+for it (`mod()` is a function).
 
 The fields are unexported; `Instr.Op()`, `Op1()` and `Op2()` read them, and
 `(*Fn).Instrs()` returns a copy of a function's bytecode, for the debugger and
 for tests.
+
+A new opcode has a name and a rule for the disassembler as well: an entry in
+`opInfos` in `disasm.go`, which `TestOpCodeNamesCoverTheEnum` and
+`TestEveryOpcodeHasADisassemblyRule` fail without. A new operator needs its name in
+`binOpNames`. See "Disassembler and instruction addresses".
 
 `OpBreak` is the last opcode of the enum, so that no other opcode's number
 depends on it. The compiler never emits it. A debugger patches it over an
@@ -578,9 +647,10 @@ any further wrap-cycle collapses back to the original `*RuntimeError`.
 
 ## Defer
 
-`OpDefer` pops a `*Closure` and appends it to `frame.defers`. **It type-asserts
-to `*Closure` without an `ok` check**; deferring a `*Fn` or `*NativeFn`
-panics.
+`OpDefer` pops a `*Closure` and appends it to `frame.defers`. Anything else on top
+of the stack, a `*Fn` or a `*NativeFn` for one, is a runtime error (`cannot defer
+"<type>"`, not catchable). The compiler emits it right after the `OpNewClosure` of the
+`defer` statement's thunk.
 
 On normal frame return (`OpRet`), `resume` invokes `runDefers`, which calls
 each deferred closure in LIFO order. On any error that escapes the frame —
@@ -950,7 +1020,8 @@ The rules, which the debugger has to keep:
   out of range.
 - `PatchBreak` overwrites the whole instruction, operands included. `Instrs()`
   shows `OpBreak` at a patched ip; the original is only in the debugger's table,
-  so a disassembly has to put the originals back.
+  so a disassembly has to put the originals back: `Disassemble` asks for them
+  through `DisasmOptions.Original` (see "Disassembler and instruction addresses").
 - `computeMaxStack` panics on `OpBreak`: a patch comes after the stack bound is
   computed. The `bag3ldebug` stack check runs after the instruction `OnBreak`
   returned, like for any other.
@@ -1125,6 +1196,99 @@ and hands them to the `Emitter` (`DeclareGlobal`, `DeclarePackageImport`,
 the instructions and literals of a package are the same with and without the
 table.
 
+## Disassembler and instruction addresses
+
+`Disassemble(fn, from, count, opts)` (`disasm.go`) decodes the bytecode of a function
+into `DisasmLine`s for the debugger: the Disassembly pane and DAP's `disassemble`
+request (`docs/debugger.md`, "Instruction addresses" and section 16.1). It reads what
+`Fn` and `CompiledPackage` export: the bytecode, the position table and the debug
+tables.
+
+- **The window.** It returns exactly `count` lines, for the ips `from` to
+  `from+count-1`, at most `MaxDisasmCount` of them: a larger window is cut. An ip below
+  0 or past the last instruction has a line with `Valid` false, which the protocol
+  layer turns into DAP's "invalid" filler. A `count` of 0 or less is an empty slice.
+  Nothing panics: not any `from` or `count`, a nil function, a function without a debug
+  table, or an operand that indexes nothing, which is printed as the number with the
+  comment `?`.
+- **The line.** `Mnemonic` is the name of the opcode's constant without `Op`
+  (`OpLoadLocal` is `LoadLocal`, which `OpCode.String` gives). `Operands` is the
+  operands decoded as the interpreter reads them, which the table in "Instruction
+  format" lists, and `Comment` their symbolic reading. `HasLoc`, `File`, `Line`, `Col`
+  and `Stmt` are those of the entry of the position table that starts at the ip, if
+  there is one, which most ips do not have. `DisasmLine.String` is the layout of the
+  mockup, `0014  LoadLocal     0        ; n`, with the ip in lowercase hex.
+- **Operands.** A jump (`Jump`, `JumpIfTrue`, `JumpIfFalse`, `BeginTry`, `EndTry`) shows
+  its absolute target in the format of the ip column, `-> 0042`, with the comment `?` if
+  that is not an ip of the function. A call shows `narg, nret`, then `expand` when
+  `CallExpandFlag` is set. `NewClosure` shows `function literal, captures`, `NewIter`
+  `function literal, captures, values per yield`, and `LoadLiteral` `literal, dep` as they
+  are encoded. `EvalBinOp` shows the name of the operator (`Add`, `LT`, ...; `Op.String`),
+  `LoadIndex` shows `optional` for `OptionalIndexFlag`, and `NewBool` its 0 or 1 with
+  `true` or `false` as the comment. `Ret`, `IterRet`, `IterYield`, `Pop`, `Swap`, `NewInt`
+  and `InitCallFrame` show their number. The rest show an index (a local slot, an
+  argument, a capture, a global), or nothing.
+- **Variables.** A local is named by the variable of its slot in the function's debug
+  table. The compiler never reuses a slot, so a slot has at most one variable, and the
+  store that declares it is named as well, though its scope starts at the next ip. (Were
+  there two for a slot, the one in scope at the ip would win, then the one that comes into
+  scope next.) A slot with no variable is a temporary of the compiler, `$local<N>`. An
+  argument is named by the parameter with that index; an index past the declared
+  parameters is one of the extra arguments of a call, `args[N]`. A capture is named by its
+  entry in the captures, and a global by the package's table. Anything else is `?`.
+  `LoadLocal` and `LoadArg` of a lifted variable push its box, which is what the closure
+  that captures it takes, and are named like the loads that read through it.
+- **Literals.** `LoadLiteral` is commented with the value of `Deps[dep].Literals[lit]`,
+  looked up through the `Deps` of the function's own package, by object: the `Deps` of a
+  package that is not the main one are in another order every time. A string is quoted and
+  escaped, and cut at 40 characters with an ellipsis after the closing quote; a number, a
+  boolean and nil are as written; a function of Bag3l is its name (`$anon` for a function
+  literal, `$defer` for the thunk of a `defer`); a native function is the name its package
+  exports it under, which is what a program calls it (`str.fields`, `len` for `$global`),
+  or the name of its Go function if the package does not export it; any other value is
+  `<Type>`. A function of another package than the running one's is qualified with the
+  last element of its package's path (`greet.hello`, `hex.encode`), unless it is in
+  `$global`. `NewClosure` and `NewIter` are commented with the name of the function, a
+  literal of the function's own package.
+- **Patched sites.** An `OpBreak` that a debugger patched in is shown as the original when
+  `DisasmOptions.Original`, the debugger's table of breakpoints, knows it: `Instr` is the
+  original and `Patched` is set. It is asked only for ips that hold an `OpBreak`. Without
+  it, or when it does not know the site, the line is a `Break`.
+- **Concurrency.** `Disassemble` reads the current bytecode (`Fn.Instrs`), which
+  `PatchBreak` and `RestoreInstr` change in place, and tables that never change after
+  compilation. Call it with the world stopped, from a hook, or before `Run`, when
+  breakpoints can be patched.
+
+An opcode has a name and a shape for its operands in `opInfos`, and an operator has a name
+in `binOpNames`. An opcode without a complete entry is disassembled as `OpCode(n)` with the
+comment `unknown opcode`. The tests read the source of the two enums, so an opcode or an
+operator that is added anywhere in them, without a name, fails them.
+
+### Instruction addresses
+
+The `memoryReference` and `instructionPointerReference` of the debugger protocol are 64-bit
+addresses (`address.go`):
+
+```
+bits 63..48  package index
+bits 47..24  function literal index within the package (24 bits, like OpNewIter's)
+bits 23..0   ip
+```
+
+One address unit is one instruction, so the offsets of the protocol add to an address.
+`EncodeAddr(pkg, fn, ip)` fails for a field that is negative or does not fit; `DecodeAddr`
+takes any 64 bits; `FormatAddr` is `0x` and 16 lowercase hex digits; `ParseAddr` requires
+that prefix (DAP reads an address without it as decimal) and at most 16 digits.
+
+`(*Program).AddrOf(fn, ip)` and `(*Program).FnAt(addr)` convert between an address and a
+function with an ip. The package index is the **position of the package in
+`Program.Packages`**, never `CompiledPackage.Index`, which is 0 for every builtin package.
+The function index is the function's index in its package's `Literals`. Only the ip of an
+instruction is addressable, `[0, number of instructions)`: the ip past the last is not, so
+that an address that either function accepts can be patched (`PatchBreak` panics for any
+other). `FnAt` fails too for a package that is not in the program and for a literal that is
+out of range or is not a `*Fn`, which every literal of a builtin package is.
+
 ## Compilation entry points
 
 The compiler talks to the runtime only through `Emitter`:
@@ -1248,7 +1412,10 @@ candidates for fixing rather than as contracts to rely on.
 - `OpIterYield`'s `op1` (the number of yielded values) is ignored by the
   interpreter, which derives the count from `sp`. It is read only by
   `computeMaxStack`, so emitting a wrong count would not fail at run time —
-  it would silently skew the function's stack bound.
+  it would silently skew the function's stack bound. The `op1` of `OpRet` and
+  `OpIterRet` (the number of values the `return` lists) is not read at all: the
+  interpreter takes the values above the locals. The disassembler shows all three
+  as the compiler emitted them.
 
 - The exact contract between `runDefers` and the frame error path: defers
   run on `OpRet`, on propagation regardless of recoverability, and at
