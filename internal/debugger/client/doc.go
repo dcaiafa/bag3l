@@ -1,0 +1,66 @@
+// Package client is the debugger's end of the debugger protocol (docs/debugger.md
+// sections 5, 13 and 14): the connection that the debugger process opens to a
+// debuggee, authenticates and speaks DAP over, through internal/debugger/dapwire. It
+// is what both front ends (the TUI and line mode) share, and it knows neither: no UI
+// package is imported here, and a Conn holds nothing of the debugging session but the
+// connection (the threads, the selected frame, the breakpoints and the sources are
+// the session model's, which is built on it).
+//
+// Importing the package starts no goroutine and opens no socket. Connect does.
+//
+// # Connecting
+//
+// Connect dials the address (a TCP address or a Unix socket: Config.Addr has the
+// forms, which are those of --debug-listen), and opens the session as spec 13.1 says:
+// initialize, attach with the token, the initialized event. It then asks
+// bag3l/status, and refuses a debuggee that speaks another version of the protocol
+// than this client with a *VersionError (spec 13.5). A debuggee that is busy with
+// another client (spec 5: one slot) is tried again a few times, after a random wait
+// (Config.BusyRetries, Config.BusyDelay): the refusal is a transient state, as the
+// peer that holds the slot may be only authenticating, or a client that is leaving.
+// What it returns is attached, and the program has not been started or resumed: the
+// caller sets the breakpoints and ends the configuration with ConfigurationDone, and
+// the debuggee starts the program, if it was waiting. The attach options of the
+// session are those of Config; the sources are always asked for with a
+// sourceReference (spec 14).
+//
+// # Requests
+//
+// Call sends a request and waits for its response, and the other requests are Call
+// with a type: Threads, StackTrace, Continue, Source, Coroutines and so on, one for
+// each request that the debuggee handles, so that no caller builds a DAP message. A
+// request takes a context. When it is done the request returns at once, and the
+// response, if the debuggee sends one, is dropped on arrival: the connection is
+// as it was, and the next request gets its own response. The debuggee is not told
+// (the request may still be carried out). Any number of requests may be in flight,
+// and the debuggee answers them in the order it read them, except pause, disconnect
+// and terminate, which it answers at once. A request that the debuggee does not
+// read, so that it cannot be written, fails after 30 seconds and ends the connection.
+//
+// A request that the debuggee answers with an error fails with a *RequestError,
+// which wraps the class of the error that has one (ErrNotStopped, ErrBusy and so on).
+//
+// # Events
+//
+// The events of the debuggee arrive on Events, in order. The goroutine that reads the
+// connection only queues them, so a consumer can make requests while it handles an
+// event, and a slow one holds up nothing but itself (up to a bound).
+//
+// # Losing the connection
+//
+// A connection ends when Close or Detach is called, when the debuggee closes it after
+// it has ended the session (the terminated event), and when it is lost: the debuggee
+// went away, the network broke, or the debuggee sent what is not the protocol. Done is
+// closed at that moment, which is the signal for a consumer that does not wait for
+// anything else; the requests that were waiting, and the ones that follow, return Err,
+// which is ErrClosed for an end that was expected, and otherwise an error that wraps
+// ErrConnectionLost and the cause. When the debuggee ends the session or the
+// connection is lost, the events that arrived are still delivered, and then Events is
+// closed; Close drops them. A lost connection leaves the debuggee as it was, with its
+// program stopped if it was stopped, and a client can attach again (spec 5).
+//
+// # Concurrency
+//
+// Everything on a Conn is safe for concurrent use. Close and Detach may be called
+// from any goroutine, including the consumer of the events.
+package client
