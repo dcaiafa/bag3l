@@ -18,6 +18,11 @@ var (
 	// no Launch.
 	ErrLaunchOnly = errors.New("only available in launch mode")
 
+	// ErrTUIOnly is wrapped by the error of a command that is about what the TUI shows
+	// (layout, focus): line mode, which has nothing to lay out or to focus, gets it
+	// from the executor, and the TUI does these itself.
+	ErrTUIOnly = errors.New("only available in the TUI")
+
 	// errStopNotFetched is the error of a command that needs the stack of the stop
 	// when the stop has been announced and the stack is not in the session: it is
 	// still being fetched, or it could not be.
@@ -30,9 +35,9 @@ var (
 // client.ErrNotStarted, client.ErrExited, client.ErrConnectionLost and
 // client.ErrClosed when there is no connection, client.ErrNoSuchFrame,
 // client.ErrNoSuchCoroutine, client.ErrNoSuchBreakpoint), ErrNotAvailableYet,
-// ErrLaunchOnly, and context.Canceled or context.DeadlineExceeded when the context
-// of the command ended: a wait that was cancelled is no failure of the session,
-// which is as it was and can be used at once.
+// ErrLaunchOnly, ErrTUIOnly, and context.Canceled or context.DeadlineExceeded when
+// the context of the command ended: a wait that was cancelled is no failure of the
+// session, which is as it was and can be used at once.
 type Error struct {
 	Command string
 	Err     error

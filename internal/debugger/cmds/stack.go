@@ -217,7 +217,12 @@ func (e *Executor) coroutine(ctx context.Context, cmd *cmdlang.Command) (Result,
 		}
 		e.ClearView()
 	}
+	return e.selectedCoroutine(), nil
+}
 
+// selectedCoroutine describes the selected coroutine, and its selected frame if the
+// session has one.
+func (e *Executor) selectedCoroutine() SelectedCoroutine {
 	id := e.sess.Selection().Coroutine
 	res := SelectedCoroutine{Coroutine: Coroutine{ID: id, Selected: true}}
 	for _, c := range e.sess.Coroutines() {
@@ -229,7 +234,7 @@ func (e *Executor) coroutine(ctx context.Context, cmd *cmdlang.Command) (Result,
 	if ok {
 		res.Frame = &frame
 	}
-	return res, nil
+	return res
 }
 
 // coroutineOf describes a coroutine of the session's list.

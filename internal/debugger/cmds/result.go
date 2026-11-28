@@ -244,6 +244,245 @@ type StdinSent struct {
 	Bytes int `json:"bytes"`
 }
 
+// Variable is a variable of a scope as the debuggee renders it (spec 10.2). It is not
+// expanded: what its children are is for print -d, and for a front end that asks the
+// session.
+type Variable struct {
+	// Name is how the scope calls the variable. It is the name in the program for a
+	// local, a parameter, a capture and a global, args[N] for an argument that has no
+	// parameter, argN for an argument of a native function, the name of the register
+	// ("ip"), and for a slot of the IL stack its index, its role and its name ("1 local
+	// n").
+	Name  string `json:"name"`
+	Value string `json:"value"`
+
+	// Type is the type of the value (spec 10.2). For a slot of the IL stack it begins
+	// with the role of the slot: "local Int".
+	Type string `json:"type,omitempty"`
+
+	// HasChildren says that the value has parts: the elements of a list, the entries
+	// of a map, the captures of a closure.
+	HasChildren bool `json:"hasChildren,omitempty"`
+}
+
+// VariableList is the answer of locals, args, captures, globals, stack and regs: the
+// variables of one scope of the selected frame, in the order the debuggee lists them.
+type VariableList struct {
+	// Scope is the name that the debuggee gives the scope (spec 10.1): "Locals",
+	// "Arguments", "Captures", "Globals", "IL Stack" or "Registers".
+	Scope string `json:"scope"`
+
+	// Frame is the frame that the variables are of.
+	Frame Frame `json:"frame"`
+
+	Variables []Variable `json:"variables"`
+
+	// Total is how many variables the scope has: more than len(Variables) when the
+	// debuggee gave only the first page of them (at most 10,000).
+	Total int `json:"total"`
+}
+
+// SourceLine is a line of a listing.
+type SourceLine struct {
+	// Number counts from 1.
+	Number int    `json:"number"`
+	Text   string `json:"text"`
+
+	// Current says that the selected frame is at this line, which a listing of its file
+	// marks as the line that is being run.
+	Current bool `json:"current,omitempty"`
+
+	// Breakpoints are the ids of the enabled breakpoints that the line has: the ones
+	// bound to it, and the ones asked for it that are not bound.
+	Breakpoints []int `json:"breakpoints,omitempty"`
+}
+
+// SourceListing is the answer of list: some of the lines of a file. The text is the
+// debuggee's, and is not made fit to be shown.
+type SourceListing struct {
+	// File is the path that the compiler recorded for the file.
+	File  string       `json:"file"`
+	Lines []SourceLine `json:"lines"`
+
+	// Total is the number of lines that the file has.
+	Total int `json:"total"`
+}
+
+// Instruction is an instruction of a disassembly.
+type Instruction struct {
+	// Address is always set. File and Line are where the source says the instruction
+	// is, and are set only where the position table has an entry that starts at it.
+	// Column is set if that entry is the start of a statement.
+	Position
+
+	// Text is the mnemonic and the operands, decoded and explained, as the debuggee
+	// writes them.
+	Text string `json:"text"`
+
+	// Current says that the selected frame is at this instruction.
+	Current bool `json:"current,omitempty"`
+
+	// Breakpoints are the ids of the enabled breakpoints that are bound to it.
+	Breakpoints []int `json:"breakpoints,omitempty"`
+}
+
+// Disassembly is the answer of disassemble: the instructions of a function.
+type Disassembly struct {
+	// Function is the qualified name: the package, a dot and the name ("main.add").
+	Function string `json:"function"`
+
+	// Position is where the function is declared, when it is known, and the address of
+	// its first instruction.
+	Position
+
+	Instructions []Instruction `json:"instructions"`
+
+	// Total is the number of instructions that the function has, which is more than
+	// len(Instructions) when it has more than 65,536, the most that is listed.
+	Total int `json:"total"`
+}
+
+// SourceFile is a file that the program was compiled from.
+type SourceFile struct {
+	// Path is the path that the compiler recorded.
+	Path string `json:"path"`
+
+	// Checksum is the SHA-256 of the text, in hex, if the debuggee gave one.
+	Checksum string `json:"checksum,omitempty"`
+}
+
+// SourceList is the answer of info sources.
+type SourceList struct {
+	Sources []SourceFile `json:"sources"`
+}
+
+// FunctionInfo is a function of Bag3l, in the answer of info functions.
+type FunctionInfo struct {
+	// Name is qualified: the package, a dot and the name ("main.add", "main.$anon").
+	Name string `json:"name"`
+
+	// Kind is "func", "closure", "iterBody", "deferThunk", "pkgMain" or "unknown".
+	Kind string `json:"kind"`
+
+	// Position is where the function is declared (not set for a function that the
+	// compiler made) and the address of its first instruction.
+	Position
+
+	// Instructions is the number of instructions that it has.
+	Instructions int `json:"instructions"`
+}
+
+// FunctionList is the answer of info functions: the functions whose name matches, in
+// the order of the program's packages and then the order the compiler made them in.
+type FunctionList struct {
+	Functions []FunctionInfo `json:"functions"`
+}
+
+// ImportInfo is a package that another imports.
+type ImportInfo struct {
+	// Name is what the code of the importing package calls it, and Package the name of
+	// the package that it is.
+	Name    string `json:"name"`
+	Package string `json:"package"`
+
+	// File is the file whose import it is. It is empty for an import that every file
+	// of the package has.
+	File string `json:"file,omitempty"`
+}
+
+// GlobalInfo is a named global variable of a package.
+type GlobalInfo struct {
+	Name string `json:"name"`
+
+	// Position is where it is declared, if that is known.
+	Position
+}
+
+// PackageInfo is a package of the program.
+type PackageInfo struct {
+	// Name is the name that a builtin package is registered under, and the path that
+	// any other was imported by.
+	Name string `json:"name"`
+
+	// Builtin says that the package is part of the standard library, which has no
+	// source.
+	Builtin bool         `json:"builtin,omitempty"`
+	Imports []ImportInfo `json:"imports,omitempty"`
+	Globals []GlobalInfo `json:"globals,omitempty"`
+}
+
+// PackageList is the answer of info packages, in the order of the program's list of
+// packages, which ends with the main package.
+type PackageList struct {
+	Packages []PackageInfo `json:"packages"`
+}
+
+// DebuggeeStatus is what the debuggee says of itself (bag3l/status, spec 13.5).
+type DebuggeeStatus struct {
+	// State is the debuggee's own: "waiting", "running", "stopped" or "exited".
+	State      string `json:"state"`
+	StopReason string `json:"stopReason,omitempty"`
+
+	// Program, Args and WorkingDirectory are what the debuggee was started with.
+	Program          string   `json:"program"`
+	Args             []string `json:"args"`
+	WorkingDirectory string   `json:"workingDirectory"`
+
+	VMVersion       string `json:"vmVersion"`
+	ProtocolVersion int    `json:"protocolVersion"`
+}
+
+// Status is the answer of status: what the session knows of the program, and what the
+// debuggee says.
+type Status struct {
+	// State is the run state of the session: "not started", "running", "stopped",
+	// "exited" or "disconnected". Stop, Exited and Error are set for the last three.
+	State string `json:"state"`
+
+	// Stop is why the program stopped. It has no Frame: Selected has it.
+	Stop *Stop `json:"stop,omitempty"`
+
+	// Exited has the exit code of a program that ended, and Error says why the
+	// connection ended, when it did.
+	Exited *Exited `json:"exited,omitempty"`
+	Error  string  `json:"error,omitempty"`
+
+	// Selected is the coroutine and the frame that the commands that need a frame use.
+	// It is set when the program is stopped.
+	Selected *SelectedCoroutine `json:"selected,omitempty"`
+
+	// Mode is "source" or "il".
+	Mode string `json:"mode"`
+
+	// Debuggee is what the debuggee answered to bag3l/status, or nil, and then
+	// DebuggeeError says why: there is no connection to ask on, for one.
+	Debuggee      *DebuggeeStatus `json:"debuggee,omitempty"`
+	DebuggeeError string          `json:"debuggeeError,omitempty"`
+}
+
+// ModeSet is the answer of mode: the mode that is set now.
+type ModeSet struct {
+	Mode string `json:"mode"`
+}
+
+// RunScript is the answer of source: the front end is to read the commands in File and
+// run them. The executor does not: the loop, what a failing command does to it and
+// how scripts nest are the front end's.
+type RunScript struct {
+	// File is the name as the user wrote it.
+	File string `json:"file"`
+}
+
+// Help is the answer of help.
+type Help struct {
+	// Command is the canonical name of the command that Text is about, or empty for the
+	// help of the whole language.
+	Command string `json:"command,omitempty"`
+
+	// Text is the help text of cmdlang, in lines that fit in 80 columns.
+	Text string `json:"text"`
+}
+
 func (Stop) Kind() string               { return "stop" }
 func (Exited) Kind() string             { return "exited" }
 func (Detached) Kind() string           { return "detached" }
@@ -259,3 +498,13 @@ func (CoroutineList) Kind() string      { return "coroutines" }
 func (SelectedCoroutine) Kind() string  { return "coroutine" }
 func (Signaled) Kind() string           { return "signaled" }
 func (StdinSent) Kind() string          { return "stdin" }
+func (VariableList) Kind() string       { return "variables" }
+func (SourceListing) Kind() string      { return "listing" }
+func (Disassembly) Kind() string        { return "disassembly" }
+func (SourceList) Kind() string         { return "sources" }
+func (FunctionList) Kind() string       { return "functions" }
+func (PackageList) Kind() string        { return "packages" }
+func (Status) Kind() string             { return "status" }
+func (ModeSet) Kind() string            { return "mode" }
+func (RunScript) Kind() string          { return "source" }
+func (Help) Kind() string               { return "help" }
