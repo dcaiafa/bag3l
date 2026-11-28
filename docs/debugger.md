@@ -123,8 +123,12 @@ client could not use.
 New dependencies: `github.com/google/go-dap` v0.12.0 (message types and
 JSON codec; framing is our own, in `dapwire`, because go-dap's reader
 cannot be bounded: see `docs/debugger_notes/S5.md`),
-`github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles`. The debuggee side
-must not import any TUI package.
+and Bubble Tea v2 with Lip Gloss v2 and Bubbles v2 (import paths
+`charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`;
+v1 cannot decode `Shift-F11` or the modern key encodings). The exact
+versions depend on the module's Go version and are listed in
+`docs/debugger_notes/S6.md` section 3. The debuggee side must not import
+any TUI package.
 
 Note: the existing `bag3ldebug` build tag (per-instruction stack assertions)
 is unrelated to this feature.
@@ -1195,8 +1199,15 @@ Globals, Registers), **Watch**, **IL Stack**, **Stack**, **Coroutines**,
 **Breakpoints**, **Output** (debuggee stdout/stderr), **Console** (command
 prompt and results). Stack/Coroutines/Breakpoints share a tabbed area;
 Console/Output share another. Predefined layouts: `default`, `il`, `wide`
-(code only + console), `data` (large variables pane). The layout adapts to
-narrow terminals by stacking; below 80×20 only code and console are shown.
+(code only + console), `data` (large variables pane). Every pane title
+shows the pane's number (`1 Source`, `4 Stack  5 Coroutines
+6 Breakpoints`); panes are numbered in reading order of the layout,
+including tabs that are not on top, and keep their numbers while zoomed.
+
+The layout adapts to the terminal size. Below 90 columns the panes stack
+vertically. Narrower than 80 columns or shorter than 20 rows, only code
+and console are shown. Smaller than 30×8 the screen shows `too small: need
+30x8`.
 
 ### 16.2 Panes
 
@@ -1253,6 +1264,11 @@ Two input states, as in vim:
 - **Normal**: keys act on the focused pane and trigger global actions.
 - **Command**: the console prompt has focus; entered with `:` and left with
   `Esc`. `Enter` on an empty prompt repeats the last stepping command.
+  `Enter` runs the line and stays in Command. The terminal cursor sits on
+  the prompt in Command and is hidden in Normal. Function keys keep their
+  global meaning in Command. `/` (search), `e` (edit value), `a` (add
+  watch) and `i` (stdin line) open a one-shot prompt on the console line
+  that returns to Normal on `Enter` or `Esc`.
 
 Global keys (Normal state):
 
@@ -1272,8 +1288,8 @@ Global keys (Normal state):
 | `.` | Jump to the execution point |
 | `Tab`, `Shift-Tab` | Next / previous pane |
 | `Ctrl-w h/j/k/l` | Focus pane in a direction |
-| `1`…`9` | Focus pane by number |
-| `z` | Zoom the focused pane (toggle) |
+| `Ctrl-w 1`…`9` | Focus pane by number (the number is in the pane's title) |
+| `Ctrl-w z` | Zoom the focused pane (toggle) |
 | `F1`, `?` | Help overlay listing the active bindings |
 | `Ctrl-l` | Redraw |
 | `q` | Quit (with confirmation) |
@@ -1288,7 +1304,24 @@ Navigation in any pane:
 | `Ctrl-f`/`Ctrl-b`, `PgDn`/`PgUp` | Page |
 | `gg`, `G`, `NG` | Top, bottom, line `N` |
 | `zz` | Center the cursor line |
-| `/`, `?`, `n`, `N` | Search forward / backward, next / previous |
+| `/`, `n`, `N` | Search forward; next / previous match |
+
+Rules that resolve overlaps between the tables (found by spike S6,
+`docs/debugger_notes/S6.md` section 7.4):
+
+- A leading digit is a count prefix (`12G`, `5j`), which is why focus by
+  number and zoom live under `Ctrl-w`: a bare digit or a bare `z` would
+  collide with counts and with `zz`. There is no chord timeout.
+- `?` is the help overlay only. A backward search is `N` after `/pattern`.
+- While the focused pane has an active search, `n` and `N` move between
+  matches; otherwise `n` steps over and `N` is unbound. `Esc` clears the
+  search, `F10` always steps over, and the status bar shows the active
+  search (`/pattern [2/10]`).
+- The function keys are aliases: every action has a letter key, which is
+  the primary binding, and the help overlay lists both. Terminals and
+  multiplexers claim some keys (`F11` toggles fullscreen in many, `Ctrl-b`
+  is tmux's default prefix), so `PgUp` is the portable page-up.
+- Alt combinations are not bound by default.
 
 Pane-specific:
 
@@ -1301,7 +1334,7 @@ Pane-specific:
 | Variables, Watch, IL Stack | `Enter`, `Space` | Expand / collapse |
 | Variables, Watch, IL Stack | `e` | Edit value |
 | Variables | `W` | Set a data breakpoint on the entry |
-| Variables | `y` | Copy value (OSC 52) |
+| Variables | `y` | Copy value (OSC 52); the status bar says `copied N bytes`, since delivery cannot be confirmed |
 | Watch | `a`, `d` | Add, delete |
 | Stack, Coroutines | `Enter` | Select |
 | Breakpoints | `Enter`, `Space`, `d` | Go to, toggle, delete |
@@ -1309,7 +1342,9 @@ Pane-specific:
 
 Mouse (optional, on by default): click to focus and place the cursor, wheel
 to scroll, click in the gutter to toggle a breakpoint, click a tree arrow
-to expand.
+to expand. A click on a pane title or a tab label focuses that pane or
+brings the tab to the front. The wheel scrolls the pane under the pointer
+without moving focus. Mouse events are ignored while an overlay is open.
 
 All bindings are remappable in `debugger.yaml`; the help overlay is
 generated from the active map.
@@ -1319,14 +1354,23 @@ generated from the active map.
 - The UI never blocks on the network: requests are asynchronous, the panes
   show a pending state, and stale responses (from before a resume) are
   discarded.
-- A stop repaints within one frame of the `stopped` event with at least the
-  location; scopes and stacks fill in as they arrive.
+- A stop repaints within 50 ms of the client receiving the `stopped` event
+  on a local session, with at least the location; scopes and stacks fill
+  in as they arrive.
 - While the program runs the Output pane keeps updating and navigation
   keeps working.
 - Connection loss is shown in the status bar; the client offers reconnect
   (attach mode) and keeps the last known state readable.
 - Colors come from the 16-color palette by default so terminal themes
-  apply; `NO_COLOR` is honored.
+  apply; `NO_COLOR` is honored. With `NO_COLOR` the colors are dropped and
+  the text attributes (bold, dim, reverse, underline) are kept; no state is
+  conveyed by color alone.
+- All text that comes from the debuggee or its files (output, variable
+  names and values, error messages, frame names, source text) is sanitized
+  before display: escape sequences and other control characters are
+  removed, tabs become spaces, invalid UTF-8 becomes U+FFFD. A debuggee
+  must not be able to change the title, move the cursor, switch terminal
+  modes, color the interface or crash it.
 
 ## 17. Line mode
 
@@ -1456,6 +1500,14 @@ measurable regression without the flag (within run-to-run noise).
 - **Watchpoint cost** is per-instruction. If it is too slow in practice,
   the alternative is write barriers in the store opcodes and in
   `List`/`Map` mutation paths, which is faster but touches the hot path.
+- **Terminal renderer and hostile text.** Spike S6 found that a CSI
+  sequence with more than 32 parameters in displayed text panics the
+  renderer of Bubble Tea v2.0.2 with `x/ansi` before v0.11.10, leaving the
+  terminal in the alternate screen. The TUI pins a fixed `x/ansi` and
+  sanitizes all debuggee text (16.4).
+- **Key bindings were verified in a pseudo-terminal only.** S6 had no tmux
+  or terminal emulator available; the per-terminal key table in its report
+  is partly from documentation. E5 must check it in real terminals.
 - **Launched debuggee has no TTY.** A pty-backed launch would fix
   interactive scripts; deferred.
 - **Subcommand names** `debug` / `attach` shadow scripts with those exact
