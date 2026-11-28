@@ -308,7 +308,7 @@ to resolve.
   debug bit both set and clear; coroutine start/exit and exit callbacks
   fire with the right ids and errors.
 
-### - [ ] T1.5 — `OpBreak`
+### - [x] T1.5 — `OpBreak`
 
 - **Deps:** T1.4. **Parallel:** T1.1–T1.3, T1.8.
 - **Spec:** 7.2.

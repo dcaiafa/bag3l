@@ -435,6 +435,15 @@ dance and an unpatched program never checks for breakpoints. The dispatch
 is a `goto` to a label placed before the opcode `switch` (the shape chosen
 by spike S2). `OnBreak` must never return `OpBreak`.
 
+The VM side is `(*Fn).PatchBreak(ip)`, which replaces the whole
+instruction and returns the original, and `(*Fn).RestoreInstr(ip, instr)`.
+Patching an ip that already holds `OpBreak` panics, so several breakpoints
+on one site must share one patch in the engine's table. The `OpBreak` case
+does not check for a debugger: every VM that runs a patched function must
+have one attached. `(*Fn).Instrs()` returns the current bytecode, patches
+included; inside a hook `(*VM).DebugCurrent()` gives the running
+coroutine's function and ip.
+
 Per the repo convention this touches the `OpCode` enum, the interpreter
 loop, and `computeMaxStack` (which must panic on `OpBreak`: patching happens
 after stack bounds are computed, so it can never legitimately see one).
