@@ -7,6 +7,7 @@ require (
 	github.com/antlr/antlr4/runtime/Go/antlr v1.4.10
 	github.com/bmatcuk/doublestar/v4 v4.6.1
 	github.com/fatih/color v1.17.0
+	github.com/google/go-dap v0.12.0
 	github.com/stretchr/testify v1.10.0
 	gopkg.in/yaml.v3 v3.0.1
 )
