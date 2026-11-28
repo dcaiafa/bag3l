@@ -74,7 +74,9 @@
 // the sources, and their text by checksum; the mode; and the run state: not started,
 // running, stopped (why, and which breakpoints were hit), exited (the exit code) or
 // disconnected (the error). The accessors return snapshots, and are safe for
-// concurrent use. It parses no command and renders nothing.
+// concurrent use. Close may be called at any time, from any goroutine: a Reattach that is
+// in progress then fails with ErrSessionClosed, and the connection that it was given
+// stays its caller's. The session parses no command and renders nothing.
 //
 // A stopped event makes the session fetch the coroutines and the stack of the one that
 // stopped, and select that coroutine and its innermost frame of Bag3l code: the native
@@ -82,6 +84,13 @@
 // continued event, or a continue or step that succeeded). The operations that need a
 // stop (Continue, Next, StepIn, StepOut, SelectCoroutine, SelectFrame, Query) fail with
 // a *StateError while it runs, which wraps ErrNotStopped.
+//
+// The breakpoints that a stop hit are those of the list that the event names, by the ids
+// that the debuggee gave them: they are counted, and are in StopInfo.Breakpoints. A
+// breakpoint that was added while the program ran may be hit before the answer that tells
+// the session its id is recorded. The answer finds the stop that the program is in then,
+// counts the hit and adds the breakpoint to the stop, which is told again as a
+// StateChanged.
 //
 // Stale answers. A request about a stop that is answered after the program ran again
 // has ids that are void and data that is out of date, and must never replace newer
@@ -91,7 +100,9 @@
 // in. Query, which a front end uses for its requests about a stop (scopes, variables),
 // returns ErrStale if the generation changed while it ran, and its results are to be
 // dropped. The operations that resume the program change the state when they succeed,
-// unless the events have been taken first.
+// unless the events have been taken first. Start is one of them, and does not mark as
+// running a debuggee that Reattach has attached while it worked: that one has not been
+// started.
 //
 // Notifications. A front end takes the changes from a Subscription, whose channel gets
 // a typed Notification for each, in order. The session never waits for a subscriber, and
@@ -102,6 +113,14 @@
 // Breakpoints. The list is the session's, with ids of its own that do not change: the
 // source breakpoints are sent a file at a time, the function and the instruction
 // breakpoints as one set each, and what the debuggee made of each (bound or not, where,
-// the message) is kept with it. Because the list is complete, Reattach can send it to
-// another debuggee, which is what a restart or a reconnection does.
+// the message) is kept with it. A file is known by the path that the compiler recorded,
+// which the session finds from the name it is given the way the debuggee does
+// (internal/debugger/filematch), so that every spelling of a file is one set, and one
+// does not replace what another sent. Because the list is complete, Reattach can send it
+// to another debuggee, which is what a restart or a reconnection does. A debuggee keeps
+// its breakpoints when the connection is lost, so it is also told what the list has not
+// any more: the session remembers the sets that it sent, and Reattach sends each of them,
+// empty if that is what the list says, and the function and the instruction sets always.
+// A set whose request failed, or was ended by its context, may or may not have reached
+// the debuggee, and is sent again with the next edit.
 package client

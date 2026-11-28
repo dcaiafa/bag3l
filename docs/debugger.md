@@ -114,6 +114,7 @@ client could not use.
 | `internal/debugger` | The engine: breakpoint table, stepping state machine, stop/resume protocol, variable handles, watchpoints, eval. No network or DAP types. |
 | `internal/debugger/dapserver` | Listener, authentication, DAP request/response/event mapping onto the engine. |
 | `internal/debugger/dapwire` | Shared by `dapserver` and `client`: size-bounded `Content-Length` framing, the `bag3l/*` message types, the go-dap codec extended with them, helpers that stamp and address messages. |
+| `internal/debugger/filematch` | Shared by the engine's program index and `client`: which file of the program a name stands for (spec 9.1: exact, the same path written differently, or a suffix on whole path components). Imports nothing of the debugger. |
 | `internal/debugger/client` | DAP client and the session model shared by both front ends. |
 | `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent. |
 | `internal/debugger/tui` | Bubble Tea front end. |

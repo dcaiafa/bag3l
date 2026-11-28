@@ -19,6 +19,9 @@ type Notification interface{ notification() }
 type (
 	// StateChanged: the run state changed. What the last stop showed (the selection, the
 	// stack, the states of the coroutines) is gone from the one that leaves StateStopped.
+	// A StateChanged for the state that the session is in already is a stop that has more
+	// Breakpoints: the debuggee named a breakpoint that was added while the program ran,
+	// and the stop outran the answer that gave its id.
 	StateChanged struct{ State RunState }
 
 	// Stopped: the program stopped, and the session has fetched what the stop shows: the

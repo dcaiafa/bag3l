@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 
+	"github.com/dcaiafa/bag3l/internal/debugger/filematch"
 	"github.com/google/go-dap"
 )
 
@@ -21,6 +21,11 @@ import (
 // one, and the ids that it gives come and go. The ids of the list are the session's,
 // and are never reused. Because the list says all of it, it can be sent to another
 // debuggee (Reattach).
+//
+// The debuggee keeps its breakpoints when a connection is lost, and a request may be
+// lost, or ended by its context, after it was sent. So the session also keeps the sets
+// that it has sent, and the ones whose request failed, and sends those again, empty as
+// they may be now: a breakpoint that the list does not have is not left on the debuggee.
 
 // BreakpointKind is the kind of a breakpoint. The error and data breakpoints are not
 // in the list yet.
@@ -35,7 +40,11 @@ const (
 
 // Location is where the debuggee bound a breakpoint.
 type Location struct {
-	File    string // The recorded path, and the line and column of the client's (spec 13.3).
+	// File is the path of the source in the debuggee's answer: the recorded path, for a
+	// function or an instruction breakpoint. A source breakpoint is answered with the
+	// source that it was sent for, which is its File, the recorded path of its file (see
+	// AddSourceBreakpoint). Line and Column are the client's (spec 13.3).
+	File    string
 	Line    int
 	Column  int
 	Address string // That of the first instruction.
@@ -47,9 +56,10 @@ type Breakpoint struct {
 	Kind    BreakpointKind
 	Enabled bool
 
-	// What was asked for: the File (as the compiler recorded it), Line and Column of a
-	// source breakpoint (Column 0 is none), the Function name of a function breakpoint,
-	// or the Address of an instruction breakpoint.
+	// What was asked for: the File, Line and Column of a source breakpoint (Column 0 is
+	// none), the Function name of a function breakpoint, or the Address of an
+	// instruction breakpoint. File is the path that the compiler recorded, if the name
+	// that was given stands for one file of the program (see AddSourceBreakpoint).
 	File     string
 	Line     int
 	Column   int
@@ -110,6 +120,21 @@ func (s *Session) enabledGroupsLocked() []bpGroup {
 	return groups
 }
 
+// reattachGroupsLocked lists the sets that a new debuggee is sent, in the order they
+// go: first the ones that the list has nothing in, which are sent empty (the sets that
+// were sent before, and the function and instruction sets, which are always sent), and
+// then the ones that have an enabled breakpoint. s.mu and s.bpMu must be held.
+func (s *Session) reattachGroupsLocked() []bpGroup {
+	enabled := s.enabledGroupsLocked()
+	var groups []bpGroup
+	for _, g := range slices.Concat(s.sent, []bpGroup{{kind: FunctionBreakpoint}, {kind: InstructionBreakpoint}}) {
+		if !slices.Contains(enabled, g) {
+			groups = addGroup(groups, g)
+		}
+	}
+	return slices.Concat(groups, enabled)
+}
+
 // Breakpoints returns the breakpoint list, by id.
 func (s *Session) Breakpoints() []Breakpoint {
 	s.mu.Lock()
@@ -118,10 +143,15 @@ func (s *Session) Breakpoints() []Breakpoint {
 }
 
 // AddSourceBreakpoint adds an enabled source breakpoint, and sends the set of its file
-// (spec 9.1). file is a path of the program, or one that ends with a unique one as a
-// suffix, as the debuggee takes it: spellings of one file are one file to the list too.
-// The column is the client's (from 1, in UTF-16 units), and 0 is the first statement of
-// the line.
+// (spec 9.1). file is a name for one of the files of the program, and the debuggee
+// takes it as filematch says: the path that the compiler recorded, the same path
+// written differently (./main.b3, backslashes), or one that ends with it or that it
+// ends with, on whole components (a.b3 for dep/a.b3). The list does too, so that every
+// spelling of a file is one set, which is sent under the recorded path: that is the
+// File of the breakpoint. A name that stands for no file of the program, or for more
+// than one, is kept, cleaned, and the debuggee lists the breakpoint unverified and
+// says why. The column is the client's (from 1, in UTF-16 units), and 0 is the first
+// statement of the line.
 //
 // The operations on the breakpoints work in every state of the program. A breakpoint
 // that the debuggee cannot bind is listed unverified, with its message, and is no
@@ -239,9 +269,11 @@ func (s *Session) indexes(ids []int) ([]int, error) {
 }
 
 // edit changes the list with change, which is called with s.mu held and returns the
-// sets that it touched, and then sends those. All of it is one operation: no other
-// change of the list, and no other sending, is made meanwhile, so the debuggee ends up
-// with what the list says.
+// sets that it touched, and then sends those, after the sets that an earlier request
+// left in doubt (see sync), unless the connection has ended: asking it again would only
+// fail again, and Reattach sends them. All of it is one operation: no other change of the
+// list, and no other sending, is made meanwhile, so the debuggee ends up with what the
+// list says.
 func (s *Session) edit(ctx context.Context, change func() ([]bpGroup, error)) error {
 	s.bpMu.Lock()
 	defer s.bpMu.Unlock()
@@ -255,7 +287,21 @@ func (s *Session) edit(ctx context.Context, change func() ([]bpGroup, error)) er
 	if err != nil {
 		return err
 	}
+	if conn.Err() == nil {
+		groups = s.withFailed(groups)
+	}
 	return s.syncAll(ctx, conn, groups)
+}
+
+// withFailed returns the sets that an edit sends: the ones that an earlier request left
+// in doubt, which it sends again first, and then the ones that it touched. s.bpMu must
+// be held.
+func (s *Session) withFailed(touched []bpGroup) []bpGroup {
+	groups := slices.Clone(s.failed)
+	for _, g := range touched {
+		groups = addGroup(groups, g)
+	}
+	return groups
 }
 
 // syncAll sends each of the sets, and returns the errors of those that failed.
@@ -268,7 +314,11 @@ func (s *Session) syncAll(ctx context.Context, conn *Conn, groups []bpGroup) err
 }
 
 // sync sends the enabled breakpoints of one set, which replaces what the debuggee had
-// in it, and records the answers. s.bpMu must be held.
+// in it, and records the answers. It also records that the set was sent, for Reattach,
+// and whether the request failed or was ended by its context: it may or may not have
+// reached the debuggee, which has what it had in the set, or what was sent, and the
+// next edit sends the set again. A stop that the answers name is found (addLateHits).
+// s.bpMu must be held.
 func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 	s.mu.Lock()
 	var asked []Breakpoint
@@ -302,6 +352,13 @@ func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 		answers, err = conn.SetInstructionBreakpoints(ctx, reqs)
 	}
 
+	s.sent = addGroup(s.sent, g)
+	s.failed = slices.DeleteFunc(s.failed, func(x bpGroup) bool { return x == g })
+	if err != nil {
+		s.failed = append(s.failed, g)
+	}
+
+	s.holdApply()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, b := range asked {
@@ -317,32 +374,35 @@ func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 			s.bps[j].answer(a)
 		}
 	}
+	s.addLateHits()
 	s.notify(BreakpointsChanged{})
 	return err
 }
 
-// fileKey returns the recorded path of the file that name stands for, which is the key
-// of its set: name itself, or the only recorded path that ends with name or that name
-// ends with (spec 9.1). Any other name is returned as it is: the debuggee says what it
-// makes of it.
+// fileKey returns the key of the set of the file that name stands for: the path that
+// the compiler recorded for it, if it is one file of the program, found as the debuggee
+// finds it (filematch has the rules, which are the engine's). The spellings of a file
+// have one key, so they are one set, and no set replaces what another has sent for the
+// same file. A name that stands for no file, or for more than one, is returned cleaned:
+// the debuggee says what it makes of it.
 func (s *Session) fileKey(name string) string {
-	name = path.Clean(name)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	found, matches := "", 0
-	for _, src := range s.sources {
-		if src.Path == name {
-			return name
-		}
-		if strings.HasSuffix(src.Path, "/"+name) || strings.HasSuffix(name, "/"+src.Path) {
-			found = src.Path
-			matches++
-		}
+	files := s.files
+	s.mu.Unlock()
+	matches := files.Match(name)
+	if len(matches) == 1 {
+		return matches[0]
 	}
-	if matches == 1 {
-		return found
+	return path.Clean(name)
+}
+
+// fileSet returns the set of the files of the program that the sources list.
+func fileSet(sources []dap.Source) *filematch.Set {
+	paths := make([]string, len(sources))
+	for i, src := range sources {
+		paths[i] = src.Path
 	}
-	return name
+	return filematch.NewSet(paths)
 }
 
 // AddWatch adds a watch expression (the display command). The session only keeps
