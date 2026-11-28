@@ -374,7 +374,10 @@ type Engine struct {
 	exitFinished chan struct{}
 	done         chan struct{}
 
-	stmts stmtStarts
+	// index is the program index: where every source position, function name and
+	// address of the program lives in its bytecode. It is built by New, never
+	// changes, and is safe to read from any goroutine.
+	index *ProgramIndex
 }
 
 // New creates the engine for cfg.VM and attaches it, with cfg.VM.SetDebugger. It
@@ -400,6 +403,7 @@ func New(cfg Config) (*Engine, error) {
 		evWake:       make(chan struct{}, 1),
 		exitFinished: make(chan struct{}),
 		done:         make(chan struct{}),
+		index:        NewProgramIndex(cfg.Program),
 	}
 	e.cond = sync.NewCond(&e.mu)
 	if e.logf == nil {
@@ -412,6 +416,20 @@ func New(cfg Config) (*Engine, error) {
 // Program returns the program the engine was created for.
 func (e *Engine) Program() *vm.Program {
 	return e.prog
+}
+
+// Index returns the index of the program the engine was created for. It is
+// immutable and safe for concurrent use.
+func (e *Engine) Index() *ProgramIndex {
+	return e.index
+}
+
+// isStmtStart reports whether the instruction at ip of fn is the first of a
+// statement. A function that is not part of the program (the code of a debugger
+// evaluation) has no statement starts.
+func (e *Engine) isStmtStart(fn *vm.Fn, ip int) bool {
+	loc, ok := e.index.LocationOf(fn, ip)
+	return ok && loc.Stmt
 }
 
 // State returns the state of the engine. It can be called at any time, and it

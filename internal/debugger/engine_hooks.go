@@ -37,7 +37,7 @@ func (e *Engine) OnTrap(m *vm.VM) {
 	}
 
 	fn, ip := m.DebugCurrent()
-	atEntry := e.entryPending && e.stmts.isStart(fn, ip)
+	atEntry := e.entryPending && e.isStmtStart(fn, ip)
 
 	switch {
 	case atEntry:
