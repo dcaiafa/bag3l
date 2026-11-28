@@ -840,6 +840,9 @@ Details fixed by the implementation (`internal/debugger/values*.go`,
 - A truncated string shows its first 200 characters and the total length,
   and has one child, `full`, with the whole text. Collection previews show
   at most five elements; nested collections appear as `list(n)` / `map(n)`.
+  So does the collection that an error in a preview (an element, a value or a
+  key) was thrown with, since the two can hold each other; an error on its own
+  shows that collection's preview as its message.
 - The renderer never calls a collection's own `String()`: a list that
   contains itself overflows the Go stack there (a bug that predates the
   debugger; `print` of such a list crashes the process).
@@ -853,7 +856,8 @@ Bag3l expression evaluated in the frame's scope:
 
 - locals, parameters, captures (through the box when lifted), globals;
 - list elements and map entries (via `SetIndex`, so the type's own rules
-  apply: strings are immutable, list indices must be in range);
+  apply: strings are immutable, list indices must be in range; an entry whose
+  key is NaN is refused, since no lookup finds that key);
 - IL Stack slots (IL mode; writes the raw slot, refused for slots holding a
   box).
 

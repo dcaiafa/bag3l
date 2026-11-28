@@ -24,7 +24,8 @@ var (
 	// ErrNotAssignable is returned by SetChild when the value cannot be stored where
 	// it was asked: the type of the container refused it (SetIndex's own error,
 	// such as a list index that is out of range or a string, which is immutable, is
-	// wrapped, and errors.Is and errors.As find it).
+	// wrapped, and errors.Is and errors.As find it), or the place cannot be assigned
+	// through SetIndex (an entry of a map whose key is NaN, which no lookup finds).
 	ErrNotAssignable = errors.New("debugger: the value cannot be assigned there")
 )
 
@@ -304,7 +305,9 @@ func (e *Engine) newVariable(parent Handle, ordinal int, name string, v vm.Value
 // What is refused: a register, a capture of a closure that is a value, a field of
 // an error and an entry of its stack, and the full text of a string, with
 // ErrReadOnly; a value that the container's SetIndex refuses, with ErrNotAssignable
-// wrapping its error; a name that the handle has no child of, with ErrNoSuchChild;
+// wrapping its error, and an entry of a map whose key is NaN, which SetIndex would
+// not find and would add another entry for, with ErrNotAssignable too; a name that
+// the handle has no child of, with ErrNoSuchChild;
 // a handle that is stale or is not one, as Children does. Functions, imports and
 // constants are not variables of any scope, so there is nothing of them to refuse.
 // The write is seen by the program when it runs again.

@@ -2,6 +2,7 @@ package debugger
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -287,6 +288,8 @@ func (e *Engine) setListChild(h Handle, entry handleEntry, name string, value vm
 // setMapChild assigns an entry of a map through SetIndex. The entry is the first
 // that has the name: two keys that are written the same (two different lists of
 // one length and contents, say) cannot be told apart, and the first is addressed.
+// An entry whose key is NaN is refused: the key is not equal to itself, so SetIndex
+// would not find the entry, and would add another one.
 func (e *Engine) setMapChild(h Handle, entry handleEntry, name string, value vm.Value, f ValueFormat) (Variable, error) {
 	m := entry.Value.(*vm.Map)
 	var key vm.Value
@@ -302,6 +305,10 @@ func (e *Engine) setMapChild(h Handle, entry handleEntry, name string, value vm.
 	})
 	if ordinal < 0 {
 		return Variable{}, fmt.Errorf("%w: %q", ErrNoSuchChild, name)
+	}
+	flt, isFloat := key.(vm.Float)
+	if isFloat && math.IsNaN(flt.Float64()) {
+		return Variable{}, fmt.Errorf("%w: the key is NaN, which no lookup finds", ErrNotAssignable)
 	}
 
 	err := m.SetIndex(key, value)
