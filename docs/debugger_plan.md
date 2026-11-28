@@ -407,7 +407,7 @@ The engine has no network and no DAP types. Its API is Go calls plus an
 event channel/callback. All engine tests compile snippets with
 `internal/btesting` and drive the engine in-process.
 
-### - [ ] T2.1 — Engine core: stop, resume, safepoints
+### - [x] T2.1 — Engine core: stop, resume, safepoints
 
 - **Deps:** T1.4, T1.7, T1.8. **Parallel:** T2.2, T4.2.
 - **Spec:** 7.5, 8 (pause, entry, exit rows and bullets), 14 is not needed.

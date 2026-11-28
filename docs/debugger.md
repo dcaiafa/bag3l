@@ -554,9 +554,17 @@ debugger exploits that.
   and await an evaluation before resuming.
 
 The exact invariants are in `docs/debugger_notes/S1.md` section 3. A hold
-taken before `Run` starts does not delay the first fiber: the pre-start
-gate is a trap at the first instruction, which also guarantees `Run` is
-live whenever the world is stopped.
+taken before `Run` starts does not delay the first fiber, so the pre-start
+gate is the main coroutine's `OnCoroutineStart` hook: the engine parks
+there, before the first instruction and with `Run` live, and takes the
+hold from inside the hook. The engine reaches the scheduler through
+`VM.DebugHold` / `VM.DebugRelease`.
+
+The engine (`internal/debugger`, whose package documentation is the
+reference for its states, stop protocol and locking) runs every function
+that touches the stopped program on the goroutine that owns the stop: the
+parked fiber's own goroutine, or the engine's watcher goroutine when the
+world is idle.
 
 **The world is stopped** when the scheduler is held and either the active
 fiber is parked inside a debugger hook, or no fiber is active (every
@@ -576,6 +584,11 @@ Consequences to document for users:
   Wall-clock timeouts can therefore expire during a stop.
 - A pause requested while every coroutine is blocked takes effect
   immediately; the reported coroutine is blocked inside a native frame.
+- A pause (or a breakpoint change, which needs a safepoint) cannot take
+  effect while the running coroutine is inside a long native call that
+  does not block through the scheduler: it waits for the call to return.
+- Terminating the debuggee injects an error that is not catchable, so a
+  `try` in the program cannot swallow it.
 - Resume order: after a stop in a hook the parked coroutine continues
   first; after an idle stop, coroutines continue in the order their
   blocking operations completed.
