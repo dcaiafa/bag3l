@@ -178,6 +178,8 @@ The reference for every API below is its doc comments, not this plan.
 | Command executor | `internal/debugger/cmds` | `New(Config{Session, Launch})`, `Execute(ctx, *cmdlang.Command) (Result, error)`, `ExecuteConfirmed`, `Resolve(ctx, cmdlang.Location) (Target, error)`, `SetView` / `ClearView` / `Current`; result types with `Kind()` and json tags in `result.go`; `*cmds.Error`, `ErrNotAvailableYet`, `ErrLaunchOnly`; the `Launch` interface (`Restart`, `Signal`, `Stdin`) in `launch.go`. `doc.go` is the reference, and lists the choices made where spec 15 is silent. Test harness in `harness_test.go`. |
 | Line mode | `internal/debugger/linemode` | `New(Config{Session, Executor, In, Out, InputIsTerminal, OutputIsTerminal, Prompt, Interrupts})`, `AwaitStop`, `Run(ctx) (End, error)`, `RunScript(ctx, name, text)`, `DebuggeeOutput(category, text)`, `Sanitize`, `*ScriptError`. Text rendering in `render.go` behind an unexported renderer interface. `doc.go` lists the choices made where spec 17 is silent. Golden transcript in `testdata/transcript.golden` (`-update`). |
 | `bag3l attach` | `cmd/bag3l/attach.go`, `attach_test.go` | The subcommand, dispatched at the top of `main()`. Exit status 2 for a start-up failure, 1 for an error of the run. |
+| Launch | `internal/debugger/launch` | `Start(ctx, Config{Args, Executable, StdinFile, StopOnEntry, Output})` gives a `*Launcher`: `Session()`, `Exit()`, `Close()`, and `cmds.Launch` (`Restart`, `Signal`, `Stdin`); `Exit{Code, Signal, Killed}`, `*ExitError`. `doc.go` is the reference. |
+| `bag3l debug` | `cmd/bag3l/debugcmd.go`, `linesession.go`, `debugcmd_test.go` | The subcommand. `linesession.go` holds what `attach` and `debug` share: `addLineModeFlags`, `newLineSession`. `debugStatus` is the one place of the exit status (documented on `runDebugCommand`). |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -438,6 +440,32 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
 - **From T4.3c, for T7.** `cmds` has no exported way to make a `Stop`
   from a `Stopped` notification (line mode runs `frame` for it).
   `linemode.Sanitize` can move to a leaf package.
+- **From T4.4, for T4.5.** Add `--exec` / `-x`, `--init`, `--json` in
+  `addLineModeFlags` (both subcommands get them); `newLineSession` is
+  where a renderer is chosen; run scripts in `runDebugCommand` around
+  `sess.Start` / `AwaitStop`; add status 3 in `debugStatus`. Today the
+  end of the input kills a live program and exits 0. The debuggee's
+  output arrives on pipes, so its order against stops is not
+  guaranteed: a golden transcript must not depend on it.
+- **From T4.4, decided where the spec is silent** (in `launch/doc.go`
+  and on `runDebugCommand`). Launch does not ask for `forwardOutput`
+  (the pipes carry everything). The directory is the first of
+  `$XDG_RUNTIME_DIR`, the OS temp dir and `/tmp` that is short enough
+  for a socket path. `Pdeathsig` on Linux only; other Unix has only the
+  stdin pipe; Windows is `ErrUnsupported`. A debugger killed with
+  SIGKILL leaves its directory. Exit status: the program's code if it
+  ended; 0 if the debugger ended a live program; 2 for a debuggee that
+  ended before attach (a compile error); 128+n for a signal to the
+  debugger.
+- **From T4.4, open.** `quit` and `kill` make the debuggee print the
+  VM's report ("terminated by the debugger" and a stack) on stderr, and
+  whether "Program exited" shows after `quit` is a race. A `continue`
+  of a program that waits on stdin blocks the line-mode loop until
+  Ctrl-C (send `stdin` first); the TUI does not have that limit.
+  "Error: continue: context canceled" is printed when SIGTERM ends a
+  waiting command. A compile error is printed twice by `bag3l` itself.
+  E7's grep will find `os.Getenv("XDG_RUNTIME_DIR")` in
+  `launch/privatedir.go`.
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1131,7 +1159,7 @@ event channel/callback. All engine tests compile snippets with
   - [x] **T4.3c — line mode and `bag3l attach`.** `linemode` and the
     `attach` subcommand; the transcript test.
 
-### - [ ] T4.4 — Launch mode: `bag3l debug`
+### - [x] T4.4 — Launch mode: `bag3l debug`
 
 - **Deps:** T4.3. **Parallel:** none.
 - **Spec:** 4 ("Launch"), 14 (launch-mode extras, after exit).
