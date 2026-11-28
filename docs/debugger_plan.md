@@ -351,6 +351,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   what `thread` events said since the last stop. After the program
   exits the state stays `Exited` and a `Disconnected` notification
   still follows. Watches are stored, not evaluated (T5.4).
+- **From the review of the client (fourth session).** One fresh agent
+  read `internal/debugger/client` line by line after T4.1b; its five
+  findings were fixed before T4.3a started (stale sets after
+  `Reattach`, two spellings of one file, `Close` during `Reattach`, a
+  hit missed when the stop outruns the answer to the set, `Start`
+  during `Reattach`). What follows from the fixes: the file matching of
+  the engine's `ResolveFile` now lives in the leaf package
+  `internal/debugger/filematch` (`NewSet`, `Set.Match`), shared by the
+  engine and the client; a stop can be published a second time as
+  `StateChanged` with more `Breakpoints` (a late hit); `Reattach` can
+  return `ErrSessionClosed` and then the conn stays the caller's to
+  close; `Start` returns nil and leaves `NotStarted` if a `Reattach`
+  intervened. Left open: `Reattach` to a program whose recorded paths
+  differ does not re-key the entries of the list (T4.4 `restart` runs
+  the same program, so it does not meet this).
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
