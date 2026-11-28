@@ -173,6 +173,7 @@ The reference for every API below is its doc comments, not this plan.
 | CLI wiring | `cmd/bag3l/debug.go` | `addDebugFlags`, `debugFlags.Validate`, `runDebugged(debugConfig)`: engine, sink and server are created there and only with `--debug-listen`. Handler groups register at the boxed comment in `runDebugged`. Subprocess tests in `debug_test.go` (binary built once in `TestMain`). |
 | DAP code requests | `internal/debugger/dapserver/code*.go`, `dapwire/code_messages.go` | `RegisterCode(srv, eng)`: `breakpointLocations`, `disassemble`, `source`, `loadedSources`, the four `bag3l/*` requests (`dapwire.CmdCoroutines` / `CmdFunctions` / `CmdFunctionAt` / `CmdPackages` and their types). `sourceTable` with `codeGroup.sourceOf` / `resolve` maps a `dap.Source` to a file and back. `NewOutputForwarder(srv)` with `WrapStdout` / `WrapStderr`; `libio.SetStderr`, `vm.SetErrLogger`. |
 | DAP execution requests | `internal/debugger/dapserver/exec*.go` | `RegisterExecution(srv, eng)`: the breakpoint, `threads`, `stackTrace`, `scopes`, `variables`, `setVariable` (literals), `continue`, step and `pause` handlers; the detach hook that clears breakpoints. `Server.OnEngineEvent(f)` lets a group observe engine events. `engineCall` / `engineDo` run an engine call that gives up when the request's context is done. `sourceLines.For(sess.Client())` converts lines and columns (the one conversion for the package); `sourceTable` (`Describe`, `PathOf`, `Text`, `codeGroup.resolve`) is the one source table. Test harness `startExec` in `exec_test.go`. |
+| Client connection | `internal/debugger/client` (`conn.go`, `connect.go`, `requests*.go`, `errors.go`) | `Connect(ctx, Config)` gives an attached `*Conn`: `Call`, one typed method per request the server registers, `Events()`, `Done()`, `Err()`, `Close`, `Detach`, `Terminate`, `Capabilities`. Errors: `ErrClosed`, `ErrConnectionLost`, `ErrBusy`, `ErrAuthFailed`, `ErrNotStopped`, `ErrNotStarted`, `ErrExited`, `*RequestError`, `*VersionError`. `doc.go` is the reference. Test harness in `harness_test.go`. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -318,6 +319,19 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   before display (spec 16.4).
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
+- **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
+  returns after `initialized` and the version check, with the program
+  not started: set breakpoints, then call `ConfigurationDone`. The
+  consumer must drain `Events()` (in its own goroutine) or `Close`; the
+  queue holds 65,536 events and overflow ends the connection as lost.
+  After a loss the queued events are still delivered, then the channel
+  closes. An end after `Close`, `Detach` or a `terminated` event is
+  `ErrClosed`; anything else wraps `ErrConnectionLost`. `Terminate`
+  leaves the connection open until the debuggee closes it. A cancelled
+  request is not cancelled in the debuggee (no DAP `cancel`). To order
+  a response against events compare `Seq`: both grow in wire order. A
+  filler line of `Disassemble` has `Instruction == "invalid"`.
+  `Config.Dial` is the seam for an in-memory transport in tests.
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -956,7 +970,7 @@ event channel/callback. All engine tests compile snippets with
   resume are dropped, connection loss is reported.
 - **Split (fourth session, for size).** Each part goes through the whole
   per-task loop, in order:
-  - [ ] **T4.1a — connection.** `client.Conn`: dial (tcp / unix), the
+  - [x] **T4.1a — connection.** `client.Conn`: dial (tcp / unix), the
     authentication and attach handshake of spec 13.1, request / response
     correlation with contexts, the event stream, `busy` retried with
     jitter, the protocol-version check through `bag3l/status`, typed
