@@ -107,7 +107,7 @@ every spike and task; the task texts were not).
   `make test` (both passes), and `go test -race ./internal/debugger/...
   ./internal/vm/ ./internal/fiber/ ./tests/`.
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
-  (unbuffered signal channel, issue #40). It predates this work. Judge vet
+  (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
 - Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1, T4.2, T5.1, T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
@@ -115,9 +115,16 @@ every spike and task; the task texts were not).
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
   `coroutines.go` in full; `step_ret.go` and the tests not), not by an
   independent reviewer.
-- Ready to start (dependencies merged): T3.2, T3.3, T3.4, T5.3, T6.4.
-  Next after those: T6.3 (needs T5.3), T5.4 (needs T5.3 and T4.3), T4.1
-  (needs T3.3, T3.4). Review the DAP server (T3.1) before phase 3.
+- Third session: reviewed the DAP server independently and fixed what
+  the review confirmed, then T3.2, T3.3, T3.4 and E2. **Phase 3 is
+  complete.** E2's bar is met (`docs/debugger_notes/E2.md`). T3.2, T3.3
+  and T3.4 were read by the tech lead in part (the wiring, the shared
+  helpers, the output forwarder; not every handler, not the tests) and
+  exercised by E2 against the built binary, not reviewed line by line by
+  an independent agent.
+- Ready to start (dependencies merged): T4.1, T5.3, T6.4. Next after
+  those: T4.3 (needs T4.1), T6.3 (needs T5.3), T5.4 (needs T5.3 and
+  T4.3).
 
 ### Decisions the user made during the run
 
@@ -311,6 +318,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   before display (spec 16.4).
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
+- **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
+  larger than `MaxChildren` (10,000) was honored and could allocate
+  gigabytes (`pageRange` now caps every page); more than 10,000
+  breakpoints in one request are refused. Open, for the user: finding F3,
+  attach denial by an idle unauthenticated peer (accepted for now and
+  written into spec 5; a redesign only if non-loopback use beyond a
+  trusted network is wanted). Open, small: SIGINT / SIGTERM do not end
+  the process while a long safepoint function runs (now bounded by the
+  breakpoint cap); informational items I1-I9 (no minimum token length,
+  owner of the token file and of the socket's directory not checked, no
+  TLS). **T4.1:** the client must treat a `busy` error as transient and
+  retry with jitter. **T5.4:** `evaluate`, `completions` and
+  expression-valued `setVariable` were not in E2's scope: audit the sizes
+  and times a client controls there when it lands (E7 reruns the
+  listener checks only).
 - **E2.** The server already has fuzz tests for framing, pre-auth and the
   attached read loop, and the decisions in spec 5 "Details fixed by the
   implementation". It was merged on the strength of its tests and report,
@@ -897,7 +919,7 @@ event channel/callback. All engine tests compile snippets with
   request; `print` output arrives as `output` events and still reaches the
   real stdout.
 
-### - [ ] E2 — Security evaluation
+### - [x] E2 — Security evaluation
 
 - **Deps:** T3.1–T3.4.
 - **Spec:** 1 (second goal), 4, 5.
