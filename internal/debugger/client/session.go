@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/dcaiafa/bag3l/internal/debugger/filematch"
 	"github.com/google/go-dap"
 )
 
@@ -36,8 +37,10 @@ type Session struct {
 
 	// bpMu is held for the whole of an operation that changes the breakpoint list and
 	// sends it, so that the debuggee gets the sets in the order the list had them. It
-	// is taken before mu, never after.
-	bpMu sync.Mutex
+	// is taken before mu, never after. It guards sent and failed too.
+	bpMu   sync.Mutex
+	sent   []bpGroup // The sets that were ever sent, or that a request was made for.
+	failed []bpGroup // The sets whose last request failed: what the debuggee has in them is not known.
 
 	// mu guards the fields below, and is held for every notification.
 	mu         sync.Mutex
@@ -50,7 +53,9 @@ type Session struct {
 	selection  Selection
 	chosen     bool // The user selected in this stop: fetching the stop leaves the selection alone.
 	stack      Stack
+	stopIDs    []int // The ids that the debuggee gave the breakpoints that the stop hit (hitBreakpointIds).
 	sources    []dap.Source
+	files      *filematch.Set    // The paths of sources, to find the file that a name stands for.
 	texts      map[string]string // The text of the sources, by SHA-256.
 	bps        []Breakpoint
 	nextBP     int
@@ -81,6 +86,7 @@ func NewSession(ctx context.Context, cfg SessionConfig) (*Session, error) {
 		gen:       1,
 		mode:      cfg.Mode,
 		sources:   sources,
+		files:     fileSet(sources),
 		texts:     make(map[string]string),
 		nextBP:    1,
 		nextWatch: 1,
@@ -114,11 +120,19 @@ func (s *Session) Close() error {
 // Reattach makes conn, a new attached connection, the session's: for a restart, or a
 // reconnection. The connection that the session had is closed, the program is not
 // started, what the last stop showed is gone, and the breakpoints are sent to the new
-// debuggee. The watch expressions, the mode, the sources fetched and the subscriptions
+// debuggee: the sets that have a breakpoint, and also every set that the session has
+// sent before, empty if the list has nothing for it now, and the function and the
+// instruction sets, always. A debuggee that kept its state, as one does when the
+// connection is lost, still has the breakpoints that were deleted since, and has to be
+// told. The watch expressions, the mode, the sources fetched and the subscriptions
 // stay. The caller calls Start next, as after NewSession. The breakpoints that cannot
 // be sent are listed unverified, with the error as the message, and the errors are
-// returned (the session is attached all the same). If the sources cannot be listed
-// the session stays disconnected, and conn is the caller's.
+// returned (the session is attached all the same).
+//
+// If the sources cannot be listed the session stays disconnected, and conn is the
+// caller's. So it is if Close is called while they are listed: the session is not
+// revived, the error is ErrSessionClosed, and conn is not closed, by Close or by
+// Reattach.
 func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 	s.bpMu.Lock()
 	defer s.bpMu.Unlock()
@@ -136,7 +150,14 @@ func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 		return fmt.Errorf("client: listing the sources: %w", err)
 	}
 	s.mu.Lock()
-	s.conn, s.sources, s.coroutines = conn, sources, nil
+	if s.closed {
+		// Close ran while the sources were listed: it has closed the connection that the
+		// session had, and is waiting for its goroutine, or has returned. Nothing may start
+		// one now, or take conn, which nothing would close.
+		s.mu.Unlock()
+		return ErrSessionClosed
+	}
+	s.conn, s.sources, s.files, s.coroutines = conn, sources, fileSet(sources), nil
 	s.gen++
 	s.leaveStop()
 	for i := range s.bps {
@@ -144,7 +165,7 @@ func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 	}
 	s.setState(RunState{Kind: StateNotStarted})
 	s.notify(BreakpointsChanged{})
-	groups := s.enabledGroupsLocked()
+	groups := s.reattachGroupsLocked()
 	s.wg.Go(func() { s.run(conn) })
 	s.mu.Unlock()
 	return s.syncAll(ctx, conn, groups)
@@ -153,7 +174,9 @@ func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 // Start ends the configuration (spec 13.1): the debuggee starts the program, if it was
 // waiting, and tells the state it is in. The program is running when Start returns,
 // unless the events that follow have taken it to a stop or to its exit already (the
-// debuggee of a client that attached again may be in either).
+// debuggee of a client that attached again may be in either), or unless Reattach made
+// the session another debuggee's meanwhile: that one has not been started, and the
+// state is that of a session that has not.
 func (s *Session) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.state.Kind != StateNotStarted {
@@ -161,19 +184,18 @@ func (s *Session) Start(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	conn := s.conn
+	conn, gen := s.conn, s.gen
 	s.mu.Unlock()
 
 	err := conn.ConfigurationDone(ctx)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.state.Kind == StateNotStarted {
+	// Whatever changed the state or the connection since made a new generation.
+	s.applyIfCurrent(gen, func() {
 		s.gen++
 		s.setState(RunState{Kind: StateRunning})
-	}
+	})
 	return nil
 }
 
@@ -311,13 +333,11 @@ func (s *Session) current(gen uint64) bool {
 // whose generation gen is, and says whether it did. It is the rule that keeps a stale
 // answer out of the model. Everything that ends a stop (a resume, a new stop, the
 // exit, the end of the connection) makes a new generation, so what was asked of one
-// stop and is answered in a later state is dropped.
+// stop and is answered in a later state is dropped. So does Reattach, which makes the
+// session another debuggee's: the answer to a Start that began with the old one is
+// dropped as well.
 func (s *Session) applyIfCurrent(gen uint64, apply func()) bool {
-	h := s.hold.Swap(nil)
-	if h != nil {
-		close(h.reached)
-		<-h.release
-	}
+	s.holdApply()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.gen != gen {

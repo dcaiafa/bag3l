@@ -4,10 +4,13 @@ import (
 	"context"
 	"net"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
@@ -28,6 +31,16 @@ func main() {
 		return v * 10
 	}) | print
 	dbg.block()
+}
+`
+
+// blockThenPrint blocks in a native function, and then runs a statement that a test
+// puts a breakpoint on while it is blocked.
+const blockThenPrint = `import "dbg"
+
+func main() {
+	dbg.block()
+	print("after")
 }
 `
 
@@ -430,4 +443,213 @@ func TestSessionReportsConnectionLoss(t *testing.T) {
 		require.NoError(t, s.Continue(ctx))
 		require.Equal(t, []int{bp.ID}, awaitNote[client.Stopped](t, sub).Stop.Breakpoints)
 	})
+}
+
+// A debuggee keeps its breakpoints when the connection is lost. A breakpoint that the
+// user deletes meanwhile is still there when the session attaches again, and the
+// debuggee has to be told: Reattach sends the sets that the list has nothing in as
+// well, empty.
+func TestReattachSendsTheSetsThatAreEmptyNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		d := startDebuggee(t)
+		s, _ := d.session(ctx)
+		bp, err := s.AddSourceBreakpoint(ctx, dbgtest.MainFile, lineOf(t, program, "var sum = a + b"), 0)
+		require.NoError(t, err)
+		require.Len(t, d.sess.Engine().Breakpoints(), 1)
+
+		require.NoError(t, s.Conn().Close()) // The debuggee takes it for a loss, and keeps what it has.
+		require.ErrorIs(t, s.DeleteBreakpoints(ctx, bp.ID), client.ErrClosed)
+		require.Empty(t, s.Breakpoints())
+		require.Len(t, d.sess.Engine().Breakpoints(), 1, "the debuggee could not be told")
+
+		conn := d.connect(ctx, func(cfg *client.Config) {
+			cfg.BusyRetries = 1000 // The debuggee lets go of the lost client when it finds out.
+			cfg.BusyDelay = time.Millisecond
+		})
+		require.NoError(t, s.Reattach(ctx, conn))
+		require.Empty(t, d.sess.Engine().Breakpoints(), "a breakpoint that the list does not have is not left in the debuggee")
+	})
+}
+
+// A request that its context ended may or may not have reached the debuggee. The set it
+// was for is sent again with the next edit, even if it is empty now.
+func TestEditSendsAgainTheSetThatFailed(t *testing.T) {
+	ctx := t.Context()
+	d := startDebuggee(t)
+	s, _ := d.session(ctx)
+	bp, err := s.AddSourceBreakpoint(ctx, dbgtest.MainFile, lineOf(t, program, "var sum = a + b"), 0)
+	require.NoError(t, err)
+
+	ended, end := context.WithCancel(ctx)
+	end()
+	require.ErrorIs(t, s.DeleteBreakpoints(ended, bp.ID), context.Canceled)
+	require.Empty(t, s.Breakpoints())
+	require.Len(t, d.sess.Engine().Breakpoints(), 1, "the request was not made")
+
+	_, err = s.AddFunctionBreakpoint(ctx, "nosuch") // A set of another kind.
+	require.NoError(t, err)
+	table := d.sess.Engine().Breakpoints()
+	require.Len(t, table, 1)
+	require.Equal(t, debugger.BreakpointFunction, table[0].Kind, "the source set was sent again, empty")
+}
+
+// Two spellings of one file are one set: the debuggee takes them for one file, and a set
+// that it gets replaces what it had of the file, so the second must not replace the
+// first. The list finds the file as the debuggee does (backslashes, the end of the
+// path), and lists its breakpoints under the path that the compiler recorded.
+func TestSpellingsOfOneFileAreOneSet(t *testing.T) {
+	ctx := t.Context()
+	d := startDebuggee(t, withFiles(twoFiles))
+	s, _ := d.session(ctx)
+	depSrc := twoFiles["dep/a.b3"]
+
+	_, err := s.AddSourceBreakpoint(ctx, `dep\a.b3`, lineOf(t, depSrc, "var x = 42"), 0)
+	require.NoError(t, err)
+	_, err = s.AddSourceBreakpoint(ctx, "a.b3", lineOf(t, depSrc, "return x"), 0)
+	require.NoError(t, err)
+
+	require.Len(t, d.sess.Engine().Breakpoints(), 2, "the second spelling did not replace the first")
+	list := s.Breakpoints()
+	require.Len(t, list, 2)
+	for _, bp := range list {
+		require.Equal(t, "dep/a.b3", bp.File)
+		require.True(t, bp.Verified, bp.Message)
+		require.Equal(t, "dep/a.b3", bp.Bound.File, "the path that the compiler recorded")
+	}
+}
+
+// writeGate holds the writes of a connection from the time the test arms it, which
+// makes a request of the session wait half way.
+type writeGate struct {
+	armed   atomic.Bool
+	reached chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newWriteGate() *writeGate {
+	return &writeGate{reached: make(chan struct{}), release: make(chan struct{})}
+}
+
+// Wrap makes the connection that a configuration dials one that the gate can hold.
+func (g *writeGate) Wrap(cfg *client.Config) {
+	dial := cfg.Dial
+	cfg.Dial = func(ctx context.Context) (net.Conn, error) {
+		nc, err := dial(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &gatedConn{Conn: nc, gate: g}, nil
+	}
+}
+
+// Arm makes the gate hold the writes from now on.
+func (g *writeGate) Arm() { g.armed.Store(true) }
+
+// Reached is closed when a write is held.
+func (g *writeGate) Reached() <-chan struct{} { return g.reached }
+
+// Release lets the writes that are held, and the ones that follow, go.
+func (g *writeGate) Release() { close(g.release) }
+
+// Hold waits for Release, if the gate is armed.
+func (g *writeGate) Hold() {
+	if g.armed.Load() {
+		g.once.Do(func() { close(g.reached) })
+		<-g.release
+	}
+}
+
+type gatedConn struct {
+	net.Conn
+	gate *writeGate
+}
+
+func (c *gatedConn) Write(b []byte) (int, error) {
+	c.gate.Hold()
+	return c.Conn.Write(b)
+}
+
+// Close ends the session while Reattach waits for the sources of the new debuggee. The
+// session is closed for good: Reattach does not make the new connection its own, and
+// does not start a goroutine on it, which nothing would end. The connection stays the
+// caller's.
+func TestCloseWhileReattachingKeepsTheSessionClosed(t *testing.T) {
+	ctx := t.Context()
+	first, second := startDebuggee(t), startDebuggee(t)
+	s, _ := first.session(ctx)
+	gate := newWriteGate()
+	conn := second.connect(ctx, gate.Wrap)
+	gate.Arm()
+
+	reattached := make(chan error, 1)
+	go func() { reattached <- s.Reattach(ctx, conn) }()
+	receive(t, gate.Reached()) // Reattach has sent its request for the sources, which the gate holds.
+	require.NoError(t, s.Close())
+	gate.Release()
+
+	require.ErrorIs(t, receive(t, reattached), client.ErrSessionClosed)
+	require.NotSame(t, conn, s.Conn(), "the new connection was not made the session's")
+	require.NoError(t, conn.Err(), "and nothing has closed it")
+}
+
+// The program hits a breakpoint that was just added, and the stop is handled before the
+// answer that tells the session the debuggee's id of the breakpoint is recorded. The
+// stop does not know the breakpoint then; the answer finds it, counts the hit and tells
+// the stop again.
+func TestHitIsFoundWhenTheStopOutrunsTheAnswer(t *testing.T) {
+	ctx := t.Context()
+	d := startDebuggee(t, withFiles(map[string]string{dbgtest.MainFile: blockThenPrint}))
+	s, sub := d.session(ctx)
+	require.NoError(t, s.Start(ctx))
+	d.sess.WaitBlocked(1)
+	line := lineOf(t, blockThenPrint, `print("after")`)
+
+	type added struct {
+		BP  client.Breakpoint
+		Err error
+	}
+	reached, release := s.HoldNextApplyForTest()
+	adding := make(chan added, 1)
+	go func() {
+		bp, err := s.AddSourceBreakpoint(ctx, dbgtest.MainFile, line, 0)
+		adding <- added{bp, err}
+	}()
+	receive(t, reached) // The debuggee has set it, and the session has not recorded the answer.
+	d.sess.Unblock()
+	stopped := awaitNote[client.Stopped](t, sub)
+	require.Equal(t, "breakpoint", stopped.Stop.Reason)
+	require.Empty(t, stopped.Stop.Breakpoints, "the stop does not know the breakpoint yet")
+
+	release()
+	res := receive(t, adding)
+	require.NoError(t, res.Err)
+	require.Equal(t, []int{res.BP.ID}, s.State().Stop.Breakpoints)
+	require.Equal(t, 1, s.Breakpoints()[0].Hits)
+	late := awaitNoteWhere(t, sub, func(n client.StateChanged) bool {
+		return n.State.Kind == client.StateStopped && len(n.State.Stop.Breakpoints) > 0
+	})
+	require.Equal(t, []int{res.BP.ID}, late.State.Stop.Breakpoints)
+}
+
+// Start succeeds on a debuggee, and the session is attached to another one before it
+// records that: the other debuggee has not been started, and is not marked as running.
+func TestStartDoesNotMarkAnotherDebuggeeAsRunning(t *testing.T) {
+	ctx := t.Context()
+	first, second := startDebuggee(t), startDebuggee(t)
+	s, _ := first.session(ctx)
+
+	reached, release := s.HoldNextApplyForTest()
+	started := make(chan error, 1)
+	go func() { started <- s.Start(ctx) }()
+	receive(t, reached) // The first debuggee has started, and the session has not recorded it.
+
+	require.NoError(t, s.Reattach(ctx, second.connect(ctx)))
+	release()
+	require.NoError(t, receive(t, started))
+	require.Equal(t, client.StateNotStarted, s.State().Kind)
+	status, err := s.Conn().Status(ctx)
+	require.NoError(t, err)
+	require.Equal(t, dapwire.StateWaiting, status.State, "the second debuggee waits for its Start")
 }

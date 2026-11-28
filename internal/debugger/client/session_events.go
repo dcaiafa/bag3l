@@ -50,9 +50,10 @@ func (s *Session) setState(st RunState) {
 }
 
 // leaveStop drops what a stop showed, which the program running makes out of date: the
-// selection, the stack and what the coroutines were doing. s.mu must be held.
+// selection, the stack, what the coroutines were doing and the ids of the breakpoints
+// that it hit. s.mu must be held.
 func (s *Session) leaveStop() {
-	s.selection, s.stack, s.chosen = Selection{}, Stack{}, false
+	s.selection, s.stack, s.chosen, s.stopIDs = Selection{}, Stack{}, false, nil
 	for i := range s.coroutines {
 		c := &s.coroutines[i]
 		c.State, c.BlockedIn, c.Top = "", "", nil
@@ -64,19 +65,25 @@ func (s *Session) leaveStop() {
 // of which it selects the top frame of Bag3l code (spec 14). The two requests go
 // together; if the program runs before they are answered, or the user selects something
 // meanwhile, the answers do not overwrite that.
+//
+// It does not take s.bpMu, which Reattach holds while it waits for this goroutine. So
+// it may be told of a breakpoint whose answer, with the id that the event names, is
+// not recorded yet: the answer finds it (addLateHits).
 func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 	s.mu.Lock()
 	s.gen++
 	gen := s.gen
 	s.leaveStop()
-	stop := StopInfo{
+	s.stopIDs = slices.Clone(b.HitBreakpointIds)
+	hit := s.breakpointsNamed()
+	s.countHits(hit)
+	s.setState(RunState{Kind: StateStopped, Stop: StopInfo{
 		Reason:      b.Reason,
 		Description: b.Description,
 		Text:        b.Text,
 		CoroutineID: b.ThreadId,
-		Breakpoints: s.countHits(b.HitBreakpointIds),
-	}
-	s.setState(RunState{Kind: StateStopped, Stop: stop})
+		Breakpoints: hit,
+	}})
 	s.mu.Unlock()
 
 	var (
@@ -103,22 +110,56 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 		if pageErr == nil && !s.chosen {
 			s.selectLocked(b.ThreadId, page)
 		}
-		s.notify(Stopped{Stop: stop.clone(), Err: failed})
+		s.notify(Stopped{Stop: s.state.Stop.clone(), Err: failed})
 	})
 }
 
-// countHits counts a hit for each breakpoint that the debuggee names, and returns
-// their ids. s.mu must be held.
-func (s *Session) countHits(serverIDs []int) []int {
+// breakpointsNamed returns the ids of the breakpoints of the list that the debuggee
+// names in the stop that the program is in (s.stopIDs), in the order of the list.
+// s.mu must be held.
+func (s *Session) breakpointsNamed() []int {
 	var ids []int
-	for i := range s.bps {
-		b := &s.bps[i]
-		if b.serverID != 0 && slices.Contains(serverIDs, b.serverID) {
-			b.Hits++
+	for _, b := range s.bps {
+		if b.serverID != 0 && slices.Contains(s.stopIDs, b.serverID) {
 			ids = append(ids, b.ID)
 		}
 	}
 	return ids
+}
+
+// countHits counts a hit for each of the breakpoints with the ids. s.mu must be held.
+func (s *Session) countHits(ids []int) {
+	for i := range s.bps {
+		if slices.Contains(ids, s.bps[i].ID) {
+			s.bps[i].Hits++
+		}
+	}
+}
+
+// addLateHits adds to the stop that the program is in the breakpoints that it hit and
+// that were not known to be hit when it arrived: the event names the ids that the
+// debuggee gave, and a breakpoint that was added while the program ran, and was hit at
+// once, may be named before the answer that tells the session its id is recorded. Each
+// of them gets its hit and is added to the Breakpoints of the stop, which is told
+// again (StateChanged): the Stopped that follows has them, if it was not made yet.
+// s.mu must be held, and the answers recorded.
+func (s *Session) addLateHits() {
+	if s.state.Kind != StateStopped {
+		return
+	}
+	var late []int
+	for _, id := range s.breakpointsNamed() {
+		if !slices.Contains(s.state.Stop.Breakpoints, id) {
+			late = append(late, id)
+		}
+	}
+	if len(late) == 0 {
+		return
+	}
+	s.countHits(late)
+	s.state.Stop.Breakpoints = append(s.state.Stop.Breakpoints, late...)
+	slices.Sort(s.state.Stop.Breakpoints)
+	s.notify(StateChanged{State: s.state.clone()})
 }
 
 // resume ends the stop that the program is in: it runs now, and what the stop showed is

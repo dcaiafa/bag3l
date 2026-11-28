@@ -15,7 +15,8 @@ var (
 	// the program ran again: its answer is out of date, and the session dropped it.
 	ErrStale = errors.New("client: the program ran while the request was in flight, and its answer is out of date")
 
-	// ErrSessionClosed is the error of Reattach on a closed session.
+	// ErrSessionClosed is the error of Reattach on a closed session, or on one that is
+	// closed while it works: the connection that it was given is the caller's.
 	ErrSessionClosed = errors.New("client: the session is closed")
 
 	// The errors of the operations that name a coroutine, a frame or a breakpoint that
