@@ -20,12 +20,17 @@ Section references such as "spec 7.2" point into `docs/debugger.md`.
   and **`make test`** (not just `go test ./...`: the second pass with
   `-tags bag3ldebug` checks stack bounds on every instruction). Test output
   is noisy by design; judge by `ok` / `FAIL` lines.
-- **Task prompts.** Juniors have no context. Give each one: the task text
-  verbatim, the spec sections named in the task's `Spec` field (verbatim),
-  the reports of the spikes named in `Deps`, and the exported API produced
-  by the tasks it depends on.
+- **Task prompts.** Juniors have no context, but their worktree holds this
+  file, the spec and the reports. Point each one at them; do not paste
+  from them. Name: the task by its ID in this file; the spec sections in
+  the task's `Spec` field, by number; the sections it needs of the reports
+  of the spikes named in `Deps`; and the notes under "Status and handoff"
+  that apply to the task. The API of the tasks it depends on is in "Where
+  things are" and in the code's doc comments. Write out in the prompt only
+  what is in none of those.
 - **Tests.** Juniors add tests only when told to. Every task below lists
-  the tests it must add; pass that list on.
+  the tests it must add, and the junior reads the list there. Ask for more
+  only to cover a risk you can name.
 - **Dependencies.** Juniors do not touch `go.mod` unless the task says so.
   The tasks that add a module say so explicitly.
 - **Repo conventions** to pass on where relevant: a new opcode touches the
@@ -33,7 +38,15 @@ Section references such as "spec 7.2" point into `docs/debugger.md`.
   `*.lox` or `*.stubgen` file run `go generate ./...` and commit the
   generated files; the VM instance is named `m`; runtime errors are never
   catchable.
-- **Progress.** Tick the checkbox of each task when it is merged and green.
+- **Progress.** When a task is merged and green, tick its checkbox and
+  write what later tasks need from it under "Status and handoff" ("Where
+  things are", "Facts that differ from the task texts", "Notes for the
+  remaining tasks"). Commit that before starting a task that depends on
+  it, so that its prompt can point at the note. Record anything that
+  changes the spec in the spec, in its own commit. Bring "State" up to
+  date at the end of the session.
+- **Sessions.** One phase per session. A new session starts from this file,
+  not from the previous session's context.
 
 ### Spikes (`S*`)
 
@@ -243,31 +256,58 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
 
 ### How the first run went, and what to do differently
 
+The first run was a single session of about ten hours. What it taught is
+now written into the `go-tech-lead` and `go-dev-junior` agent definitions
+(in the user's `~/.claude/agents/`, not in this repository), and the user
+approved those changes. This section keeps the record, a summary of the
+rules, and what is specific to this plan.
+
+What happened:
+
 - A junior took 30 to 100 minutes and 350k to 800k tokens per task, and
   produced two to four times as much test code as code. Much of that came
   from the tech lead's prompts asking for more than the task: mutation
-  sweeps, timing studies per task, fuzz runs, long test lists. Recommended,
-  and not yet ruled on by the user: ask only for the tests the task lists
-  plus what a named risk justifies; leave performance to E-tasks; fuzz
-  only parsers and wire input; cap a junior's final message at about 40
-  lines; split tasks whose non-test code would pass about 1,000 lines;
-  run each phase in a fresh session; have the engine and DAP server
-  reviewed independently before building more on them.
-- Juniors are sometimes refused permission to write a report file
-  ("Subagents should return findings as text"). Tell them to return the
-  report between `BEGIN` / `END` marker lines in that case, and save it
-  verbatim yourself.
-- The scratch directory can be wiped between sessions. Nothing a later
-  task needs may live only there.
-- A usage limit can cut juniors off mid-task. Their work is saved; resume
-  the same agent with a message rather than starting a new one.
-- When two tasks extend one package in parallel, give each a file-name
-  prefix and ask for a list of every hunk in shared files. The file map
-  in `docs/vm.md` conflicts on almost every merge: keep both rows.
+  sweeps, timing studies per task, fuzz runs, long test lists.
+- The tech lead's context grew by about 30k tokens per task and reached
+  about 725k. Its largest parts were the juniors' final reports (about a
+  quarter), the prompts written for them (about a fifth) and documents
+  read in full (about a sixth). Three spike reports were read twice.
+- Juniors were sometimes refused permission to write a report file
+  ("Subagents should return findings as text"), and a usage limit cut some
+  off mid-task.
+
+What the agent definitions now say, in short:
+
+- A prompt points at files and does not paste from them. It asks for the
+  tests the task lists, plus tests for a risk the tech lead can name.
+  Performance is left to the tasks that are about it (here, the E-tasks),
+  and fuzzing to parsers and wire input.
+- A junior's final message is at most about 40 lines.
+- A task whose non-test code would pass about 1,000 lines is split.
+- Each phase runs in a fresh session. What later tasks need is written
+  into this file after each merge.
+- The tech lead reads this file in full, and of the spec and the reports
+  only the sections the session's tasks touch.
+- A component that many later tasks build on is reviewed by a fresh agent
+  before those tasks start.
+- A junior refused permission to write a report returns it between `BEGIN`
+  / `END` marker lines, and the tech lead saves it verbatim. An
+  interrupted junior is resumed with a message, not replaced.
+- Nothing a later task needs may live only in the scratch directory, which
+  can be wiped between sessions.
+- Two tasks extending one package in parallel each get a file-name prefix
+  and list every hunk they change in shared files.
 - For a docs-only merge (a spike or evaluation report), build and vet are
-  enough; run `make test` at the next code merge.
-- Tick a task here when it is merged and green, and record anything that
-  changes the spec in the spec, in its own commit.
+  enough; the full tests run at the next code merge.
+
+Specific to this plan:
+
+- The engine (T2.1, T2.2, T2.3, T2.5) and the DAP server (T3.1) have not
+  had that independent review. Do it before starting more tasks that
+  build on them.
+- The full test command is `make test`.
+- The file map in `docs/vm.md` conflicts on almost every merge: keep both
+  rows.
 
 ---
 
