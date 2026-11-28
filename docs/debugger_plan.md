@@ -322,7 +322,7 @@ to resolve.
   body and inside a `try`; restoring removes the hook; the whole suite
   passes with `-tags bag3ldebug`.
 
-### - [ ] T1.6 — Error and native-call hooks
+### - [x] T1.6 — Error and native-call hooks
 
 - **Deps:** T1.5. **Parallel:** T1.1–T1.3, T1.8.
 - **Spec:** 7.3, 9.4 (first two bullets).

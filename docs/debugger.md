@@ -486,9 +486,21 @@ type Debugger interface {
   a stack (`rerr.Stack == nil`), i.e. at the raise site, before defers run
   and before any frame is popped. For an error returned by a native
   function the native frame is still on the call stack.
-- `OnNativeCall` is called from `callExtFn` behind `m.dbg != nil &&
-  m.dbg.hasNativeBreaks` — one nil check per native call when debugging is
-  off.
+  Inside the hook `DebugCurrent()` reports the failing function and the ip
+  of the failing instruction; for a native error the top frame is the
+  native one, so there is no function. A rethrow of a caught error value
+  (`catch e { throw e }`) is the same error and does not fire again.
+- `OnError` also fires for an error injected with `SignalError`, once, in
+  the first coroutine that raises it; `(*RuntimeError).Injected()` tells
+  them apart. A coroutine blocked in a native call when the error is
+  injected first raises the native's own cancellation error (not marked
+  injected), so the engine tracks its own "terminating" state.
+- `OnNativeCall` is called from `callExtFn` when the flag set by
+  `VM.SetNativeCallHook` is on (one field test per native call when
+  debugging is off), after the native frame is pushed and before the
+  function runs. Native iterators advanced by `next` / `for` call their
+  `Next` function directly, not through `callExtFn`, and are not hooked;
+  the call that creates the iterator is.
 
 ### 7.4 Inspection API
 
@@ -661,9 +673,13 @@ Three independent filters:
 - The stop happens at the raise site, before unwinding: the failing frame,
   its locals and its operand stack are intact. Resuming lets the error
   propagate exactly as it would have.
-- "Will be caught" is decided at raise time by scanning the coroutine's
-  frames for an active `tryCatch`. It is best-effort across native frames
-  (native code may swallow or rethrow an error).
+- "Will be caught" is decided at raise time (`VM.DebugWillCatch`) by
+  scanning the coroutine's frames for an active `tryCatch`. Two kinds of
+  entry do not count: the implicit `try` the compiler wraps around every
+  `for` loop to close its iterator (it always rethrows), and the entries of
+  a frame that is running its defers. It is exact for pure Bag3l stacks and
+  best-effort across native frames (native code may swallow or rethrow an
+  error).
 - The error is available as `$error` (message, thrown value, recoverable
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
