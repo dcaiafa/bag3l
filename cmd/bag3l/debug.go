@@ -250,14 +250,15 @@ func waitForClient(eng *debugger.Engine, lastSession *atomic.Pointer[dapserver.S
 		return
 	}
 
-	// A session that has ended has a context that is done: it costs nothing to
-	// wait for it.
+	// A session that has ended costs nothing to wait for. Ended, and not the
+	// session's context: a disconnect cancels the context before its response
+	// is written.
 	sess := lastSession.Load()
 	if sess == nil {
 		return
 	}
 	select {
-	case <-sess.Context().Done():
+	case <-sess.Ended():
 	case <-timer.C:
 	}
 }

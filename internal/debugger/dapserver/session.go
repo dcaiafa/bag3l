@@ -31,6 +31,7 @@ type Session struct {
 	client dap.InitializeRequestArguments
 	remote string
 	ctx    context.Context
+	ended  <-chan struct{}
 	events *outbox
 }
 
@@ -40,9 +41,10 @@ func newSession(
 	client dap.InitializeRequestArguments,
 	remote string,
 	ctx context.Context,
+	ended <-chan struct{},
 	events *outbox,
 ) *Session {
-	return &Session{id: id, opts: opts, client: client, remote: remote, ctx: ctx, events: events}
+	return &Session{id: id, opts: opts, client: client, remote: remote, ctx: ctx, ended: ended, events: events}
 }
 
 // ID numbers the sessions of a server, from 1.
@@ -65,6 +67,13 @@ func (s *Session) RemoteAddr() string { return s.remote }
 // was lost, or the server was closed. It is done already when the hooks of the end of
 // the session run, since the handlers are ended before them.
 func (s *Session) Context() context.Context { return s.ctx }
+
+// Ended is closed when the session is over and the server has nothing more to
+// write to its connection: after the response to a disconnect has been written,
+// and after the hooks of a lost connection have run. Context is done earlier (a
+// disconnect cancels it before its response is written), so whoever waits for
+// the client to be gone, to close the server, waits for Ended.
+func (s *Session) Ended() <-chan struct{} { return s.ended }
 
 // SendEvent sends ev to the client. It is ordered with the events the server
 // forwards from the engine, and, like them, it is sent after the response to the

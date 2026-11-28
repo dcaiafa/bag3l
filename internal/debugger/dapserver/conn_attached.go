@@ -35,6 +35,8 @@ func (c *clientConn) runSession(att *attachRequest) {
 	c.ctx, c.cancel = context.WithCancel(h.Context())
 	defer c.cancel()
 	c.workerDone = make(chan struct{})
+	ended := make(chan struct{})
+	defer close(ended)
 
 	// Two holds on the events: the client has not finished configuring, and the
 	// attach request, which is answered next, is in flight.
@@ -45,7 +47,7 @@ func (c *clientConn) runSession(att *attachRequest) {
 		StopOnEntry:      att.args.StopOnEntry,
 		ForwardOutput:    att.args.ForwardOutput,
 		SourceReferences: att.args.SourceReferences,
-	}, att.client, c.remote, c.ctx, ob)
+	}, att.client, c.remote, c.ctx, ended, ob)
 
 	how := c.serveSession(sess, att)
 	c.finishSession(sess, how)
