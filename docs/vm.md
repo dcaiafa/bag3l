@@ -14,7 +14,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | --- | --- |
 | `vm.go` | `VM` type, the main interpreter loop, call/iter dispatch |
 | `coroutine.go` | Per-coroutine state: stack, call stack, frame pool, IP |
-| `instr.go` | `Instr` struct and the `OpCode` enum |
+| `instr.go` | `Instr` struct, its accessors (`Op`, `Op1`, `Op2`) and the `OpCode` enum |
 | `emitter.go` | `Emitter` used by the compiler to produce bytecode |
 | `stack_depth.go` | `computeMaxStack` — static operand-stack bound per `Fn` |
 | `stack_debug_on.go` / `stack_debug_off.go` | `debugStackCheck` build-tag switch |
@@ -32,7 +32,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
-| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap` |
+| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `DebugCurrent`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
 | `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
@@ -138,7 +138,9 @@ because each frame reserves everything it can need up front:
   callable. Catch handlers are entered at depth 1 (the error value). Where
   paths join with different depths the larger one wins. The pass panics on
   operand underflow or an unknown opcode, both of which are compiler bugs —
-  **a new opcode must be added to its switch.**
+  **a new opcode must be added to its switch.** `OpBreak` is the one opcode
+  whose case panics on purpose: the compiler never emits it, and a debugger
+  patches it in after the bound is computed (see "Breakpoints: `OpBreak`").
 - **Prologue reservation.** `OpInitCallFrame` calls
   `co.Reserve(padding + nLocals + fn.maxStack)` before touching the stack.
   In the common case that is one comparison per call and nothing per
@@ -329,6 +331,15 @@ fields:
   index (`?.` / `?[]`) so a missing key yields nil instead of an error.
 - `OpLoadLiteral`: `op1` is the literal index; `op2` is the dependency index
   into `pkg.Deps` (allowing cross-package access to constants/functions).
+
+The fields are unexported; `Instr.Op()`, `Op1()` and `Op2()` read them, and
+`(*Fn).Instrs()` returns a copy of a function's bytecode, for the debugger and
+for tests.
+
+`OpBreak` is the last opcode of the enum, so that no other opcode's number
+depends on it. The compiler never emits it. A debugger patches it over an
+instruction to get control before that instruction runs, and the interpreter
+then executes the original: see "Breakpoints: `OpBreak`".
 
 ## Calling convention
 
@@ -691,9 +702,11 @@ there would report that instruction a second time, at the end of every call.
 `debug.go` declares the `Debugger` interface that the debugger engine
 implements, `VM.SetDebugger(d)` (call it before `Run`; nil detaches) and
 `VM.SetDebugTrap(on)` (any goroutine, any time). `VM.dbg` is `nil` without a
-debugger, and every hook call is behind a `m.dbg != nil` check. `dbg` is the
-last field of `VM`, so that `co` and `interrupt`, which the loop reads on every
-instruction, keep their offsets; a test checks it.
+debugger, and every hook call except `OnBreak` is behind a `m.dbg != nil`
+check (an `OpBreak` can only be in the bytecode if a debugger patched it in; see
+"Breakpoints: `OpBreak`"). `dbg` is the last field of `VM`, so that `co` and
+`interrupt`, which the loop reads on every instruction, keep their offsets; a
+test checks it.
 
 A hook is called synchronously on the goroutine that was running the VM, and
 the VM goes on when it returns, so a hook stops the world by not returning.
@@ -705,7 +718,8 @@ Hooks never run concurrently with each other.
 | `OnCoroutineStart(m, id)` | Once per coroutine, the main one included, from `newCoroutine`'s startup closure: `m.co` is the coroutine and it has run no instruction. A coroutine started by `StartCoroutine` runs at once, so this is before its starter continues. | The coroutine's fiber |
 | `OnCoroutineExit(m, id, err)` | Once per coroutine that started, when its function has finished: all frames are gone and the error is logged. `err` is the error it ended with, nil if none. | The coroutine's fiber |
 | `OnExit(m, err)` | Once per `Run`, as the last thing before it returns: every coroutine has exited and `shutdown` has run. `err` is what `Run` returns, the first error a coroutine ended with. `m.co` is stale. Also called when `Run` fails before it starts (more arguments than an operand stack holds), with that error: no coroutine started and `shutdown` did not run. | The goroutine that called `Run`, which is no fiber's |
-| `OnBreak`, `OnError`, `OnNativeCall` | Declared, not called yet. | |
+| `OnBreak(m)` | When the interpreter reaches an `OpBreak`: `co.ip` is the patched instruction, which has not executed. It returns the original instruction, which then executes without being fetched again, so it must never return `OpBreak`. When `intrDebug` is set, `OnTrap` for the same ip comes first. | The running coroutine's fiber |
+| `OnError`, `OnNativeCall` | Declared, not called yet. | |
 
 `id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
 debugger's thread id: positive, unique, never reused, not necessarily
@@ -718,6 +732,66 @@ first. If that instruction blocks in a native function, the error does not
 interrupt it: `SignalError` cancels the fibers that are blocked when it is
 called, and this one was not. (The window is a single instruction when no
 debugger is stopped.)
+
+`VM.DebugCurrent()` returns the function the running coroutine is executing and
+the ip of its next instruction: in `OnTrap` and `OnBreak` the instruction about to
+execute, in `OnCoroutineStart` the first one of the coroutine's function. `fn` is
+nil in `OnCoroutineExit` and `OnExit`, where there is no frame. It reads the
+running coroutine's state without locking, so it is for the hooks, on the
+goroutine they run on.
+
+### Breakpoints: `OpBreak`
+
+A debugger sets a breakpoint by patching. `(*Fn).PatchBreak(ip)` overwrites the
+instruction at `ip` with `OpBreak` and returns the original, which the debugger
+keeps in its own table; `(*Fn).RestoreInstr(ip, orig)` puts it back. The patch is
+made in place, in the backing array that `fn.instrs` and the running frames'
+cached `co.instrs` share, so a frame that is executing the function sees it at
+once.
+
+The interpreter handles `OpBreak` with a `goto` to a label placed before the
+opcode `switch`:
+
+```go
+instr := m.co.instrs[m.co.ip]
+
+dispatch:
+	switch instr.opc {
+	...
+	case OpBreak:
+		instr = m.dbg.OnBreak(m)
+		goto dispatch
+```
+
+`OnBreak` returns the original instruction and the loop dispatches it without
+fetching it again, so resuming from a breakpoint needs no unpatching and no
+single-step. Nothing else is added to the loop: a program with no patches never
+looks for a breakpoint (spike S2, `docs/debugger_notes/S2.md` section 5, compares
+this shape with the alternatives and names the fallback). `co.ip` is not
+touched, so `DebugCurrent()` in `OnBreak` is the patched instruction, and an
+error raised by the original instruction has the stack trace it has without the
+patch.
+
+The rules, which the debugger has to keep:
+
+- Patch only while the world is stopped: from a hook, or before `Run`.
+- A VM that runs a patched function must have a debugger attached for as long as
+  the patch is in place. The `OpBreak` case does not check `m.dbg`.
+- `OnBreak` must never return `OpBreak`: the loop would call it again for the
+  same instruction, forever. `PatchBreak` panics for an ip that already holds
+  `OpBreak`, so the table of originals cannot hold one, and for an ip that is
+  out of range.
+- `PatchBreak` overwrites the whole instruction, operands included. `Instrs()`
+  shows `OpBreak` at a patched ip; the original is only in the debugger's table,
+  so a disassembly has to put the originals back.
+- `computeMaxStack` panics on `OpBreak`: a patch comes after the stack bound is
+  computed. The `bag3ldebug` stack check runs after the instruction `OnBreak`
+  returned, like for any other.
+- The trap is taken before the instruction is fetched. With `intrDebug` set, a
+  stop in `OnTrap` at an ip that holds `OpBreak` is followed on resume by
+  `OnBreak` for the same ip. The VM does nothing about it; the debugger keeps a
+  skip-once mark per coroutine and ip to avoid reporting two stops for one
+  instruction.
 
 ### Shutdown
 

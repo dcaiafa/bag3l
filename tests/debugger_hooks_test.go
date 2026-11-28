@@ -20,12 +20,14 @@ import (
 // interpreter call Debugger.OnTrap before every instruction, and the hooks for
 // coroutines starting and exiting and for the program exiting. The tests use a
 // fake Debugger that records what the VM calls. Tests that need time to pass
-// are in debugger_hooks_synctest_test.go.
+// are in debugger_hooks_synctest_test.go, and the tests of OpBreak, which the
+// fake also supports, are in debugger_break_test.go.
 
 type hookKind string
 
 const (
 	hookTrap   hookKind = "trap"
+	hookBreak  hookKind = "break"
 	hookStart  hookKind = "start"
 	hookCoExit hookKind = "coexit"
 	hookExit   hookKind = "exit"
@@ -36,8 +38,8 @@ type hookEvent struct {
 	kind hookKind
 
 	// id is the coroutine id: for start and coexit the one the VM passed to the
-	// hook, for a trap the one of the coroutine that was running. It is zero for
-	// exit.
+	// hook, for a trap or a break the one of the coroutine that was running. It
+	// is zero for exit.
 	id uint32
 
 	// cur is the id of the coroutine that the VM reports as the running one when
@@ -45,9 +47,11 @@ type hookEvent struct {
 	cur uint32
 
 	// fn and ip are the function and the ip of the running coroutine's next
-	// instruction, for start, trap and coexit.
+	// instruction, for start, trap, break and coexit. at is the function itself,
+	// which fn names: unlike the name, it tells apart the anonymous functions.
 	fn string
 	ip int
+	at *vm.Fn
 
 	// err is what the VM passed to coexit and exit.
 	err error
@@ -63,6 +67,8 @@ func (e hookEvent) String() string {
 	switch e.kind {
 	case hookTrap:
 		return fmt.Sprintf("trap %d %s@%d", e.id, e.fn, e.ip)
+	case hookBreak:
+		return fmt.Sprintf("break %d %s@%d", e.id, e.fn, e.ip)
 	case hookStart:
 		return fmt.Sprintf("start %d", e.id)
 	case hookCoExit:
@@ -92,26 +98,57 @@ func describeHooks(events []hookEvent) []string {
 	return described
 }
 
+// site is an instruction of a function: where a breakpoint is.
+type site struct {
+	fn *vm.Fn
+	ip int
+}
+
+// siteName describes a site for a failure message.
+func siteName(fn *vm.Fn, ip int) string {
+	if fn == nil {
+		return fmt.Sprintf("<no function>@%d", ip)
+	}
+	return fmt.Sprintf("%s@%d", fn.NameForTest(), ip)
+}
+
 // recordingDebugger is a vm.Debugger that records the calls the VM makes and
 // runs the callbacks a test sets.
+//
+// It is also the table of a debugger that patches breakpoints: patch puts an
+// OpBreak in a function and keeps the instruction it replaced, which OnBreak
+// returns.
 //
 // The VM calls hooks one at a time, so a test can read the record once Run has
 // returned. mu is for a test that reads it while the program runs.
 type recordingDebugger struct {
-	// recordTraps makes OnTrap record an event for every trap. Without it OnTrap
-	// only counts, which suits a test that traps millions of instructions.
-	recordTraps bool
+	// recordTraps and recordBreaks make OnTrap and OnBreak record an event for
+	// every trap and every break. Without them the hooks only count, which suits
+	// a test that traps millions of instructions.
+	recordTraps  bool
+	recordBreaks bool
 
-	// onStart and onTrap, if set, are called from inside the hooks, on the VM's
-	// goroutine, after the hook has recorded itself. n is the number of traps so
-	// far, including this one.
+	// onStart, onTrap and onBreak, if set, are called from inside the hooks, on
+	// the VM's goroutine, after the hook has recorded itself. n is the number of
+	// traps so far, including this one. onBreak is given the patched site, and
+	// may patch or unpatch (OnBreak has taken the original it returns by then).
 	onStart func(m *vm.VM, id uint32)
 	onTrap  func(m *vm.VM, n int64)
+	onBreak func(m *vm.VM, fn *vm.Fn, ip int)
 
-	traps atomic.Int64
+	traps  atomic.Int64
+	breaks atomic.Int64
 
 	mu     sync.Mutex
 	events []hookEvent
+
+	// saved holds the instruction that each patched site had before patch.
+	saved map[site]vm.Instr
+
+	// problems are the mistakes of the test that OnBreak found, which it cannot
+	// report itself: it runs on a fiber, where a failed assertion would not stop
+	// the test.
+	problems []string
 }
 
 var _ vm.Debugger = (*recordingDebugger)(nil)
@@ -137,11 +174,12 @@ func eventAt(m *vm.VM, kind hookKind, id uint32, err error) hookEvent {
 		err:  err,
 		gid:  goroutineID(),
 	}
-	fn, ip := m.CurrentFnForTest()
+	fn, ip := m.DebugCurrent()
 	if fn != nil {
 		e.fn = fn.NameForTest()
 	}
 	e.ip = ip
+	e.at = fn
 	return e
 }
 
@@ -175,11 +213,68 @@ func (d *recordingDebugger) OnExit(m *vm.VM, err error) {
 	})
 }
 
-// The VM does not call the next three yet (OpBreak and the error and native
-// call hooks come later). The fake ignores them, instead of failing or
-// recording them, so that wiring them up does not break these tests.
+// patch puts an OpBreak at ip of fn, and keeps the instruction it replaced for
+// OnBreak to return.
+func (d *recordingDebugger) patch(fn *vm.Fn, ip int) {
+	orig := fn.PatchBreak(ip)
 
-func (d *recordingDebugger) OnBreak(m *vm.VM) vm.Instr              { return vm.Instr{} }
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.saved == nil {
+		d.saved = map[site]vm.Instr{}
+	}
+	d.saved[site{fn, ip}] = orig
+}
+
+// unpatch removes the OpBreak that patch put at ip of fn.
+func (d *recordingDebugger) unpatch(fn *vm.Fn, ip int) {
+	d.mu.Lock()
+	s := site{fn, ip}
+	orig, ok := d.saved[s]
+	delete(d.saved, s)
+	d.mu.Unlock()
+
+	if !ok {
+		panic("unpatch of " + siteName(fn, ip) + ", which is not patched")
+	}
+	fn.RestoreInstr(ip, orig)
+}
+
+// OnBreak records the break and returns the instruction that patch saved for the
+// site. A break at a site that was not patched through the fake is a mistake of
+// the test: OnBreak notes it in problems and returns the zero Instr, a no-op, so
+// that the program can end.
+func (d *recordingDebugger) OnBreak(m *vm.VM) vm.Instr {
+	d.breaks.Add(1)
+	if d.recordBreaks {
+		d.record(eventAt(m, hookBreak, m.CurrentCoroutineIDForTest(), nil))
+	}
+
+	fn, ip := m.DebugCurrent()
+	d.mu.Lock()
+	orig, ok := d.saved[site{fn, ip}]
+	if !ok {
+		d.problems = append(d.problems, "break at "+siteName(fn, ip)+", which is not patched")
+	}
+	d.mu.Unlock()
+
+	if d.onBreak != nil {
+		d.onBreak(m, fn, ip)
+	}
+	return orig
+}
+
+// problemList returns the mistakes OnBreak found.
+func (d *recordingDebugger) problemList() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.problems...)
+}
+
+// The VM does not call the next two yet (the error and native call hooks come
+// later). The fake ignores them, instead of failing or recording them, so that
+// wiring them up does not break these tests.
+
 func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {}
 func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable)  {}
 
@@ -300,7 +395,7 @@ func fnLengths(t *testing.T, prog *vm.Program) map[string]int {
 		}
 		name := fn.NameForTest()
 		require.NotContains(t, lengths, name, "two functions are named %q", name)
-		lengths[name] = len(fn.InstrsForTest())
+		lengths[name] = len(fn.Instrs())
 	}
 	return lengths
 }
@@ -475,8 +570,8 @@ func TestDebuggerErrorInjectedInTrapIsDeliveredAfterTheInstruction(t *testing.T)
 	}
 	require.NotNil(t, mainFn)
 	callIP := -1
-	for ip, instr := range mainFn.InstrsForTest() {
-		if instr.Op == vm.OpCall {
+	for ip, instr := range mainFn.Instrs() {
+		if instr.Op() == vm.OpCall {
 			callIP = ip
 			break
 		}
@@ -486,7 +581,7 @@ func TestDebuggerErrorInjectedInTrapIsDeliveredAfterTheInstruction(t *testing.T)
 	d := &recordingDebugger{
 		recordTraps: true,
 		onTrap: func(m *vm.VM, n int64) {
-			fn, ip := m.CurrentFnForTest()
+			fn, ip := m.DebugCurrent()
 			if fn == mainFn && ip == callIP {
 				m.SignalError(errInjected)
 			}

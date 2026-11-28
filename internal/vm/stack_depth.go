@@ -127,6 +127,13 @@ func computeMaxStack(fn *Fn) int {
 			// resumes with them removed.
 			pop = int(instr.op1)
 
+		case OpBreak:
+			// Breakpoints are patched in after the stack bound is computed, so
+			// computeMaxStack can never legitimately see one.
+			panic(fmt.Sprintf(
+				"assert: OpBreak at ip %v: breakpoints are patched in after "+
+					"the stack bound is computed", ip))
+
 		default:
 			panic(fmt.Sprintf("assert: unknown opcode %v", instr.opc))
 		}

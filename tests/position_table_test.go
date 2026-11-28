@@ -61,7 +61,7 @@ func requirePositionTable(t *testing.T, fn *vm.Fn) {
 
 	name := fn.NameForTest()
 	locs := fn.Locations()
-	instrs := fn.InstrsForTest()
+	instrs := fn.Instrs()
 
 	if len(instrs) == 0 {
 		require.Empty(t, locs, "%s: entries for a function without instructions", name)
@@ -585,7 +585,7 @@ func TestStmtStartsForHeader(t *testing.T) {
 
 	m, fns := compileFns(t, prog)
 	main := fnNamed(t, fns, "main")
-	instrs := main.InstrsForTest()
+	instrs := main.Instrs()
 
 	headers := stmtEntriesAt(main, 2, 2)
 	require.Len(t, headers, 2)
@@ -594,15 +594,15 @@ func TestStmtStartsForHeader(t *testing.T) {
 	// `continue` lands on the per-iteration header.
 	cont := stmtEntriesAt(main, 4, 4)
 	require.Len(t, cont, 1)
-	require.Equal(t, vm.OpJump, instrs[cont[0].IP].Op)
-	require.Equal(t, iterHeader.IP, int(instrs[cont[0].IP].Op1))
+	require.Equal(t, vm.OpJump, instrs[cont[0].IP].Op())
+	require.Equal(t, iterHeader.IP, int(instrs[cont[0].IP].Op1()))
 
 	// `break` leaves the loop, skipping the header and the code after it that
 	// is not user code.
 	brk := stmtEntriesAt(main, 7, 4)
 	require.Len(t, brk, 1)
-	require.Equal(t, vm.OpJump, instrs[brk[0].IP].Op)
-	breakTarget := int(instrs[brk[0].IP].Op1)
+	require.Equal(t, vm.OpJump, instrs[brk[0].IP].Op())
+	breakTarget := int(instrs[brk[0].IP].Op1())
 	require.Greater(t, breakTarget, iterHeader.IP)
 	loc, ok := m.GetLocationForTest(main, breakTarget)
 	require.True(t, ok)
@@ -612,7 +612,7 @@ func TestStmtStartsForHeader(t *testing.T) {
 	// `for`, not to nowhere: a failure inside the iterator shows the `for` line
 	// in the stack of the function that contains the loop.
 	for ip, instr := range instrs {
-		if instr.Op != vm.OpCall {
+		if instr.Op() != vm.OpCall {
 			continue
 		}
 		loc, ok := m.GetLocationForTest(main, ip)
@@ -633,7 +633,7 @@ func TestStmtStartsWhileHeader(t *testing.T) {
 
 	m, fns := compileFns(t, prog)
 	main := fnNamed(t, fns, "main")
-	instrs := main.InstrsForTest()
+	instrs := main.Instrs()
 
 	headers := stmtEntriesAt(main, 3, 2)
 	require.Len(t, headers, 1)
@@ -642,12 +642,12 @@ func TestStmtStartsWhileHeader(t *testing.T) {
 	// loop jumps back to. The jump itself is not a statement start.
 	var backEdges []int
 	for ip, instr := range instrs {
-		if instr.Op == vm.OpJump && int(instr.Op1) <= ip {
+		if instr.Op() == vm.OpJump && int(instr.Op1()) <= ip {
 			backEdges = append(backEdges, ip)
 		}
 	}
 	require.Len(t, backEdges, 1)
-	require.Equal(t, headers[0].IP, int(instrs[backEdges[0]].Op1))
+	require.Equal(t, headers[0].IP, int(instrs[backEdges[0]].Op1()))
 	loc, ok := m.GetLocationForTest(main, backEdges[0])
 	require.True(t, ok)
 	require.False(t, loc.Stmt, "the back edge is a statement start")
@@ -714,7 +714,7 @@ func TestGetLocation(t *testing.T) {
 	// for every ip of every function and a little beyond both ends.
 	for _, fn := range fns {
 		locs := fn.Locations()
-		n := len(fn.InstrsForTest())
+		n := len(fn.Instrs())
 		for ip := -2; ip <= n+2; ip++ {
 			var want *vm.LocationInfo
 			for i := range locs {
@@ -736,7 +736,7 @@ func TestGetLocation(t *testing.T) {
 	main := fnNamed(t, fns, "main")
 	locs := main.Locations()
 	first, last := locs[0], locs[len(locs)-1]
-	n := len(main.InstrsForTest())
+	n := len(main.Instrs())
 
 	// Before the first entry there is no location.
 	_, ok := m.GetLocationForTest(main, -1)

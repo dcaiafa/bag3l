@@ -655,6 +655,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 
 		instr := m.co.instrs[m.co.ip]
 
+	dispatch:
 		switch instr.opc {
 		case OpNop:
 
@@ -1089,6 +1090,17 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 
 		case OpInitGlobal:
 			m.co.globals[int(instr.op1)] = nil
+
+		case OpBreak:
+			// A breakpoint was patched over this instruction (Fn.PatchBreak), so
+			// m.dbg is not nil. OnBreak returns the original, which is dispatched
+			// without being fetched again: resuming from a breakpoint needs no
+			// unpatching and no single-step, and a program with no patches never
+			// looks for one. OnBreak must never return OpBreak: this would loop
+			// here forever. instr is declared above the label because this
+			// assigns it.
+			instr = m.dbg.OnBreak(m)
+			goto dispatch
 
 		default:
 			panic("invalid instruction")

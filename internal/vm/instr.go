@@ -6,6 +6,17 @@ type Instr struct {
 	op1 uint32
 }
 
+// Op returns the instruction's opcode.
+func (i Instr) Op() OpCode { return i.opc }
+
+// Op1 returns the instruction's first operand. Which opcodes use it, and how, is
+// described in "Instruction format" in docs/vm.md.
+func (i Instr) Op1() uint32 { return i.op1 }
+
+// Op2 returns the instruction's second operand. Which opcodes use it, and how, is
+// described in "Instruction format" in docs/vm.md.
+func (i Instr) Op2() uint16 { return i.op2 }
+
 type OpCode byte
 
 const (
@@ -60,6 +71,13 @@ const (
 	OpInitLocal
 	OpInitLiftedLocal
 	OpInitGlobal
+
+	// OpBreak is never emitted by the compiler, and it is the last opcode so
+	// that no other opcode's number depends on it. The debugger patches it over
+	// an instruction (Fn.PatchBreak) to get control before that instruction
+	// runs; see Debugger.OnBreak. computeMaxStack panics on it: a patch is made
+	// after the stack bound is computed.
+	OpBreak
 )
 
 const (
