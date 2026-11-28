@@ -652,6 +652,54 @@ func main() {
 	env.finish()
 }
 
+// An error and a collection that hold each other, as a program builds them: a
+// collection is thrown and caught, and then holds the error that was caught, as an
+// element, as the value of an entry or as a key. Rendering them ends: an error in the
+// preview of a collection shows the collection it was thrown with by its size, like
+// any collection in a preview, while an error on its own shows it with its preview.
+func TestVariablesErrorAndCollectionHoldingEachOther(t *testing.T) {
+	tests := []struct {
+		name, holder, link string
+		summary            string            // of the collection, and of the error
+		children           map[string]string // of the collection
+	}{
+		{
+			"list element", "[1]", "holder[0] = err",
+			"list(1) [list(1)]", map[string]string{"[0]": "list(1) [list(1)]"},
+		},
+		{
+			"map value", "{}", "holder.me = err",
+			"map(1) {me: map(1)}", map[string]string{"me": "map(1) {me: map(1)}"},
+		},
+		{
+			"map key", "{}", "holder[err] = 1",
+			"map(1) {[map(1)]: 1}", map[string]string{"[map(1)]": "1"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			src := `
+import "dbg"
+
+func main() {
+	var holder = ` + tc.holder + `
+	var err = nil
+	try { throw holder } catch e { err = e }
+	` + tc.link + `
+	dbg.pause()
+	dbg.tick()
+}
+`
+			env := varsStart(t, src)
+			holder := env.local("holder")
+			require.Equal(t, tc.summary, holder.Value)
+			require.Equal(t, tc.summary, env.local("err").Value)
+			require.Equal(t, tc.children, varsValues(env.children(holder.Handle)))
+			env.finish()
+		})
+	}
+}
+
 // The variables of a scope that hold values the debugger created for its own use do
 // not crash it: a box on the IL stack holds a value, which can be expanded.
 func TestVariablesBoxChildrenOfCollections(t *testing.T) {

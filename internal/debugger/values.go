@@ -45,6 +45,13 @@ import (
 // terminates for a value that contains itself. A list of n elements costs the
 // first previewItems of them, not n.
 //
+// The message of an error thrown with a value that is not a string is the summary
+// of that value, so an error on its own that was thrown with a list shows the
+// preview of the list. An error that is an element or a key in a preview shows such
+// a collection as list(n) or map(n) alone instead: an error and the collection it was
+// thrown with can hold each other, and a preview that went into the collection
+// would never end.
+//
 // Nothing here calls String() on a value of the VM's own collections: the String of
 // a list that contains itself does not return. Values of other types are asked for
 // their String and their Type with a recover, so one that panics is shown as such
@@ -251,19 +258,35 @@ func lastElement(path string) string {
 }
 
 // Summary renders v. See the package-level Summary.
-func (r *valueRenderer) Summary(v vm.Value, f ValueFormat) (s string) {
+func (r *valueRenderer) Summary(v vm.Value, f ValueFormat) string {
+	return r.render(v, f, false)
+}
+
+// summaryInPreview renders v where it is an element or a key in the preview of a
+// collection. It is Summary, except that an error shows the value it was thrown
+// with as an element of a preview is shown: a collection is its size alone. An
+// error that showed it in full would open that collection, which can be the one
+// that holds the error, and a preview never descends into a collection.
+func (r *valueRenderer) summaryInPreview(v vm.Value, f ValueFormat) string {
+	return r.render(v, f, true)
+}
+
+// render is Summary and summaryInPreview: it renders v, or says that it cannot be
+// rendered, and never panics.
+func (r *valueRenderer) render(v vm.Value, f ValueFormat, inPreview bool) (s string) {
 	defer func() {
 		p := recover()
 		if p != nil {
 			s = "<unprintable value: " + panicText(p) + ">"
 		}
 	}()
-	return r.summary(v, f, 0)
+	return r.summary(v, f, 0, inPreview)
 }
 
 // summary renders v. depth counts the boxes it is inside, which only a malformed
-// value nests.
-func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
+// value nests. inPreview says that v is an element or a key in a preview, which
+// only an error is rendered differently for (see summaryInPreview).
+func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int, inPreview bool) string {
 	switch v := v.(type) {
 	case nil:
 		return "nil"
@@ -286,7 +309,7 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
 	case *vm.NativeFn:
 		return "func " + r.NativeName(v) + " (native)"
 	case *vm.RuntimeError:
-		return limitedText(r.errorMessage(v))
+		return limitedText(r.errorMessage(v, inPreview))
 	case *vm.Regex:
 		return regexSummary(v)
 	case *vm.ILIterator:
@@ -297,7 +320,7 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
 		}
 		return "Iterator (open)"
 	case vm.ValueRef:
-		return r.boxSummary(v, f, depth)
+		return r.boxSummary(v, f, depth, inPreview)
 	}
 	return objectSummary(v)
 }
@@ -351,8 +374,12 @@ func regexSummary(re *vm.Regex) string {
 
 // errorMessage returns the message of an error as Message does, without asking a
 // thrown value for its String: the String of a collection that contains itself
-// does not return, and an error can carry any value.
-func (r *valueRenderer) errorMessage(e *vm.RuntimeError) string {
+// does not return, and an error can carry any value. A thrown value that is not a
+// string is rendered as a summary is, or, if the error is in a preview (inPreview),
+// as an element of the preview is: an error and the collection it was thrown with can
+// hold each other, so the preview of one would otherwise hold the preview of the
+// other without end.
+func (r *valueRenderer) errorMessage(e *vm.RuntimeError, inPreview bool) string {
 	switch {
 	case e.Err != nil:
 		return e.Err.Error()
@@ -362,6 +389,9 @@ func (r *valueRenderer) errorMessage(e *vm.RuntimeError) string {
 	thrown, ok := e.ErrValue.(vm.String)
 	if ok {
 		return thrown.String()
+	}
+	if inPreview {
+		return r.previewItem(e.ErrValue, ValueFormat{})
 	}
 	return r.Summary(e.ErrValue, ValueFormat{})
 }
@@ -398,14 +428,14 @@ func (r *valueRenderer) generatorSummary(it *vm.ILIterator) string {
 }
 
 // boxSummary renders a box of the IL stack: box(content).
-func (r *valueRenderer) boxSummary(box vm.ValueRef, f ValueFormat, depth int) string {
+func (r *valueRenderer) boxSummary(box vm.ValueRef, f ValueFormat, depth int, inPreview bool) string {
 	if box.Ref == nil {
 		return "box(<no cell>)"
 	}
 	if depth >= 3 {
 		return "box(…)"
 	}
-	return "box(" + r.summary(*box.Ref, f, depth+1) + ")"
+	return "box(" + r.summary(*box.Ref, f, depth+1, inPreview) + ")"
 }
 
 // listSummary renders a list: its length and a preview of its first elements.
@@ -484,7 +514,7 @@ func (p *preview) Text(total int) string {
 }
 
 // previewItem renders an element of a collection for a preview: a short form, in
-// which a collection is only its size.
+// which a collection is only its size, and so is the one an error was thrown with.
 func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 	var s string
 	switch v := v.(type) {
@@ -499,7 +529,7 @@ func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 	case *vm.Map:
 		return "map(" + strconv.Itoa(v.Len()) + ")"
 	default:
-		s = r.Summary(v, f)
+		s = r.summaryInPreview(v, f)
 	}
 	return cutRunes(s, previewItemRunes)
 }
@@ -507,9 +537,11 @@ func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 // keyName returns the name of the entry of a map with the key k, which is also how
 // a preview writes the key: a string that is an identifier is itself, any other
 // string is quoted in brackets (["a b"]), and any other key is its summary in
-// brackets ([3]). A float with a whole value gets a ".0", so that [1.0] and [1]
-// are not one name for two keys. The name does not depend on the ValueFormat, so
-// that a name that was given out can be found again whatever format asks for it.
+// brackets ([3]); a key that is an error shows what it was thrown with as an
+// element of a preview does. A float with a whole value gets a ".0", so that [1.0]
+// and [1] are not one name for two keys. The name does not depend on the
+// ValueFormat, so that a name that was given out can be found again whatever
+// format asks for it.
 func (r *valueRenderer) keyName(k vm.Value) string {
 	switch k := k.(type) {
 	case vm.String:
@@ -525,7 +557,7 @@ func (r *valueRenderer) keyName(k vm.Value) string {
 	case vm.Float:
 		return "[" + floatKeyText(k) + "]"
 	}
-	return "[" + cutRunes(r.Summary(k, ValueFormat{}), keyNameRunes) + "]"
+	return "[" + cutRunes(r.summaryInPreview(k, ValueFormat{}), keyNameRunes) + "]"
 }
 
 // floatKeyText writes a float as print does, with ".0" added when that would be

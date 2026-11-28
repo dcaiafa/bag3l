@@ -418,3 +418,34 @@ func main() {
 	refused(0, "xs", debugger.ErrInvalidHandle)
 	env.finish()
 }
+
+// An entry of a map whose key is NaN is refused: a NaN key is not equal to itself, so
+// no lookup finds it, and the map's SetIndex would add a second entry instead of
+// assigning this one, which would be reported as an assignment that did not happen.
+func TestSetChildRefusesAMapEntryWithANaNKey(t *testing.T) {
+	src := `
+import "dbg"
+
+func main() {
+	var inf = 1000000.0
+	for i in range(10) { inf = inf * inf }
+	var m = {a: 1}
+	m[inf - inf] = 2
+	dbg.pause()
+	dbg.tick()
+}
+`
+	env := varsStart(t, src)
+	m := env.local("m")
+	require.Equal(t, "map(2) {a: 1, [NaN]: 2}", m.Value)
+
+	_, err := env.e.SetChild(m.Handle, "[NaN]", varsInt(5))
+	require.ErrorIs(t, err, debugger.ErrNotAssignable)
+	require.ErrorContains(t, err, "NaN")
+
+	// The map is as it was: the same two entries, and no third.
+	after := env.local("m")
+	require.Equal(t, "map(2) {a: 1, [NaN]: 2}", after.Value)
+	require.Equal(t, 2, after.NamedCount)
+	env.finish()
+}
