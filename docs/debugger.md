@@ -785,7 +785,13 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
   enclosing function that the selected frame's function never mentions is
   not available in that frame.
 - Without a frame (program not started, or a native-only context)
-  resolution starts at the main package's globals.
+  resolution starts at the main package's globals; no file's imports are
+  visible, only package-scope ones.
+- A frame stopped before the end of its prologue has no usable variables
+  yet: only package-level names resolve there.
+- An expression evaluates to exactly one value. A call to a function that
+  returns nothing fails at run time with the language's own error; the
+  client may present that case specially.
 - Assignments to resolved variables inside the expression's lambdas write
   to the real variables.
 
@@ -803,7 +809,10 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
    original compiler scopes. Compile errors are returned as values
    (position in the text and message), not logged. Compilation reads only
    immutable data, so it may run while the program runs (see
-   `docs/debugger_notes/S3.md`).
+   `docs/debugger_notes/S3.md`). The VM must exist before the first
+   compile, because the eval package shares the globals storage that
+   `NewVM` allocates. The result lists the variables to bind in capture
+   order (`compiler.EvalProgram.Captures`).
 2. **Bind.** The engine builds the closure's capture list. A lifted
    variable or a capture of the frame contributes its existing `ValueRef`
    box. A non-lifted variable is **copied in and out**: it is bound to a

@@ -683,7 +683,7 @@ event channel/callback. All engine tests compile snippets with
 
 ## Phase 5 — Evaluation and mutation
 
-### - [ ] T5.1 — `compiler.CompileEval`
+### - [x] T5.1 — `compiler.CompileEval`
 
 - **Deps:** S3, T1.3. **Parallel:** T5.2.
 - **Spec:** 11.1, 11.2 step 1.
