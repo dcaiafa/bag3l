@@ -33,7 +33,8 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap` |
-| `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
+| `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
+| `fortest.go`, `eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `eval_fortest.go` has the view of the frames a test needs to play the debugger's part in an evaluation |
 | `nil.go` | Empty placeholder file |
 
 ## Program model
@@ -913,6 +914,43 @@ before `Run` begins.
 `compiler.Compiler` is configured with `SetFS` (the file system the sources are
 read from) and `SetRetainSources` (keep the text of the sources in the package
 debug table; off by default).
+
+### Expressions in the scope of a frame
+
+The debugger compiles the text a user types in the scope of a stopped frame with
+`compiler.CompileEval(scope, text)` (`internal/compiler/eval.go`; the design is
+in `docs/debugger.md` section 11 and `docs/debugger_notes/S3.md`). It does not use
+`Compiler` or the scopes of the program's own compilation, which are gone: it
+parses the text as a unit (`parser.ParseEvalUnit`), accepts one expression or one
+assignment, and compiles it as the body of a function of a new package, the *eval
+package*, with the same passes and AST nodes a program goes through. The names the
+function does not declare are resolved by a scope of its own, which reads the
+function and package debug tables (see "Function debug table" and "Package debug
+table") in the order of the language itself: pseudo-variables, the locals,
+parameters and captures of the frame at its ip, the imports of the file the ip is
+in, the globals and functions of the frame's package, its package-scope imports,
+`$global`.
+
+- A variable of the frame is a **capture** of the function, and `EvalProgram.Captures`
+  lists them in capture order. The caller binds each to a `ValueRef`, builds the
+  closure with `vm.NewClosure(fn, boxes)` and calls it: it has no frame of its own to
+  run in, so the closure cannot be made by `OpNewClosure`.
+- The eval package's `Deps` are `[itself, frame.Deps[1:]..., frame]`: an import of the
+  frame's package keeps the index it has in the frame's package, and a function of
+  the frame's package is `OpLoadLiteral idx, len(frame.Deps)`. The package's
+  `globals` is the frame package's slice (`(*CompiledPackage).AliasGlobals`): globals
+  are owned by the package, and `NewVM` allocates them once and never replaces
+  them, so one slice is one set of variables. It follows that the program's VM must
+  exist before an expression is compiled in it.
+- Nothing of the frame's package is written, so compiling is safe while the program
+  runs and from any goroutine, and the code of an evaluation is garbage once the
+  closure is gone. Errors are `*compiler.EvalError` values with the positions
+  within the text; nothing is logged.
+- `$ret` and `$error` can be typed through the lexer's `DBGVAR` token (`$name`), which
+  `ParseEvalUnit` turns into an identifier for the pseudo-variables of the stop and
+  into an error for any other. A program's `$name` is the lexical error it was before
+  the token existed: the lexer's state machine refuses a `$` that starts a token
+  unless the text is a debugger expression.
 
 ## Bugs and quirks
 
