@@ -176,6 +176,8 @@ The reference for every API below is its doc comments, not this plan.
 | Client connection | `internal/debugger/client` (`conn.go`, `connect.go`, `requests*.go`, `errors.go`) | `Connect(ctx, Config)` gives an attached `*Conn`: `Call`, one typed method per request the server registers, `Events()`, `Done()`, `Err()`, `Close`, `Detach`, `Terminate`, `Capabilities`. Errors: `ErrClosed`, `ErrConnectionLost`, `ErrBusy`, `ErrAuthFailed`, `ErrNotStopped`, `ErrNotStarted`, `ErrExited`, `*RequestError`, `*VersionError`. `doc.go` is the reference. Test harness in `harness_test.go`. |
 | Client session | `internal/debugger/client/session*.go` | `NewSession(ctx, SessionConfig{Conn, Mode, NotificationBuffer})`, `Start`, `Close`, `Reattach(ctx, conn)`; `State() RunState`; `Coroutines`, `Selection`, `Stack`, `SelectedFrame`, `SelectCoroutine`, `SelectFrame`; `Continue`, `Next`, `StepIn`, `StepOut`, `Pause`, `Terminate`, `Detach`; `Query(ctx, func(ctx, *Conn) error)`; the breakpoint list (`Add*Breakpoint`, `Enable` / `Disable` / `DeleteBreakpoints`, `ClearBreakpoints`, `Breakpoints`); watches; `Sources`, `SourceText`; `Mode` / `SetMode`; `Subscribe() *Subscription`. The "The session" section of `doc.go` is the reference. |
 | Command executor | `internal/debugger/cmds` | `New(Config{Session, Launch})`, `Execute(ctx, *cmdlang.Command) (Result, error)`, `ExecuteConfirmed`, `Resolve(ctx, cmdlang.Location) (Target, error)`, `SetView` / `ClearView` / `Current`; result types with `Kind()` and json tags in `result.go`; `*cmds.Error`, `ErrNotAvailableYet`, `ErrLaunchOnly`; the `Launch` interface (`Restart`, `Signal`, `Stdin`) in `launch.go`. `doc.go` is the reference, and lists the choices made where spec 15 is silent. Test harness in `harness_test.go`. |
+| Line mode | `internal/debugger/linemode` | `New(Config{Session, Executor, In, Out, InputIsTerminal, OutputIsTerminal, Prompt, Interrupts})`, `AwaitStop`, `Run(ctx) (End, error)`, `RunScript(ctx, name, text)`, `DebuggeeOutput(category, text)`, `Sanitize`, `*ScriptError`. Text rendering in `render.go` behind an unexported renderer interface. `doc.go` lists the choices made where spec 17 is silent. Golden transcript in `testdata/transcript.golden` (`-update`). |
+| `bag3l attach` | `cmd/bag3l/attach.go`, `attach_test.go` | The subcommand, dispatched at the top of `main()`. Exit status 2 for a start-up failure, 1 for an error of the run. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -224,9 +226,9 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   granularity stops in it). A step out of a frame that a native function
   called (a callback of `map`) stops only after that native returns, with
   no `$ret`.
-- **T3.2 (CLI flags).** The CLI links no debugger package today
-  (`go list -deps ./cmd/bag3l` shows none); keep it that way without the
-  flag. Wire engine and server with `dapserver.NewEventSink` as the
+- **T3.2 (CLI flags).** The CLI linked no debugger package before T3.2;
+  it links them since (out of date: nothing of them runs without a
+  debug flag or subcommand). Wire engine and server with `dapserver.NewEventSink` as the
   package doc shows. After the program exits, closing the server at once
   can lose unread data in TCP buffers: wait for the client or a short
   grace period. The server maps any error to exit code 1; refine here if
@@ -414,6 +416,28 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   presentation-hint attributes `dapwire.AttrParam` (`bag3l.param`) and
   `dapwire.AttrExtraArg` (`bag3l.extraArg`); `args` relies on them
   (spec 13.5).
+- **From T4.3c, for T4.4 and T4.5.** `linemode.New` subscribes at once:
+  call it before `Session.Start`. `Run` never detaches or kills; the
+  caller decides (attach detaches on `EndInput`). T4.4 feeds the child's
+  pipes to `DebuggeeOutput("stdout" | "stderr", text)`, which tags
+  `out|` / `err|` unless the output is a terminal. `RunScript` is for
+  `--init`, `--exec` and `source`: a failing command without `-`
+  returns `*ScriptError{Name, Line, Err}`, already printed (T4.5 maps
+  it to status 3); scripts run confirmed, without echo or prompt; a
+  `quit` inside ends the script and `Run` then returns `EndQuit`.
+  T4.5 adds a JSON renderer beside the text one and a Config switch.
+  Errors are printed to `Out` as `Error: ...` (one ordered stream).
+  `attach` asks for forwarded output.
+- **From T4.3c, for T5.4.** `display` expressions go after the stop at
+  the marked spot in `linemode/notify.go` (`showStop`).
+- **From T4.3c, for E3.** The entry stop of a program with globals is in
+  `<init>` (`Entry, <init> () at main.b3:4`), not in `main`: check it
+  against spec 8. A Ctrl-C within milliseconds of `continue` can find
+  the session still "stopped": line mode prints "Interrupted" and does
+  not pause; a second Ctrl-C does.
+- **From T4.3c, for T7.** `cmds` has no exported way to make a `Stop`
+  from a `Stopped` notification (line mode runs `frame` for it).
+  `linemode.Sanitize` can move to a leaf package.
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1077,7 +1101,7 @@ event channel/callback. All engine tests compile snippets with
   ambiguous and unknown commands; `-` prefix (ignore-failure) for scripts;
   help output golden.
 
-### - [ ] T4.3 — Command executor, line mode, `bag3l attach`
+### - [x] T4.3 — Command executor, line mode, `bag3l attach`
 
 - **Deps:** T4.1, T4.2. **Parallel:** none.
 - **Spec:** 4 ("Debugger subcommands": attach, `--token`, `--token-file`,
@@ -1104,7 +1128,7 @@ event channel/callback. All engine tests compile snippets with
     and "Stack and coroutines". Executor tests for those commands.
   - [x] **T4.3b — executor, part 2.** The commands of spec 15 "Data",
     "Code" and "Client". Executor tests for those commands.
-  - [ ] **T4.3c — line mode and `bag3l attach`.** `linemode` and the
+  - [x] **T4.3c — line mode and `bag3l attach`.** `linemode` and the
     `attach` subcommand; the transcript test.
 
 ### - [ ] T4.4 — Launch mode: `bag3l debug`
