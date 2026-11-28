@@ -164,6 +164,7 @@ The reference for every API below is its doc comments, not this plan.
 | DAP wire | `internal/debugger/dapwire` | Bounded framing, `Conn`, codec with `bag3l/status`, `ErrorTo` |
 | DAP server | `internal/debugger/dapserver` (+ `daptest`) | Listener, auth, lifecycle, `Register`, `OnAttach` / `OnDetach` / `OnConnectionLost`, `EventSink`. `doc.go` is the reference. |
 | CLI wiring | `cmd/bag3l/debug.go` | `addDebugFlags`, `debugFlags.Validate`, `runDebugged(debugConfig)`: engine, sink and server are created there and only with `--debug-listen`. Handler groups register at the boxed comment in `runDebugged`. Subprocess tests in `debug_test.go` (binary built once in `TestMain`). |
+| DAP code requests | `internal/debugger/dapserver/code*.go`, `dapwire/code_messages.go` | `RegisterCode(srv, eng)`: `breakpointLocations`, `disassemble`, `source`, `loadedSources`, the four `bag3l/*` requests (`dapwire.CmdCoroutines` / `CmdFunctions` / `CmdFunctionAt` / `CmdPackages` and their types). `sourceTable` with `codeGroup.sourceOf` / `resolve` maps a `dap.Source` to a file and back. `NewOutputForwarder(srv)` with `WrapStdout` / `WrapStderr`; `libio.SetStderr`, `vm.SetErrLogger`. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -249,6 +250,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `terminateDebuggee`) call `Engine.Terminate` without cancelling the
   running handler, so they can wait behind a long evaluation (T5.4: make
   the evaluate handler end on `Terminate`, or cancel there).
+- **From T3.4.** Output is forwarded only to an attached client that
+  asked for `forwardOutput`, one `output` event per write, never
+  buffered for a later client. Forwarded: everything through
+  `libio.Stdout(m)` and `libio.Stderr(m)` (`print`, `out`, `log`,
+  `probe`, `err`, what is piped to them) and the report of the error
+  that ends a coroutine. Not forwarded: a subprocess given the file
+  descriptor itself, the debugger's own stderr lines, compile errors.
+  `disassemble` works in any state; its filler instructions carry
+  `presentationHint: "invalid"` through a private response type (go-dap
+  v0.12.0 lacks the field). A `<...>` path (`<inline>`) always gets a
+  `sourceReference`. `Source.path` is the recorded path, often relative;
+  `pathFormat: "uri"` is not supported. `breakpointLocations` on an
+  unknown file answers an empty list. The body shapes of the `bag3l/*`
+  requests are in `dapwire/code_messages.go` (the spec gives purposes
+  only); T4.1 reads them there.
 - **T3.3 (execution and inspection requests).** Register handlers with
   `dapserver.Register`, one file per group. Register an `OnDetach` hook
   that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
@@ -857,7 +873,7 @@ event channel/callback. All engine tests compile snippets with
   asserting response bodies and the event sequence (`stopped`, `continued`,
   `thread`, `exited`, `terminated`).
 
-### - [ ] T3.4 — Code, source and custom requests; output forwarding
+### - [x] T3.4 — Code, source and custom requests; output forwarding
 
 - **Deps:** T3.1, T2.2, T1.9. **Parallel:** T3.2, T3.3.
 - **Spec:** 13.1 (`forwardOutput`, `sourceReferences`), 13.3
