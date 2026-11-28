@@ -1,6 +1,9 @@
 package vm
 
-import "sync/atomic"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
 // Bits of VM.interrupt, the word the interpreter loads atomically before every
 // instruction. Zero, the common case, means "keep going". Each writer changes
@@ -47,10 +50,26 @@ type Debugger interface {
 	// no instruction follows.
 	OnTrap(m *VM)
 
-	// OnBreak is called when the interpreter reaches an OpBreak, and returns the
-	// instruction that OpBreak replaced. It must never return OpBreak.
+	// OnBreak is called when the interpreter reaches an OpBreak, which
+	// Fn.PatchBreak put in place of another instruction. It returns that
+	// instruction, the original, and the interpreter executes it next.
 	//
-	// Not called yet: the VM has no OpBreak.
+	// It is called on the fiber of the running coroutine (m.co), with the
+	// coroutine's ip at the patched instruction, before that instruction
+	// executes, so DebugCurrent tells the hook which instruction it is. The
+	// instruction it returns is executed as if it had just been fetched from the
+	// function: it is not fetched again, so resuming from a breakpoint needs no
+	// single-step, and the hook may restore the original (RestoreInstr) before it
+	// returns without affecting what runs next.
+	//
+	// It must never return OpBreak: the interpreter would call OnBreak again for
+	// the same instruction, and would never get past it.
+	//
+	// When the debug bit is set, OnTrap comes first. A stop in OnTrap at an ip
+	// that holds an OpBreak is followed, once the hook returns, by OnBreak for
+	// the same ip. The VM does nothing about that: a debugger that has already
+	// reported a stop at the instruction must keep track of it (a skip-once mark
+	// per coroutine and ip) so as not to report a breakpoint there as well.
 	OnBreak(m *VM) Instr
 
 	// OnError is called the first time an error is raised, before defers run
@@ -126,4 +145,79 @@ func (m *VM) SetDebugTrap(on bool) {
 	} else {
 		atomic.AndInt32(&m.interrupt, ^intrDebug)
 	}
+}
+
+// DebugCurrent returns the function the running coroutine is executing and the ip
+// of its next instruction. In a hook that is called before an instruction (OnTrap
+// and OnBreak) that is the instruction about to execute; in OnCoroutineStart it
+// is the first instruction of the coroutine's function.
+//
+// fn is nil when the top frame of the coroutine is not a Bag3l function. That is
+// the case in OnCoroutineExit, where the coroutine has no frame left, and in
+// OnExit, where there is no running coroutine (ip is then not meaningful).
+//
+// It reads the state of the running coroutine without synchronization, so it must
+// be called from a Debugger hook, on the goroutine the hook runs on, and not
+// from another goroutine while the program runs.
+func (m *VM) DebugCurrent() (fn *Fn, ip int) {
+	if m.co == nil || m.co.frame == nil {
+		return nil, 0
+	}
+	return m.co.frame.fn, m.co.ip
+}
+
+// PatchBreak replaces the instruction at ip with OpBreak, so that the
+// interpreter calls Debugger.OnBreak when it reaches the ip, and returns the
+// instruction it replaced. The whole instruction is overwritten, operands
+// included. The caller keeps the original: OnBreak has to return it, and
+// RestoreInstr takes it back.
+//
+// The patch is made in place, in the bytecode that the running coroutines read,
+// so PatchBreak must be called only while the world is stopped, from a Debugger
+// hook or before Run, and never while a coroutine executes.
+//
+// The interpreter calls OnBreak without checking that the VM has a debugger,
+// since an OpBreak can only be there if one patched it. Every VM that runs the
+// function must therefore have a debugger attached for as long as the patch is
+// in place.
+//
+// PatchBreak panics if ip is out of range, and if the instruction at ip is
+// already an OpBreak: the caller would have no original to return from OnBreak,
+// and an OnBreak that returns OpBreak keeps the VM on that instruction forever.
+func (f *Fn) PatchBreak(ip int) Instr {
+	if ip < 0 || ip >= len(f.instrs) {
+		panic(fmt.Sprintf("assert: PatchBreak ip %v out of range [0, %v)", ip, len(f.instrs)))
+	}
+	orig := f.instrs[ip]
+	if orig.opc == OpBreak {
+		panic(fmt.Sprintf("assert: PatchBreak ip %v: the instruction is already an OpBreak", ip))
+	}
+	f.instrs[ip] = Instr{opc: OpBreak}
+	return orig
+}
+
+// RestoreInstr puts back at ip the instruction that PatchBreak returned for it,
+// which removes the breakpoint. It has the same restrictions as PatchBreak: call
+// it only while the world is stopped.
+//
+// It panics if ip is out of range. It does not check in: it must be what
+// PatchBreak returned for this ip, and in particular not an OpBreak.
+func (f *Fn) RestoreInstr(ip int, in Instr) {
+	if ip < 0 || ip >= len(f.instrs) {
+		panic(fmt.Sprintf("assert: RestoreInstr ip %v out of range [0, %v)", ip, len(f.instrs)))
+	}
+	f.instrs[ip] = in
+}
+
+// Instrs returns a copy of the function's bytecode, indexed by ip. It is the
+// bytecode as it is now: an instruction that PatchBreak replaced is an OpBreak,
+// and its original is only in the table of whoever patched it, so a disassembly
+// has to take the originals from there.
+//
+// It can be called at any time, as long as PatchBreak and RestoreInstr are not
+// running at the same time.
+func (f *Fn) Instrs() []Instr {
+	instrs := make([]Instr, len(f.instrs))
+	copy(instrs, f.instrs)
+	return instrs
 }

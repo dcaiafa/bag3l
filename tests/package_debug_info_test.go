@@ -212,9 +212,9 @@ func expectedSource(file, text string, retain bool) vm.SourceInfo {
 // given opcode, in order.
 func opOperands(fn *vm.Fn, op vm.OpCode) []int {
 	var operands []int
-	for _, instr := range fn.InstrsForTest() {
-		if instr.Op == op {
-			operands = append(operands, int(instr.Op1))
+	for _, instr := range fn.Instrs() {
+		if instr.Op() == op {
+			operands = append(operands, int(instr.Op1()))
 		}
 	}
 	return operands
@@ -697,13 +697,13 @@ func sortedNames(kinds map[vm.FnKind][]string) map[vm.FnKind][]string {
 // package that is not the main one changes from one compilation to the next.
 func canonicalInstrs(pkg *vm.CompiledPackage, fn *vm.Fn) []string {
 	var instrs []string
-	for _, instr := range fn.InstrsForTest() {
-		if instr.Op == vm.OpLoadLiteral {
+	for _, instr := range fn.Instrs() {
+		if instr.Op() == vm.OpLoadLiteral {
 			instrs = append(instrs, fmt.Sprintf("%d %d %s",
-				instr.Op, instr.Op1, pkg.Deps[instr.Op2].Name))
+				instr.Op(), instr.Op1(), pkg.Deps[instr.Op2()].Name))
 			continue
 		}
-		instrs = append(instrs, fmt.Sprintf("%d %d %d", instr.Op, instr.Op1, instr.Op2))
+		instrs = append(instrs, fmt.Sprintf("%d %d %d", instr.Op(), instr.Op1(), instr.Op2()))
 	}
 	return instrs
 }

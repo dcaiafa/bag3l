@@ -169,9 +169,9 @@ func followOrigin(fn *vm.Fn, c vm.CaptureInfo) (*vm.Fn, vm.VarOrigin) {
 }
 
 // opIPs returns the ips of the instructions of fn that satisfy match.
-func opIPs(fn *vm.Fn, match func(instr vm.InstrForTest) bool) []int {
+func opIPs(fn *vm.Fn, match func(instr vm.Instr) bool) []int {
 	var ips []int
-	for ip, instr := range fn.InstrsForTest() {
+	for ip, instr := range fn.Instrs() {
 		if match(instr) {
 			ips = append(ips, ip)
 		}
@@ -181,9 +181,9 @@ func opIPs(fn *vm.Fn, match func(instr vm.InstrForTest) bool) []int {
 
 // storeIPs returns the ips of the instructions that store into local slot.
 func storeIPs(fn *vm.Fn, slot int) []int {
-	return opIPs(fn, func(instr vm.InstrForTest) bool {
-		return (instr.Op == vm.OpStoreLocal || instr.Op == vm.OpStoreLocalDeref) &&
-			int(instr.Op1) == slot
+	return opIPs(fn, func(instr vm.Instr) bool {
+		return (instr.Op() == vm.OpStoreLocal || instr.Op() == vm.OpStoreLocalDeref) &&
+			int(instr.Op1()) == slot
 	})
 }
 
@@ -195,7 +195,7 @@ func requireDebugInfoInvariants(t *testing.T, fn *vm.Fn) {
 
 	info := fn.DebugInfo()
 	name := info.Name
-	instrs := fn.InstrsForTest()
+	instrs := fn.Instrs()
 	n := len(instrs)
 
 	require.NotEqual(t, vm.FnKindUnknown, info.Kind, "%s", name)
@@ -204,12 +204,12 @@ func requireDebugInfoInvariants(t *testing.T, fn *vm.Fn) {
 	// The frame is set up by the first instruction, whose operand is the number of
 	// locals. The lifted parameters are boxed by the instructions that follow it,
 	// and they are all there is in the prologue.
-	require.Equal(t, vm.OpInitCallFrame, instrs[0].Op, "%s", name)
-	require.Equal(t, info.NumLocals, int(instrs[0].Op1), "%s", name)
+	require.Equal(t, vm.OpInitCallFrame, instrs[0].Op(), "%s", name)
+	require.Equal(t, info.NumLocals, int(instrs[0].Op1()), "%s", name)
 	require.GreaterOrEqual(t, info.PrologueEnd, 1, "%s", name)
 	require.LessOrEqual(t, info.PrologueEnd, n, "%s", name)
 	for ip := 1; ip < info.PrologueEnd; ip++ {
-		require.Equal(t, vm.OpLiftArg, instrs[ip].Op, "%s: ip %d", name, ip)
+		require.Equal(t, vm.OpLiftArg, instrs[ip].Op(), "%s: ip %d", name, ip)
 	}
 	lifted := map[int]bool{}
 	for _, p := range info.Params {
@@ -218,8 +218,8 @@ func requireDebugInfoInvariants(t *testing.T, fn *vm.Fn) {
 		}
 	}
 	for ip := 1; ip < info.PrologueEnd; ip++ {
-		require.True(t, lifted[int(instrs[ip].Op1)], "%s: OpLiftArg of an unlifted parameter", name)
-		delete(lifted, int(instrs[ip].Op1))
+		require.True(t, lifted[int(instrs[ip].Op1())], "%s: OpLiftArg of an unlifted parameter", name)
+		delete(lifted, int(instrs[ip].Op1()))
 	}
 	require.Empty(t, lifted, "%s: lifted parameters the prologue does not box", name)
 
@@ -244,8 +244,8 @@ func requireDebugInfoInvariants(t *testing.T, fn *vm.Fn) {
 		require.LessOrEqual(t, l.ScopeStart, l.ScopeEnd, "%s: local %s", name, l.Name)
 		require.LessOrEqual(t, l.ScopeEnd, n, "%s: local %s", name, l.Name)
 
-		boxes := opIPs(fn, func(instr vm.InstrForTest) bool {
-			return instr.Op == vm.OpInitLiftedLocal && int(instr.Op1) == l.Slot
+		boxes := opIPs(fn, func(instr vm.Instr) bool {
+			return instr.Op() == vm.OpInitLiftedLocal && int(instr.Op1()) == l.Slot
 		})
 		require.Equal(t, l.Lifted, len(boxes) > 0, "%s: local %s", name, l.Name)
 	}
@@ -435,7 +435,7 @@ func main() {}
 `)
 	add := fnNamed(t, fns, "add")
 	info := add.DebugInfo()
-	instrs := add.InstrsForTest()
+	instrs := add.Instrs()
 
 	require.Equal(t, "add", info.Name)
 	require.Equal(t, vm.FnKindFunc, info.Kind)
@@ -500,7 +500,7 @@ func lifted() {
 		locals[l.Name] = l
 	}
 	require.Len(t, locals, 5)
-	instrs := main.InstrsForTest()
+	instrs := main.Instrs()
 
 	x, u, p, q, z := locals["x"], locals["u"], locals["p"], locals["q"], locals["z"]
 	require.Equal(t, []int{x.ScopeStart - 1}, storeIPs(main, x.Slot))
@@ -519,7 +519,7 @@ func lifted() {
 	// is part of it.
 	var loadsX []int
 	for ip := q.ScopeStart; ip < z.ScopeStart; ip++ {
-		if instrs[ip].Op == vm.OpLoadLocal && int(instrs[ip].Op1) == x.Slot {
+		if instrs[ip].Op() == vm.OpLoadLocal && int(instrs[ip].Op1()) == x.Slot {
 			loadsX = append(loadsX, ip)
 		}
 	}
@@ -540,8 +540,8 @@ func lifted() {
 		}
 	}
 	require.Equal(t, "tmp", tmp.Name)
-	require.Equal(t, vm.OpInitLocal, loop.InstrsForTest()[tmp.ScopeStart-1].Op)
-	require.Equal(t, tmp.Slot, int(loop.InstrsForTest()[tmp.ScopeStart-1].Op1))
+	require.Equal(t, vm.OpInitLocal, loop.Instrs()[tmp.ScopeStart-1].Op())
+	require.Equal(t, tmp.Slot, int(loop.Instrs()[tmp.ScopeStart-1].Op1()))
 
 	// A lifted variable is stored through its box, which is made before the value
 	// is computed.
@@ -549,9 +549,9 @@ func lifted() {
 	a := lifted.DebugInfo().Locals[0]
 	require.Equal(t, "a", a.Name)
 	require.True(t, a.Lifted)
-	require.Equal(t, vm.OpInitLiftedLocal, lifted.InstrsForTest()[1].Op)
-	require.Equal(t, vm.OpStoreLocalDeref, lifted.InstrsForTest()[a.ScopeStart-1].Op)
-	require.Equal(t, a.Slot, int(lifted.InstrsForTest()[a.ScopeStart-1].Op1))
+	require.Equal(t, vm.OpInitLiftedLocal, lifted.Instrs()[1].Op())
+	require.Equal(t, vm.OpStoreLocalDeref, lifted.Instrs()[a.ScopeStart-1].Op())
+	require.Equal(t, a.Slot, int(lifted.Instrs()[a.ScopeStart-1].Op1()))
 }
 
 func TestFnDebugInfoNameLookup(t *testing.T) {
@@ -567,7 +567,7 @@ func main() {}
 `)
 	f := fnNamed(t, fns, "f")
 	info := f.DebugInfo()
-	instrs := f.InstrsForTest()
+	instrs := f.Instrs()
 
 	require.Equal(t, "x:0", paramsOf(f))
 	var inner vm.LocalInfo
@@ -594,7 +594,7 @@ func main() {}
 	require.Len(t, store, 1)
 	var loadParam int
 	for ip := store[0]; ip > 0; ip-- {
-		if instrs[ip].Op == vm.OpLoadArg {
+		if instrs[ip].Op() == vm.OpLoadArg {
 			loadParam = ip
 			break
 		}
@@ -635,7 +635,7 @@ func TestFnDebugInfoBlockScopes(t *testing.T) {
 	// Slots 4, 7, 9 and 13 are the compiler's temporaries: `$iter`, `$ok`, the
 	// catch variable of the `for` and the list literal builder. They are not
 	// listed.
-	require.Equal(t, 96, len(main.InstrsForTest()))
+	require.Equal(t, 96, len(main.Instrs()))
 	require.Equal(t, 15, main.DebugInfo().NumLocals)
 	require.Equal(t, strings.Join([]string{
 		"a@0[3,96)",      // function body
@@ -738,8 +738,8 @@ func main() {}
 	// parameter is boxed in the prologue, one OpLiftArg after OpInitCallFrame.
 	require.Equal(t, "p:0 q*:1", paramsOf(f))
 	require.Equal(t, 2, info.PrologueEnd)
-	require.Equal(t, vm.OpLiftArg, f.InstrsForTest()[1].Op)
-	require.Equal(t, uint32(1), f.InstrsForTest()[1].Op1)
+	require.Equal(t, vm.OpLiftArg, f.Instrs()[1].Op())
+	require.Equal(t, uint32(1), f.Instrs()[1].Op1())
 
 	var lifted []string
 	for _, l := range info.Locals {
@@ -763,14 +763,14 @@ func main() {}
 	// is set up and the lifted parameters are boxed.
 	f := fnNamed(t, fns, "f")
 	require.Equal(t, "a*:0 b:1 c*:2", paramsOf(f))
-	instrs := f.InstrsForTest()
+	instrs := f.Instrs()
 	require.Equal(t, 3, f.DebugInfo().PrologueEnd)
-	require.Equal(t, vm.OpInitCallFrame, instrs[0].Op)
-	require.Equal(t, vm.OpLiftArg, instrs[1].Op)
-	require.Equal(t, uint32(0), instrs[1].Op1)
-	require.Equal(t, vm.OpLiftArg, instrs[2].Op)
-	require.Equal(t, uint32(2), instrs[2].Op1)
-	require.NotEqual(t, vm.OpLiftArg, instrs[3].Op)
+	require.Equal(t, vm.OpInitCallFrame, instrs[0].Op())
+	require.Equal(t, vm.OpLiftArg, instrs[1].Op())
+	require.Equal(t, uint32(0), instrs[1].Op1())
+	require.Equal(t, vm.OpLiftArg, instrs[2].Op())
+	require.Equal(t, uint32(2), instrs[2].Op1())
+	require.NotEqual(t, vm.OpLiftArg, instrs[3].Op())
 
 	// Nothing to box.
 	require.Equal(t, 1, fnNamed(t, fns, "g").DebugInfo().PrologueEnd)
@@ -796,9 +796,9 @@ func main() {}
 	// The compiler adds a return to a function that does not end with one. A stop
 	// on it must still show the variables of the function.
 	f := fnNamed(t, fns, "f")
-	instrs := f.InstrsForTest()
+	instrs := f.Instrs()
 	last := len(instrs) - 1
-	require.Equal(t, vm.OpRet, instrs[last].Op)
+	require.Equal(t, vm.OpRet, instrs[last].Op())
 	x := f.DebugInfo().Locals[0]
 	require.Equal(t, "x", x.Name)
 	require.Equal(t, last, x.ScopeStart, "the return follows the store directly")
@@ -806,14 +806,14 @@ func main() {}
 
 	// A function that ends with a return of its own ends the same way.
 	g := fnNamed(t, fns, "g")
-	instrs = g.InstrsForTest()
-	require.Equal(t, vm.OpRet, instrs[len(instrs)-1].Op)
+	instrs = g.Instrs()
+	require.Equal(t, vm.OpRet, instrs[len(instrs)-1].Op())
 	require.Equal(t, len(instrs), g.DebugInfo().Locals[0].ScopeEnd)
 
 	// The body of a generator ends with OpIterRet.
 	body := fnOfKind(t, fns, vm.FnKindIterBody)
-	instrs = body.InstrsForTest()
-	require.Equal(t, vm.OpIterRet, instrs[len(instrs)-1].Op)
+	instrs = body.Instrs()
+	require.Equal(t, vm.OpIterRet, instrs[len(instrs)-1].Op())
 	z := body.DebugInfo().Locals[0]
 	require.Equal(t, "z", z.Name)
 	require.Equal(t, len(instrs), z.ScopeEnd)
@@ -1008,7 +1008,7 @@ func TestFnDebugInfoWrapperProgram(t *testing.T) {
 	body := fnOfKind(t, fns, vm.FnKindIterBody)
 	require.Same(t, gen, body.DebugInfo().Parent)
 	require.Equal(t, "i@0[3,20)", localsOf(body))
-	require.Equal(t, 20, len(body.InstrsForTest()))
+	require.Equal(t, 20, len(body.Instrs()))
 	require.Equal(t, "a<-param#0 b<-param#1", capturesOf(body))
 
 	outer := fnNamed(t, fns, "outer")
@@ -1193,8 +1193,8 @@ func f() {
 	// scope of `x` starts after the store), the closure of `f`, which captures
 	// `x`'s box, and its store (the scope of `f` starts after it), and the return.
 	var ops []vm.OpCode
-	for _, instr := range main.InstrsForTest() {
-		ops = append(ops, instr.Op)
+	for _, instr := range main.Instrs() {
+		ops = append(ops, instr.Op())
 	}
 	require.Equal(t, []vm.OpCode{
 		vm.OpInitCallFrame,
@@ -1416,7 +1416,7 @@ func TestFnDebugInfoToleratesFunctionsWithoutOne(t *testing.T) {
 	for _, fn := range fns {
 		info := fn.DebugInfo()
 		require.NotPanics(t, func() { fn.Locations() })
-		if len(fn.InstrsForTest()) == 0 {
+		if len(fn.Instrs()) == 0 {
 			orphans = append(orphans, fn)
 			require.Equal(t, vm.FnDebugInfo{Name: "$anon"}, info)
 		}
