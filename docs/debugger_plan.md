@@ -302,9 +302,23 @@ What the agent definitions now say, in short:
 
 Specific to this plan:
 
-- The engine (T2.1, T2.2, T2.3, T2.5) and the DAP server (T3.1) have not
-  had that independent review. Do it before starting more tasks that
-  build on them.
+- The engine (T2.1, T2.2, T2.3, T2.5) had that independent review at the
+  start of the second session, by two fresh agents (engine core and
+  breakpoints; index and data view). What they confirmed was fixed
+  before T2.4 and T2.6 started: a fatal stack overflow rendering an error
+  and a collection that hold each other; `SetChild` on a NaN map key;
+  `Terminate` not ending a program stuck in a defer (every call now
+  injects the error again); `Pause` pre-empting the entry stop; `Pause`
+  dropped during a resume. Two findings were left as they are:
+  - Map entries whose names collide (keys cut at 200 characters, or
+    equal previews): `SetChild` addresses the first. Known, commented in
+    `setMapChild`.
+  - Breakpoints set before the VM runs stay patched in the `*vm.Program`
+    if the VM is never run: nothing but `OnExit` and `ClearBreakpoints`
+    restores them. An embedder that abandons a launch must call
+    `ClearBreakpoints` (T3.2).
+- The DAP server (T3.1) has not had that review. Do it before starting
+  more tasks that build on it (phase 3).
 - The full test command is `make test`.
 - The file map in `docs/vm.md` conflicts on almost every merge: keep both
   rows.
