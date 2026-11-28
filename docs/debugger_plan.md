@@ -102,18 +102,22 @@ every spike and task; the task texts were not).
 
 - Integration branch: `debugger`. It is not pushed. `main` is an ancestor
   of it. No worktrees and no `task/*` branches are left over.
-- The run was stopped on purpose by the user after 24 of 55 tasks, not
-  because something failed. The branch is green: `go build ./...`,
+- The first run was stopped on purpose by the user after 24 of 55 tasks,
+  not because something failed. The branch is green: `go build ./...`,
   `make test` (both passes), and `go test -race ./internal/debugger/...
   ./internal/vm/ ./internal/fiber/ ./tests/`.
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1, T2.2, T2.3, T2.5, T3.1, T4.2, T5.1,
-  T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
-- Ready to start (dependencies merged): T2.4, T2.6, T3.2, T3.4, T5.3, T6.4.
-  Next after those: T3.3 (needs T2.4, T2.6), T6.3 (needs T5.3), T5.4
-  (needs T5.3 and T4.3), T4.1 (needs T3.3, T3.4).
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1, T4.2, T5.1, T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
+- Second session: reviewed the engine independently and fixed what the
+  review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
+  T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
+  `coroutines.go` in full; `step_ret.go` and the tests not), not by an
+  independent reviewer.
+- Ready to start (dependencies merged): T3.2, T3.3, T3.4, T5.3, T6.4.
+  Next after those: T6.3 (needs T5.3), T5.4 (needs T5.3 and T4.3), T4.1
+  (needs T3.3, T3.4). Review the DAP server (T3.1) before phase 3.
 
 ### Decisions the user made during the run
 
@@ -153,6 +157,7 @@ The reference for every API below is its doc comments, not this plan.
 | Program index | `internal/debugger/index*.go` | `Engine.Index()`: file and line resolution, function lookup, `EntryIP`, `LocationOf`, addresses |
 | Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
+| Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
 | Command language | `internal/debugger/cmdlang` | Parsing only; 49 commands; package doc is the reference |
@@ -187,13 +192,25 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
 
 ### Notes for the remaining tasks
 
-- **T2.4 (stepping).** Model it on the entry stop in `OnTrap`
-  (`engine_hooks.go`): the trap bit is set only while something needs it
-  (`syncTrapLocked`). The skip-once mark is set only for stops the user was
-  told about. When a step stop and a breakpoint coincide, the first hook
-  wins and the breakpoint is not counted. `$ret` has a reserved place: the
-  `pseudoVars` hook in `scopes_vars.go`. Use `Index().LocationOf` for
-  statement starts, and compare lines only at statement starts.
+- **T3.3, from T2.4.** The step methods are valid only at a stop, send
+  `Continued` and then `Stopped{StopStep}`, and take any live coroutine,
+  not only the one that stopped. `StepOut` ignores its granularity.
+  `StepGranularity.String()` gives the DAP names; its zero value is
+  invalid. `$ret` is one read-only list at the top of Locals of the
+  stepping coroutine's innermost frame (`KindLocal`: there is no
+  pseudo-variable kind). Spec 8, "Details fixed by the implementation",
+  has the rest.
+- **T5.3, from T2.4.** A step never stops in code the index does not
+  know (a closure an evaluation made that outlived it). Nothing could
+  make one yet, so that rule has no test: add one. `$ret` for evaluation
+  comes from `step_ret.go` (`stepPseudoVars`).
+- **E3, from T2.4.** Two places where the implementation follows one
+  sentence of spec 8 against another; check them against what a user
+  expects. Step-into at line granularity passes over a callback or
+  lambda that is on the starting line (the line rule wins; statement
+  granularity stops in it). A step out of a frame that a native function
+  called (a callback of `map`) stops only after that native returns, with
+  no `$ret`.
 - **T3.2 (CLI flags).** The CLI links no debugger package today
   (`go list -deps ./cmd/bag3l` shows none); keep it that way without the
   flag. Wire engine and server with `dapserver.NewEventSink` as the
@@ -708,7 +725,7 @@ event channel/callback. All engine tests compile snippets with
   instruction breakpoint; disable/enable; set while running; two
   breakpoints at one location; clearing restores the original instruction.
 
-### - [ ] T2.4 — Stepping
+### - [x] T2.4 — Stepping
 
 - **Deps:** T2.3. **Parallel:** T2.5, T2.6.
 - **Spec:** 8 (whole section).
