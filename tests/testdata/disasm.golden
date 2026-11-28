@@ -1,0 +1,870 @@
+package main/greet
+
+func 1 hello (func)
+      -- greet/greet.b3:1
+0000  InitCallFrame 0
+      -- greet/greet.b3:2:2 stmt
+0001  LoadLiteral   5, 0     ; "hello "
+      -- greet/greet.b3:2
+0002  LoadArg       0        ; name
+0003  EvalBinOp     Add
+0004  Ret           1
+
+func 3 $init (pkgMain)
+      -- <synthesized>
+0000  InitCallFrame 0
+0001  Ret           0
+
+package main
+
+func 1 operators (func)
+      -- main.b3:12
+0000  InitCallFrame 12
+      -- main.b3:13:2 stmt
+0001  LoadArg       0        ; a
+      -- main.b3:13
+0002  LoadArg       1        ; b
+0003  EvalBinOp     Add
+0004  StoreLocal    0        ; sum
+      -- main.b3:14:2 stmt
+0005  LoadArg       0        ; a
+      -- main.b3:14
+0006  LoadArg       1        ; b
+0007  EvalBinOp     Sub
+0008  StoreLocal    1        ; diff
+      -- main.b3:15:2 stmt
+0009  LoadArg       0        ; a
+      -- main.b3:15
+000a  LoadArg       1        ; b
+000b  EvalBinOp     Mult
+000c  StoreLocal    2        ; prod
+      -- main.b3:16:2 stmt
+000d  LoadArg       0        ; a
+      -- main.b3:16
+000e  LoadArg       1        ; b
+000f  EvalBinOp     Div
+0010  StoreLocal    3        ; quot
+      -- main.b3:17:2 stmt
+0011  LoadArg       0        ; a
+      -- main.b3:17
+0012  LoadArg       1        ; b
+0013  EvalBinOp     LT
+0014  StoreLocal    4        ; lt
+      -- main.b3:18:2 stmt
+0015  LoadArg       0        ; a
+      -- main.b3:18
+0016  LoadArg       1        ; b
+0017  EvalBinOp     LE
+0018  StoreLocal    5        ; le
+      -- main.b3:19:2 stmt
+0019  LoadArg       0        ; a
+      -- main.b3:19
+001a  LoadArg       1        ; b
+001b  EvalBinOp     GT
+001c  StoreLocal    6        ; gt
+      -- main.b3:20:2 stmt
+001d  LoadArg       0        ; a
+      -- main.b3:20
+001e  LoadArg       1        ; b
+001f  EvalBinOp     GE
+0020  StoreLocal    7        ; ge
+      -- main.b3:21:2 stmt
+0021  LoadArg       0        ; a
+      -- main.b3:21
+0022  LoadArg       1        ; b
+0023  EvalBinOp     Eq
+0024  StoreLocal    8        ; eq
+      -- main.b3:22:2 stmt
+0025  LoadArg       0        ; a
+      -- main.b3:22
+0026  LoadArg       1        ; b
+0027  EvalBinOp     NE
+0028  StoreLocal    9        ; ne
+      -- main.b3:23:2 stmt
+0029  LoadArg       0        ; a
+      -- main.b3:23
+002a  UnaryMinus
+002b  StoreLocal    10       ; neg
+      -- main.b3:24:2 stmt
+002c  LoadLocal     8        ; eq
+      -- main.b3:24
+002d  Not
+002e  StoreLocal    11       ; inv
+      -- main.b3:25:2 stmt
+002f  LoadLocal     0        ; sum
+      -- main.b3:25
+0030  Ret           1
+
+func 3 locals (func)
+      -- main.b3:28
+0000  InitCallFrame 6
+      -- main.b3:29:2 stmt
+0001  NewInt        1
+      -- main.b3:29
+0002  StoreLocal    0        ; x
+      -- main.b3:31:2 stmt
+0003  NewArray
+      -- main.b3:31
+0004  StoreLocal    2        ; $local2
+      -- <synthesized>
+0005  LoadLocal     2        ; $local2
+      -- main.b3:31
+0006  LoadLocal     0        ; x
+0007  ArrayAppendNoPop
+0008  NewInt        2
+0009  ArrayAppendNoPop
+      -- <synthesized>
+000a  Pop           1
+      -- main.b3:31
+000b  LoadLocal     2        ; $local2
+000c  StoreLocal    3        ; arr
+      -- main.b3:32:2 stmt
+000d  NewMap
+      -- main.b3:32
+000e  StoreLocal    4        ; $local4
+      -- <synthesized>
+000f  LoadLocal     4        ; $local4
+      -- main.b3:32
+0010  LoadLiteral   40, 0    ; "k"
+0011  LoadLocal     0        ; x
+0012  MapPutNoPop
+0013  LoadLiteral   41, 0    ; "dyn"
+0014  LoadLocal     1        ; y
+0015  MapPutNoPop
+      -- <synthesized>
+0016  Pop           1
+      -- main.b3:32
+0017  LoadLocal     4        ; $local4
+0018  StoreLocal    5        ; obj
+      -- main.b3:33:2 stmt
+0019  LoadLocal     0        ; x
+      -- main.b3:33
+001a  NewInt        1
+001b  EvalBinOp     Add
+001c  StoreLocal    0        ; x
+      -- main.b3:34:2 stmt
+001d  LoadLocal     3        ; arr
+      -- main.b3:34
+001e  Ret           1
+
+func 5 params (func)
+      -- main.b3:37
+0000  InitCallFrame 0
+      -- main.b3:38:2 stmt
+0001  LoadArg       1        ; b
+      -- main.b3:38
+0002  StoreArg      0        ; a
+      -- main.b3:39:2 stmt
+0003  LoadArg       0        ; a
+      -- main.b3:39
+0004  NewInt        1
+0005  EvalBinOp     Add
+0006  StoreArg      2        ; c
+      -- main.b3:40:2 stmt
+0007  LoadArg       2        ; c
+      -- main.b3:40
+0008  Ret           1
+
+func 7 lifted (func)
+      -- main.b3:43
+0000  InitCallFrame 2
+0001  LiftArg       0        ; n
+      -- main.b3:44:2 stmt
+0002  InitLiftedLocal 0        ; total
+      -- main.b3:44
+0003  NewInt        0
+0004  StoreLocalDeref 0        ; total
+      -- main.b3:45:2 stmt
+0005  LoadLocal     0        ; total
+      -- main.b3:45
+0006  LoadArg       0        ; n
+0007  NewClosure    9, 2     ; $anon
+0008  StoreLocal    1        ; add
+      -- main.b3:49:2 stmt
+0009  LoadArgDeref  0        ; n
+      -- main.b3:49
+000a  NewInt        1
+000b  EvalBinOp     Add
+000c  StoreArgDeref 0        ; n
+      -- main.b3:50:2 stmt
+000d  LoadLocalDeref 0        ; total
+      -- main.b3:50
+000e  LoadArgDeref  0        ; n
+000f  EvalBinOp     Add
+0010  StoreLocalDeref 0        ; total
+      -- main.b3:51:2 stmt
+0011  LoadLocal     1        ; add
+      -- main.b3:51
+0012  Ret           1
+
+func 9 $anon (closure)
+      -- main.b3:45
+0000  InitCallFrame 0
+      -- main.b3:46:3 stmt
+0001  LoadCapture   0        ; total
+      -- main.b3:46
+0002  LoadArg       0        ; k
+0003  EvalBinOp     Add
+0004  LoadCapture   1        ; n
+0005  EvalBinOp     Add
+0006  StoreCapture  0        ; total
+      -- main.b3:47:3 stmt
+0007  LoadCaptureBox 0        ; total
+      -- main.b3:47
+0008  NewClosure    10, 1    ; $anon
+0009  Ret           1
+
+func 10 $anon (closure)
+      -- main.b3:47
+0000  InitCallFrame 0
+      -- main.b3:47:19 stmt
+0001  LoadCapture   0        ; total
+      -- main.b3:47
+0002  Ret           1
+
+func 12 jumps (func)
+      -- main.b3:54
+0000  InitCallFrame 5
+      -- main.b3:55:2 stmt
+0001  LoadArg       0        ; x
+      -- main.b3:55
+0002  NewInt        0
+0003  EvalBinOp     LT
+0004  JumpIfFalse   -> 0008
+      -- main.b3:56:3 stmt
+0005  LoadLiteral   42, 0    ; "neg"
+      -- main.b3:56
+0006  Ret           1
+      -- main.b3:55
+0007  Jump          -> 000f
+      -- main.b3:57:4 stmt
+0008  LoadArg       0        ; x
+      -- main.b3:57
+0009  NewInt        0
+000a  EvalBinOp     Eq
+000b  JumpIfFalse   -> 000f
+      -- main.b3:58:3 stmt
+000c  LoadLiteral   43, 0    ; "zero"
+      -- main.b3:58
+000d  Ret           1
+      -- main.b3:57
+000e  Jump          -> 000f
+      -- main.b3:60:2 stmt
+000f  NewInt        0
+      -- main.b3:60
+0010  StoreLocal    0        ; i
+      -- main.b3:61:2 stmt
+0011  LoadLocal     0        ; i
+      -- main.b3:61
+0012  NewInt        10
+0013  EvalBinOp     LT
+0014  JumpIfFalse   -> 0029
+      -- main.b3:62:3 stmt
+0015  InitLocal     1        ; step
+      -- main.b3:62
+0016  NewInt        1
+0017  StoreLocal    1        ; step
+      -- main.b3:63:3 stmt
+0018  LoadLocal     0        ; i
+      -- main.b3:63
+0019  LoadLocal     1        ; step
+001a  EvalBinOp     Add
+001b  StoreLocal    0        ; i
+      -- main.b3:64:3 stmt
+001c  LoadLocal     0        ; i
+      -- main.b3:64
+001d  NewInt        3
+001e  EvalBinOp     Eq
+001f  JumpIfFalse   -> 0022
+      -- main.b3:65:4 stmt
+0020  Jump          -> 0028
+      -- main.b3:64
+0021  Jump          -> 0022
+      -- main.b3:67:3 stmt
+0022  LoadLocal     0        ; i
+      -- main.b3:67
+0023  NewInt        7
+0024  EvalBinOp     Eq
+0025  JumpIfFalse   -> 0028
+      -- main.b3:68:4 stmt
+0026  Jump          -> 0029
+      -- main.b3:67
+0027  Jump          -> 0028
+      -- <synthesized>
+0028  Jump          -> 0011
+      -- main.b3:71:2 stmt
+0029  LoadArg       0        ; x
+      -- main.b3:71
+002a  NewInt        5
+002b  EvalBinOp     GT
+002c  JumpIfFalse   -> 002f
+002d  LoadLiteral   44, 0    ; "big"
+002e  Jump          -> 0030
+002f  LoadLiteral   45, 0    ; "small"
+0030  StoreLocal    2        ; size
+      -- main.b3:72:2 stmt
+0031  LoadArg       0        ; x
+      -- main.b3:72
+0032  Dup
+0033  JumpIfFalse   -> 0036
+0034  Pop           1
+0035  LoadLocal     0        ; i
+0036  StoreLocal    3        ; both
+      -- main.b3:73:2 stmt
+0037  LoadArg       0        ; x
+      -- main.b3:73
+0038  Dup
+0039  JumpIfTrue    -> 003c
+003a  Pop           1
+003b  LoadLocal     0        ; i
+003c  StoreLocal    4        ; either
+      -- main.b3:74:2 stmt
+003d  LoadLocal     2        ; size
+      -- main.b3:74
+003e  Ret           1
+
+func 14 calls (func)
+      -- main.b3:77
+0000  InitCallFrame 2
+      -- main.b3:78:2 stmt
+0001  LoadArg       0        ; f
+      -- main.b3:78
+0002  Call          0, 0
+      -- main.b3:79:2 stmt
+0003  LoadArg       0        ; f
+      -- main.b3:79
+0004  NewInt        1
+0005  NewInt        2
+0006  Call          2, 0
+      -- main.b3:80:2 stmt
+0007  LoadArg       0        ; f
+      -- main.b3:80
+0008  NewInt        3
+0009  Call          1, 2
+000a  StoreLocal    1        ; b
+000b  StoreLocal    0        ; a
+      -- main.b3:81:2 stmt
+000c  LoadArg       0        ; f
+      -- main.b3:81
+000d  LoadArg       1        ; list
+000e  Call          1, 0, expand
+      -- main.b3:82:2 stmt
+000f  LoadArg       0        ; f
+      -- main.b3:82
+0010  NewInt        1
+0011  LoadArg       1        ; list
+0012  Call          2, 0, expand
+      -- main.b3:83:2 stmt
+0013  LoadArg       0        ; f
+      -- main.b3:83
+0014  LoadArg       0        ; f
+0015  NewInt        1
+0016  Call          1, 1
+0017  Call          1, 1
+0018  Ret           1
+
+func 16 generator (func)
+      -- main.b3:86
+0000  InitCallFrame 0
+0001  LiftArg       0        ; a
+0002  LiftArg       1        ; b
+0003  LoadArg       0        ; a
+0004  LoadArg       1        ; b
+0005  NewIter       17, 2, 2 ; $anon
+      -- <synthesized>
+0006  Ret           1
+
+func 17 $anon (iterBody)
+      -- main.b3:86
+0000  InitCallFrame 1
+      -- main.b3:87:2 stmt
+0001  LoadCapture   0        ; a
+      -- main.b3:87
+0002  StoreLocal    0        ; tmp
+      -- main.b3:88:2 stmt
+0003  LoadLocal     0        ; tmp
+      -- main.b3:88
+0004  LoadCapture   1        ; b
+0005  IterYield     2
+      -- main.b3:89:2 stmt
+0006  LoadCapture   1        ; b
+      -- main.b3:89
+0007  LoadCapture   0        ; a
+0008  IterYield     2
+      -- main.b3:86
+0009  IterRet       0
+
+func 19 deferred (func)
+      -- main.b3:92
+0000  InitCallFrame 1
+      -- main.b3:93:2 stmt
+0001  InitLiftedLocal 0        ; msg
+      -- main.b3:93
+0002  LoadLiteral   46, 0    ; "bye"
+0003  StoreLocalDeref 0        ; msg
+      -- main.b3:94:2 stmt
+0004  LoadLocal     0        ; msg
+      -- <synthesized>
+0005  NewClosure    21, 1    ; $defer
+      -- main.b3:94
+0006  Defer
+      -- main.b3:92
+0007  Ret           0
+
+func 21 $defer (deferThunk)
+      -- <synthesized>
+0000  InitCallFrame 0
+      -- main.b3:94:8 stmt
+0001  LoadLiteral   4, 1     ; print
+      -- main.b3:94
+0002  LoadCapture   0        ; msg
+0003  Call          1, 0
+      -- <synthesized>
+0004  Ret           0
+
+func 23 tries (func)
+      -- main.b3:97
+0000  InitCallFrame 1
+      -- main.b3:98:2 stmt
+0001  BeginTry      -> 0005
+      -- main.b3:99:3 stmt
+0002  LoadLiteral   47, 0    ; "boom"
+      -- main.b3:99
+0003  Throw
+      -- main.b3:98
+0004  EndTry        -> 000b
+      -- main.b3:101
+0005  StoreLocal    0        ; e
+      -- main.b3:101:3 stmt
+0006  LoadLiteral   4, 1     ; print
+      -- main.b3:101
+0007  LoadLocal     0        ; e
+0008  LoadLiteral   48, 0    ; "error"
+0009  LoadIndex
+000a  Call          1, 0
+      -- main.b3:103:2 stmt
+000b  BeginTry      -> 0010
+      -- main.b3:104:3 stmt
+000c  LoadLiteral   4, 1     ; print
+      -- main.b3:104
+000d  LoadLiteral   49, 0    ; "fine"
+000e  Call          1, 0
+      -- main.b3:103
+000f  EndTry        -> 0014
+      -- main.b3:106
+0010  Pop           1
+      -- main.b3:106:3 stmt
+0011  LoadLiteral   4, 1     ; print
+      -- main.b3:106
+0012  LoadLiteral   50, 0    ; "not reached"
+0013  Call          1, 0
+      -- main.b3:97
+0014  Ret           0
+
+func 25 loops (func)
+      -- main.b3:110
+0000  InitCallFrame 11
+      -- main.b3:111:2 stmt
+0001  NewInt        0
+      -- main.b3:111
+0002  StoreLocal    0        ; total
+      -- main.b3:112:2 stmt
+0003  LoadLiteral   1, 1     ; iterate
+      -- main.b3:112
+0004  LoadLiteral   5, 1     ; range
+0005  LoadArg       0        ; limit
+0006  Call          1, 1
+0007  Call          1, 1
+0008  StoreLocal    1        ; $local1
+      -- <synthesized>
+0009  BeginTry      -> 0025
+000a  LoadLiteral   3, 1     ; next
+000b  LoadLocal     1        ; $local1
+      -- main.b3:112
+000c  Call          1, 2
+      -- <synthesized>
+000d  StoreLocal    3        ; $local3
+000e  StoreLocal    2        ; i
+000f  LoadLocal     3        ; $local3
+0010  JumpIfFalse   -> 0020
+0011  LoadLocal     3        ; $local3
+0012  Not
+0013  JumpIfFalse   -> 0016
+0014  Jump          -> 0020
+0015  Jump          -> 0016
+      -- main.b3:113:3 stmt
+0016  LoadLocal     0        ; total
+      -- main.b3:113
+0017  LoadLocal     2        ; i
+0018  EvalBinOp     Add
+0019  StoreLocal    0        ; total
+      -- main.b3:112:2 stmt
+001a  LoadLiteral   3, 1     ; next
+      -- <synthesized>
+001b  LoadLocal     1        ; $local1
+      -- main.b3:112
+001c  Call          1, 2
+      -- <synthesized>
+001d  StoreLocal    3        ; $local3
+001e  StoreLocal    2        ; i
+001f  Jump          -> 000f
+0020  LoadLiteral   0, 1     ; $close_iter
+0021  LoadLocal     1        ; $local1
+0022  NewBool       1        ; true
+      -- main.b3:112
+0023  Call          2, 0
+      -- <synthesized>
+0024  EndTry        -> 002c
+0025  StoreLocal    4        ; $local4
+0026  LoadLiteral   0, 1     ; $close_iter
+0027  LoadLocal     1        ; $local1
+0028  NewBool       0        ; false
+      -- main.b3:112
+0029  Call          2, 0
+      -- <synthesized>
+002a  LoadLocal     4        ; $local4
+002b  Throw
+      -- main.b3:115:2 stmt
+002c  LoadLiteral   1, 1     ; iterate
+      -- main.b3:115
+002d  NewMap
+002e  StoreLocal    5        ; $local5
+      -- <synthesized>
+002f  LoadLocal     5        ; $local5
+      -- main.b3:115
+0030  LoadLiteral   51, 0    ; "a"
+0031  NewInt        1
+0032  MapPutNoPop
+      -- <synthesized>
+0033  Pop           1
+      -- main.b3:115
+0034  LoadLocal     5        ; $local5
+0035  Call          1, 1
+0036  StoreLocal    6        ; $local6
+      -- <synthesized>
+0037  BeginTry      -> 0055
+0038  LoadLiteral   3, 1     ; next
+0039  LoadLocal     6        ; $local6
+      -- main.b3:115
+003a  Call          1, 3
+      -- <synthesized>
+003b  StoreLocal    9        ; $local9
+003c  StoreLocal    8        ; v
+003d  StoreLocal    7        ; k
+003e  LoadLocal     9        ; $local9
+003f  JumpIfFalse   -> 0050
+0040  LoadLocal     9        ; $local9
+0041  Not
+0042  JumpIfFalse   -> 0045
+0043  Jump          -> 0050
+0044  Jump          -> 0045
+      -- main.b3:116:3 stmt
+0045  LoadLiteral   4, 1     ; print
+      -- main.b3:116
+0046  LoadLocal     7        ; k
+0047  LoadLocal     8        ; v
+0048  Call          2, 0
+      -- main.b3:115:2 stmt
+0049  LoadLiteral   3, 1     ; next
+      -- <synthesized>
+004a  LoadLocal     6        ; $local6
+      -- main.b3:115
+004b  Call          1, 3
+      -- <synthesized>
+004c  StoreLocal    9        ; $local9
+004d  StoreLocal    8        ; v
+004e  StoreLocal    7        ; k
+004f  Jump          -> 003e
+0050  LoadLiteral   0, 1     ; $close_iter
+0051  LoadLocal     6        ; $local6
+0052  NewBool       1        ; true
+      -- main.b3:115
+0053  Call          2, 0
+      -- <synthesized>
+0054  EndTry        -> 005c
+0055  StoreLocal    10       ; $local10
+0056  LoadLiteral   0, 1     ; $close_iter
+0057  LoadLocal     6        ; $local6
+0058  NewBool       0        ; false
+      -- main.b3:115
+0059  Call          2, 0
+      -- <synthesized>
+005a  LoadLocal     10       ; $local10
+005b  Throw
+      -- main.b3:118:2 stmt
+005c  LoadLocal     0        ; total
+      -- main.b3:118
+005d  Ret           1
+
+func 27 literals (func)
+      -- main.b3:121
+0000  InitCallFrame 12
+      -- main.b3:122:2 stmt
+0001  LoadLiteral   52, 0    ; "notes.txt"
+      -- main.b3:122
+0002  StoreLocal    0        ; s
+      -- main.b3:123:2 stmt
+0003  NewInt        42
+      -- main.b3:123
+0004  StoreLocal    1        ; small
+      -- main.b3:124:2 stmt
+0005  LoadLiteral   53, 0    ; 70000
+      -- main.b3:124
+0006  StoreLocal    2        ; big
+      -- main.b3:125:2 stmt
+0007  LoadLiteral   54, 0    ; 1.5
+      -- main.b3:125
+0008  StoreLocal    3        ; f
+      -- main.b3:126:2 stmt
+0009  NewBool       1        ; true
+      -- main.b3:126
+000a  StoreLocal    4        ; t
+      -- main.b3:127:2 stmt
+000b  Nil
+      -- main.b3:127
+000c  StoreLocal    5        ; n
+      -- main.b3:128:2 stmt
+000d  LoadLiteral   0, 2     ; str.fields
+      -- main.b3:128
+000e  StoreLocal    6        ; fields
+      -- main.b3:129:2 stmt
+000f  LoadLiteral   2, 1     ; len
+      -- main.b3:129
+0010  StoreLocal    7        ; length
+      -- main.b3:130:2 stmt
+0011  LoadLiteral   1, 3     ; greet.hello
+      -- main.b3:130
+0012  StoreLocal    8        ; greeting
+      -- main.b3:131:2 stmt
+0013  LoadLiteral   27, 0    ; literals
+      -- main.b3:131
+0014  StoreLocal    9        ; self
+      -- main.b3:132:2 stmt
+0015  LoadLiteral   55, 0    ; "the quick brown fox jumps over the lazy "…
+      -- main.b3:132
+0016  StoreLocal    10       ; long
+      -- main.b3:133:2 stmt
+0017  LoadLiteral   56, 0    ; "tab\there\n\"quoted\""
+      -- main.b3:133
+0018  StoreLocal    11       ; esc
+      -- main.b3:134:2 stmt
+0019  LoadLocal     0        ; s
+      -- main.b3:134
+001a  Ret           1
+
+func 29 containers (func)
+      -- main.b3:137
+0000  InitCallFrame 8
+      -- main.b3:138:2 stmt
+0001  NewArray
+      -- main.b3:138
+0002  StoreLocal    0        ; $local0
+      -- <synthesized>
+0003  LoadLocal     0        ; $local0
+      -- main.b3:138
+0004  NewInt        1
+0005  ArrayAppendNoPop
+0006  LoadArg       1        ; l
+0007  ArrayExpandElemNoPop
+0008  NewInt        3
+0009  ArrayAppendNoPop
+      -- <synthesized>
+000a  Pop           1
+      -- main.b3:138
+000b  LoadLocal     0        ; $local0
+000c  StoreLocal    1        ; a
+      -- main.b3:139:2 stmt
+000d  NewMap
+      -- main.b3:139
+000e  StoreLocal    2        ; $local2
+      -- <synthesized>
+000f  LoadLocal     2        ; $local2
+      -- main.b3:139
+0010  LoadLiteral   57, 0    ; "x"
+0011  NewInt        1
+0012  MapPutNoPop
+      -- <synthesized>
+0013  Pop           1
+      -- main.b3:139
+0014  LoadLocal     2        ; $local2
+0015  StoreLocal    3        ; m
+      -- main.b3:140:2 stmt
+0016  NewInt        5
+      -- main.b3:140
+0017  LoadArg       0        ; o
+0018  LoadLiteral   58, 0    ; "field"
+0019  StoreIndex
+      -- main.b3:141:2 stmt
+001a  LoadArg       0        ; o
+      -- main.b3:141
+001b  LoadLiteral   58, 0    ; "field"
+001c  LoadIndex
+001d  LoadArg       1        ; l
+001e  NewInt        0
+001f  StoreIndex
+      -- main.b3:142:2 stmt
+0020  LoadArg       0        ; o
+      -- main.b3:142
+0021  LoadLiteral   59, 0    ; "deep"
+0022  LoadIndex     optional
+0023  LoadLiteral   58, 0    ; "field"
+0024  LoadIndex     optional
+0025  StoreLocal    4        ; opt
+      -- main.b3:143:2 stmt
+0026  LoadArg       1        ; l
+      -- main.b3:143
+0027  NewInt        1
+0028  NewInt        2
+0029  Slice
+002a  StoreLocal    5        ; sl
+      -- main.b3:144:2 stmt
+002b  LoadArg       1        ; l
+      -- main.b3:144
+002c  NewInt        0
+002d  NewInt        1
+002e  Slice
+002f  StoreLocal    6        ; head
+      -- main.b3:145:2 stmt
+0030  LoadArg       1        ; l
+      -- main.b3:145
+0031  NewInt        1
+0032  NewInt        4294967295
+0033  Slice
+0034  StoreLocal    7        ; tail
+      -- main.b3:146:2 stmt
+0035  LoadLocal     1        ; a
+      -- main.b3:146
+0036  Ret           1
+
+func 31 globals (func)
+      -- main.b3:149
+0000  InitCallFrame 0
+      -- main.b3:150:2 stmt
+0001  LoadGlobal    2        ; counter
+      -- main.b3:150
+0002  NewInt        1
+0003  EvalBinOp     Add
+0004  StoreGlobal   2        ; counter
+      -- main.b3:151:2 stmt
+0005  LoadLiteral   57, 0    ; "x"
+      -- main.b3:151
+0006  StoreGlobal   3        ; label
+      -- main.b3:152:2 stmt
+0007  LoadGlobal    0        ; verbose
+      -- main.b3:152
+0008  Ret           1
+
+func 33 main (func)
+      -- main.b3:155
+0000  InitCallFrame 3
+      -- main.b3:156:2 stmt
+0001  LoadLiteral   4, 1     ; print
+      -- main.b3:156
+0002  LoadLiteral   1, 0     ; operators
+0003  NewInt        1
+0004  NewInt        2
+0005  Call          2, 1
+0006  LoadLiteral   3, 0     ; locals
+0007  Call          0, 1
+0008  LoadLiteral   5, 0     ; params
+0009  NewInt        1
+000a  NewInt        2
+000b  NewInt        3
+000c  Call          3, 1
+000d  LoadLiteral   7, 0     ; lifted
+000e  NewInt        1
+000f  Call          1, 1
+0010  LoadLiteral   12, 0    ; jumps
+0011  NewInt        1
+0012  Call          1, 1
+0013  Call          5, 0
+      -- main.b3:157:2 stmt
+0014  LoadLiteral   4, 1     ; print
+      -- main.b3:157
+0015  LoadLiteral   14, 0    ; calls
+0016  LoadLiteral   2, 1     ; len
+0017  NewArray
+0018  StoreLocal    0        ; $local0
+      -- <synthesized>
+0019  LoadLocal     0        ; $local0
+001a  Pop           1
+      -- main.b3:157
+001b  LoadLocal     0        ; $local0
+001c  Call          2, 1
+001d  LoadLiteral   16, 0    ; generator
+001e  NewInt        1
+001f  NewInt        2
+0020  Call          2, 1
+0021  LoadLiteral   19, 0    ; deferred
+0022  Call          0, 1
+0023  LoadLiteral   23, 0    ; tries
+0024  Call          0, 1
+0025  LoadLiteral   25, 0    ; loops
+0026  NewInt        3
+0027  Call          1, 1
+0028  Call          5, 0
+      -- main.b3:158:2 stmt
+0029  LoadLiteral   4, 1     ; print
+      -- main.b3:158
+002a  LoadLiteral   27, 0    ; literals
+002b  Call          0, 1
+002c  LoadLiteral   29, 0    ; containers
+002d  NewMap
+002e  StoreLocal    1        ; $local1
+      -- <synthesized>
+002f  LoadLocal     1        ; $local1
+0030  Pop           1
+      -- main.b3:158
+0031  LoadLocal     1        ; $local1
+0032  NewArray
+0033  StoreLocal    2        ; $local2
+      -- <synthesized>
+0034  LoadLocal     2        ; $local2
+      -- main.b3:158
+0035  NewInt        1
+0036  ArrayAppendNoPop
+0037  NewInt        2
+0038  ArrayAppendNoPop
+0039  NewInt        3
+003a  ArrayAppendNoPop
+      -- <synthesized>
+003b  Pop           1
+      -- main.b3:158
+003c  LoadLocal     2        ; $local2
+003d  Call          2, 1
+003e  LoadLiteral   31, 0    ; globals
+003f  Call          0, 1
+0040  LoadLiteral   1, 3     ; greet.hello
+0041  LoadLiteral   57, 0    ; "x"
+0042  Call          1, 1
+0043  Call          4, 0
+      -- main.b3:155
+0044  Ret           0
+
+func 35 $init (pkgMain)
+      -- <synthesized>
+0000  InitCallFrame 0
+0001  LoadLiteral   3, 3     ; greet.$init
+0002  Call          0, 0
+      -- main.b3:4:1 stmt
+0003  LoadGlobal    0        ; verbose
+      -- main.b3:4
+0004  JumpIfTrue    -> 0007
+0005  NewBool       0        ; false
+0006  StoreGlobal   0        ; verbose
+      -- main.b3:9:1 stmt
+0007  NewInt        10
+      -- main.b3:9
+0008  StoreGlobal   2        ; counter
+      -- <synthesized>
+0009  Ret           0
+
+func 37 $main (pkgMain)
+      -- <synthesized>
+0000  InitCallFrame 0
+0001  LoadLiteral   35, 0    ; $init
+0002  Call          0, 0
+0003  LoadLiteral   33, 0    ; main
+0004  Call          0, 0
+0005  Ret           0
+

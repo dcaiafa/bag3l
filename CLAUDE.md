@@ -90,11 +90,16 @@ are marked `// REVISIT`).
 
 ## Conventions
 
-- Adding or changing an opcode touches three places in `internal/vm`: the
-  `OpCode` enum in `instr.go`, the interpreter loop in `vm.go`, and the
-  stack-effect switch in `computeMaxStack` (`stack_depth.go`). The last one
-  panics at compile time on an unknown opcode. Run `make test` afterwards —
-  its `bag3ldebug` pass checks the computed stack bound on every instruction.
+- Adding or changing an opcode touches four places in `internal/vm`: the
+  `OpCode` enum in `instr.go`, the interpreter loop in `vm.go`, the
+  stack-effect switch in `computeMaxStack` (`stack_depth.go`), and the
+  disassembler's table `opInfos` in `disasm.go`, which gives the opcode its
+  name and the shape of its operands. `computeMaxStack` panics at compile time
+  on an unknown opcode, and `TestOpCodeNamesCoverTheEnum` and
+  `TestEveryOpcodeHasADisassemblyRule` fail until `opInfos` has an entry. A new
+  operator (`Op`, the operand of `OpEvalBinOp`) needs its name in `binOpNames`.
+  Run `make test` afterwards — its `bag3ldebug` pass checks the computed stack
+  bound on every instruction.
 - Runtime errors are never catchable by `try`/`catch` (stack overflow, nil
   dereference, divide by zero, etc.); only values thrown with `throw` are.
   A new VM-level error should be returned as a plain `error` from the
