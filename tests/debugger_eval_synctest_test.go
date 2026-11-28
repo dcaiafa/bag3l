@@ -291,7 +291,7 @@ func TestDebugEvalAllCoroutinesBlocked(t *testing.T) {
 		}
 		require.Equal(t, []string{"w1", "w2", "main"}, atGates)
 
-		idle := r.m.HoldForTest()
+		idle := r.m.DebugHold()
 		r.held = true
 		require.True(t, isClosed(idle), "every coroutine is blocked: the idle channel is closed")
 		world := r.world()
@@ -543,10 +543,10 @@ func newStopper() *stopper {
 
 // stop is called by the hook, on the coroutine's fiber.
 func (s *stopper) stop(m *vm.VM) {
-	m.HoldForTest()
+	m.DebugHold()
 	s.parked <- struct{}{}
 	<-s.resume
-	m.ReleaseForTest()
+	m.DebugRelease()
 }
 
 // A coroutine that is stopped in a hook when the program is terminated does not
@@ -820,7 +820,7 @@ func TestDebugEvalStress(t *testing.T) {
 			spawned   int
 		)
 		for ; !finished; cycles++ {
-			idle := r.m.HoldForTest()
+			idle := r.m.DebugHold()
 			r.m.SetDebugTrap(true)
 
 			parked := false
@@ -836,7 +836,7 @@ func TestDebugEvalStress(t *testing.T) {
 			}
 			if finished {
 				r.m.SetDebugTrap(false)
-				r.m.ReleaseForTest()
+				r.m.DebugRelease()
 				break
 			}
 
@@ -875,7 +875,7 @@ func TestDebugEvalStress(t *testing.T) {
 			}
 
 			r.m.SetDebugTrap(false)
-			r.m.ReleaseForTest()
+			r.m.DebugRelease()
 			if parked {
 				st.resume <- struct{}{}
 			}

@@ -199,7 +199,7 @@ func (r *evalRig) abandon() {
 	r.m.SignalError(vm.MakeNonRecoverableError(errors.New("the test was abandoned")))
 	if r.held {
 		r.held = false
-		r.m.ReleaseForTest()
+		r.m.DebugRelease()
 	}
 	r.resumeOnce.Do(func() { close(r.resume) })
 
@@ -281,7 +281,7 @@ func (r *evalRig) stop() {
 		require.FailNow(r.t, "the program ended before it stopped", "Run returned %v", err)
 	}
 	if r.mode == modeIdle {
-		idle := r.m.HoldForTest()
+		idle := r.m.DebugHold()
 		r.held = true
 		require.True(r.t, isClosed(idle), "every coroutine is blocked: the idle channel is closed")
 	} else {
@@ -294,7 +294,7 @@ func (r *evalRig) stop() {
 func (r *evalRig) release() {
 	if r.held {
 		r.held = false
-		r.m.ReleaseForTest()
+		r.m.DebugRelease()
 	}
 	r.resumeOnce.Do(func() { close(r.resume) })
 }
@@ -343,7 +343,7 @@ func (r *evalRig) onNativeCall(m *vm.VM, fn vm.Callable) {
 
 	// What a hook does to stop the world. The coroutine is the active fiber and
 	// stays so: it does not call Block, so the idle channel stays open.
-	idle := m.HoldForTest()
+	idle := m.DebugHold()
 	r.idleOpenAtStop = !isClosed(idle)
 	r.parked <- struct{}{}
 	for {
@@ -351,7 +351,7 @@ func (r *evalRig) onNativeCall(m *vm.VM, fn vm.Callable) {
 		case cmd := <-r.cmds:
 			cmd()
 		case <-r.resume:
-			m.ReleaseForTest()
+			m.DebugRelease()
 			return
 		}
 	}
@@ -1282,8 +1282,8 @@ func TestDebugEvalWhenTheProgramIsNotRunning(t *testing.T) {
 		require.NoError(t, r.wait())
 		callable := r.callable(0)
 
-		r.m.HoldForTest()
-		defer r.m.ReleaseForTest()
+		r.m.DebugHold()
+		defer r.m.DebugRelease()
 		for range 2 {
 			rets, err := r.m.DebugEval(context.Background(), callable, nil, 1)
 			require.ErrorIs(t, err, vm.ErrNotRunning)
@@ -1306,8 +1306,8 @@ func TestDebugEvalWhenTheProgramIsNotRunning(t *testing.T) {
 			return nil, nil
 		})
 
-		r.m.HoldForTest()
-		defer r.m.ReleaseForTest()
+		r.m.DebugHold()
+		defer r.m.DebugRelease()
 		rets, err := r.m.DebugEval(context.Background(), callable, nil, 0)
 		require.ErrorIs(t, err, vm.ErrNotRunning)
 		require.Nil(t, rets)
@@ -1327,8 +1327,8 @@ func TestDebugEvalWhenTheProgramIsNotRunning(t *testing.T) {
 		require.False(t, r.m.DebugEvaluating(), "the panic does not leave an evaluation in progress")
 
 		// The VM is as usable as a VM that does not run: a hold, and ErrNotRunning.
-		r.m.HoldForTest()
-		defer r.m.ReleaseForTest()
+		r.m.DebugHold()
+		defer r.m.DebugRelease()
 		_, err := r.m.DebugEval(context.Background(), vm.NewNativeFn(nil), nil, 0)
 		require.ErrorIs(t, err, vm.ErrNotRunning)
 	})
@@ -1695,7 +1695,7 @@ func TestDebugEvalRacingTheExitOfTheProgram(t *testing.T) {
 			runtime.Gosched()
 		}
 
-		idle := r.m.HoldForTest()
+		idle := r.m.DebugHold()
 		<-idle // The last coroutine has exited.
 		rets, err := r.m.DebugEval(context.Background(), callable, nil, 1)
 		if err == nil {
@@ -1709,7 +1709,7 @@ func TestDebugEvalRacingTheExitOfTheProgram(t *testing.T) {
 			notRunning++
 		}
 		require.False(t, r.m.DebugEvaluating())
-		r.m.ReleaseForTest()
+		r.m.DebugRelease()
 
 		require.NoError(t, r.wait())
 	}
@@ -1815,8 +1815,8 @@ func TestDebugEvalFromEachKindOfHook(t *testing.T) {
 			var mu sync.Mutex
 			var outcomes []outcome
 			evaluate := func(m *vm.VM) {
-				m.HoldForTest()
-				defer m.ReleaseForTest()
+				m.DebugHold()
+				defer m.DebugRelease()
 
 				before, okBefore := m.DebugCurrentCoroutine()
 				rets, err := m.DebugEval(context.Background(), r.callable(0), nil, 1)
