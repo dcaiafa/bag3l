@@ -1201,6 +1201,33 @@ For what DAP cannot express. All are optional for a client.
 `bag3l/status` carries a protocol version integer; the built-in client
 refuses a debuggee with a different major version.
 
+Details fixed by the implementation (`internal/debugger/dapserver`):
+
+- A `sourceReference` is 1 + the position of the file among the program's
+  source files, the same for the life of the debuggee. A source with no
+  file to read (`<inline>`) always has one. `Source.path` is the path the
+  compiler recorded, often relative to the debuggee's working directory
+  (`bag3l/status` reports it); `pathFormat: "uri"` is not supported.
+- `threads` answers while the program runs, from the coroutines the server
+  has seen start and exit, with the names `main` / `co N`; at a stop the
+  names are the engine's.
+- A coroutine that ends with an error is reported by an `output` event of
+  category `console`, sent before its `thread` exited event (DAP has no
+  field for the error). A client with `forwardOutput` also gets the
+  program's own report of it in category `stderr`.
+- `next` / `stepIn` / `stepOut` without `granularity` step by `statement`.
+- A breakpoint with `condition`, `hitCondition` or `logMessage` is not set
+  and is answered unverified with a message.
+- `disassemble` and `breakpointLocations` work in any state.
+  `breakpointLocations` on a file that is not part of the program answers
+  an empty list. Filler instructions have `presentationHint: "invalid"`.
+- Output is forwarded one `output` event per write, only to an attached
+  client that asked for it; nothing written while no such client is
+  attached is kept. A subprocess that was handed the file descriptor
+  itself is not captured.
+- `bag3l/coroutines` needs a stop (`notStopped` otherwise). The bodies of
+  the `bag3l/*` requests are defined in `dapwire/code_messages.go`.
+
 ### 13.6 Using another client
 
 Example `nvim-dap` setup, to be verified and kept in this document once
