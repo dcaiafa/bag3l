@@ -472,7 +472,7 @@ event channel/callback. All engine tests compile snippets with
   for single and multiple returns; statement vs line granularity on a line
   with two statements; stepping from a breakpoint does not re-hit it.
 
-### - [ ] T2.5 — Scopes, variables and handles
+### - [x] T2.5 — Scopes, variables and handles
 
 - **Deps:** T2.1, T1.7. **Parallel:** T2.3, T2.4, T2.6.
 - **Spec:** 10.1, 10.2, 10.3 (without expression parsing: this task's

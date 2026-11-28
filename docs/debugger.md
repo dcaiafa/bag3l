@@ -779,6 +779,25 @@ Every value reports its `Type()`. Children are fetched lazily, so cyclic
 structures are safe. Every variable carries an `evaluateName` that
 re-evaluates to it (`xs[3].name`).
 
+Details fixed by the implementation (`internal/debugger/values*.go`,
+`scopes*.go`, `frames*.go`):
+
+- Each name appears once in Locals, innermost first: a local hides a
+  parameter of the same name, and an inner local hides an outer one. A
+  hidden variable has no `evaluateName`, and neither do extra arguments,
+  IL slots, registers, or map entries whose key has no literal form.
+- Frame names: `<lambda>` for a function literal, `<init>` for a package
+  initializer, `<program>` for the program's entry function, the exported
+  name for a native function (`str.fields`, `print`).
+- A truncated string shows its first 200 characters and the total length,
+  and has one child, `full`, with the whole text. Collection previews show
+  at most five elements; nested collections appear as `list(n)` / `map(n)`.
+- The renderer never calls a collection's own `String()`: a list that
+  contains itself overflows the Go stack there (a bug that predates the
+  debugger; `print` of such a list crashes the process).
+- Captures of a closure value and the fields of an error are read-only.
+  Arguments of a native frame can be assigned.
+
 ### 10.3 Setting values
 
 Anything shown as a variable can be assigned, with the new value given as a
