@@ -4,8 +4,8 @@ go 1.26
 
 require (
 	github.com/AlecAivazis/survey/v2 v2.3.7
-	github.com/antlr/antlr4/runtime/Go/antlr v1.4.10
 	github.com/bmatcuk/doublestar/v4 v4.6.1
+	github.com/dcaiafa/loxlex v0.5.0
 	github.com/fatih/color v1.17.0
 	github.com/google/go-dap v0.12.0
 	github.com/stretchr/testify v1.10.0
@@ -14,7 +14,6 @@ require (
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
-	github.com/dcaiafa/loxlex v0.5.0 // indirect
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
 	github.com/kr/pretty v0.1.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
