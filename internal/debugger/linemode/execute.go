@@ -162,7 +162,7 @@ func (f *Frontend) conclude(ctx context.Context, cmd *cmdlang.Command, o outcome
 		}
 		return err
 	case cmds.Quit:
-		f.quit = true
+		f.quit, f.quitRes = true, res
 		return nil
 	}
 

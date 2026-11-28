@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
-	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
-	"github.com/fatih/color"
 	"golang.org/x/term"
 )
 
@@ -23,9 +21,6 @@ import (
 // It connects to a debuggee that listens (bag3l --debug-listen=ADDR), and debugs it in
 // line mode. main calls it when attach is the first argument.
 
-// attachPrompt is the prompt of line mode (spec 17).
-const attachPrompt = "(b3db) "
-
 // runAttach runs the attach subcommand with its arguments, which are the ones after the
 // word attach, and returns the exit status of the command: 0 for a normal end, 2 if the
 // session could not be started (a flag, the token, the connection, the version of the
@@ -34,12 +29,11 @@ func runAttach(args []string) int {
 	flags := NewFlags()
 	flagToken := flags.AddFlag(&Flag{Name: "token", Desc: "Session token of the debuggee", Value: new(string)})
 	flagTokenFile := flags.AddFlag(&Flag{Name: "token-file", Desc: "Read the session token from a file", Value: new(string)})
-	flags.AddFlag(&Flag{Name: "no-tui", Desc: "Line mode (it is the only mode until the TUI exists)", Value: new(bool)})
-	flagNoStop := flags.AddFlag(&Flag{Name: "no-stop", Desc: "Do not stop at the entry of the program", Value: new(bool)})
+	lineFlags := addLineModeFlags(flags)
 
 	rest, err := flags.Parse(args)
 	if flags.Help {
-		printAttachUsage(flags)
+		printSubcommandUsage(flags, "bag3l attach [flags] ADDR")
 	}
 	if err != nil {
 		return attachFailed(err)
@@ -58,7 +52,7 @@ func runAttach(args []string) int {
 	}
 
 	ctx := context.Background()
-	noStop := *flagNoStop.Value.(*bool)
+	noStop := lineFlags.NoStop()
 	conn, err := client.Connect(ctx, client.Config{Addr: addr, Token: token, StopOnEntry: !noStop, ForwardOutput: true})
 	if err != nil {
 		return attachFailed(attachError(addr, err))
@@ -74,34 +68,12 @@ func runAttach(args []string) int {
 		return attachFailed(err)
 	}
 	defer sess.Close()
-	ex, err := cmds.New(cmds.Config{Session: sess})
+	ls, err := newLineSession(sess, nil)
 	if err != nil {
 		return attachFailed(err)
 	}
-
-	// Ctrl-C is for the debugger from here on: it pauses the program (spec 14).
-	interrupts := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt)
-	defer signal.Stop(interrupts)
-
-	inTerm := term.IsTerminal(int(os.Stdin.Fd()))
-	cfg := linemode.Config{
-		Session:          sess,
-		Executor:         ex,
-		In:               os.Stdin,
-		Out:              os.Stdout,
-		InputIsTerminal:  inTerm,
-		OutputIsTerminal: term.IsTerminal(int(os.Stdout.Fd())),
-		Interrupts:       interrupts,
-	}
-	if inTerm {
-		cfg.Prompt = attachPrompt // A prompt is for a person: a script has no use for it.
-	}
-	fe, err := linemode.New(cfg)
-	if err != nil {
-		return attachFailed(err)
-	}
-	defer fe.Close()
+	defer ls.Close()
+	fe := ls.Front
 
 	err = sess.Start(ctx)
 	if err != nil {
@@ -147,17 +119,6 @@ func attachError(addr string, err error) error {
 func attachFailed(err error) int {
 	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 	return 2
-}
-
-// printAttachUsage shows the usage of attach, and ends the command, as printSysUsage does.
-func printAttachUsage(flags *Flags) {
-	bold := color.New(color.Bold)
-	bold.Fprintln(os.Stderr, "USAGE")
-	fmt.Fprintln(os.Stderr, "  bag3l attach [flags] ADDR")
-	fmt.Fprintln(os.Stderr, "")
-	bold.Fprintln(os.Stderr, "FLAGS")
-	flags.PrintFlags(os.Stderr)
-	os.Exit(1)
 }
 
 // attachToken returns the session token: the one of --token, or in the file of
