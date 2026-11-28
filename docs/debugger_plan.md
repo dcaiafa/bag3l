@@ -235,6 +235,20 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   would otherwise ignore them). Linking `net` made the default build of
   the CLI dynamic (libc resolver) where it was static; `CGO_ENABLED=0` or
   `-tags netgo` restores it. Not decided: report to the user.
+- **From the review of the DAP server (third session), for every
+  handler author.** `doc.go` is up to date with these.
+  `Session.SendEvent` / `Server.SendEvent` only queue (one writer
+  goroutine per client), so they may be called from the VM's goroutine.
+  A detaching `disconnect` cancels the session context, drops the queued
+  requests and waits for the running handler before the detach hooks
+  run: a handler that can take long must watch `rc.Context()`, and its
+  response is not sent once the context is done. `Session.Context()` is
+  therefore done before the disconnect response is written; wait on
+  `Session.Ended()` to know the client is gone. `stopped` carries
+  `hitBreakpointIds`. Left as is: `terminate` (and `disconnect` with
+  `terminateDebuggee`) call `Engine.Terminate` without cancelling the
+  running handler, so they can wait behind a long evaluation (T5.4: make
+  the evaluate handler end on `Terminate`, or cancel there).
 - **T3.3 (execution and inspection requests).** Register handlers with
   `dapserver.Register`, one file per group. Register an `OnDetach` hook
   that calls `Engine.ClearBreakpoints` (spec 5). Use `DoNotHoldEvents` for
@@ -348,8 +362,17 @@ Specific to this plan:
     if the VM is never run: nothing but `OnExit` and `ClearBreakpoints`
     restores them. An embedder that abandons a launch must call
     `ClearBreakpoints` (T3.2).
-- The DAP server (T3.1) has not had that review. Do it before starting
-  more tasks that build on it (phase 3).
+- The DAP server (T3.1) had that review at the start of the third
+  session, by one fresh agent. Fixed before T3.3 and T3.4 started:
+  handlers running during and after the detach hooks; a detach hanging
+  behind a long handler; `SendEvent` blocking on a client that does not
+  read; `hitBreakpointIds` dropped; `terminate` after exit never closing
+  the connection; attach hooks inside the pre-auth deadline; a window in
+  the pause after a failed attempt. Left as documented: one idle
+  unauthenticated connection holds the only slot for up to 10 s and can
+  take it again at once, so a peer that can reach the port can keep a
+  client from attaching (it learns nothing). Matters for non-loopback
+  binds; E2 should weigh it.
 - The full test command is `make test`.
 - The file map in `docs/vm.md` conflicts on almost every merge: keep both
   rows.
