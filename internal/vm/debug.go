@@ -72,16 +72,84 @@ type Debugger interface {
 	// per coroutine and ip) so as not to report a breakpoint there as well.
 	OnBreak(m *VM) Instr
 
-	// OnError is called the first time an error is raised, before defers run
-	// and before any frame is popped.
+	// OnError is called the first time an error is raised: at the raise site,
+	// before the program's defers run and before any frame is popped, so the
+	// failing frame is on the call stack, with its locals and its operand stack as
+	// the failing instruction left them. It is called on the fiber of the running
+	// coroutine (m.co), by the code that captures the error's stack trace, so
+	// err.Stack is set when the hook runs: the call stack at the raise site,
+	// innermost frame first.
 	//
-	// Not called yet.
+	// What the hook sees depends on what raised the error:
+	//
+	//   - An instruction that fails (a throw, a divide by zero, a call of nil, a
+	//     stack overflow in a function's prologue, ...): the top frame is the
+	//     failing Bag3l function and DebugCurrent reports it and the ip of the
+	//     instruction that failed, not the one after it. A call of nil, say, is
+	//     reported at the OpCall.
+	//   - A native function that returns an error, or too few values: the native
+	//     function's frame is still on the call stack, on top, with the Bag3l
+	//     function that called it right below. DebugCurrent reports no function
+	//     (fn is nil: the top frame is not a Bag3l function) and err.Stack[0] is
+	//     the native function. The same goes for the next function of a native
+	//     iterator.
+	//   - An error injected with SignalError: it is raised when the interpreter
+	//     delivers it to a coroutine, at the next instruction boundary (the
+	//     instruction at DebugCurrent is the one about to run), or when the
+	//     function the coroutine is running returns. The hook is called once, in
+	//     the first coroutine that raises it, and err.Stack is that coroutine's
+	//     stack. Every other coroutine gets the same *RuntimeError, which has its
+	//     stack by then, so the hook is not called again. err.Injected() is true,
+	//     which is how a debugger tells it from a fault of the program. A
+	//     coroutine that is blocked in a native function when SignalError is
+	//     called is cancelled, and the function usually returns an error of its
+	//     own (sleep returns context.Canceled). That error is raised first, with
+	//     the native frame on the stack and Injected() false, and the injected one
+	//     replaces it right after: the hook is called twice for that coroutine.
+	//
+	// It is called once for an error, not once for each place the error passes.
+	// The same *RuntimeError goes on propagating through the frames, through the
+	// native functions that return it (also when they call back into the VM, as map
+	// does), through iterators, and through a catch block that rethrows it
+	// (`catch e { throw e }`), and none of them call the hook again. err is what the
+	// program's catch block receives and what Run returns: the same pointer. A
+	// new error is a new raise, and calls the hook: `throw e.error` throws the
+	// error's value anew, and so does an error raised in a catch block or in a
+	// defer.
+	//
+	// err.Recoverable says whether a try/catch can catch the error, and
+	// DebugWillCatch whether one will.
+	//
+	// The hook is called in the middle of an error being raised, so it may look
+	// and it may wait, and nothing more: it may read the VM and err, which is
+	// shared with the program and must not be changed, and it may stop the world
+	// by not returning. It must not run Bag3l code on the coroutine (Call,
+	// IterNext, IterClose, StartCoroutine), which would run on top of the
+	// failing frame, and it must not panic. When it returns, the error goes on
+	// exactly as it would have without a debugger.
 	OnError(m *VM, err *RuntimeError)
 
-	// OnNativeCall is called before a native function is called, when the
-	// debugger has asked for native breakpoints.
+	// OnNativeCall is called before a native function runs, when the debugger
+	// has asked for that (SetNativeCallHook), on the fiber of the running
+	// coroutine (m.co). fn is the callee: a *NativeFn for a builtin, whose Name is
+	// the name of its Go function, as in a stack trace, or another Callable, such
+	// as a writer or a file.
 	//
-	// Not called yet.
+	// The native function's frame is already on the call stack, on top, and its
+	// arguments are on the operand stack, which the function sees as they are when
+	// the hook returns. DebugCurrent reports no function in the hook (fn is nil:
+	// the top frame is not a Bag3l function).
+	//
+	// It is called for every call of a native function that goes through the VM's
+	// call path: a call instruction, a call from native code (VM.Call), a call of
+	// a native iterator as a value (`it()`), and a call in a pipeline. It is not
+	// called for the next function of a native iterator that `next`, a `for` loop
+	// or native code (VM.IterNext) advances: the VM calls that function directly.
+	// Nor is it called for the close function of a native iterator, or for the
+	// Close of a Closer at shutdown.
+	//
+	// What a hook may do is the same as for OnError, except that it may also
+	// toggle the flag (SetNativeCallHook), which takes effect for the next call.
 	OnNativeCall(m *VM, fn Callable)
 
 	// OnCoroutineStart is called once for every coroutine, the main one
@@ -147,14 +215,114 @@ func (m *VM) SetDebugTrap(on bool) {
 	}
 }
 
+// SetNativeCallHook turns on or off the calls of Debugger.OnNativeCall: while it
+// is on, the VM announces every call of a native function to the debugger, with
+// the function's frame on the call stack, before the function runs. A debugger
+// turns it on while it has a breakpoint in a native function, and off otherwise.
+// It is off when the VM is created, and while it is off, or while no debugger is
+// attached, a native call pays for a test of one field and nothing more. It may
+// be set before SetDebugger; the hook is called only when both are in place.
+//
+// The flag is plain state, not an atomic. Call it only while the world is
+// stopped: before Run, from a Debugger hook, or when no coroutine is running.
+// A call from another goroutine while the program runs is a data race. A change
+// made in a hook takes effect for the next native call, and not for the one the
+// hook is in.
+func (m *VM) SetNativeCallHook(on bool) {
+	m.nativeCallHook = on
+}
+
+// DebugWillCatch reports whether a try/catch of the program will catch err as it
+// unwinds from the point where it was raised. A debugger calls it from OnError,
+// on the VM's goroutine, with the coroutine that raised err still running: it
+// reads the call stack of the running coroutine, and means nothing at any other
+// time.
+//
+// It is false for an error that is not recoverable (err.Recoverable): the VM
+// never hands one to a catch block, whatever try blocks are around. For a
+// recoverable error it follows the unwinding of the interpreter: the error goes
+// frame by frame from the top of the call stack, and is caught by the first try
+// block that is active in a frame it reaches. A try block is active between its
+// start and its end: it is not once its catch block has started, so an error
+// raised in a catch block is not caught by the try of that catch block, only by
+// the ones around it. The answer is true when such a frame is found, and false
+// when the error leaves the coroutine's bottom frame, which ends the coroutine.
+// The rules, in detail:
+//
+//   - The frame that raised the error counts, and so does every Bag3l frame
+//     below it, including the frames below a running generator: its body is on
+//     the call stack with the try blocks that are active in it, on top of the
+//     frame that resumed it. The try blocks of a generator that is suspended
+//     are not: the interpreter does not look at them until it is resumed.
+//   - Only the frames of the running coroutine count. A try in the coroutine that
+//     started this one is not on its stack.
+//   - A try block that a program catches and rethrows from still counts: the
+//     error is caught. DebugWillCatch does not know what the catch block does,
+//     and the rethrow does not call OnError again.
+//   - The try block that the compiler puts around the body of a `for` loop to
+//     close the iterator when an error leaves the loop does not count: it
+//     catches the error only to rethrow it. The function's debug table records
+//     it (Emitter.DeclareImplicitCatch). An error raised in a loop is caught
+//     only if there is a try around it that the program wrote.
+//   - A frame that is running its defers is leaving, and its try blocks do not
+//     count for an error that is raised in the defers, whether or not they are
+//     still on its list (a `return` from inside a try leaves its entry behind).
+//     Past that frame, an error from a defer of a function that returned goes on
+//     to the frames below it, and counts as caught if one of them has a try
+//     block. An error from a defer of a function that an error is unwinding does
+//     not go on: the interpreter folds it into the error that is unwinding, which
+//     carries on, so it is never caught, and DebugWillCatch is false for it. The
+//     error that is unwinding is the one that a catch block receives.
+//   - The frames of native functions are skipped: the error is assumed to pass
+//     through them, as it does through the natives of the standard library that
+//     call back into the VM and return the error. A native function that
+//     swallows the error, or replaces it with another, makes the answer wrong.
+//     The `$close_iter` call that closes the iterator of a `for` loop that an
+//     error leaves is such a function: it drops an error from the iterator's
+//     defers.
+//
+// So the answer is exact for programs without native frames between the raise and
+// the try, and best effort across native functions.
+func (m *VM) DebugWillCatch(err *RuntimeError) bool {
+	if err == nil || !err.Recoverable || m.co == nil {
+		return false
+	}
+	callStack := m.co.callStack
+	for i := len(callStack) - 1; i >= 0; i-- {
+		f := callStack[i]
+		if f.fn == nil {
+			// A native function: the error is assumed to pass through.
+			continue
+		}
+		switch f.deferring {
+		case deferringOnReturn:
+			// The frame is leaving: its try blocks are not consulted, but the error
+			// goes on to the frames below.
+			continue
+		case deferringOnError:
+			// The error is folded into the one that is unwinding the frame.
+			return false
+		}
+		for _, tc := range f.tryCatches {
+			if !f.fn.isImplicitCatch(tc.CatchAddr) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // DebugCurrent returns the function the running coroutine is executing and the ip
 // of its next instruction. In a hook that is called before an instruction (OnTrap
 // and OnBreak) that is the instruction about to execute; in OnCoroutineStart it
-// is the first instruction of the coroutine's function.
+// is the first instruction of the coroutine's function; in OnError it is the
+// instruction that failed.
 //
 // fn is nil when the top frame of the coroutine is not a Bag3l function. That is
-// the case in OnCoroutineExit, where the coroutine has no frame left, and in
-// OnExit, where there is no running coroutine (ip is then not meaningful).
+// the case in OnCoroutineExit, where the coroutine has no frame left, in OnExit,
+// where there is no running coroutine, and in OnNativeCall and in OnError for an
+// error that a native function returned, where the top frame is the native
+// function's. ip is then not meaningful.
 //
 // It reads the state of the running coroutine without synchronization, so it must
 // be called from a Debugger hook, on the goroutine the hook runs on, and not

@@ -75,6 +75,26 @@ type tryCatch struct {
 	CatchAddr int
 }
 
+// deferMode says whether a frame is running its defers, and why. It matters to
+// the debugger only (DebugWillCatch): the interpreter never reads it.
+type deferMode uint8
+
+const (
+	// notDeferring: the frame is not running its defers.
+	notDeferring deferMode = iota
+
+	// deferringOnReturn: the function returned and runDefers is calling its
+	// defers. An error that escapes one of them leaves the frame and goes on to
+	// the frames below as itself.
+	deferringOnReturn
+
+	// deferringOnError: an error is unwinding the frame and runDefers is calling
+	// its defers. An error that escapes one of them does not go on: resume
+	// composes its message into the one that is unwinding, which carries on
+	// instead.
+	deferringOnError
+)
+
 type frame struct {
 	nRet       int
 	nArg       int // arguments the caller actually provided.
@@ -88,6 +108,11 @@ type frame struct {
 	defers     []*Closure
 	ip         int
 	bp         int
+
+	// deferring is set when runDefers starts calling the frame's defers, and
+	// never cleared: the frame is popped as soon as they are done, and popping
+	// zeroes it. It is not set for a frame that has no defers.
+	deferring deferMode
 }
 
 type VM struct {
@@ -103,6 +128,13 @@ type VM struct {
 	mu          sync.Mutex
 	interrupt   int32 // intrError | intrDebug, accessed atomically; see debug.go.
 	injectedErr error
+
+	// nativeCallHook is what SetNativeCallHook last set: callExtFn calls
+	// Debugger.OnNativeCall when it is true and a debugger is attached. It is
+	// false unless a debugger asked for it, so that a native call that is not
+	// being debugged tests this one field and nothing else. It is plain state,
+	// not an atomic: see SetNativeCallHook.
+	nativeCallHook bool
 
 	// dbg is the attached debugger, or nil. SetDebugger sets it before Run.
 	//
@@ -293,6 +325,14 @@ func (m *VM) callExtFn(
 
 	m.co.PushFrame(f)
 
+	// The only cost of the debugger to a native call: when it is not asking for
+	// native calls, one test of one field. The hook runs with the native frame
+	// on the call stack, and before args is taken, so that the native function
+	// sees the arguments as the hook left them.
+	if m.nativeCallHook {
+		m.callNativeCallHook(extFn)
+	}
+
 	args := m.co.stack[m.co.sp-narg : m.co.sp]
 
 	rets, err := extFn.Call(m, args, nret)
@@ -319,6 +359,19 @@ func (m *VM) callExtFn(
 
 	m.co.PopFrame()
 	return nil
+}
+
+// callNativeCallHook calls Debugger.OnNativeCall for a native function whose
+// frame callExtFn has just pushed. It is a function of its own, and kept out of
+// line, so that callExtFn gains one test and no call sequence: it is only called
+// when m.nativeCallHook is set. It also checks for a debugger, because
+// SetNativeCallHook can be called before SetDebugger.
+//
+//go:noinline
+func (m *VM) callNativeCallHook(extFn Callable) {
+	if m.dbg != nil {
+		m.dbg.OnNativeCall(m, extFn)
+	}
 }
 
 func (m *VM) call(callable Value, narg int, nret int) error {
@@ -433,8 +486,10 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 			err = fmt.Errorf(
 				"native iterator was expected to return at least %v values, "+
 					"but it returned only %v values", nret, len(rets))
-			iter.Close(m)
+			// The wrap comes first: it is where the error is raised as far as a
+			// debugger is concerned, and closing the iterator can run defers.
 			wrapRuntimeError(m, &err, false /* recoverable */)
+			iter.Close(m)
 			m.co.PopFrame()
 			return false, err
 		}
@@ -530,7 +585,7 @@ func (m *VM) resume() (err error) {
 				m.co.PopFrame()
 				return nil
 			}
-			err = m.runDefers()
+			err = m.runDefers(deferringOnReturn)
 			if iter != nil {
 				iter.closed = true
 			}
@@ -545,7 +600,7 @@ func (m *VM) resume() (err error) {
 		err = rerr
 
 		if !rerr.Recoverable || len(m.co.frame.tryCatches) == 0 {
-			derr := m.runDefers()
+			derr := m.runDefers(deferringOnError)
 			if derr != nil {
 				err = fmt.Errorf(
 					"defer threw error:\n%v\n"+
@@ -569,9 +624,22 @@ func (m *VM) resume() (err error) {
 	}
 }
 
-func (m *VM) runDefers() error {
-	for i := len(m.co.frame.defers) - 1; i >= 0; i-- {
-		deferred := m.co.frame.defers[i]
+// runDefers calls the defers of the current frame, last first, and returns the
+// error of the first one that fails, which leaves the rest uncalled. mode says
+// why: the frame is marked with it while its defers run, because that decides
+// what DebugWillCatch makes of an error raised in them. The frame's try blocks
+// are not consulted for such an error, whatever mode is: the frame is leaving
+// (resume pops it as soon as runDefers returns), so an error that escapes a
+// defer goes to the frame's caller, or, if the frame was unwinding an error of
+// its own, is absorbed by that one.
+func (m *VM) runDefers(mode deferMode) error {
+	f := m.co.frame
+	if len(f.defers) == 0 {
+		return nil
+	}
+	f.deferring = mode
+	for i := len(f.defers) - 1; i >= 0; i-- {
+		deferred := f.defers[i]
 		_, err := m.Call(deferred, nil, 0)
 		if err != nil {
 			return err
@@ -1128,7 +1196,9 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 // NonRecoverableError. It carries no stack trace when it is injected: the stack
 // is captured where the interpreter raises it, on the VM's goroutine, and is
 // that of the coroutine that raises it first. Capturing it here would read the
-// state of the running coroutine from the wrong goroutine.
+// state of the running coroutine from the wrong goroutine. That is also the
+// point where Debugger.OnError is called for it, once, and where
+// RuntimeError.Injected tells it apart from an error the program raised.
 //
 // Only one error is kept: if several are injected before the program surfaces
 // the first, the last one wins.
@@ -1136,7 +1206,7 @@ func (m *VM) SignalError(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.injectedErr = newRuntimeError(err, true /* recoverable */)
+	m.injectedErr = newInjectedRuntimeError(err)
 	atomic.OrInt32(&m.interrupt, intrError)
 	m.sched.CancelBlocked()
 }

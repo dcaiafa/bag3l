@@ -28,11 +28,11 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
-| `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag |
+| `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
-| `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()` |
+| `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
-| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `DebugCurrent`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
+| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
 | `fortest.go` | Accessors for tests outside the package (`*ForTest`) |
 | `nil.go` | Empty placeholder file |
 
@@ -201,6 +201,7 @@ type frame struct {
     pipeline   bool
     ip         int             // saved across nested PushFrame
     bp         int             // base pointer into the operand stack
+    deferring  deferMode       // set while the frame runs its defers; see "Defer"
 }
 ```
 
@@ -496,7 +497,9 @@ When an instruction returns an `error`, `resume` catches it:
 1. `wrapRuntimeError(err, recoverable=false)` either reuses an existing
    `*RuntimeError` (preserving its `Recoverable` flag) or wraps the raw
    error with `Recoverable: false`. A wrapped `*NonRecoverableError` always
-   forces `Recoverable: false`.
+   forces `Recoverable: false`. The first time it sees an error it also
+   captures the stack trace and calls the debugger's `OnError` hook (see
+   "Debugger hooks").
 2. If the error is non-recoverable, OR the frame has no `tryCatch` on the
    stack, the frame is popped and the error propagates up.
 3. Otherwise, the catch block is entered: `ip = catchAddr`,
@@ -541,6 +544,28 @@ when the error occurred. That is correct only because `try` is a statement
 and statements start with nothing above the locals; nothing enforces it.
 `computeMaxStack` makes the same assumption (handlers start at depth 1).
 
+**The `for` statement has a try block of its own.** `internal/ast/for_stmt.go`
+rewrites `for x in e { ... }` into a loop inside
+`try { ... } catch $e { $close_iter($iter, false); throw $e }`, which closes the
+iterator when an error leaves the loop. The frame of a function with a `for`
+loop therefore has an entry in `tryCatches` for as long as the loop runs. A
+recoverable error raised in the loop is caught there, the iterator is closed, and
+the same `*RuntimeError` is thrown again, which does not call `OnError` a second
+time (see "Debugger hooks"). `$close_iter` is called with `false`, so it drops
+an error from the iterator's defers. The compiler records the handler of such a
+block as implicit in the function's debug table (`Emitter.DeclareImplicitCatch`,
+the `ast.NewImplicitTryCatchStmt` of the `for` rewrite), which is how
+`DebugWillCatch` tells it from a `try` that the user wrote. The code emitted is
+the same as for a `try` of the user's.
+
+**`break`, `continue` and `return` do not pop the try blocks they leave.** Only
+`OpEndTry` and the unwinder remove an entry from `tryCatches`. A `return` from
+inside a `try` leaves its entry on a frame that is about to end. A `break` or
+`continue` that leaves a `try` inside a loop leaves its entry on a frame that goes
+on running, and the next error raised in that frame is caught by it: execution
+jumps to the catch block of a `try` that is no longer around the code.
+`DebugWillCatch` reads the entries as they are, so its answer follows.
+
 Defers run on the panic path as well: when a non-recoverable runtime error
 escapes a frame, the frame's `defers` are invoked LIFO before propagation
 continues. This preserves the "bugs can't be caught by `try`/`catch`"
@@ -562,6 +587,17 @@ recoverable or non-recoverable — `runDefers` also runs, and a defer-side
 error is wrapped onto the propagating error message. On the catch path
 (recoverable error with an active `tryCatch`), defers do *not* run; they
 remain on the frame and run when it later returns or unwinds.
+
+While `runDefers` calls the defers of a frame it marks the frame
+(`frame.deferring`) with why: `deferringOnReturn` after a normal return,
+`deferringOnError` when an error is unwinding the frame. A frame with no defers
+is not marked, and the mark is never cleared: the frame is popped as soon as
+`runDefers` returns. Only `DebugWillCatch` reads it. A frame that runs its
+defers is leaving, so its `tryCatches` are not consulted for an error that
+escapes one of the defers, whatever is left on its list. After a normal return
+that error goes on to the frames below, as itself. On an error path it does not:
+`resume` folds its message into the error that is unwinding the frame, which goes
+on instead, so the error from the defer is never caught.
 
 ## Coroutines and the fiber scheduler
 
@@ -656,9 +692,12 @@ not taken yet.
 
 `VM.SignalError(err)` is thread-safe and is the public way to push an error
 into the running program from outside the interpreter (e.g. Ctrl-C). It wraps
-`err` with `newRuntimeError`, which applies the rule `wrapRuntimeError` uses:
+`err` with `newInjectedRuntimeError`, which is `newRuntimeError` plus the mark
+behind `RuntimeError.Injected()`, and applies the rule `wrapRuntimeError` uses:
 the error is recoverable, so `try`/`catch` can catch it, unless it wraps a
-`NonRecoverableError`. It stores the result in `m.injectedErr`, ORs
+`NonRecoverableError`. (An `err` that already is or wraps a `*RuntimeError` is
+used as it is, unmarked: `SignalError` runs on any goroutine and must not write to
+an error the program may be reading.) It stores the result in `m.injectedErr`, ORs
 `intrError` into `interrupt`, and cancels every blocked fiber's context via
 `Scheduler.CancelBlocked`. Only one injected error is kept: a second call
 before the first is taken replaces it.
@@ -704,9 +743,10 @@ implements, `VM.SetDebugger(d)` (call it before `Run`; nil detaches) and
 `VM.SetDebugTrap(on)` (any goroutine, any time). `VM.dbg` is `nil` without a
 debugger, and every hook call except `OnBreak` is behind a `m.dbg != nil`
 check (an `OpBreak` can only be in the bytecode if a debugger patched it in; see
-"Breakpoints: `OpBreak`"). `dbg` is the last field of `VM`, so that `co` and
-`interrupt`, which the loop reads on every instruction, keep their offsets; a
-test checks it.
+"Breakpoints: `OpBreak`"; `OnNativeCall` is behind its own flag first, see
+"`OnNativeCall` and `SetNativeCallHook`"). `dbg` is the last field of `VM`, so
+that `co` and `interrupt`, which the loop reads on every instruction, keep their
+offsets; a test checks it.
 
 A hook is called synchronously on the goroutine that was running the VM, and
 the VM goes on when it returns, so a hook stops the world by not returning.
@@ -719,7 +759,8 @@ Hooks never run concurrently with each other.
 | `OnCoroutineExit(m, id, err)` | Once per coroutine that started, when its function has finished: all frames are gone and the error is logged. `err` is the error it ended with, nil if none. | The coroutine's fiber |
 | `OnExit(m, err)` | Once per `Run`, as the last thing before it returns: every coroutine has exited and `shutdown` has run. `err` is what `Run` returns, the first error a coroutine ended with. `m.co` is stale. Also called when `Run` fails before it starts (more arguments than an operand stack holds), with that error: no coroutine started and `shutdown` did not run. | The goroutine that called `Run`, which is no fiber's |
 | `OnBreak(m)` | When the interpreter reaches an `OpBreak`: `co.ip` is the patched instruction, which has not executed. It returns the original instruction, which then executes without being fetched again, so it must never return `OpBreak`. When `intrDebug` is set, `OnTrap` for the same ip comes first. | The running coroutine's fiber |
-| `OnError`, `OnNativeCall` | Declared, not called yet. | |
+| `OnError(m, err)` | The first time an error is raised: `wrapRuntimeError` calls it at the point where it first captures the error's stack trace (`err.Stack == nil`), once `err.Stack` is set, before defers run and before any frame is popped. Not for the later wraps of the same error. See "`OnError`". | The raising coroutine's fiber |
+| `OnNativeCall(m, fn)` | Before a native function runs, when `SetNativeCallHook(true)` was called and a debugger is attached: `callExtFn` calls it with the native frame on the call stack, before it reads the arguments. Not for the `next` function of a native iterator, which `iterNext` calls directly. See "`OnNativeCall` and `SetNativeCallHook`". | The calling coroutine's fiber |
 
 `id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
 debugger's thread id: positive, unique, never reused, not necessarily
@@ -735,10 +776,135 @@ debugger is stopped.)
 
 `VM.DebugCurrent()` returns the function the running coroutine is executing and
 the ip of its next instruction: in `OnTrap` and `OnBreak` the instruction about to
-execute, in `OnCoroutineStart` the first one of the coroutine's function. `fn` is
-nil in `OnCoroutineExit` and `OnExit`, where there is no frame. It reads the
-running coroutine's state without locking, so it is for the hooks, on the
-goroutine they run on.
+execute, in `OnCoroutineStart` the first one of the coroutine's function, in
+`OnError` the instruction that failed. `fn` is nil in `OnCoroutineExit` and
+`OnExit`, where there is no frame, and in `OnNativeCall` and `OnError` for an
+error that a native function returned, where the top frame is the native
+function's (ip is then not meaningful). It reads the running coroutine's state
+without locking, so it is for the hooks, on the goroutine they run on.
+
+#### `OnError`
+
+`wrapRuntimeError` calls the hook when it sees an error whose `Stack` is nil, which
+is the first time: it makes `*err` the `*RuntimeError`, captures the stack
+(`GetStackInfo`, innermost frame first) and calls `OnError(m, rerr)`, so the hook
+finds `err.Stack` set. Every later wrap of the same `*RuntimeError` finds the stack
+and does nothing, which is what makes the call once per error. Where an error is
+first seen:
+
+| Site | What raised it | Top frame in the hook |
+| --- | --- | --- |
+| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a value that is not a `*RuntimeError`, which makes a new recoverable one; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
+| `callExtFn`, native function returned an error | A native function; recoverable unless it wrapped the error with `MakeNonRecoverableError` | The native frame, still pushed. `DebugCurrent` has no function |
+| `callExtFn`, native function returned too few values | The VM; not recoverable | The native frame |
+| `iterNext`, native iterator returned an error | The `next` function of a native iterator | The native frame |
+| `iterNext`, native iterator returned too few values | The VM; not recoverable. The wrap comes before `iter.Close`, which can run defers (closing the iterator of `map` closes the generator it maps) | The native frame |
+
+The same error goes on through the places that wrap it again without the hook: the
+`resume` of every frame it leaves; `callExtFn` and `iterNext` for the native
+functions that return it, also when they called back into the VM (`VM.Call`,
+`IterNext`), as `map` does; a catch block that rethrows it (`catch e { throw e }`:
+`OpThrow` throws a `*RuntimeError` as it is, with its stack); the implicit catch of a
+`for` loop; and the composite that `resume` makes when a defer fails while an
+error unwinds, which `errors.As` collapses back to the original at the next frame.
+So the hook's `err` is the pointer a catch block receives and `Run` returns.
+`throw e.error` throws the error's value anew, which is a new error, and so is an
+error raised in a catch block or in a defer: each calls the hook.
+
+An error injected with `SignalError` has no stack until the interpreter raises it,
+so the hook is called for it too: once, in the first coroutine that raises it,
+with that coroutine's stack. The other coroutines get the same `*RuntimeError`,
+which has its stack by then. `err.Injected()` is true for it, which is how a
+debugger tells it from a fault of the program. A coroutine that is blocked in a
+native function when `SignalError` is called is cancelled, and the function
+usually returns an error of its own (`sleep` returns `context.Canceled`). That
+one is raised first, by the native function, with `Injected()` false, and the
+injected error replaces it when the interpreter delivers it a moment later, so
+the hook is called twice for that coroutine. An injected error is also raised, in
+the frame that is returning, when it arrives just before a function's return.
+
+A hook may read the VM and `err` (which is shared with the program and must not be
+changed) and may stop the world by not returning. It must not run Bag3l code on
+the coroutine (`Call`, `IterNext`, `IterClose`, `StartCoroutine`), which would
+run on top of the failing frame in the middle of an unwind. When it returns the
+error goes on as it would have without a debugger.
+
+#### `OnNativeCall` and `SetNativeCallHook`
+
+`SetNativeCallHook(on)` sets `VM.nativeCallHook`, which `callExtFn` tests before it
+reads the arguments of a native call. When it is set, `callExtFn` calls
+`callNativeCallHook` (out of line, `go:noinline`), which calls `OnNativeCall(m, fn)`
+if a debugger is attached; `fn` is the `Callable`, a `*NativeFn` for a builtin
+(`Name()` is the name of its Go function, as in a stack trace) or another
+`Callable`, such as a writer. The native frame is on the call stack, on top, and the
+arguments are on the operand stack, which the function sees as the hook leaves
+them: the hook runs before `args` is taken.
+
+The cost of the debugger to a native call that is not being debugged is one load of
+`m.nativeCallHook` and one branch, which is never taken: the flag is false unless a
+debugger asked for the hook, and `callExtFn` tests nothing else, with the call
+sequence in a function of its own so that `callExtFn` does not grow one. The
+`m.dbg != nil` test is inside that function, because the flag can be set before
+`SetDebugger`. The flag is plain state, not an atomic: set it before `Run` or while
+the world is stopped. A change from inside a hook takes effect for the next native
+call.
+
+The calls it covers are the ones that go through `callExtFn`, which `call` reaches
+for every `Callable` that is not a Bag3l function or an `*ILIterator`: a call
+instruction (`OpCall`, which a pipeline also compiles to), `VM.Call` from native
+code, a `defer` (its thunk makes the call), and a `*NativeIterator` called as a
+value (`it()`). Two paths call native functions without it:
+
+- `iterNext`, for a `*NativeIterator`, calls `iter.extFn.Call` directly. It is how
+  `next`, a `for` loop and `VM.IterNext` advance a native iterator (`range`, `map`
+  and the like), so a breakpoint on the `next` function of a native iterator
+  cannot stop there. The calls of `next` and `iterate` themselves are hooked.
+- The close function of a native iterator (`CloseFn`) and the `Close` of a `Closer`
+  at `shutdown`.
+
+Neither is hooked. They would need the same test in `iterNext` and in
+`NativeIterator.Close`.
+
+#### `DebugWillCatch`
+
+`DebugWillCatch(err)` is the engine's answer to "will a catch block of the program
+catch this error?", asked from `OnError` for the `uncaught` filter. It is false for
+`nil` and for a non-recoverable error. Otherwise it follows what `resume` does with
+a recoverable error, from the top frame of the running coroutine's `callStack` down:
+a Bag3l frame with an entry in `tryCatches` catches it, and the answer is true; the
+frame that raised the error counts; native frames do not catch it, they are skipped;
+and the answer is false when the bottom of the stack is reached, where the coroutine
+ends. Details:
+
+- The `tryCatches` list is the set of try blocks that are active. An entry goes away
+  when `OpEndTry` leaves the block and when the unwinder enters the catch block, so
+  an error raised in a catch block is not caught by its own `try`, only by the ones
+  around it. (An entry left by a `break`, `continue` or `return`, see "Try / catch /
+  throw", is read as it is.)
+- The frames below a running generator body are on the call stack with their try
+  blocks: `resumeILIterator` pushes the body's frame on top of the host's, and the
+  body's own entries are restored into that frame. A suspended generator's entries
+  are saved on the `ILIterator` and not on a frame, so they do not count.
+- Only the running coroutine's frames count: a `try` in the coroutine that started
+  this one is not on its stack.
+- The `try` that the `for` rewrite puts around a loop does not count: its handler is in the
+  function's debug table as implicit (`fnDebug.implicitCatches`), and it catches an
+  error to throw it again. Counting it would make every error raised in a loop
+  "caught".
+- A frame that is running its defers does not count for an error raised in them
+  (`frame.deferring`, see "Defer"). After a normal return the error goes on to the
+  frames below. On an error path it is folded into the error that is unwinding the
+  frame, so the answer is false.
+- A `try` that catches an error and rethrows it counts as catching it: the error is
+  caught, and the rethrow does not call `OnError` again.
+
+The answer is exact for programs whose stack has no native function between the
+raise and the `try`, which the tests in `tests/debugger_will_catch_test.go` check
+against what happens (every catch block of their programs records what it
+received). It is a best effort across native functions, which are assumed to pass
+the error on: one that swallows it or replaces it makes the answer wrong.
+`$close_iter` is one that does: the implicit catch of a `for` loop calls it with
+`false`, so it drops an error from a defer of the generator being closed.
 
 ### Breakpoints: `OpBreak`
 
@@ -811,7 +977,8 @@ records. For Bag3l frames, the source file/line is reconstructed by
 entry with `ip <= currentIp` (none if `ip` is before the first entry or the
 function has no entries). `wrapRuntimeError` captures a stack trace the first
 time a runtime error is wrapped and reuses it on every re-wrap so the trace
-reflects the throw site, not propagation sites. An error injected by
+reflects the throw site, not propagation sites; that first time is also when it
+calls the debugger's `OnError` hook (see "Debugger hooks"). An error injected by
 `SignalError` has no stack until then: the interpreter captures it when it
 raises the error, so the trace shows where the interrupted coroutine was when
 the error was delivered (see "Interrupts and shutdown").
@@ -907,6 +1074,11 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
   `$iter`, `$ok` and `$e` of a `for`) have names starting with `$`, which no
   identifier can, so they are left out of `Locals` and only counted in
   `NumLocals`.
+- The catch handlers of the compiler's own try blocks, the one around a `for`
+  loop's body, are recorded too (`Emitter.DeclareImplicitCatch`). They are not part
+  of `FnDebugInfo`: `VM.DebugWillCatch` reads them to leave those blocks out when it
+  looks for a `try` that will catch an error (see "Try / catch / throw" and
+  "Debugger hooks").
 
 ## Package debug table
 
@@ -969,7 +1141,8 @@ The compiler talks to the runtime only through `Emitter`:
 - `MarkStmt(pos)` — flag the next instruction emitted into the current `Fn`
   as the first instruction of the statement at `pos`.
 - `DescribeFn`, `DeclareParam`, `DeclareCapture`, `EndPrologue`, `BeginBlock`,
-  `EndBlock`, `DeclareLocal` — record the debug table of the current `Fn`
+  `EndBlock`, `DeclareLocal`, `DeclareImplicitCatch` — record the debug table of
+  the current `Fn`
   (see "Function debug table"). They note the instruction count at the time of
   the call, so they must be called in emission order.
 - `DeclareGlobal`, `DeclareFileImport`, `DeclarePackageImport`, `AddSource` —
@@ -995,6 +1168,10 @@ VM. They are observable behaviors, not design decisions; treat them as
 candidates for fixing rather than as contracts to rely on.
 
 ### Sub-optimal / fragile patterns
+
+- **A `break` or `continue` out of a `try` leaves the block's entry in
+  `tryCatches`**, and the frame's next error is caught by it (see "Try / catch /
+  throw").
 
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a

@@ -27,19 +27,52 @@ type RuntimeError struct {
 	ErrValue    Value
 	Stack       []FrameInfo
 	Recoverable bool
+
+	// injected is set by SignalError, on the errors it creates: see Injected.
+	injected bool
 }
 
 var _ error = (*RuntimeError)(nil)
 
+// Injected reports whether the error was injected into the program from outside,
+// by SignalError (an interrupt, a debugger terminating the program), rather than
+// raised by the program itself. A debugger uses it in Debugger.OnError to tell
+// the two apart: the hook is called for an injected error like for any other,
+// when the interpreter raises it, but it is not a fault of the program.
+//
+// It is a property of the error, so it holds for as long as the error lives: a
+// program that catches an injected error and rethrows it still has the same one.
+// It is false for the error a native function returns because SignalError
+// cancelled it (a cancelled sleep returns context.Canceled): that one is raised
+// by the native function, and the injected error replaces it right after.
+func (e *RuntimeError) Injected() bool {
+	return e.injected
+}
+
+// wrapRuntimeError makes *err a *RuntimeError, creating one if it is not one,
+// and returns it. The first time it sees an error it captures the stack of the
+// running coroutine, which is where the error was raised: the error is raised
+// here, and not where it travels afterwards, so that is also when a debugger is
+// told (Debugger.OnError). Every later wrap of the same error, as it propagates
+// from frame to frame, through native functions, iterators and catch blocks that
+// rethrow it, finds the stack set and does nothing more.
+//
+// It runs before the frames of the error are unwound and before defers run, so
+// the hook sees the failing frame, its locals and its operand stack as the failing
+// instruction left them. Each call site must therefore call it before it does
+// anything that can run Bag3l code, closing an iterator included.
 func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 	if *err == nil {
 		return nil
 	}
 	rerr := newRuntimeError(*err, recoverable)
+	*err = rerr
 	if rerr.Stack == nil {
 		rerr.Stack = vm.GetStackInfo()
+		if vm.dbg != nil {
+			vm.dbg.OnError(vm, rerr)
+		}
 	}
-	*err = rerr
 	return rerr
 }
 
@@ -61,6 +94,21 @@ func newRuntimeError(err error, recoverable bool) *RuntimeError {
 	if errors.As(err, &nre) {
 		rerr.Recoverable = false
 	}
+	return rerr
+}
+
+// newInjectedRuntimeError returns the *RuntimeError that SignalError hands to the
+// program for err: a new recoverable one, marked as injected, unless err is or
+// wraps a *RuntimeError already, which is then returned as it is. SignalError
+// runs on any goroutine, so it must not write to an error the program may be
+// reading.
+func newInjectedRuntimeError(err error) *RuntimeError {
+	var existing *RuntimeError
+	if errors.As(err, &existing) {
+		return existing
+	}
+	rerr := newRuntimeError(err, true /* recoverable */)
+	rerr.injected = true
 	return rerr
 }
 
