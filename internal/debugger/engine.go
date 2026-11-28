@@ -219,7 +219,7 @@
 //
 // The handle table (Engine.handles, handles.go: the ids of frames and variables
 // that the data view gives out) has no lock of its own: it is touched only by the
-// functions of Frames, Scopes, Children and SetChild, which run as functions of
+// functions of Frames, Coroutines, Scopes, Children and SetChild, which run as functions of
 // WhileStopped, and by endLocked, which invalidates it on the same goroutine
 // between two of them; between two stops the engine lock orders the owners.
 package debugger
