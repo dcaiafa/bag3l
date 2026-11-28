@@ -13,6 +13,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver"
 	"github.com/dcaiafa/bag3l/internal/vm"
+	libio "github.com/dcaiafa/bag3l/lib/io"
 )
 
 // This file is all of the debugger in the bag3l command (docs/debugger.md
@@ -190,6 +191,12 @@ func runDebugged(cfg debugConfig) error {
 	// error: abort(err).
 	// ----------------------------------------------------------------------
 
+	err = dapserver.RegisterCode(srv, eng)
+	if err != nil {
+		abort(err)
+	}
+	forwardOutput(m, srv)
+
 	stopSignals := terminateOnSignal(eng)
 	defer stopSignals()
 
@@ -201,6 +208,20 @@ func runDebugged(cfg debugConfig) error {
 	runErr := m.Run(cfg.RunArgs)
 	waitForClient(eng, &lastSession)
 	return runErr
+}
+
+// forwardOutput puts the output forwarder of the server (spec 13.1,
+// forwardOutput) around what the program writes: the VM's stdout and stderr, and
+// the report of the error that ends a coroutine, which the VM prints on the
+// standard error and which goes through the stderr writer from here on. Each still
+// writes where it did, and the client that asked for the output is sent a copy
+// while it is attached (dapserver.OutputForwarder). It is done once, before the VM
+// runs.
+func forwardOutput(m *vm.VM, srv *dapserver.Server) {
+	fwd := dapserver.NewOutputForwarder(srv)
+	libio.SetStdout(m, fwd.WrapStdout(libio.Stdout(m)))
+	libio.SetStderr(m, fwd.WrapStderr(libio.Stderr(m)))
+	m.SetErrLogger(func(err error) { fmt.Fprintln(libio.Stderr(m), err) })
 }
 
 // terminateOnSignal makes SIGINT and SIGTERM end the program through the

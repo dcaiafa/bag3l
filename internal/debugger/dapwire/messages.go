@@ -6,8 +6,7 @@ import (
 
 // Custom request commands (spec 13.5). The other four custom requests of the
 // spec (bag3l/coroutines, bag3l/functions, bag3l/functionAt and bag3l/packages)
-// are added next to bag3l/status, with their message types, by the tasks that
-// implement them, and registered in NewCodec.
+// are in code_messages.go, and registered in NewCodec.
 const (
 	CmdStatus = "bag3l/status"
 )
@@ -107,6 +106,7 @@ func NewCodec() *dap.Codec {
 	register(c, CmdStatus,
 		func() dap.Message { return &StatusRequest{} },
 		func() dap.Message { return &StatusResponse{} })
+	registerCode(c)
 	return c
 }
 
