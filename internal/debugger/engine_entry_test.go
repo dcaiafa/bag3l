@@ -1,7 +1,9 @@
 package debugger_test
 
 import (
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
@@ -284,4 +286,79 @@ func main() {
 	require.Equal(t, "hello\n", s.Output())
 
 	require.Equal(t, 1, engineCountStops(s.Events()), "events: %v", s.Events())
+}
+
+// engineHoldFirstTrap is the debugger of a VM that wraps the engine and holds the
+// program at its first trap, before the engine's OnTrap has seen it: with the entry
+// pending, that is a few instructions before the first statement, and the test has
+// the program there for as long as it wants. Every other hook is the engine's.
+type engineHoldFirstTrap struct {
+	*debugger.Engine
+	once    sync.Once
+	reached chan struct{}
+	release chan struct{}
+}
+
+var _ vm.Debugger = (*engineHoldFirstTrap)(nil)
+
+func (h *engineHoldFirstTrap) OnTrap(m *vm.VM) {
+	h.once.Do(func() {
+		close(h.reached)
+		<-h.release
+	})
+	h.Engine.OnTrap(m)
+}
+
+// A Pause does nothing while the entry stop is pending, also when the engine is
+// Stopping: the first stop of the program is the entry, and not a stop for the
+// pause at an instruction before the first statement, which has no source position.
+// The scenario is built on purpose: the program is held at its first instruction, a
+// safepoint is asked for there, and its function, which runs in the stop that
+// serves it, calls Pause.
+func TestPauseDuringASafepointBeforeTheEntryStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := `
+func main() {
+	print("hello")
+}
+`
+		s := dbgtest.New(t, src, dbgtest.NoRun())
+		e := s.Engine()
+		h := &engineHoldFirstTrap{Engine: e, reached: make(chan struct{}), release: make(chan struct{})}
+		s.VM().SetDebugger(h)
+
+		require.NoError(t, e.Start(debugger.StartOptions{StopOnEntry: true}))
+		s.Run()
+		<-h.reached // The program is at its first instruction, the engine is Running.
+
+		var wg sync.WaitGroup
+		var safepointErr, pauseErr error
+		var stateInFn debugger.State
+		wg.Go(func() {
+			safepointErr = e.AtSafepoint(func() {
+				stateInFn = e.State()
+				pauseErr = e.Pause()
+			})
+		})
+		synctest.Wait() // The safepoint is asked for, and waits for the world to stop.
+		require.Equal(t, debugger.StateStopping, e.State())
+
+		close(h.release)
+		wg.Wait()
+		require.NoError(t, safepointErr)
+		require.Equal(t, debugger.StateStopping, stateInFn, "the function ran in the stop of the safepoint")
+		require.NoError(t, pauseErr)
+
+		engineExpectStarted(t, s)
+		engineExpectStopped(t, s, debugger.StopEntry, 1, false)
+		where := engineStoppedAt(t, s)
+		require.True(t, where.Stmt, "the stop is at a statement start")
+		require.Equal(t, engineLineOf(t, src, `print("hello")`), where.Line)
+
+		require.NoError(t, e.Continue())
+		dbgtest.Expect[debugger.Continued](s)
+		require.NoError(t, s.WaitExit())
+		require.Equal(t, "hello\n", s.Output())
+		require.Equal(t, 1, engineCountStops(s.Events()), "the pause made no stop of its own: %v", s.Events())
+	})
 }

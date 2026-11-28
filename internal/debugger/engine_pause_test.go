@@ -467,6 +467,62 @@ func TestPauseDuringASafepointBecomesAStop(t *testing.T) {
 	dbgtest.Expect[debugger.Continued](s)
 }
 
+// A Pause made by a function that runs in a stop whose resume has begun is honored:
+// the function was accepted before the Continue, so it runs before the resume ends,
+// and it cannot wait for the resume, which waits for it. The program stops again
+// right after the resume, with reason pause, and the Continued comes before that
+// Stopped. The test runs in a synctest bubble, so that "the Continue has begun the
+// resume" is something it can wait for. The program blocks after its first
+// statement instead of looping: if the stop never comes nothing is running, the
+// bubble's clock advances, and the test fails on a timeout instead of hanging.
+func TestPauseFromAFunctionOfAStopThatIsResuming(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := dbgtest.New(t, `
+import "dbg"
+
+func main() {
+	dbg.tick()
+	dbg.block()
+}
+`, dbgtest.WaitForStart())
+		e := s.Engine()
+
+		engineExpectStarted(t, s)
+		require.NoError(t, e.Start(debugger.StartOptions{StopOnEntry: true}))
+		engineExpectStopped(t, s, debugger.StopEntry, 1, false)
+
+		release := make(chan struct{})
+		var wg sync.WaitGroup
+		var whileStoppedErr, pauseErr, continueErr error
+		wg.Go(func() {
+			whileStoppedErr = e.WhileStopped(func(debugger.StopInfo) {
+				<-release
+				pauseErr = e.Pause()
+			})
+		})
+		synctest.Wait() // The function is running in the stop.
+		wg.Go(func() { continueErr = e.Continue() })
+		synctest.Wait() // The Continue has begun the resume, and waits for the function.
+		_, stopped := e.CurrentStop()
+		require.False(t, stopped, "the resume has begun")
+
+		close(release)
+		wg.Wait()
+		require.NoError(t, whileStoppedErr)
+		require.NoError(t, pauseErr)
+		require.NoError(t, continueErr)
+
+		require.Equal(t, debugger.Continued{CoroutineID: 1}, dbgtest.Expect[debugger.Continued](s))
+		engineExpectStopped(t, s, debugger.StopPause, 1, false)
+		require.Equal(t, debugger.StateStopped, e.State())
+		require.Zero(t, s.Ticks(), "the program stopped right after the resume")
+
+		require.NoError(t, e.Continue())
+		dbgtest.Expect[debugger.Continued](s)
+		s.WaitBlocked(1) // The program went on.
+	})
+}
+
 // Pause says what it does in each state.
 func TestPauseByState(t *testing.T) {
 	t.Run("created", func(t *testing.T) {

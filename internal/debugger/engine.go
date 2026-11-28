@@ -115,9 +115,14 @@
 // stop that only serves safepoints ends by itself when the last function has run,
 // and the program goes on without a trace: no event, and the debug trap clear
 // again. A Pause that arrives while such a stop is in progress turns it into a
-// stop the user sees, instead of being lost. A Terminate that arrives while a
-// stop is on its way drops the pause, and no stop is reported after it: nobody
-// would resume it.
+// stop the user sees, instead of being lost, unless the entry stop is pending:
+// that is the next stop, in every state, and the Pause does nothing. A Pause that
+// arrives while a stop the user sees is being resumed is for the next stop: a
+// caller waits for the resume to end and asks for it then, and a function that
+// runs in the stop, which cannot wait, leaves it to the end of the stop, which
+// asks for it after it has sent Continued. A Terminate that arrives while a stop
+// is on its way drops the pause, and no stop is reported after it: nobody would
+// resume it.
 //
 // All-stop. Exactly one stop exists at a time (Engine.cur), and while one is
 // established no second coroutine can reach a hook. The argument is the
@@ -322,8 +327,8 @@ type Engine struct {
 	onEvent      func(Event)
 	logf         func(format string, args ...any)
 
-	// terminating is set, once, by Terminate. The hooks read it without the lock,
-	// to ignore the errors that the termination itself raises.
+	// terminating is set by Terminate, and stays set. The hooks read it without the
+	// lock, to ignore the errors that the termination itself raises.
 	terminating atomic.Bool
 
 	// traps counts the calls of OnTrap, and skipsConsumed the skip-once marks that

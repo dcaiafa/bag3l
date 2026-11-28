@@ -138,9 +138,16 @@ func (e *Engine) Continue() error {
 //   - Stopping: the pause is added to the stop that is on its way, so that it is
 //     reported, and not lost: a stop that was to serve a safepoint becomes a stop
 //     the user sees. A pause that is pending already is not repeated.
-//   - Stopped: nothing to do, and no error: the program is stopped already.
-//   - Running, while the entry stop is still pending: nothing to do, and no error:
-//     the entry stop is the next stop (the program is a few instructions from it).
+//   - Stopped: nothing to do, and no error: the program is stopped already. If the
+//     stop is being resumed (Continue has begun it), the pause is for what follows:
+//     a caller waits for the resume to end and registers it then, and a function
+//     that runs in the stop (WhileStopped, AtSafepoint), which cannot wait, leaves
+//     it to the end of the stop. Either way the program stops again right after
+//     the resume, with reason pause, and the Stopped event comes after Continued.
+//   - Running, Stopping or Stopped, while the entry stop is still pending: nothing
+//     to do, and no error: the entry stop is the next stop (the program is a few
+//     instructions from it), and a pause would stop before the first statement, at
+//     an instruction that has no source position.
 //   - Created, Waiting: ErrNotStarted.
 //   - Exited: ErrExited.
 //   - After Terminate: ErrTerminating.
@@ -164,6 +171,14 @@ func (e *Engine) Pause() error {
 			e.mu.Unlock()
 			return ErrTerminating
 		}
+		if e.entryPending {
+			// The entry stop is the next stop, whatever the engine does before it
+			// (run, serve a safepoint, stop at a breakpoint before the first
+			// statement): the pause has nothing to add, and must not make a stop of its
+			// own, at an instruction that has no source position.
+			e.mu.Unlock()
+			return nil
+		}
 
 		switch e.state {
 		case StateStopped:
@@ -172,6 +187,10 @@ func (e *Engine) Pause() error {
 				// The program is about to run again: the pause is meant for what
 				// follows, so wait for the resume to finish and register it then.
 				if e.onOwnerLocked() {
+					// A function that runs in the stop cannot wait for the resume,
+					// which waits for it: the end of the stop registers the pause
+					// (see endLocked).
+					rec.pausePending = true
 					e.mu.Unlock()
 					return nil
 				}
@@ -191,9 +210,7 @@ func (e *Engine) Pause() error {
 			return nil
 
 		default: // StateRunning
-			if !e.entryPending {
-				e.beginEpisodeLocked(true)
-			}
+			e.beginEpisodeLocked(true)
 			e.mu.Unlock()
 			return nil
 		}
@@ -201,11 +218,21 @@ func (e *Engine) Pause() error {
 }
 
 // Terminate ends the program, with VM.SignalError and the error ErrTerminated,
-// which a try/catch cannot catch. It is valid in every state, and idempotent. It
-// returns once the request is committed; Exited, with an error that satisfies
-// errors.Is(err, ErrTerminated), and Terminated follow, and Wait waits for them.
-// After it, error hooks are ignored (the termination is not a fault of the
-// program), Pause fails with ErrTerminating, and no stop is made for the entry.
+// which a try/catch cannot catch. It is valid in every state, and can be called
+// any number of times. It returns once the request is committed; Exited, with an
+// error that satisfies errors.Is(err, ErrTerminated), and Terminated follow, and
+// Wait waits for them. After it, error hooks are ignored (the termination is not
+// a fault of the program), Pause fails with ErrTerminating, and no stop is made
+// for the entry.
+//
+// Every call made before the program has exited injects the error again, not only
+// the first. The first is what ends a program, and the ones after it end a program
+// that it did not end: a coroutine that has taken the error runs its defers as
+// ordinary code, with no error pending, so a defer that does not return (a loop, a
+// wait for something that never comes) keeps the program alive, and the next call
+// raises the error in it. For the same reason a call that is made while the defers
+// of a program that is ending are doing their work cuts that work short. Every
+// call is one of the cases that follow.
 //
 //   - Created: the error is injected before the VM runs. When it does, the program
 //     ends at its first instruction boundary, without running any of its code: the
@@ -237,18 +264,18 @@ func (e *Engine) Terminate() error {
 		return nil
 	}
 
-	if !e.terminating.Load() {
-		e.terminating.Store(true)
-		e.entryPending = false
-		if e.cur != nil {
-			// A pause that has not been honored yet is dropped: no stop is made for
-			// it, since nobody would resume it (see stopHere).
-			e.cur.pausePending = false
-		}
-		e.syncTrapLocked()
-		e.vm.SignalError(ErrTerminated)
-		e.cond.Broadcast() // A stop that is waiting may have to end now.
+	// Every call injects the error, not only the first (see the documentation). The
+	// rest of this is the same each time.
+	e.terminating.Store(true)
+	e.entryPending = false
+	if e.cur != nil {
+		// A pause that has not been honored yet is dropped: no stop is made for
+		// it, since nobody would resume it (see stopHere).
+		e.cur.pausePending = false
 	}
+	e.syncTrapLocked()
+	e.vm.SignalError(ErrTerminated)
+	e.cond.Broadcast() // A stop that is waiting may have to end now.
 
 	var ended <-chan struct{}
 	if e.state == StateWaiting || e.state == StateStopped {
