@@ -270,6 +270,11 @@ package documentation is the reference):
   for IPv6. A host name that resolves to a non-loopback address gets the
   warning. A unix socket is created in a private directory, set to `0600`
   and then linked to its final name, so it never exists with another mode.
+- The price of the one slot: a peer that can reach the port and keeps an
+  idle connection open, reconnecting when its 10 s end, can keep a client
+  from attaching for as long as it does so. It learns nothing and cannot
+  disturb a client that is attached. On a shared host use `unix:PATH`; a
+  client treats `busy` as transient and retries (E2, finding F3).
 - `disconnect` without `terminateDebuggee` detaches (also for a `launch`
   session, since the program always comes from the debuggee's command
   line). A program that has not started yet is started on detach.
@@ -1225,6 +1230,10 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
   client that asked for it; nothing written while no such client is
   attached is kept. A subprocess that was handed the file descriptor
   itself is not captured.
+- Sizes a client controls are bounded: a page of `variables` or
+  `stackTrace` has at most 10,000 items whatever `count` / `levels` ask
+  for, `disassemble` at most 4,096 instructions, and a request that sets
+  more than 10,000 breakpoints is refused.
 - `bag3l/coroutines` needs a stop (`notStopped` otherwise). The bodies of
   the `bag3l/*` requests are defined in `dapwire/code_messages.go`.
 
