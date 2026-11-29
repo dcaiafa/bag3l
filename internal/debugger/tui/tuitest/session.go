@@ -67,6 +67,7 @@ type Session struct {
 	subs       []*subscription
 	bufSize    int
 	subscribes int
+	emitted    int
 	manual     bool
 	queue      []client.Notification
 }
@@ -150,6 +151,7 @@ func (s *Session) Emit(n client.Notification) {
 // emit delivers a notification, as the real session does: to each subscription whose buffer has
 // room, and drops the others. s.mu must be held.
 func (s *Session) emit(n client.Notification) {
+	s.emitted++
 	if s.manual {
 		s.queue = append(s.queue, n)
 	}
@@ -258,6 +260,15 @@ func (s *Session) CallsOf(op string) []Call {
 		}
 	}
 	return out
+}
+
+// Emitted returns how many notifications the session has made since it was made, whether or not
+// anything was subscribed to hear them: a test that runs the application in a real program waits
+// until the program has received as many as the session made (Program.Settle).
+func (s *Session) Emitted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.emitted
 }
 
 // Subscribes returns how many subscriptions were made.

@@ -12,12 +12,15 @@ import (
 // This file is the part of the root model that handles the keys: the three input states, the
 // dispatch of an action to the root or to the focused pane, and the global actions.
 
-// onKey handles a key press in whichever input state the application is in: a confirmation that
-// waits for its answer has the keys first, then the console line, then the key parser.
+// onKey handles a key press in whichever input state the application is in: the help overlay,
+// while it is open, has the keys first, then a confirmation that waits for its answer, then the
+// console line, then the key parser.
 func (a *App) onKey(msg tea.KeyPressMsg) tea.Cmd {
 	name := KeyName(msg.Key())
 	a.flash = FlashMsg{}
 	switch {
+	case a.help != nil:
+		return a.helpKey(name)
 	case a.confirm != nil:
 		return a.confirmKey(name)
 	case a.input != InputNormal:
@@ -122,7 +125,7 @@ func (a *App) global(act Action) (tea.Cmd, bool) {
 	case ActQuit:
 		a.askConfirm("Quit the debugger?", func() tea.Cmd { return a.execute("quit", cmdQuit, false) })
 	case ActHelp:
-		a.flash = FlashMsg{Text: "the help overlay is not available yet"}
+		a.openHelp()
 	default:
 		return nil, false
 	}
@@ -274,6 +277,7 @@ func (a *App) openPrompt(msg PromptMsg) {
 		a.flash = FlashMsg{Text: "a prompt is open already"}
 		return
 	}
+	a.closeHelp() // The prompt is to be seen.
 	a.input = InputPrompt
 	a.parser.Reset()
 	a.showSlotOf(PaneConsole)

@@ -3,8 +3,8 @@
 //
 // It has the foundations, which have no session behind them and know nothing of the application
 // (keys, layout, frame, colors, text), and the application that is built on them (App, Pane, Env,
-// the bridge to the session, the status bar); the mouse and the help overlay are not there yet.
-// Package tuitest has the fakes and the harness that test it.
+// the bridge to the session, the status bar, the help overlay and the mouse). Package tuitest has
+// the fakes, and the harness and the real program that test it.
 //
 // # Keys
 //
@@ -70,10 +70,41 @@
 // Handle and every other message from Update; it never sees a key and never calls the network on
 // the goroutine of the program. Env (env.go) is what it has of the application: the session and the
 // executor, the theme, Async and Call for what takes time, and Prompt, Flash, Echo, Exec, Goto and
-// Focus for what is the rest of the screen's.
+// Focus for what is the rest of the screen's. A pane may also implement StatusHinter, to say
+// something at the right of the status bar while it has the focus, and MouseHandler, to get the
+// clicks on its content and the wheel.
 //
 // Every PaneID has a placeholder (pane_source.go and the files like it) that draws its title, and
 // whose documentation says what the real pane gets. A task fills one in by writing the pane in its
 // file under the same constructor name, NewSourcePane(env *Env) and so on: DefaultPanes calls it, and
 // nothing else changes.
+//
+// # Help
+//
+// The keys that open the help overlay (F1 and ?, in the default map) put a box over the screen that
+// lists the key bindings in force for the focused pane: its own, then the navigation keys, then the
+// global ones, each key of a binding with the letter first ("c, F5"), written as KeyLabel does ("Ctrl-w
+// h/j/k/l", "PgDn", "Shift-F11"). It is generated from the KeyMap of the application, so a key that
+// was remapped is the key that it shows. The overlay scrolls with the navigation keys when it is
+// taller than the screen, and Esc, q and the keys that opened it close it; while it is open every
+// other key is its own, and none reaches a pane, the console line or a command. "F1 help" is at the
+// right of the status bar (App.HelpHint).
+//
+// # The mouse
+//
+// The mouse is on unless Config.NoMouse is set (the view asks the terminal for it). The root model
+// makes the hit test: a click on the title row of a pane focuses it, and one on the label of a tab
+// brings the tab to the front and focuses it; a click on the content of a pane focuses it, and
+// offers the click to the pane, in the coordinates of its content area; the wheel is offered to the
+// pane under the pointer, and the focus does not move. A pane that wants them implements
+// MouseHandler (the placeholders do not): that is where a gutter click toggles a breakpoint, a click
+// on a line places the cursor and a click on the arrow of a tree node expands it. The mouse is ignored
+// while the help overlay or a question is open, and on a screen that is too small to show the panes.
+//
+// # Running it
+//
+// An App is a tea.Model, and needs nothing else to run: tea.NewProgram(app).Run(), with a size
+// from the terminal. The view asks for the alternate screen and for the mouse, which are fields of
+// the view in Bubble Tea v2 and not options of the program. App.QuitResult says what quitting did
+// to the debuggee, once the program has ended. tuitest.Program runs one in memory for the tests.
 package tui

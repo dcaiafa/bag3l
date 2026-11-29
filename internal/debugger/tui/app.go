@@ -49,6 +49,11 @@ type Config struct {
 	// Panes replaces the pane of a PaneID with the one that its factory makes: the placeholders
 	// of DefaultPanes are the rest.
 	Panes map[PaneID]PaneFactory
+
+	// NoMouse turns the mouse off (spec 16.3 has it on by default): the terminal is not asked to
+	// report it, so that its own selection and wheel work, and the mouse messages that do come are
+	// ignored.
+	NoMouse bool
 }
 
 var _ tea.Model = (*App)(nil)
@@ -58,10 +63,11 @@ const DefaultPrompt = "(b3db) "
 
 // App is the root model of the TUI, a tea.Model (give it to tea.NewProgram). It owns the chrome:
 // the layout and the borders, the focus, the tab that is in front in each slot of tabs, the zoom,
-// the status bar, the console line and the confirmations; resolves the keys of the Normal input
-// state into actions, which it carries out or offers to the focused pane; carries the
-// notifications of the session to the panes as messages; and moves the stop epoch that decides
-// which answers to the panes' requests are still good. The panes draw their content (Pane).
+// the status bar, the console line, the help overlay and the confirmations; resolves the keys of
+// the Normal input state into actions, which it carries out or offers to the focused pane; makes
+// the hit test of the mouse; carries the notifications of the session to the panes as messages; and
+// moves the stop epoch that decides which answers to the panes' requests are still good. The panes
+// draw their content (Pane).
 //
 // An App is used from one goroutine, the program's, except for the methods that say otherwise.
 type App struct {
@@ -91,10 +97,13 @@ type App struct {
 	consoleW int // The width of the content area of the slot of the console.
 
 	// The input.
-	input   InputState
-	line    *promptLine
-	confirm *confirmation
-	flash   FlashMsg
+	input    InputState
+	line     *promptLine
+	confirm  *confirmation
+	flash    FlashMsg
+	help     *helpOverlay // The help overlay, while it is open: it has the keys and the mouse.
+	helpHint string       // What the status bar says of the help ("F1 help"): see HelpHint.
+	noMouse  bool
 
 	// The commands that were run from the prompt, or by a pane.
 	lastCmd *cmdlang.Command // What an empty line repeats.
@@ -132,6 +141,7 @@ func NewApp(cfg Config) (*App, error) {
 		theme:     cfg.Theme,
 		prompt:    cfg.Prompt,
 		addr:      SanitizeText(cfg.Addr),
+		noMouse:   cfg.NoMouse,
 		panes:     make(map[PaneID]Pane),
 		front:     make(map[PaneID]PaneID),
 		sizes:     make(map[PaneID][2]int),
@@ -149,6 +159,7 @@ func NewApp(cfg Config) (*App, error) {
 		a.prompt = DefaultPrompt
 	}
 	a.parser = NewKeyParser(a.km)
+	a.helpHint = helpHintOf(a.km)
 	a.env = newEnv(a.session, a.executor, a.theme)
 
 	// Subscribe first, and then read the session: a change in between is delivered too.
@@ -221,10 +232,12 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.KeyPressMsg:
 		return a.onKey(msg)
-	case tea.KeyReleaseMsg, tea.MouseMsg:
+	case tea.KeyReleaseMsg:
 		return nil
+	case tea.MouseMsg:
+		return a.onMouse(msg)
 	case tea.PasteMsg:
-		if a.input != InputNormal {
+		if a.input != InputNormal && a.help == nil {
 			return a.line.update(msg)
 		}
 		return nil
@@ -326,21 +339,29 @@ func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
 }
 
 // View draws the frame: the panes in their slots with their borders, tabs and titles, the status
-// bar, and the console line, or the message of a terminal that is too small. The real cursor is on
-// the console line in the Command and the prompt states, and hidden in the Normal one.
+// bar, and the console line, or the message of a terminal that is too small, and the help overlay
+// over them while it is open. The real cursor is on the console line in the Command and the prompt
+// states, and hidden in the Normal one and while the overlay is open. The view asks for the
+// alternate screen, and for the mouse unless Config.NoMouse is set.
 func (a *App) View() tea.View {
 	if a.w <= 0 || a.h <= 0 {
 		return tea.NewView("")
 	}
 	scr := a.current()
 	var v tea.View
-	if scr.Class() == SizeTooSmall {
+	switch {
+	case scr.Class() == SizeTooSmall:
 		v = tea.NewView(TooSmallFrame(a.w, a.h, a.theme))
-	} else {
+	case a.help != nil:
+		v = tea.NewView(a.overlayHelp(Compose(a.w, a.h, a.regions(scr), a.theme)))
+	default:
 		v = tea.NewView(Compose(a.w, a.h, a.regions(scr), a.theme))
 		v.Cursor = a.cursor(scr)
 	}
 	v.AltScreen = true
+	if !a.noMouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
@@ -421,6 +442,10 @@ func (a *App) Front(id PaneID) PaneID {
 	}
 	return a.frontOf(a.screen.Slots()[i])
 }
+
+// HelpHint returns what the status bar says of the help, at its right: the label of the key that
+// opens the overlay and "help" ("F1 help" in the default key map), or nothing if no key does.
+func (a *App) HelpHint() string { return a.helpHint }
 
 // Outstanding is Env.Outstanding: safe to call from any goroutine.
 func (a *App) Outstanding() int64 { return a.env.Outstanding() }
