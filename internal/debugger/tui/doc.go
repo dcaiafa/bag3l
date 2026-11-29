@@ -61,6 +61,18 @@
 // outside the console, which call Cancel; the function keys do nothing in it, since spec 16.3 gives them
 // their meaning in Command only. The terminal's cursor is on the line in both, and hidden in Normal.
 //
+// The session can end while the application stays, which it does so that the last state can be read: the
+// program exits (the status bar says EXITED and the code), or the connection to the debuggee ends (it says
+// DISCONNECTED, and "connection lost" where the end was not asked for), and the panes keep what they showed.
+// Then the key of ActRestart (R in the default map) is hinted at the right of the status bar, and runs
+// restart if the debugger launched the program (Config.Launched) and reconnect if it attached to it, as if
+// the command was typed. In any other state it says on the status bar why it does nothing: a program that is
+// alive is restarted with the command, so that a key that was pressed by mistake does not end it. The quit
+// key asks one question, by what quitting does here, and runs quit as agreed to: the program is ended in
+// launch mode, and the debuggee is left running in attach mode, a program that is stopped being let go (the
+// executor's own question, which is not asked again). The quit command that is typed asks nothing in launch
+// mode and what the executor asks in attach mode.
+//
 // The end of a command reaches the panes as a CommandResultMsg with the executor's answer: that of a
 // command that waited for the program is the stop that it is in (cmds.Stop), or its exit, which the
 // notifications tell of as well, in any order with the answer, since the two come from different

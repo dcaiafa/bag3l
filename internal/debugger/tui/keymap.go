@@ -54,6 +54,7 @@ const (
 	ActStepInto         ActionID = "run.step_into"     // Step into.
 	ActStepOut          ActionID = "run.step_out"      // Step out.
 	ActPause            ActionID = "run.pause"         // Pause the program; cancel an evaluation.
+	ActRestart          ActionID = "run.restart"       // Start the program again (launch mode); connect again (attach mode).
 	ActBreakpointToggle ActionID = "breakpoint.toggle" // Set or clear the breakpoint at the cursor; Count is a column.
 	ActBreakpointEnable ActionID = "breakpoint.enable" // Enable or disable the breakpoint at the cursor.
 	ActMode             ActionID = "view.mode"         // Toggle source and IL mode.
@@ -501,6 +502,7 @@ func DefaultBindings() []Binding {
 		{Group: GroupGlobal, Keys: []string{"f11", "s"}, Action: ActStepInto, Help: "Step into (same rule)"},
 		{Group: GroupGlobal, Keys: []string{"shift+f11", "o"}, Action: ActStepOut, Help: "Step out"},
 		{Group: GroupGlobal, Keys: []string{"ctrl+c"}, Action: ActPause, Help: "Pause / cancel evaluation"},
+		{Group: GroupGlobal, Keys: []string{"R"}, Action: ActRestart, Help: "Restart the program after it ended (launch mode); reconnect after the connection ended (attach mode)"},
 		{Group: GroupGlobal, Keys: []string{"f9", "b"}, Action: ActBreakpointToggle, Help: "Toggle breakpoint at the cursor (a column with a count; an IL address in Disassembly)"},
 		{Group: GroupGlobal, Keys: []string{"B"}, Action: ActBreakpointEnable, Help: "Enable / disable breakpoint at the cursor"},
 		{Group: GroupGlobal, Keys: []string{"m", "f4"}, Action: ActMode, Help: "Toggle source / IL mode"},

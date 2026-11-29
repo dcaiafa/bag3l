@@ -324,6 +324,17 @@ func helpHintOf(km *KeyMap) string {
 	return ""
 }
 
+// againKeyOf returns the label of the key that starts the session again (ActRestart): the first
+// of its keys that is a character, or the first key if none is, and nothing if no key does.
+func againKeyOf(km *KeyMap) string {
+	for _, b := range km.Bindings() {
+		if b.Action == ActRestart {
+			return KeyLabel(letterKeysFirst(b.Keys)[0])
+		}
+	}
+	return ""
+}
+
 // helpOverlay is the help overlay while it is open: the box, which is the root model's to place
 // (App.helpBox), with the rows of the pane that had the focus when it opened, and how far they
 // are scrolled. The keys that it lists are those of that pane: the focus does not move while the
