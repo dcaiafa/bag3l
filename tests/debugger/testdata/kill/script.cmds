@@ -1,0 +1,8 @@
+#! status: 1
+#
+# kill ends the program, and shows its exit, which has the code 1 for an error (spec 5), as
+# the status of the debugger has: the program ended, and did not end well. As for quit, the
+# debuggee reports no error and no stack, and what the program writes as it ends is shown
+# before the exit.
+next
+kill

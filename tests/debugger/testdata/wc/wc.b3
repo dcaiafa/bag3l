@@ -1,0 +1,23 @@
+// wc.b3 counts the lines of the file that it is given. It is the program of the example
+// in docs/debugger.md section 17, and has its line numbers: count has its "var n = 0"
+// on line 11, and main calls count on line 21. Run it with the file notes.txt:
+//
+//     bag3l debug --no-tui wc.b3 notes.txt
+
+!param notes {desc: "The file whose lines are counted"}
+
+// count returns how many lines the file at path has.
+func count(path) {
+  var n = 0
+  for line in file.open(path) | str.lines() {
+    n = n + 1
+  }
+  return n
+}
+
+// main prints the count: the program writes nothing before it, as the example shows.
+// It is short, so that its transcripts are.
+func main() {
+  var total = count(notes)
+  print(total)
+}

@@ -1,0 +1,6 @@
+# quit ends the program and the debugger, and writes nothing of its own: not the error that
+# ends the program and its stack (the debuggee used to report them), and not the exit, which
+# was shown or not by chance. What the program writes as it ends, here a deferred call, is
+# shown, and is the last thing. The status is 0: the debugger ended a program that was alive.
+next
+quit

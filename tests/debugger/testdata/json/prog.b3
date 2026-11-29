@@ -1,0 +1,19 @@
+import "co"
+
+func worker() {
+  var n = 1
+}
+
+func twice(x) {
+  var y = x + x
+  return y
+}
+
+func main() {
+  print("starting")
+  co.start(worker)
+  var a = twice(3)
+  print(a)
+  var b = twice(a)
+  print(b)
+}

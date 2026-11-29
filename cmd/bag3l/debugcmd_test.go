@@ -276,15 +276,19 @@ func TestLaunchNoStop(t *testing.T) {
 
 // A debugger that is told to end by SIGTERM, which a terminal that goes away does with
 // SIGHUP too, ends its debuggee and removes its directory first, and ends with the status
-// of a process that a signal ended.
+// of a process that a signal ended. The command that waits for the program, which the
+// signal cuts short, does not fail: it is not shown as if it had.
 func TestLaunchTerminationCleansUp(t *testing.T) {
 	t.Parallel()
 
-	program := writeFile(t, "sleepy.b3", "func main() {\n\tsleep(60)\n}\n", 0o644)
+	program := writeFile(t, "sleepy.b3", "func main() {\n\tprint(\"up\")\n\tsleep(60)\n}\n", 0o644)
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGHUP} {
 		dir := runtimeDir(t)
-		p, _ := startDebug(t, dir, program)
+		p, stdin := startDebug(t, dir, program)
 		p.stdout.await(t, p.exited, "the stop at the entry", func(s string) bool { return strings.Contains(s, "Entry, ") })
+		_, err := io.WriteString(stdin, "continue\n")
+		require.NoError(t, err)
+		p.stdout.await(t, p.exited, "the output of the program", func(s string) bool { return strings.Contains(s, "out|up\n") })
 		debuggee := 0
 		if runtime.GOOS == "linux" {
 			debuggee = findProcess(t, "--debug-listen=unix:"+dir+"/")
@@ -292,6 +296,7 @@ func TestLaunchTerminationCleansUp(t *testing.T) {
 
 		require.NoError(t, p.cmd.Process.Signal(sig))
 		require.Equal(t, 128+int(sig), p.wait(t), "stderr: %q", p.stderr.String())
+		require.NotContains(t, p.stdout.String(), "Error:", "the end of the wait is no failure of the command")
 		requireNoLeftovers(t, dir)
 		if debuggee != 0 {
 			require.False(t, running(debuggee), "the debuggee is still there")

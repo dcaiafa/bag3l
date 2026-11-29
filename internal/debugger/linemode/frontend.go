@@ -48,6 +48,19 @@ type Config struct {
 	// one). It is Ctrl-C while a command waits for the program, or while the program
 	// runs: the wait ends and the program is paused (spec 14). Nil: no Ctrl-C.
 	Interrupts <-chan os.Signal
+
+	// JSON makes the front end write what it shows as JSON objects, one on each line, and
+	// nothing else (spec 17.1): no prompt, and no question to answer, whatever the input is.
+	// OutputIsTerminal and Prompt are not looked at.
+	JSON bool
+
+	// Settle, if it is set, is called before the front end shows a stop, the exit, or
+	// what happens to a coroutine, with the context of the command. It returns when the
+	// output of the debuggee that was written before has been passed to DebuggeeOutput, or
+	// after a short while if that does not happen: the code that captures the output of a
+	// debuggee reads it apart from the session's notifications, and a stop that is made
+	// known by the debuggee after it wrote could be shown before what it wrote.
+	Settle func(ctx context.Context)
 }
 
 // End says why Run ended.
@@ -55,7 +68,8 @@ type End int
 
 const (
 	// EndInput: the input ended. Attach mode detaches then, and launch mode ends the
-	// debuggee (bag3l debug; what the end of the input of a script does is T4.5's).
+	// debuggee (bag3l debug), also after the scripts of --init and --exec, whose commands
+	// were run before the input was read.
 	EndInput End = iota + 1
 
 	// EndQuit: the user quit. The executor did what quitting is for the debuggee.
@@ -71,6 +85,7 @@ type Frontend struct {
 	prompt     string
 	inTerm     bool
 	interrupts <-chan os.Signal
+	settleOut  func(ctx context.Context)
 
 	// The fields below are the ones of the goroutine that runs the commands (Run, AwaitStop
 	// and RunScript, which are not used at the same time).
@@ -84,6 +99,7 @@ type Frontend struct {
 	depth    int              // ...the nesting of source...
 	quit     bool             // ...whether a command quit...
 	quitRes  cmds.Quit        // ...and what it did to the debuggee.
+	quitting bool             // The command that runs is quit: the end of the program is what it asks for, and no news.
 
 	// mu guards what is written, and the state of the writing: everything below.
 	mu         sync.Mutex
@@ -108,26 +124,47 @@ func New(cfg Config) (*Frontend, error) {
 	if in == nil {
 		in = strings.NewReader("")
 	}
-	return &Frontend{
+	f := &Frontend{
 		sess:       cfg.Session,
 		ex:         cfg.Executor,
 		in:         in,
 		prompt:     cfg.Prompt,
 		inTerm:     cfg.InputIsTerminal,
 		interrupts: cfg.Interrupts,
+		settleOut:  cfg.Settle,
 		sub:        cfg.Session.Subscribe(),
 		lines:      make(chan inputLine),
 		stop:       make(chan struct{}),
 		out:        cfg.Out,
 		rend:       &textRenderer{terminal: cfg.OutputIsTerminal},
-	}, nil
+	}
+	if cfg.JSON {
+		f.prompt, f.inTerm, f.rend = "", false, &jsonRenderer{}
+	}
+	return f, nil
 }
 
-// Close ends the subscription to the session. The session's own Close does it as well.
+// Close ends the subscription to the session, which the session's own Close does as well,
+// and ends the line of the output of the debuggee that has no end yet.
 func (f *Frontend) Close() {
 	if f.sub != nil {
 		f.sub.Unsubscribe()
 	}
+	f.emit(func(r renderer) string { return r.endLine() })
+}
+
+// settle has the output of the debuggee that was written so far delivered, so that it is
+// shown before what is about to be.
+func (f *Frontend) settle(ctx context.Context) {
+	if f.settleOut != nil {
+		f.settleOut(ctx)
+	}
+}
+
+// show shows news that comes after the output of the debuggee that was written before it.
+func (f *Frontend) show(ctx context.Context, render func(r renderer) string) {
+	f.settle(ctx)
+	f.emit(render)
 }
 
 // QuitResult returns the answer of the quit command that ended Run (EndQuit), which says

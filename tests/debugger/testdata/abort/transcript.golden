@@ -1,0 +1,9 @@
+Entry, main () at prog.b3:7
+7	  var a = twice(3)
+Error: script.cmds:6: unknown command "frob" (try "help")
+Error: script.cmds:7: frame: no such frame: 9 (2 of the 2 frames are loaded)
+Error: script.cmds:8: open nosuchfile.cmds: no such file or directory
+Breakpoint 1 at prog.b3:2 (twice)
+Breakpoint 1, twice (x=3) at prog.b3:2
+2	  var y = x + x
+Error: script.cmds:11: frame: no such frame: 9 (3 of the 3 frames are loaded)

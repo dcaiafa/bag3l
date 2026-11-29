@@ -65,7 +65,7 @@ func (f *Frontend) run(ctx context.Context, cmd *cmdlang.Command, confirmed bool
 // context, which is how a wait for the program ends (spec 14).
 func (f *Frontend) execute(ctx context.Context, cmd *cmdlang.Command, confirmed bool) outcome {
 	f.drain(ctx) // What happened before the command is shown before its answer.
-	f.waiting, f.held = waits(cmd.Name), nil
+	f.waiting, f.held, f.quitting = waits(cmd.Name), nil, cmd.Name == "quit"
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -93,7 +93,7 @@ func (f *Frontend) execute(ctx context.Context, cmd *cmdlang.Command, confirmed 
 			f.drain(ctx)
 			o.held, f.held = f.held, nil
 			o.interrupted = interrupted
-			f.waiting = false
+			f.waiting, f.quitting = false, false
 			return o
 		case n, ok := <-f.notes():
 			if !ok {
@@ -139,9 +139,14 @@ func (f *Frontend) conclude(ctx context.Context, cmd *cmdlang.Command, o outcome
 	}
 
 	if o.err != nil {
-		if o.interrupted && errors.Is(o.err, context.Canceled) {
+		canceled := errors.Is(o.err, context.Canceled)
+		switch {
+		case canceled && ctx.Err() != nil:
+			// The wait was cut short because the debugger is ending (a signal): that is
+			// no failure of the command, and whoever ended it says so.
+		case canceled && o.interrupted:
 			f.say("Interrupted")
-		} else {
+		default:
 			f.emit(func(r renderer) string { return r.failure(where, o.err) })
 		}
 		return o.err
@@ -157,17 +162,23 @@ func (f *Frontend) conclude(ctx context.Context, cmd *cmdlang.Command, o outcome
 	case cmds.RunScript:
 		err := f.source(ctx, res.File)
 		var failed *ScriptError
-		if err != nil && !errors.As(err, &failed) { // A command of the file that failed has been shown.
+		switch {
+		case err == nil:
+			f.emit(func(r renderer) string { return r.result(cmd.Name, res, nil) })
+		case !errors.As(err, &failed): // A command of the file that failed has been shown.
 			f.emit(func(r renderer) string { return r.failure(where, err) })
 		}
 		return err
 	case cmds.Quit:
 		f.quit, f.quitRes = true, res
+		f.emit(func(r renderer) string { return r.result(cmd.Name, res, nil) })
 		return nil
+	case cmds.Stop, cmds.Exited:
+		f.settle(ctx) // The output of the program that came before it is shown first.
 	}
 
 	at := f.placeFor(ctx, o.res)
-	f.emit(func(r renderer) string { return r.result(o.res, at) })
+	f.emit(func(r renderer) string { return r.result(cmd.Name, o.res, at) })
 	return nil
 }
 

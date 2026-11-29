@@ -1,0 +1,25 @@
+#! arg: --json
+#
+# With --json every line that the debugger writes is a JSON object (spec 17.1): the stop
+# at the entry, the answer of each command, an error, the output of the program, the
+# coroutine that the program starts and that ends, and the exit. The harness requires each
+# line to parse, and masks the ids of frames and the addresses, which vary.
+#
+# The program writes nothing between the start of its coroutine and the next stop: the
+# output of a program and the events of a coroutine reach the debugger by different paths,
+# and what the program writes after the event can be shown before it.
+-frob
+help mode
+break twice
+continue
+bt
+locals
+up
+down
+list
+finish
+mode il
+frame
+mode source
+continue
+continue

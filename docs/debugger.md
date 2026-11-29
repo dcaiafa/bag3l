@@ -1646,7 +1646,7 @@ generated from the active map.
   line on stdout (`{"type":"stopped","reason":"breakpoint","file":…}`,
   `{"type":"result","command":"print","value":…}`); human-readable text is
   suppressed. This is the interface for CI and for tools driving the
-  debugger.
+  debugger. Section 17.1 defines the objects.
 
 Example:
 
@@ -1659,6 +1659,152 @@ Breakpoint 1, count (path="notes.txt") at wc.b3:11
 #0  count      wc.b3:11
 #1  main       wc.b3:21
 ```
+
+The example is abbreviated: the stop at the entry of the program comes first
+(the commands run after it is shown), and the stack ends with a frame for the
+program, `#2  <program>`. `tests/debugger/testdata/wc` is the example as the
+command writes it (with `args` where `print` is not implemented yet).
+
+Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
+
+- The file of `--init` is read before the debuggee is started or the
+  connection is made, and one that cannot be read ends the command with
+  status 2. Its commands run first, wherever the flag is written, and then
+  those of each `--exec`, in the order those flags were given. They run as the
+  commands of `source` do: without a
+  prompt, and with what asks for confirmation taken as agreed. `-x` takes
+  the next argument as its value unless it starts with `-`: a command with
+  the ignore-failure prefix is written `--exec=-CMD`.
+- A command that fails is shown (`Error: script.cmds:7: ...`; `--exec:2` is
+  the second `--exec`) and ends the scripts, unless it starts with `-`. The
+  command then ends the program (launch) or detaches (attach), as it does
+  at the end of the input, and exits with status 3, which is not the program's
+  exit code. A signal that ends the command is not a failure of the command
+  that it cuts short.
+- After the scripts, line mode reads the commands from standard input as it
+  does without them: at a terminal, with the prompt; otherwise to the end of
+  the input, which is where it exits (or detaches). An input that is not a
+  terminal and never ends (a pipe that nobody closes) keeps the debugger
+  waiting after the scripts: `</dev/null` is an input that has no commands.
+  When it ends, the status of `bag3l debug` is the exit code of the program
+  if the program had exited, and 0 if the program was alive and the debugger
+  ended it.
+- In launch mode `quit` and `kill` end the program without the debuggee
+  reporting the error that ends it (`terminated by the debugger`) or its
+  stack. `quit` shows nothing of the end of the program but what the program
+  writes as it ends (its deferred calls), which it is given a moment to do;
+  `kill` shows the exit. A signal that the debuggee turns into the same
+  termination (`signal SIGTERM`) is not reported either.
+- In launch mode the output of the program is read from pipes, apart from the
+  events of the session. A stop, an exit and the start or end of a coroutine
+  are shown after the output that the program wrote before them (the
+  debugger reads what the pipes have first), which is what makes a transcript
+  the same every time. The output of the standard output and that of the
+  standard error are read apart, so that what the program writes on both
+  between two stops can be shown in either order, and what it writes after an
+  event that does not stop it, a coroutine that starts, can be shown before
+  the event.
+
+### 17.1 JSON output
+
+`--json` makes line mode write one JSON object per line on standard output,
+and nothing else: no prompt, no question to answer (a command that asks for
+consent is taken as agreed, and a `notice` says so) and no text. What ends the
+command before the session starts (a flag, a connection, a program that does
+not compile) is written on standard error, as it is without `--json`. The lines are
+in the order that the text would be: each object is what line mode shows at that
+point, so that a reader sees what a person would see, and a command's object
+(a `result`, a `stopped`, an `exited` or an `error`) comes after the events
+that happened while it ran.
+
+Every object has a string `type`. **A reader ignores the members it does not
+know, and the types it does not know: members may be added to any object, and
+types may be added.** A member that is empty, zero or false is left out where
+the tables say "if". The members of `result` and `stopped` are the exported
+fields of the types of `internal/debugger/cmds/result.go`, with the names of
+their `json` tags.
+
+Strings carry the text of the debuggee as it is: a tab stays a tab, a byte
+that is not UTF-8 becomes U+FFFD, and the control characters, DEL and the C1
+controls are written as `\u` escapes, so that showing the stream on a terminal
+cannot be used to drive it, whatever the debuggee wrote (16.4). The output of
+the program is cut in lines: an `output` object is one line, with its
+newline, and what is left of a line when something else is written, or at the
+end, is an object of its own without one.
+
+| `type` | Written when | Members |
+| --- | --- | --- |
+| `result` | A command answered, other than by a stop or the exit | `command`, `kind`, and the members of the kind |
+| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
+| `exited` | The program ended | `command` if a command waited for it, `exitCode` |
+| `error` | A command failed | `command` if it is known, `where` in a script (`FILE:LINE`), `message` |
+| `output` | The debuggee wrote | `stream` (`stdout`, `stderr`, or `console` for a notice of the debuggee), `text` |
+| `coroutine` | A coroutine of the program started or ended | `event` (`started` or `exited`), `id` |
+| `disconnected` | The connection to the debuggee was lost | `message` |
+| `notice` | The debugger says something | `text` |
+
+`command` is the canonical name of the command as spec 15 gives it (`backtrace`
+for `bt`). A `stopped` object that no command waited for (the stop at the
+entry, a breakpoint hit while the prompt waited) has no `command`. Stops
+and exits are never `result` objects.
+
+A `frame` has `index` (0 is the innermost frame), `id` (the number that the
+debuggee gave it, valid until the program runs again), `function`, `native` and
+`selected` if true, `file`, `line`, `column` (in UTF-16 units) and `address`
+(`0x` and 16 hex digits, of the instruction) if known. A `stopped` object,
+and a `result` of kind `frame` or `coroutine`, are about a frame, and also have
+`args` (the arguments of the function of the frame, as `name`, `value` and
+`type` if known; `[]` if none) and either `source` (the text of the line, in
+source mode) or `instruction` (`ip` and `text`, in IL mode), where the debugger
+knows them.
+
+The kinds of `result` (`Kind()` of the Go type; the type has the members):
+
+| `kind` | `command` | Members |
+| --- | --- | --- |
+| `breakpoint` | `break` | `breakpoint`: `id`, `target` (`kind`, then `file`, `line`, `column`, `function` or `address`), `enabled`, `verified`, `message` if any, `bound` (`file`, `line`, `column`, `address`), `inFunction` if known, `hits` |
+| `breakpoints` | `breakpoints` | `breakpoints`: a list of the above |
+| `deleted` | `delete`, `clear` | `ids` |
+| `toggled` | `enable`, `disable` | `enabled`, `ids` |
+| `backtrace` | `backtrace` | `all`, `stacks`: `coroutine`, `name`, `frames`, `total` |
+| `frame` | `frame`, `up`, `down` | `frame`, `total` (of the stack), the members of a frame |
+| `coroutines` | `coroutines` | `coroutines`: `id`, `name`, `state`, `blockedIn` and `entry` if any, `function`, the position of the coroutine, `selected` if true |
+| `coroutine` | `coroutine` | `coroutine`, `frame` if known, the members of a frame |
+| `variables` | `locals`, `args`, `captures`, `globals`, `stack`, `regs` | `scope`, `frame`, `variables`: `name`, `value`, `type` if any, `hasChildren` if true; `total` |
+| `listing` | `list` | `file`, `lines`: `number`, `text`, `current` if true, `breakpoints` if any; `total` |
+| `disassembly` | `disassemble` | `function`, the position of the function, `instructions`: `address`, `text`, `file`, `line`, `column`, `current`, `breakpoints`; `total` |
+| `sources` | `info` | `sources`: `path`, `checksum` |
+| `functions` | `info` | `functions`: `name`, `kind`, the position, `instructions` |
+| `packages` | `info` | `packages`: `name`, `builtin` if true, `imports`, `globals` |
+| `status` | `status` | `state`, `stop`, `exited`, `error`, `selected`, `mode`, `debuggee`, `debuggeeError` |
+| `mode` | `mode` | `mode` |
+| `help` | `help` | `topic` if the help is of a command, `text` |
+| `detached` | `detach` | none |
+| `signaled` | `signal` | `signal` |
+| `stdin` | `stdin` | `bytes` |
+| `quit` | `quit` | `detached` or `killed` if the debuggee was left running, or ended |
+| `source` | `source` | `file`, written when the commands of the file have run |
+
+One example of each type (the long ones cut with `…`):
+
+```
+{"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":8,"function":"count","selected":true,"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"function":"count","file":"wc.b3","line":11,"args":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"source":"  var n = 0"}
+{"type":"result","command":"break","kind":"breakpoint","breakpoint":{"id":1,"target":{"kind":"function","function":"count"},"enabled":true,"verified":true,"bound":{"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"inFunction":"count","hits":0}}
+{"type":"result","command":"args","kind":"variables","scope":"Arguments","frame":{…},"variables":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"total":1}
+{"type":"stopped","command":"finish","reason":"step","coroutine":1,"frame":{…},"ret":[{"name":"$ret[0]","value":"3","type":"Int"}],"function":"main","file":"wc.b3","line":21,"args":[],"source":"  var total = count(notes)"}
+{"type":"output","stream":"stdout","text":"3\n"}
+{"type":"coroutine","event":"exited","id":1}
+{"type":"exited","command":"continue","exitCode":0}
+{"type":"error","where":"--exec:1","message":"unknown command \"frob\" (try \"help\")"}
+{"type":"error","command":"frame","message":"frame: no such frame: 9 (2 of the 2 frames are loaded)"}
+{"type":"notice","text":"Interrupted"}
+{"type":"disconnected","message":"client: the connection to the debuggee was lost: EOF"}
+```
+
+The order of an `output` object against the objects of the events is not
+the order in which the debuggee did things in every case (see above): a
+`stopped` or `exited` object comes after all the output written before it, but
+an `output` and a `coroutine` object that follow each other can be swapped.
 
 ## 18. Performance requirements
 

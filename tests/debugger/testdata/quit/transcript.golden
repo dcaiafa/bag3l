@@ -1,0 +1,5 @@
+Entry, main () at prog.b3:2
+2	  defer print("deferred")
+Step, main () at prog.b3:3
+3	  var n = 1
+out|deferred

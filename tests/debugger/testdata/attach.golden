@@ -1,0 +1,7 @@
+Entry, main () at prog.b3:2
+2	    var n = 1
+Breakpoint 1 at prog.b3:3 (main)
+Breakpoint 1, main () at prog.b3:3
+3	    print(n)
+#0  main       prog.b3:3
+#1  <program>
