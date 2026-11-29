@@ -573,6 +573,15 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   identifier starts with the pane's name (`sourceRow`, `stackItem`), so
   that two tasks cannot collide. A change that a shared file needs is
   reported, not made, unless the task's entry here says otherwise.
+- **From T7.4, for T7.7 and E5.** The three list panes share
+  `stack_list.go`. Selecting from a pane goes through `Env.Async` and
+  clears the executor's view; Breakpoints declines `breakpoint.toggle`
+  so that `b` reaches the code pane, toggles with Space and `B`, and
+  Enter goes to Source (or Disassembly in IL mode for an address).
+  Open: the fake session cannot make hit counts, unbound entries or a
+  `Stack.Total` beyond the frames (the tests wrap it in `stackScript`);
+  the Scroller draws the cursor row in reverse without the row's own
+  attributes, so a dimmed native frame under the cursor is not dim.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1870,7 +1879,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   (`pane_output.go`, `output_*.go`; it may add dropping rows at the
   head to `scroller.go`). They may run in parallel.
 
-### - [ ] T7.4 — Stack, Coroutines and Breakpoints panes
+### - [x] T7.4 — Stack, Coroutines and Breakpoints panes
 
 - **Deps:** T7.1. **Parallel:** T7.2, T7.3, T7.5, T7.6.
 - **Spec:** 16.2 (Stack / Coroutines / Breakpoints), 16.3 (`K`, `J`, `]c`,
