@@ -486,6 +486,34 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   hit-test helper (use `Slot.Rect` / `Content`, `Tab.X` / `W`);
   `Compose`, `Tabs`, `Neighbor`, `Zoom` geometry and `Paint` have no
   committed tests (T7.1b's golden frames cover them).
+- **From T7.1b, for T7.1c and T7.2-T7.7.** `tui/doc.go` ("The
+  application", "Panes"), `pane.go`, `env.go`, `messages.go` and
+  `tuitest/doc.go` are the reference. A pane task rewrites its
+  `pane_X.go` and keeps the constructor `NewXPane(env *Env)`
+  (`DefaultPanes` calls it; nothing else changes); the placeholder's doc
+  comment lists the actions and messages the real pane gets. Panes get
+  the client's notifications themselves (`client.Stopped`,
+  `StateChanged`, ..., already sanitized), `ResyncMsg` (read it all
+  again), their own `ResponseMsg`, `CommandMsg` / `CommandResultMsg`,
+  `EchoMsg`, `GotoMsg`. `Env`: `Session`, `Executor`, `Theme`, `Async`
+  (dropped if the program ran), `Call` (never stale: breakpoints,
+  watches, stdin), `Prompt`, `Flash`, `FlashError`, `Echo`, `Exec`,
+  `Goto`, `Focus`. Test with `tuitest.New(t, tui.Config{Panes:
+  tuitest.TitlePanes(tui.PaneX)}, w, h)` so that other panes stay
+  title-only; `tuitest.Session` and `Executor` are the fakes
+  (`Calls`, `Gate`, `Stop`, `Emit`, ...), `RequireGolden` the frames.
+  Different from the plan and S6: the console line (prompt) is the
+  root's, on the last row of the console slot (`prompt.go`): T7.3 adds
+  history, Ctrl-r and completion there; the mode toggle already
+  switches between the `default` and `il` layouts and the step
+  granularity (T7.6 does not); `breakpoint.toggle`, `breakpoint.enable`
+  and `view.exec_point` go to the focused pane, then to the code pane
+  of the mode; `Session` has no `Subscribe` (`Config.Subscribe` is the
+  seam, nil means the real session's); "F1 help" is not in the status
+  bar yet (T7.1c). Open: `source FILE` (`RunScript`) is not run;
+  output is not coalesced under a flood; the watchpoint slowdown
+  notice is the console pane's; `Query` on the fake gives a nil
+  `*client.Conn` unless `SetConn` is used.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
