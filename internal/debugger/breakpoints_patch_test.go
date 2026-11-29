@@ -316,6 +316,16 @@ func bpPropertyRun(t *testing.T, s *dbgtest.Session, seed uint64, steps int) {
 	// interesting cases: see the assertions at the end.
 	var verifiedSeen, unverifiedSeen, multiSiteSeen, sharedSeen, disabledSeen, peakPatched int
 
+	// nativeBound says that the breakpoint is a function breakpoint whose name is a
+	// native function: it is verified, and bound to no instruction (nativebp.go).
+	nativeBound := func(bp debugger.Breakpoint) bool {
+		if bp.Kind != debugger.BreakpointFunction {
+			return false
+		}
+		ref, err := e.Index().LookupFunc(bp.ReqFunc)
+		return err == nil && ref.IsNative()
+	}
+
 	check := func(step int, op string) {
 		t.Helper()
 		got := e.Breakpoints()
@@ -333,10 +343,16 @@ func bpPropertyRun(t *testing.T, s *dbgtest.Session, seed uint64, steps int) {
 			entry := model.bps[bp.ID]
 			require.Equal(t, entry.kind, bp.Kind, "step %d (%s): kind of %d", step, op, bp.ID)
 			require.Equal(t, entry.enabled, bp.Enabled, "step %d (%s): enabled of %d", step, op, bp.ID)
-			require.Equal(t, len(bp.Sites) > 0, bp.Verified, "step %d (%s): verified of %d", step, op, bp.ID)
+			native := nativeBound(bp)
+			require.Equal(t, len(bp.Sites) > 0 || native, bp.Verified, "step %d (%s): verified of %d", step, op, bp.ID)
 			if bp.Verified {
 				require.Empty(t, bp.Message, "step %d (%s)", step, op)
-				require.Equal(t, bp.Sites[0].Addr, bp.Addr, "step %d (%s)", step, op)
+				if native {
+					require.Nil(t, bp.Sites, "step %d (%s): a native function has no instruction", step, op)
+					require.Zero(t, bp.Addr, "step %d (%s)", step, op)
+				} else {
+					require.Equal(t, bp.Sites[0].Addr, bp.Addr, "step %d (%s)", step, op)
+				}
 				require.NotEmpty(t, bp.Func, "step %d (%s)", step, op)
 				for _, site := range bp.Sites {
 					addr, err := e.Index().Addr(site.Fn, site.IP)

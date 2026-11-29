@@ -62,8 +62,8 @@ type bpSpec struct {
 	// The other kinds have no scope: it is empty.
 	scope string
 
-	// ref is what the name of a function breakpoint resolved to. Nothing reads it
-	// yet: the native function breakpoints of a later task need the callee.
+	// ref is what the name of a function breakpoint resolved to. The breakpoints on
+	// native functions are registered by the callee it holds (nativebp.go).
 	ref FuncRef
 }
 
@@ -200,15 +200,23 @@ type breakpointTable struct {
 	// breakpoint is bound to it, and the program can still run (see Seal).
 	sites map[patchSite]*patchedSite
 
+	// native holds the native functions that enabled breakpoints are bound to, which
+	// have no instruction to patch, and keeps the VM's native call hook on while there
+	// are any (nativebp.go).
+	native *nativeSites
+
 	// sealed is set when the program has exited: nothing runs any more, so nothing
 	// is patched, now or later.
 	sealed bool
 }
 
-func newBreakpointTable() *breakpointTable {
+// newBreakpointTable returns an empty table. setNativeHook is what turns the VM's native
+// call hook on and off, VM.SetNativeCallHook.
+func newBreakpointTable(setNativeHook func(on bool)) *breakpointTable {
 	return &breakpointTable{
-		byID:  make(map[BreakpointID]*breakpoint),
-		sites: make(map[patchSite]*patchedSite),
+		byID:   make(map[BreakpointID]*breakpoint),
+		sites:  make(map[patchSite]*patchedSite),
+		native: newNativeSites(setNativeHook),
 	}
 }
 
@@ -390,7 +398,8 @@ func (t *breakpointTable) SetEnabled(id BreakpointID, enabled bool) error {
 }
 
 // Seal is for when the program has exited (OnExit calls it before it sends Exited).
-// It puts back every instruction that is patched, and from then on nothing is
+// It puts back every instruction that is patched, forgets the native functions (which
+// turns the VM's native call hook off), and from then on nothing is
 // patched: the table goes on recording
 // breakpoints, so that they can be listed, but they have no effect on a program
 // that cannot run. An OpBreak left in the bytecode of a program that another VM
@@ -403,6 +412,7 @@ func (t *breakpointTable) Seal() {
 		site.fn.RestoreInstr(site.ip, ps.Original())
 	}
 	clear(t.sites)
+	t.native.Clear()
 	t.sealed = true
 }
 
@@ -430,6 +440,7 @@ func (t *breakpointTable) removeLocked(b *breakpoint) {
 // program has exited nothing is patched, and the breakpoint is only recorded.
 // t.mu must be held for writing.
 func (t *breakpointTable) bindLocked(b *breakpoint) {
+	t.bindNativeLocked(b)
 	for _, s := range b.Sites() {
 		site := patchSite{fn: s.Fn, ip: s.IP}
 		ps := t.sites[site]
@@ -448,6 +459,7 @@ func (t *breakpointTable) bindLocked(b *breakpoint) {
 // breakpoint is bound to get their instruction back. t.mu must be held for
 // writing.
 func (t *breakpointTable) unbindLocked(b *breakpoint) {
+	t.unbindNativeLocked(b)
 	for _, s := range b.Sites() {
 		site := patchSite{fn: s.Fn, ip: s.IP}
 		ps := t.sites[site]

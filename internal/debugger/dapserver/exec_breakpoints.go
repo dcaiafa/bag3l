@@ -38,13 +38,16 @@ func hasUnsupportedOption(condition, hitCondition, logMessage string) bool {
 // breakpointOf describes a breakpoint that the engine made, as a DAP breakpoint:
 // the id, whether it is verified, why not if it is not, and where it is bound, which
 // is a position of the client's (its lines and columns) and the address of the first
-// instruction. withRef says that a source has a source reference.
+// instruction. A breakpoint on a native function is bound to no instruction, and has
+// neither. withRef says that a source has a source reference.
 func (g *execution) breakpointOf(cols clientColumns, withRef bool, bp debugger.Breakpoint) dap.Breakpoint {
 	out := dap.Breakpoint{Id: int(bp.ID), Verified: bp.Verified, Message: bp.Message}
 	if !bp.Verified {
 		return out
 	}
-	out.InstructionReference = vm.FormatAddr(bp.Addr)
+	if len(bp.Sites) > 0 {
+		out.InstructionReference = vm.FormatAddr(bp.Addr)
+	}
 	if bp.File != "" {
 		out.Source = g.sources.Describe(bp.File, withRef)
 		out.Line = cols.ToClientLine(bp.Line)

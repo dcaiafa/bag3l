@@ -77,10 +77,9 @@ func (e *Engine) functionSpec(name string) bpSpec {
 	spec.ref = ref
 
 	if ref.IsNative() {
-		// Native functions are stopped at in OnNativeCall, which a later task turns
-		// on. spec.ref has the callee for it.
-		spec.Message = fmt.Sprintf("native function breakpoints are not supported yet (%s)",
-			ref.QualifiedName())
+		// A native function has no instruction to patch: the program is stopped at it in
+		// OnNativeCall, by the callee that spec.ref holds (nativebp.go).
+		bindToNative(&spec, ref)
 		return spec
 	}
 

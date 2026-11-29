@@ -1,0 +1,17 @@
+# Spec 9.2: a function breakpoint on a native function. The program stops in the call, before
+# the function runs, with the native frame on top: it is frame 0 of the stack, has no source,
+# and its arguments are arg0 ... argN. As for every stop, the frame selected is the one of Bag3l
+# code below it, the caller, at the call.
+break str.split
+continue
+bt
+# The native frame, and its arguments.
+frame 0
+args
+# Step out of the native frame: the stop is in the caller after the call, in the middle of its
+# statement, and a native function returns no values for finish to show.
+finish
+bt
+breakpoints
+# The program goes on, and ends: the breakpoint is not hit again.
+continue
