@@ -1742,6 +1742,21 @@ command writes it.
 
 Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
 
+- When input and output are both terminals (and not with `--json`) the
+  commands are read with a line editor: Tab completion, in-memory history
+  (1,000 lines), the usual editing keys. The terminal is in raw mode only
+  while the prompt is up, so Ctrl-C during a command is still SIGINT; at
+  the prompt it prints `^C` and pauses a running program. Output that
+  arrives while a line is being typed is written above it.
+- Tab completes command names and fixed keywords, expressions (through
+  `completions`, only at a stop), locations (the program's files as
+  `FILE:` and its named functions), and for `source` the debugger's own
+  files. One candidate is inserted, several are completed to their
+  common prefix, and a second Tab lists them (at most 100). A lookup has
+  1 s; on any failure nothing is offered.
+- A signal that ends the debugger, or a panic in the front end, restores
+  the terminal first. SIGKILL cannot.
+
 - The file of `--init` is read before the debuggee is started or the
   connection is made, and one that cannot be read ends the command with
   status 2. Its commands run first, wherever the flag is written, and then
