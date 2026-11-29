@@ -1,0 +1,434 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+)
+
+// Config is the input to NewApp. It is not retained.
+type Config struct {
+	// Session is the debugging session, and Executor runs the commands against it. Both are
+	// required, and the application closes neither. NewApp subscribes to the session at once, so
+	// make the application before Session.Start, as line mode does.
+	Session  Session
+	Executor Executor
+
+	// Subscribe makes the subscription to the notifications of Session, and is called again when
+	// the session drops it for lagging. Nil means that Session has a method Subscribe() that
+	// returns a *client.Subscription, as a *client.Session does. A function that returns a nil
+	// Subscription, or one with no channel, makes an application that listens to nothing: its
+	// owner delivers the notifications as NotificationMsg, which is what the synchronous harness
+	// of package tuitest does.
+	Subscribe func() Subscription
+
+	// KeyMap is the key bindings: DefaultKeyMap if nil.
+	KeyMap *KeyMap
+
+	// Theme is the paints: DefaultTheme if nil.
+	Theme *Theme
+
+	// Layout is the name of the layout to start with (LayoutNames). If it is empty the layout
+	// is that of the mode of the session: LayoutIL in IL mode, LayoutDefault otherwise.
+	Layout string
+
+	// Prompt is the label of the console line in the Command state: "(b3db) " if empty.
+	Prompt string
+
+	// Addr is the text for the connection in the status bar: the address of the debuggee.
+	Addr string
+
+	// Panes replaces the pane of a PaneID with the one that its factory makes: the placeholders
+	// of DefaultPanes are the rest.
+	Panes map[PaneID]PaneFactory
+}
+
+var _ tea.Model = (*App)(nil)
+
+// DefaultPrompt is Config.Prompt when it is empty, which is the prompt of line mode.
+const DefaultPrompt = "(b3db) "
+
+// App is the root model of the TUI, a tea.Model (give it to tea.NewProgram). It owns the chrome:
+// the layout and the borders, the focus, the tab that is in front in each slot of tabs, the zoom,
+// the status bar, the console line and the confirmations; resolves the keys of the Normal input
+// state into actions, which it carries out or offers to the focused pane; carries the
+// notifications of the session to the panes as messages; and moves the stop epoch that decides
+// which answers to the panes' requests are still good. The panes draw their content (Pane).
+//
+// An App is used from one goroutine, the program's, except for the methods that say otherwise.
+type App struct {
+	session  Session
+	executor Executor
+	km       *KeyMap
+	parser   *KeyParser
+	theme    *Theme
+	env      *Env
+	prompt   string
+	addr     string
+
+	panes map[PaneID]Pane
+
+	// The screen: the size, the layout placed on it, the zoom, and the state of the user that the
+	// layout does not hold (see Screen).
+	w, h     int
+	layout   string
+	screen   *Screen // The layout placed on the terminal, whole.
+	zoomed   bool
+	zoomPane PaneID  // The pane whose slot is zoomed: any pane of the slot.
+	zscreen  *Screen // screen.Zoom, while zoomed.
+	focus    PaneID  // The pane with the focus in the Normal state, which is on the screen.
+	pushed   PaneID  // The pane that was last told that it has the focus.
+	front    map[PaneID]PaneID
+	sizes    map[PaneID][2]int
+	consoleW int // The width of the content area of the slot of the console.
+
+	// The input.
+	input   InputState
+	line    *promptLine
+	confirm *confirmation
+	flash   FlashMsg
+
+	// The commands that were run from the prompt, or by a pane.
+	lastCmd *cmdlang.Command // What an empty line repeats.
+	running map[int]context.CancelFunc
+	runs    int
+	quit    cmds.Quit
+
+	// The session.
+	subscribe func() Subscription
+	sub       Subscription
+	subGen    int
+	lastKind  client.StateKind
+	lastMode  client.Mode
+}
+
+// NewApp returns an application for the session of cfg. It subscribes to the session at once, so
+// that nothing that happens after it returns is missed, and makes the panes with their
+// factories; the size of the screen is that of the first tea.WindowSizeMsg.
+func NewApp(cfg Config) (*App, error) {
+	if cfg.Session == nil || cfg.Executor == nil {
+		return nil, errors.New("tui: an application needs a session and an executor")
+	}
+	subscribe := cfg.Subscribe
+	if subscribe == nil {
+		s, ok := cfg.Session.(interface{ Subscribe() *client.Subscription })
+		if !ok {
+			return nil, errors.New("tui: the session has no Subscribe() *client.Subscription: set Config.Subscribe")
+		}
+		subscribe = func() Subscription { return s.Subscribe() }
+	}
+	a := &App{
+		session:   cfg.Session,
+		executor:  cfg.Executor,
+		km:        cfg.KeyMap,
+		theme:     cfg.Theme,
+		prompt:    cfg.Prompt,
+		addr:      SanitizeText(cfg.Addr),
+		panes:     make(map[PaneID]Pane),
+		front:     make(map[PaneID]PaneID),
+		sizes:     make(map[PaneID][2]int),
+		line:      newPromptLine(),
+		running:   make(map[int]context.CancelFunc),
+		subscribe: subscribe,
+	}
+	if a.km == nil {
+		a.km = DefaultKeyMap()
+	}
+	if a.theme == nil {
+		a.theme = DefaultTheme()
+	}
+	if a.prompt == "" {
+		a.prompt = DefaultPrompt
+	}
+	a.parser = NewKeyParser(a.km)
+	a.env = newEnv(a.session, a.executor, a.theme)
+
+	// Subscribe first, and then read the session: a change in between is delivered too.
+	a.sub = a.subscribe()
+	a.lastKind, a.lastMode = a.session.State().Kind, a.session.Mode()
+	err := a.start(cfg)
+	if err != nil {
+		if a.sub != nil {
+			a.sub.Unsubscribe()
+		}
+		return nil, err
+	}
+	return a, nil
+}
+
+// start makes the panes and places the layout of the config: what NewApp does that can fail.
+func (a *App) start(cfg Config) error {
+	factories := DefaultPanes()
+	for id, factory := range cfg.Panes {
+		if factory != nil {
+			factories[id] = factory
+		}
+	}
+	for _, id := range focusablePanes {
+		pane := factories[id](a.env)
+		if pane.ID() != id {
+			return fmt.Errorf("tui: the factory of the %s pane made the %s pane", id, pane.ID())
+		}
+		a.panes[id] = pane
+	}
+	a.layout = cfg.Layout
+	if a.layout == "" {
+		a.layout = layoutOf(a.lastMode)
+	}
+	scr, err := Arrange(a.layout, 0, 0)
+	if err != nil {
+		return err
+	}
+	a.screen = scr
+	a.focus = PaneSource // The first pane in the reading order of every layout; relayout moves it if the layout has none.
+	a.syncFocus()
+	return nil
+}
+
+// layoutOf returns the layout that goes with a mode.
+func layoutOf(m client.Mode) string {
+	if m == client.ModeIL {
+		return LayoutIL
+	}
+	return LayoutDefault
+}
+
+// Init starts listening to the session, and has the panes read its state.
+func (a *App) Init() tea.Cmd {
+	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{}))
+}
+
+// Update handles a message: see the files of the package for each part of it.
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := a.update(msg)
+	a.syncFocus()
+	return a, cmd
+}
+
+func (a *App) update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.w, a.h = msg.Width, msg.Height
+		a.relayout()
+		return nil
+	case tea.KeyPressMsg:
+		return a.onKey(msg)
+	case tea.KeyReleaseMsg, tea.MouseMsg:
+		return nil
+	case tea.PasteMsg:
+		if a.input != InputNormal {
+			return a.line.update(msg)
+		}
+		return nil
+
+	case NotificationMsg:
+		return tea.Batch(a.onNotification(msg.N), listen(a.sub, a.subGen))
+	case SubscriptionEndedMsg:
+		return a.onSubscriptionEnded(msg)
+	case ResponseMsg:
+		// Counted after the pane had its chance to ask for more, so that the count is never zero in between.
+		defer a.env.outstanding.Add(-1)
+		pane, ok := a.panes[msg.Pane]
+		if !ok || !a.env.accept(msg) {
+			return nil
+		}
+		return pane.Update(msg)
+
+	case PromptMsg:
+		a.openPrompt(msg)
+		return nil
+	case FlashMsg:
+		a.flash = FlashMsg{Text: SanitizeText(msg.Text), Error: msg.Error}
+		return nil
+	case ExecMsg:
+		return a.runLine(msg.Line)
+	case FocusMsg:
+		if !a.focusPane(msg.Pane) {
+			a.flash = FlashMsg{Text: fmt.Sprintf("the %s pane is not on the screen at this size", msg.Pane)}
+		}
+		return nil
+	case commandDoneMsg:
+		return a.onCommandDone(msg)
+	}
+	return a.broadcast(msg)
+}
+
+// broadcast delivers a message to every pane, and returns their commands.
+func (a *App) broadcast(msg tea.Msg) tea.Cmd {
+	batch := make([]tea.Cmd, 0, len(focusablePanes))
+	for _, id := range focusablePanes {
+		batch = append(batch, a.panes[id].Update(msg))
+	}
+	return tea.Batch(batch...)
+}
+
+// onNotification moves the epoch when the program ran, stopped or ended, follows the mode, and
+// delivers the notification, with its text sanitized, to the panes. The epoch moves first, so
+// that what the panes ask for in answer to it is about the new state.
+func (a *App) onNotification(n client.Notification) tea.Cmd {
+	n = sanitizeNotification(n)
+	switch n := n.(type) {
+	case client.StateChanged:
+		if n.State.Kind != a.lastKind {
+			a.lastKind = n.State.Kind
+			a.env.bump()
+		}
+	case client.Stopped, client.Disconnected:
+		a.env.bump()
+	case client.ModeChanged:
+		a.onMode(n.Mode)
+	}
+	return a.broadcast(n)
+}
+
+// onMode follows a change of the mode of the session with the layout: IL mode shows the il
+// layout, and source mode leaves it for the default one. Another layout that the user chose stays.
+func (a *App) onMode(m client.Mode) {
+	if m == a.lastMode {
+		return
+	}
+	a.lastMode = m
+	switch {
+	case m == client.ModeIL:
+		a.useLayout(LayoutIL)
+	case a.layout == LayoutIL:
+		a.useLayout(LayoutDefault)
+	}
+}
+
+// onSubscriptionEnded subscribes again if the session dropped the subscription because the program
+// did not keep up with it, and has the panes read the state from the session, since the
+// notifications that it missed are gone. Any other end is the session's: there is nothing to
+// listen to.
+func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
+	if msg.gen != 0 && msg.gen != a.subGen {
+		return nil
+	}
+	if !errors.Is(msg.Err, client.ErrLagged) {
+		a.sub = nil
+		return nil
+	}
+	a.subGen++
+	a.sub = a.subscribe() // Before the state is read.
+	a.lastKind = a.session.State().Kind
+	a.env.bump()
+	a.onMode(a.session.Mode())
+	a.flash = FlashMsg{Text: "the debugger missed some events, and read the state again"}
+	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{}))
+}
+
+// View draws the frame: the panes in their slots with their borders, tabs and titles, the status
+// bar, and the console line, or the message of a terminal that is too small. The real cursor is on
+// the console line in the Command and the prompt states, and hidden in the Normal one.
+func (a *App) View() tea.View {
+	if a.w <= 0 || a.h <= 0 {
+		return tea.NewView("")
+	}
+	scr := a.current()
+	var v tea.View
+	if scr.Class() == SizeTooSmall {
+		v = tea.NewView(TooSmallFrame(a.w, a.h, a.theme))
+	} else {
+		v = tea.NewView(Compose(a.w, a.h, a.regions(scr), a.theme))
+		v.Cursor = a.cursor(scr)
+	}
+	v.AltScreen = true
+	return v
+}
+
+// regions returns what to draw for each slot of the screen.
+func (a *App) regions(scr *Screen) []Region {
+	focus := a.effectiveFocus()
+	title := func(id PaneID) string { return a.panes[id].Title() }
+	regions := make([]Region, 0, len(scr.Slots()))
+	for i, slot := range scr.Slots() {
+		content := slot.Content()
+		r := Region{Rect: slot.Rect}
+		if !slot.Focusable() {
+			r.Lines = []string{a.statusLine(content.W)}
+			regions = append(regions, r)
+			continue
+		}
+		front := a.frontOf(slot)
+		r.Tabs = scr.Tabs(i, front, title)
+		r.Focused = slices.Contains(slot.Panes, focus)
+		r.Lines = strings.Split(a.panes[front].View(), "\n")
+		if slices.Contains(slot.Panes, PaneConsole) && content.H > 0 {
+			// The last row of the slot of the console is the console line, and the panes of
+			// the slot have the rows above it.
+			rows := content.H - 1
+			r.Lines = r.Lines[:min(len(r.Lines), rows)]
+			for len(r.Lines) < rows {
+				r.Lines = append(r.Lines, "")
+			}
+			r.Lines = append(r.Lines, a.consoleLine())
+		}
+		regions = append(regions, r)
+	}
+	return regions
+}
+
+// consoleLine returns the console line: the prompt, as it is in the Normal state, or the label
+// and the text of the Command and prompt states.
+func (a *App) consoleLine() string {
+	if a.input == InputNormal {
+		return " " + a.theme.Dim.Apply(a.prompt)
+	}
+	return " " + a.theme.Accent.Apply(a.line.label) + a.line.view()
+}
+
+// cursor returns the real cursor, on the console line, or nil if it is not to be shown.
+func (a *App) cursor(scr *Screen) *tea.Cursor {
+	if a.input == InputNormal || a.confirm != nil {
+		return nil
+	}
+	i, ok := scr.SlotOf(PaneConsole)
+	if !ok || scr.Slots()[i].Content().Empty() {
+		return nil
+	}
+	c := scr.Slots()[i].Content()
+	return tea.NewCursor(c.X+1+ansi.StringWidth(a.line.label)+a.line.cursorX(), c.Y+c.H-1)
+}
+
+// The state of the application, for the code that tests or diagnoses it.
+
+// Focus returns the pane that has the focus in the Normal input state.
+func (a *App) Focus() PaneID { return a.focus }
+
+// Input returns the input state.
+func (a *App) Input() InputState { return a.input }
+
+// Zoomed returns the pane that was focused when the zoom began, and whether the screen is zoomed.
+func (a *App) Zoomed() (PaneID, bool) { return a.zoomPane, a.zoomed }
+
+// LayoutName returns the name of the layout.
+func (a *App) LayoutName() string { return a.layout }
+
+// Front returns the pane that is in front in the slot that holds the pane id, which is id itself
+// unless the slot has tabs.
+func (a *App) Front(id PaneID) PaneID {
+	i, ok := a.screen.SlotOf(id)
+	if !ok {
+		return id
+	}
+	return a.frontOf(a.screen.Slots()[i])
+}
+
+// Outstanding is Env.Outstanding: safe to call from any goroutine.
+func (a *App) Outstanding() int64 { return a.env.Outstanding() }
+
+// StaleDropped is Env.StaleDropped.
+func (a *App) StaleDropped() int64 { return a.env.StaleDropped() }
+
+// QuitResult returns what the quit command did to the debuggee, once the program ended: Killed if
+// it was alive and was told to end, Detached if it was left running. Launch mode needs it for its
+// exit status.
+func (a *App) QuitResult() cmds.Quit { return a.quit }

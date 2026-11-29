@@ -1,0 +1,335 @@
+package tui
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/dcaiafa/bag3l/internal/debugger/client"
+)
+
+// This file is the part of the root model that handles the keys: the three input states, the
+// dispatch of an action to the root or to the focused pane, and the global actions.
+
+// onKey handles a key press in whichever input state the application is in: a confirmation that
+// waits for its answer has the keys first, then the console line, then the key parser.
+func (a *App) onKey(msg tea.KeyPressMsg) tea.Cmd {
+	name := KeyName(msg.Key())
+	a.flash = FlashMsg{}
+	switch {
+	case a.confirm != nil:
+		return a.confirmKey(name)
+	case a.input != InputNormal:
+		return a.lineKey(name, msg)
+	}
+	return a.normalKey(name)
+}
+
+// normalKey handles a key of the Normal state: the parser makes actions of the keys, which are
+// carried out or offered to the focused pane.
+func (a *App) normalKey(name string) tea.Cmd {
+	hadPending := !a.parser.Idle()
+	m := a.parser.Feed(name, a.focus)
+	switch m.Kind {
+	case MatchPending:
+		return nil
+	case MatchNone:
+		if hadPending && name != "esc" { // Esc is how the keys typed so far are given up.
+			a.flash = FlashMsg{Text: "no binding for " + m.Keys}
+		}
+		return nil
+	}
+	return a.dispatch(m.Actions)
+}
+
+// dispatch offers the actions of a key sequence in the order that the parser gave them. The first
+// one that is carried out or handled ends it, and so does one that a pane did not handle but
+// cannot decline (Action.MayDecline): that is how "n" is the next match of a search while the
+// pane has one, and steps over when it declines.
+func (a *App) dispatch(actions []Action) tea.Cmd {
+	for _, act := range actions {
+		handled, cmd := a.carryOut(act)
+		if handled || !act.MayDecline {
+			return cmd
+		}
+	}
+	return nil
+}
+
+// carryOut carries out an action, which is the root model's if it is global and the focused
+// pane's otherwise, and reports false if the pane declined it. The global actions that are about
+// the cursor of a code view (breakpoints, the execution point) are offered to the focused pane
+// first and then to the code pane of the mode, so that the key works from any pane; if neither takes
+// it, the status bar says so, and the key sequence is done.
+func (a *App) carryOut(act Action) (bool, tea.Cmd) {
+	if act.Group != GroupGlobal {
+		return a.panes[a.focus].Handle(act)
+	}
+	cmd, ok := a.global(act)
+	if ok {
+		return true, cmd
+	}
+	handled, cmd := a.panes[a.focus].Handle(act)
+	if handled {
+		return true, cmd
+	}
+	code := a.codePane()
+	if code != a.focus {
+		handled, cmd = a.panes[code].Handle(act)
+		if handled {
+			return true, cmd
+		}
+	}
+	a.flash = FlashMsg{Text: "no code cursor to act on"}
+	return true, nil
+}
+
+// codePane returns the pane that has the cursor of the code in the mode of the session.
+func (a *App) codePane() PaneID {
+	if a.session.Mode() == client.ModeIL {
+		return PaneDisassembly
+	}
+	return PaneSource
+}
+
+// global carries out the global actions that the root model does by itself, and reports false for
+// the others.
+func (a *App) global(act Action) (tea.Cmd, bool) {
+	switch act.ID {
+	case ActCommand:
+		a.enterCommand()
+	case ActContinue, ActStepOver, ActStepInto, ActStepOut:
+		return a.stepKey(act), true
+	case ActPause:
+		return a.pause(), true
+	case ActMode:
+		mode := client.ModeIL
+		if a.session.Mode() == client.ModeIL {
+			mode = client.ModeSource
+		}
+		a.session.SetMode(mode) // The layout follows the notification of the change.
+	case ActFrameUp, ActFrameDown:
+		a.moveFrame(act)
+	case ActCoroutineNext, ActCoroutinePrev:
+		return a.moveCoroutine(act), true
+	case ActFocusNext, ActFocusPrev, ActFocusDir, ActFocusNumber:
+		a.flash.Text = a.moveFocus(act)
+	case ActZoom:
+		a.toggleZoom()
+	case ActRedraw:
+		return tea.ClearScreen, true
+	case ActQuit:
+		a.askConfirm("Quit the debugger?", func() tea.Cmd { return a.execute("quit", cmdQuit, false) })
+	case ActHelp:
+		a.flash = FlashMsg{Text: "the help overlay is not available yet"}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// stepKey continues or steps, by the granularity of the mode: a line in source mode, an
+// instruction in IL mode. The call goes to the session, and what the program does next arrives as
+// notifications.
+func (a *App) stepKey(act Action) tea.Cmd {
+	s := a.session
+	g := client.GranularityLine
+	if s.Mode() == client.ModeIL {
+		g = client.GranularityInstruction
+	}
+	switch act.ID {
+	case ActContinue:
+		return a.resume("continue", s.Continue)
+	case ActStepOver:
+		return a.resume("next", func(ctx context.Context) error { return s.Next(ctx, g) })
+	case ActStepInto:
+		return a.resume("step", func(ctx context.Context) error { return s.StepIn(ctx, g) })
+	}
+	return a.resume("finish", s.StepOut)
+}
+
+// resume returns the command that makes a request that runs the program, if the program is
+// stopped; the failure of the request is shown on the status bar.
+func (a *App) resume(op string, call func(ctx context.Context) error) tea.Cmd {
+	st := a.session.State()
+	if st.Kind != client.StateStopped {
+		a.flash = FlashMsg{Text: SanitizeText((&client.StateError{Op: op, State: st}).Error()), Error: true}
+		return nil
+	}
+	a.executor.ClearView()
+	return flashOnError(func() error { return call(context.Background()) })
+}
+
+// flashOnError returns a command that runs f, and shows its error on the status bar.
+func flashOnError(f func() error) tea.Cmd {
+	return func() tea.Msg {
+		err := f()
+		if err == nil {
+			return nil
+		}
+		return FlashMsg{Text: SanitizeText(err.Error()), Error: true}
+	}
+}
+
+// pause ends the commands that wait for the program, and pauses the program if it runs: Ctrl-C
+// never reaches the debuggee (spec 14).
+func (a *App) pause() tea.Cmd {
+	for _, cancel := range a.running {
+		cancel()
+	}
+	if a.session.State().Kind != client.StateRunning {
+		return nil
+	}
+	s := a.session
+	return flashOnError(func() error { return s.Pause(context.Background()) })
+}
+
+// moveFrame selects the frame above (the caller) or below (the callee), as many as the count says.
+func (a *App) moveFrame(act Action) {
+	st := a.session.State()
+	if st.Kind != client.StateStopped {
+		a.flash = FlashMsg{Text: SanitizeText((&client.StateError{Op: "frame", State: st}).Error()), Error: true}
+		return
+	}
+	frames := len(a.session.Stack().Frames)
+	if frames == 0 {
+		a.flash = FlashMsg{Text: "no frames"}
+		return
+	}
+	n := max(act.Count, 1)
+	if act.ID == ActFrameDown {
+		n = -n
+	}
+	sel := a.session.Selection().Frame
+	next := min(max(sel+n, 0), frames-1)
+	if next == sel {
+		a.flash = FlashMsg{Text: "no frame there"}
+		return
+	}
+	err := a.session.SelectFrame(next)
+	if err != nil {
+		a.flash = FlashMsg{Text: SanitizeText(err.Error()), Error: true}
+		return
+	}
+	a.executor.ClearView()
+}
+
+// moveCoroutine selects the next or the previous coroutine that has not exited, wrapping around.
+func (a *App) moveCoroutine(act Action) tea.Cmd {
+	st := a.session.State()
+	if st.Kind != client.StateStopped {
+		a.flash = FlashMsg{Text: SanitizeText((&client.StateError{Op: "coroutine", State: st}).Error()), Error: true}
+		return nil
+	}
+	var live []int
+	for _, c := range a.session.Coroutines() {
+		if !c.Exited {
+			live = append(live, c.ID)
+		}
+	}
+	if len(live) == 0 {
+		a.flash = FlashMsg{Text: "no coroutines"}
+		return nil
+	}
+	cur := a.session.Selection().Coroutine
+	at := -1
+	for i, id := range live {
+		if id == cur {
+			at = i
+		}
+	}
+	next := live[0]
+	switch {
+	case at >= 0 && act.ID == ActCoroutineNext:
+		next = live[(at+1)%len(live)]
+	case act.ID == ActCoroutinePrev:
+		next = live[(max(at, 0)+len(live)-1)%len(live)]
+	}
+	if next == cur {
+		a.flash = FlashMsg{Text: "there is no other coroutine"}
+		return nil
+	}
+	s := a.session
+	a.executor.ClearView()
+	return flashOnError(func() error { return s.SelectCoroutine(context.Background(), next) })
+}
+
+// enterCommand moves to the Command state: the console is brought to the front, and the line
+// starts empty, with the prompt.
+func (a *App) enterCommand() {
+	a.input = InputCommand
+	a.showSlotOf(PaneConsole)
+	i, ok := a.screen.SlotOf(PaneConsole)
+	if ok {
+		a.front[a.screen.Slots()[i].Panes[0]] = PaneConsole
+	}
+	a.line.reset(a.prompt, "", nil)
+	a.fitLine()
+}
+
+// openPrompt opens the one-shot prompt that a pane asked for, on the console line.
+func (a *App) openPrompt(msg PromptMsg) {
+	if a.input != InputNormal || a.confirm != nil {
+		a.flash = FlashMsg{Text: "a prompt is open already"}
+		return
+	}
+	a.input = InputPrompt
+	a.parser.Reset()
+	a.showSlotOf(PaneConsole)
+	a.line.reset(SanitizeText(msg.Label), SanitizeText(msg.Initial), msg.Submit)
+	a.fitLine()
+}
+
+// leaveLine returns to the Normal state, and takes the line away.
+func (a *App) leaveLine() {
+	a.input = InputNormal
+	a.line.reset("", "", nil)
+}
+
+// lineKey handles a key of the Command and the prompt states: Esc leaves, Enter runs the line or
+// hands it to the pane that asked for it, the function keys and (in the Command state) Ctrl-C
+// keep their global meaning, and the rest edits the line.
+func (a *App) lineKey(name string, msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case name == "esc", name == "ctrl+c" && a.input == InputPrompt:
+		a.leaveLine()
+		return nil
+	case name == "enter":
+		return a.submitLine()
+	case isFunctionKey(name), name == "ctrl+c":
+		actions, _ := a.km.Resolve([]string{name}, PaneConsole, 0)
+		for _, act := range actions {
+			if act.Group == GroupGlobal {
+				_, cmd := a.carryOut(act)
+				return cmd
+			}
+		}
+	}
+	return a.line.update(msg)
+}
+
+// submitLine is Enter on the console line.
+func (a *App) submitLine() tea.Cmd {
+	text := a.line.value()
+	if a.input == InputPrompt {
+		submit := a.line.submit
+		a.leaveLine()
+		if submit == nil {
+			return nil
+		}
+		return submit(text)
+	}
+	a.line.reset(a.prompt, "", nil) // The Command state stays, with a line to type the next command in.
+	return a.runLine(text)
+}
+
+// isFunctionKey reports whether the key name is that of a function key, with or without shift.
+func isFunctionKey(name string) bool {
+	name = strings.TrimPrefix(name, "shift+")
+	if len(name) < 2 || name[0] != 'f' {
+		return false
+	}
+	_, err := strconv.Atoi(name[1:])
+	return err == nil
+}
