@@ -8,9 +8,10 @@
 // # Using it
 //
 // New takes a Config: the session, the executor, where the commands are read from and
-// where everything is written, whether those are terminals, the prompt, and a channel
-// that delivers Ctrl-C. It subscribes to the session at once, so it is made before
-// Session.Start. After Start, AwaitStop waits for the stop at the entry of the program (a
+// where everything is written, whether those are terminals, the prompt, a channel
+// that delivers Ctrl-C, and, for the line editor that a terminal gets, the terminal to put
+// in raw mode and what completes the arguments. It subscribes to the session at once, so
+// it is made before Session.Start. After Start, AwaitStop waits for the stop at the entry of the program (a
 // program that was asked to stop there, and has not started), and shows it; Run then
 // reads and runs commands until the user quits or the input ends, and says which
 // (QuitResult says what a quit did to the debuggee). RunScript runs the commands of a
@@ -47,7 +48,8 @@
 //     command of a script), and so is everything else: there is one stream, in order.
 //   - Ctrl-C ends the wait for the program, and pauses it (spec 14); when no command waits it
 //     pauses a program that runs, and otherwise does nothing but show the prompt again. It
-//     never reaches the debuggee. A command that resumes the program (continue, the steps,
+//     never reaches the debuggee. (At the prompt of the line editor it is a key, which does the
+//     same: see "The line editor".) A command that resumes the program (continue, the steps,
 //     finish) is not ended before the session says that the program runs: the request may
 //     be on its way, and the session says stopped until the debuggee has answered it, so
 //     ending the command then would drop the resume, or leave the program running with no
@@ -78,6 +80,43 @@
 //     called before a stop, the exit or an event of a coroutine is shown, so that the
 //     output written before it is shown first. What the program writes after an event that
 //     does not stop it (a coroutine that starts) can still come before the event.
+//
+// # The line editor
+//
+// When a person types the commands at a terminal (Config.InputIsTerminal, OutputIsTerminal and
+// Prompt) they are read by a line editor, which is golang.org/x/term's Terminal with what the
+// front end adds to it, and not as lines of a reader. The keys edit the line as a shell's do,
+// and the arrow keys up and down go through the lines typed before, which are the commands, and
+// not the empty lines nor the answers to questions. Where spec 15 says that Tab completes, it
+// does:
+//
+//   - the word under the cursor is what cmdlang.Complete finds: the command names, the fixed
+//     words and the flags, and, for the arguments only the session knows, what Config.Completer
+//     says (by default cmds.Completer: expressions in the selected frame, the files and the
+//     functions of a location, the files of the debugger for source);
+//   - one candidate completes the word; several complete what they have in common, and a second
+//     Tab, where the first left the cursor, lists them above the prompt, sorted and in columns, a
+//     hundred at most;
+//   - a candidate that is not fit to be shown (spec 16.4) is no candidate: the words come from
+//     the debuggee, and what is completed is put on the line, which the terminal echoes;
+//   - the answer to a question is not completed.
+//
+// The terminal is raw (Config.TTY) only while a line is read, and as the user had it the rest of
+// the time. While a command waits for the program, Ctrl-C is the signal that Config.Interrupts
+// delivers, as it is without the editor. At the prompt it is a key, which ends the line that was
+// being typed without running it (with "^C" after it, as a terminal shows it) and does what the
+// signal does when no command waits: it pauses a program that runs, and the prompt comes again.
+// Ctrl-D at the start of a line is the end of the input. What was typed while a command ran is
+// read at the next prompt, and a line feed in it is Enter.
+//
+// Everything that the front end writes while a line is edited, which is what the debuggee writes
+// and the stops and exits that nobody waits for, goes through the terminal of the editor, which
+// clears the line, writes it, and draws the prompt and the line again; so the line is whole
+// after it, and a newline is the two characters that a raw terminal needs. The terminal is put
+// back as it was when a line has been read, when Run ends for any reason (its context too), and
+// when a goroutine of the front end panics. A signal that ends the process is for the code that
+// makes the TTY, which cmd/bag3l does. A panic in the code of the rest of the program that is
+// not on those goroutines cannot be answered: Go runs no deferred call of another goroutine.
 //
 // # Text of the debuggee
 //

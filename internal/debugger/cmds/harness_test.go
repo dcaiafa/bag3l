@@ -83,12 +83,19 @@ type debuggee struct {
 // command does. Everything is closed when the test ends.
 func startDebuggee(t *testing.T, src string) *debuggee {
 	t.Helper()
+	return startDebuggeeFiles(t, map[string]string{dbgtest.MainFile: src})
+}
+
+// startDebuggeeFiles is startDebuggee for a program of several files, which maps paths
+// to sources, with dbgtest.MainFile as the program.
+func startDebuggeeFiles(t *testing.T, files map[string]string) *debuggee {
+	t.Helper()
 	daptest.CheckLeaks(t) // First: its check runs last, after everything is closed.
 
 	sink := dapserver.NewEventSink()
 	first := make(chan struct{})
 	var once sync.Once
-	sess := dbgtest.New(t, src,
+	sess := dbgtest.NewFiles(t, files,
 		dbgtest.WaitForStart(), dbgtest.NoRun(), dbgtest.RetainSources(),
 		dbgtest.WithEventHandler(func(ev debugger.Event) {
 			sink.Handle(ev)

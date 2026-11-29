@@ -231,14 +231,15 @@ func (f *Frontend) confirm(ctx context.Context, c cmds.ConfirmationNeeded) bool 
 		f.say(q + "[answered y; input is not a terminal]")
 		return true
 	}
-	line, err := f.nextLine(ctx, q)
+	line, err := f.nextLine(ctx, q, true)
 	answer := strings.ToLower(strings.TrimSpace(line))
 	return err == nil && (answer == "y" || answer == "yes")
 }
 
 // interrupted is what Ctrl-C does when no command is waiting for the program: it pauses
 // it if it runs, and otherwise there is nothing to stop, and the prompt is shown again
-// on a line of its own (the terminal has echoed ^C).
+// on a line of its own (the terminal has echoed ^C). The editor shows the prompt again
+// as it asks for the next line, after the Ctrl-C that is a key of its own.
 func (f *Frontend) interrupted(ctx context.Context) {
 	if f.sess.State().Kind == client.StateRunning {
 		_ = f.run(ctx, cmdPause, false, "")
@@ -246,7 +247,7 @@ func (f *Frontend) interrupted(ctx context.Context) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.prompting {
+	if f.prompting && f.ed == nil {
 		_, _ = io.WriteString(f.out, "\n"+f.promptText)
 	}
 }
