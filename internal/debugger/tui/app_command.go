@@ -29,8 +29,9 @@ type commandDoneMsg struct {
 // root model's, and the others go to the executor, on a goroutine of their own, so that a command
 // that waits for the program does not hold the interface. An empty line repeats the last stepping
 // command or list (spec 15), which a key that steps sets as well (rememberStep). typed says that
-// the user typed the line at the prompt, and not that a pane asked for it (CommandMsg.Typed).
-func (a *App) runLine(line string, typed bool) tea.Cmd {
+// the user typed the line at the prompt, and not that a pane asked for it (CommandMsg.Typed), and
+// confirmed that what the command asks to be confirmed is agreed to already (ExecMsg.Confirmed).
+func (a *App) runLine(line string, typed, confirmed bool) tea.Cmd {
 	echo := a.broadcast(CommandMsg{Line: SanitizeText(line), Typed: typed})
 	cmd, err := cmdlang.ParseLine(line)
 	if err != nil {
@@ -56,7 +57,7 @@ func (a *App) runLine(line string, typed bool) tea.Cmd {
 	case cmdlang.FocusArgs:
 		return tea.Batch(echo, a.finish(line, nil, a.focusByName(args.Pane)))
 	}
-	return tea.Batch(echo, a.execute(line, cmd, false))
+	return tea.Batch(echo, a.execute(line, cmd, confirmed))
 }
 
 // execute returns the command that runs a command with the executor, with a context that Ctrl-C

@@ -24,12 +24,19 @@ import (
 // has not started. factory, if there is one, makes the pane in place of NewConsolePane.
 func consoleNew(t *testing.T, factory tui.PaneFactory) *tuitest.Harness {
 	t.Helper()
+	return consoleNewWith(t, tui.Config{}, factory)
+}
+
+// consoleNewWith is consoleNew for the config that the test needs (the address and the panes are set here).
+func consoleNewWith(t *testing.T, cfg tui.Config, factory tui.PaneFactory) *tuitest.Harness {
+	t.Helper()
 	panes := tuitest.TitlePanes(tui.PaneConsole)
 	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
 	if factory != nil {
 		panes[tui.PaneConsole] = factory
 	}
-	h := tuitest.New(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	cfg.Addr, cfg.Panes = "127.0.0.1:4711", panes
+	h := tuitest.New(t, cfg, 120, 40)
 	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
 	h.Session.SetStack(stack()...)
 	h.Key("ctrl+w", "7", "ctrl+w", "z")
@@ -387,6 +394,53 @@ func TestConsoleSourceRunsTheCommandsUntilOneFails(t *testing.T) {
 	consoleRun(h, "source "+inner)
 	require.Equal(t, before+2, len(consoleExecuted(h)), "source, and print a: print b did not run")
 	require.Contains(t, strings.Join(consoleLines(h), "\n"), "source: ended by the command that was typed")
+}
+
+// A script takes what asks for confirmation as agreed (spec 17), as the source command of line mode does:
+// its commands run with the consent of the user given, and nothing is asked on the status bar, while the
+// same command typed at the prompt asks.
+func TestConsoleSourceTakesWhatNeedsConsentAsAgreed(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "clean.cmds")
+	require.NoError(t, os.WriteFile(script, []byte("delete\nprint after\n"), 0o644))
+
+	h := consoleNew(t, nil)
+	h.Executor.OnFunc("delete", func(_ context.Context, _ *cmdlang.Command, confirmed bool) (cmds.Result, error) {
+		if !confirmed {
+			return cmds.ConfirmationNeeded{Command: "delete", Action: cmds.ConfirmDeleteAll, Count: 3}, nil
+		}
+		return cmds.Deleted{IDs: []int{1, 2, 3}}, nil
+	})
+	h.Executor.On("print", cmds.Printed{Value: cmds.ValueNode{Value: "1"}}, nil)
+	h.Executor.OnFunc("source", func(_ context.Context, cmd *cmdlang.Command, _ bool) (cmds.Result, error) {
+		return cmds.RunScript{File: cmd.Args.(cmdlang.SourceArgs).File}, nil
+	})
+
+	h.Key(":")
+	consoleRun(h, "source "+script)
+	require.Equal(t, []tuitest.Executed{
+		{Name: "source", Raw: "source " + script},
+		{Name: "delete", Raw: "delete", Confirmed: true},
+		{Name: "print", Raw: "print after", Confirmed: true},
+	}, h.Executor.Executed(), "the commands of the script were run with the consent given")
+	require.NotContains(t, h.Frame(), "(y/n)", "nothing was asked")
+	require.Equal(t, 1, consoleCount(h, "print after"), "and the script went on after the command that needs it")
+
+	consoleRun(h, "delete")
+	require.Contains(t, h.Status(), "Delete all 3 breakpoints? (y/n)", "a command that is typed asks")
+	require.Len(t, h.Executor.Executed(), 4)
+	h.Key("y")
+	require.Equal(t, tuitest.Executed{Name: "delete", Raw: "delete", Confirmed: true}, h.Executor.Executed()[4])
+}
+
+// The command is echoed after the prompt of the console line, which is the one that the config gave.
+func TestConsoleEchoesCommandsAfterThePromptOfTheConfig(t *testing.T) {
+	h := consoleNewWith(t, tui.Config{Prompt: "dbg> "}, nil)
+	h.Executor.On("print", cmds.Printed{Expr: "n", Value: cmds.ValueNode{Value: "3"}}, nil)
+
+	h.Key(":")
+	consoleRun(h, "print n")
+	require.Equal(t, []string{"dbg> print n", "3"}, consoleLines(h))
+	require.Equal(t, "dbg>", consoleLine(h), "the line of the Command state has it too")
 }
 
 // The notice that the program runs slower is said when the first watchpoint is active, and again

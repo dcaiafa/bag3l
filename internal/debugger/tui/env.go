@@ -10,14 +10,19 @@ import (
 )
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
-// to ask, the theme to draw with, the requests that cost time (Async, Call), and the requests to
-// the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, Goto, Focus, EditLine), each of
-// which is a command for the pane to return. All of it is for the goroutine of the program, which is
-// the one that runs Update, Handle and View: the commands that Env returns are what runs elsewhere.
+// to ask, the theme to draw with, what the application was made with (PromptText, Launched), the
+// requests that cost time (Async, Call), and the requests to the rest of the screen (Prompt,
+// PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus, EditLine), each of which is a command
+// for the pane to return. All of it is for the goroutine of the program, which is the one that runs
+// Update, Handle and View: the commands that Env returns are what runs elsewhere.
 type Env struct {
 	session  Session
 	executor Executor
 	theme    *Theme
+
+	// What the application was made with (Config).
+	prompt   string
+	launched bool
 
 	// life is the context of the life of the application: App.Close cancels it, and every request
 	// is made under it, so that nothing that a pane asked for outlives the program.
@@ -38,8 +43,8 @@ type Env struct {
 	dropped     atomic.Int64
 }
 
-func newEnv(s Session, e Executor, th *Theme) *Env {
-	env := &Env{session: s, executor: e, theme: th}
+func newEnv(s Session, e Executor, th *Theme, prompt string, launched bool) *Env {
+	env := &Env{session: s, executor: e, theme: th, prompt: SanitizeText(prompt), launched: launched}
 	env.life, env.endLife = context.WithCancel(context.Background())
 	env.ctx, env.cancel = context.WithCancel(env.life)
 	return env
@@ -53,6 +58,14 @@ func (e *Env) Executor() Executor { return e.executor }
 
 // Theme returns the paints to draw with.
 func (e *Env) Theme() *Theme { return e.theme }
+
+// PromptText returns the label of the console line in the Command state, which is Config.Prompt
+// (DefaultPrompt if it was empty): what the console writes before a command that it echoes.
+func (e *Env) PromptText() string { return e.prompt }
+
+// Launched says that the debugger started the debuggee (Config.Launched) and did not attach to it:
+// only then is there a standard input that it can write to (spec 14, launch-mode extras).
+func (e *Env) Launched() bool { return e.launched }
 
 // Epoch returns the current stop epoch, which starts at 0 and only grows.
 func (e *Env) Epoch() uint64 { return e.epoch }
@@ -192,6 +205,12 @@ func (e *Env) Echo(text string) tea.Cmd {
 // Exec runs a command line as if the user typed it at the prompt: "print n", "stdin hello".
 func (e *Env) Exec(line string) tea.Cmd {
 	return message(ExecMsg{Line: line})
+}
+
+// ExecConfirmed is Exec for the commands of a script, which are run as the commands of source are in
+// line mode (spec 17): with what asks for confirmation taken as agreed, so that nothing is asked.
+func (e *Env) ExecConfirmed(line string) tea.Cmd {
+	return message(ExecMsg{Line: line, Confirmed: true})
 }
 
 // Goto shows a place of the code in the Source and Disassembly panes (GotoMsg). It does not

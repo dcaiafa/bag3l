@@ -113,6 +113,11 @@ type FlashMsg struct {
 // state: it is echoed and its answer is delivered (CommandMsg, CommandResultMsg).
 type ExecMsg struct {
 	Line string
+
+	// Confirmed says that the user's consent to what the command asks to be confirmed is given: the
+	// command is run with Executor.ExecuteConfirmed, and no question is asked. It is for the commands of
+	// a script (spec 17: they run with what asks for confirmation taken as agreed).
+	Confirmed bool
 }
 
 // FocusMsg asks the root to give the focus to a pane, which brings its tab to the front and

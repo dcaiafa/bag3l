@@ -448,7 +448,7 @@ func (a *App) submitLine() tea.Cmd {
 	}
 	a.line.reset(a.prompt, "", promptHooks{}) // The Command state stays, with a line to type the next command in.
 	a.fitLine()
-	return a.runLine(text, true)
+	return a.runLine(text, true, false)
 }
 
 // isFunctionKey reports whether the key name is that of a function key, with or without shift.

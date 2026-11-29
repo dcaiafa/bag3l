@@ -40,14 +40,21 @@ type Config struct {
 	// is that of the mode of the session: LayoutIL in IL mode, LayoutDefault otherwise.
 	Layout string
 
-	// Prompt is the label of the console line in the Command state: "(b3db) " if empty.
+	// Prompt is the label of the console line in the Command state: "(b3db) " if empty. The console
+	// writes it before the commands that it echoes (Env.PromptText).
 	Prompt string
 
 	// Addr is the text for the connection in the status bar: the address of the debuggee.
 	Addr string
 
-	// Panes replaces the pane of a PaneID with the one that its factory makes: the placeholders
-	// of DefaultPanes are the rest.
+	// Launched says that the debugger started the debuggee (bag3l debug) and did not attach to it
+	// (bag3l attach): only then has the program a standard input that the debugger writes to (spec
+	// 14, the launch-mode extras), and the Output pane asks for a line for it only if this is set
+	// (Env.Launched). It is false by default, which is the attach mode.
+	Launched bool
+
+	// Panes replaces the pane of a PaneID with the one that its factory makes: the panes of
+	// DefaultPanes are the rest.
 	Panes map[PaneID]PaneFactory
 
 	// NoMouse turns the mouse off (spec 16.3 has it on by default): the terminal is not asked to
@@ -164,7 +171,7 @@ func NewApp(cfg Config) (*App, error) {
 	}
 	a.parser = NewKeyParser(a.km)
 	a.helpHint = helpHintOf(a.km)
-	a.env = newEnv(a.session, a.executor, a.theme)
+	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
 
 	// Subscribe first, and then read the session: a change in between is delivered too.
 	a.sub = a.subscribe()
@@ -269,7 +276,7 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		a.flash = FlashMsg{Text: SanitizeText(msg.Text), Error: msg.Error}
 		return nil
 	case ExecMsg:
-		return a.runLine(msg.Line, false)
+		return a.runLine(msg.Line, false, msg.Confirmed)
 	case FocusMsg:
 		if !a.focusPane(msg.Pane) {
 			a.flash = FlashMsg{Text: fmt.Sprintf("the %s pane is not on the screen at this size", msg.Pane)}

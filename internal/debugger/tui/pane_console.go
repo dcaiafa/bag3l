@@ -53,11 +53,13 @@ import (
 //     in the scrollback, in columns, a hundred at most.
 //
 // The source command (the result cmds.RunScript) is carried out here: the file is read, and its
-// commands are run one at a time with Env.Exec, each when the one before has ended, and it ends
-// at the first command that fails, unless the command starts with "-" (consoleScript).
+// commands are run one at a time with Env.ExecConfirmed, each when the one before has ended, with
+// what asks for confirmation taken as agreed, as spec 17 says of line mode, and it ends at the
+// first command that fails, unless the command starts with "-" (consoleScript).
 //
 // Where spec 16 is silent: the text of an answer is line mode's, with no prefix on the lines of a
-// stop, and the command line is echoed after DefaultPrompt; a stop that is passed (a step with a
+// stop, and the command line is echoed after the prompt of the console line (Env.PromptText, which
+// is DefaultPrompt unless Config.Prompt says another); a stop that is passed (a step with a
 // count, or a program that ran again before its lookups were answered) is written with what the
 // lookups got, which may be only why it stopped.
 type ConsolePane struct {
@@ -213,7 +215,8 @@ func (p *ConsolePane) onCommand(m CommandMsg) {
 			p.add(consoleRow{text: "source: ended by the command that was typed", kind: consoleNotice})
 		}
 	}
-	p.add(consoleRow{text: DefaultPrompt + m.Line, kind: consoleEcho, accent: len(DefaultPrompt)})
+	prompt := p.env.PromptText()
+	p.add(consoleRow{text: prompt + m.Line, kind: consoleEcho, accent: len(prompt)})
 }
 
 // onResult writes what a command answered, and goes on with the script that waited for it.

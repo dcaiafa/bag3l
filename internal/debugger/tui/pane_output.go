@@ -59,10 +59,11 @@ import (
 // # stdin
 //
 // "i" (output.stdin) asks for a line on the console line, and runs "stdin LINE" with Env.Exec, as if it
-// was typed: the executor sends it to the debuggee if the debugger launched it, and answers with
-// cmds.ErrLaunchOnly if it did not (attach mode). The result is shown by the console, which may be behind
-// this pane, so the pane says on the status bar what went wrong with a line that it sent, and only
-// with those. It is not told before the line is typed whether there is a stdin to send to.
+// was typed: the executor sends it to the debuggee if the debugger launched it. In the attach mode
+// (Env.Launched is false) there is no stdin to send to, and the pane says so on the status bar and asks
+// for no line. The result of the command is shown by the console, which may be behind this pane, so the
+// pane says on the status bar what went wrong with a line that it sent (the executor's cmds.ErrLaunchOnly
+// among it, for a debugger that was told that it launched a program that it did not), and only with those.
 //
 // # Missed output
 //
@@ -236,8 +237,15 @@ func (p *OutputPane) draw(r outputRow) string {
 	return "  " + r.text
 }
 
-// askStdin asks for the line to send to the debuggee, on the console line.
+// outputLaunchOnly is what the status bar says of a stdin that the debugger has no way to send.
+const outputLaunchOnly = "stdin: only in launch mode (the debugger did not start this program)"
+
+// askStdin asks for the line to send to the debuggee, on the console line, if the debugger started the
+// program: in the attach mode it says why there is nothing to ask for, and does not open the prompt.
 func (p *OutputPane) askStdin() tea.Cmd {
+	if !p.env.Launched() {
+		return p.env.FlashError(outputLaunchOnly)
+	}
 	return p.env.PromptWith(PromptMsg{Label: "stdin: ", Submit: p.sendStdin})
 }
 
@@ -262,7 +270,7 @@ func (p *OutputPane) stdinResult(m CommandResultMsg) tea.Cmd {
 	case m.Err == nil:
 		return nil
 	case errors.Is(m.Err, cmds.ErrLaunchOnly):
-		return p.env.FlashError("stdin: only in launch mode (the debugger did not start this program)")
+		return p.env.FlashError(outputLaunchOnly)
 	}
 	return p.env.FlashError(m.Err.Error())
 }
