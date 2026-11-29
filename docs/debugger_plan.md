@@ -596,6 +596,18 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   stopped when the TUI attaches is not written to the console at the
   first `ResyncMsg`; the console re-seats its window by hand when its
   ring drops rows (use the scroller's head drop once T7.3b adds it).
+- **From T7.2, for T7.7, T8.2 and E5.** The Source pane is
+  `pane_source.go` and `source_*.go`; its doc comment lists the choices
+  made where the spec is silent (gutter with breakpoint and arrow
+  together, `b` with a count as a column, `p` / `w` on the first
+  identifier of the line or the one at the count's column, the text
+  loaded with `Env.Call`). New: `parser.Tokens(text) ([]Span, error)`
+  (`internal/parser/tokens.go`), the lexer's exported entry point for
+  highlighting. `gf` and `gd` flash "not implemented" (T8.2); inline
+  values are not built (T8.2). Open: the pane does not call
+  `Executor.SetView`, so `break N` and `list` in the console stay
+  relative to the frame's file, not to a file being browsed; the fake
+  session binds every breakpoint as asked (the tests wrap it).
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1862,7 +1874,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
     row. Tests: each navigation action on 5,000 rows; search wraps and
     declines `n` when no search is active; sizes 0 and 1.
 
-### - [ ] T7.2 — Source pane
+### - [x] T7.2 — Source pane
 
 - **Deps:** T7.1. **Parallel:** T7.3–T7.6.
 - **Spec:** 16.2 (Source), 16.3 (navigation; `b`, `B`, `.`, `gf`, `gd`,
