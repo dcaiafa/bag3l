@@ -82,10 +82,12 @@ func (s *stepper) Active() bool {
 //   - over, instruction: any instruction at depth <= the starting depth;
 //   - out: any instruction at depth < the starting depth (see stepOutDueLocked).
 //
-// Line granularity adds, for the statement starts, that they are on another line than
-// the one the step began on, or in a shallower frame, which is the case when the frame
-// that was stepping has returned. The lines are compared only at statement starts,
-// which always have a position.
+// Line granularity adds, for the statement starts at the starting depth, that they are
+// on another line than the one the step began on. One in a deeper frame stops a step
+// into whatever its line (a one-line lambda that the line calls is entered), and one in
+// a shallower frame stops a step whatever its line, which is the case when the frame
+// that was stepping has returned. A step over never gets to a deeper frame. The lines
+// are compared only at statement starts, which always have a position.
 //
 // OnTrap is not called in a native function, so a step never stops inside one. Code
 // that the program index does not know is opaque too, and a step does not stop in
@@ -130,7 +132,7 @@ func (e *Engine) stepDueLocked(m *vm.VM, fn *vm.Fn, ip int) bool {
 	if !loc.Stmt {
 		return false
 	}
-	if s.Gran == GranularityLine && depth >= s.Depth && loc.File == s.File && loc.Line == s.Line {
+	if s.Gran == GranularityLine && depth == s.Depth && loc.File == s.File && loc.Line == s.Line {
 		return false
 	}
 	return true

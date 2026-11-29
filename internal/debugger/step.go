@@ -33,8 +33,9 @@ import (
 //	StepInto, instruction         after one instruction, at any depth
 //	StepOver, instruction         the next instruction at depth <= the starting depth
 //
-// Line granularity adds to the statement starts that it stops at that they are on
-// another line than the one the coroutine was in, or in a shallower frame. A step
+// Line granularity adds to the statement starts that it stops at, at the starting
+// depth, that they are on another line than the one the coroutine was in: one in a
+// frame that is deeper or shallower stops a step whatever its line. A step
 // never stops inside a native function, since the VM does not look at its
 // instructions: a step into a call that calls back into Bag3l code (map with a
 // lambda) stops at the first statement of the callback, a step over skips it, and
@@ -65,7 +66,8 @@ const (
 	GranularityStatement StepGranularity = iota + 1
 
 	// GranularityLine stops at the next statement start that is on another line
-	// than the one the step began on, or in a shallower frame.
+	// than the one the step began on, if it is at the starting depth, and at one in
+	// a frame that is deeper or shallower whatever its line.
 	GranularityLine
 
 	// GranularityInstruction stops at the next instruction.
@@ -104,10 +106,11 @@ var ErrInvalidGranularity = errors.New("debugger: not a stepping granularity")
 // granularity:
 //
 //   - GranularityStatement: the next statement start, at any depth;
-//   - GranularityLine: the next statement start that is on another line, or in a
-//     shallower frame, at any depth. A statement of a deeper frame on the line the
-//     step began on, a one-line lambda, is passed over: use the statement granularity
-//     to stop in it;
+//   - GranularityLine: the next statement start, at any depth, that is on another
+//     line if it is at the starting depth: one in a deeper frame stops the step
+//     whatever its line, so a one-line lambda that the line calls is entered. What is
+//     passed over is a statement at the starting depth that is on the starting line,
+//     such as the next call of the callback that the step began in;
 //   - GranularityInstruction: the next instruction, in any function. The call is
 //     entered, and the stop is at the first instruction of the callee.
 //
@@ -144,8 +147,8 @@ func (e *Engine) StepInto(coroutineID uint32, g StepGranularity) error {
 //
 //   - GranularityStatement: the next statement start at the starting depth or
 //     shallower, even on the same line;
-//   - GranularityLine: the next statement start on another line, or in a shallower
-//     frame, at the starting depth or shallower;
+//   - GranularityLine: the next statement start at the starting depth on another
+//     line, or in a shallower frame;
 //   - GranularityInstruction: the next instruction at the starting depth or shallower.
 //
 // When the coroutine returns from its frame the next statement start is the first

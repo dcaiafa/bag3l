@@ -109,11 +109,12 @@ func TestStepInstructionOverSkipsACall(t *testing.T) {
 	require.Equal(t, call+1, f.IP)
 }
 
-// Line granularity additionally requires another line, or a lower depth; statement
-// granularity stops at the next statement start even on the same line. Two statements
-// share a line: statement granularity stops at the second, and line granularity skips
-// it, whether the step goes over or into (the call on the line is not in the way: the
-// statement of the callee is on another line).
+// Line granularity additionally requires another line at the starting depth (a deeper or
+// a shallower frame stops a step whatever its line); statement granularity stops at the
+// next statement start even on the same line. Two statements share a line: statement
+// granularity stops at the second, and line granularity skips it, whether the step goes
+// over or into (the call on the line is not in the way: the statement of the callee is
+// on another line).
 func TestStepLineAndStatementGranularity(t *testing.T) {
 	src := `
 func inc(n) {
@@ -207,6 +208,50 @@ func main() {
 		require.Equal(t, stepAt{Name: "main", Text: `print("after")`, Depth: 2}, stepOut(t, s, src))
 		require.Equal(t, "10\n20\n", s.Output())
 		require.NotContains(t, varsNames(stepLocals(t, s.Engine(), 1)), "$ret")
+	})
+}
+
+// A step into at line granularity stops at a statement start in a deeper frame whatever
+// its line, as the table of spec 8 says ("at any depth"): the lambda of a pipeline stage
+// that is written on the line of the pipeline is entered, where the line rule would pass
+// it over. What it passes over is a statement at the starting depth on the starting
+// line: from inside the lambda, the next calls of it, which the native map makes. A step
+// over never enters the callback, and statement granularity stops at each call.
+func TestStepIntoAOneLineLambdaAtLineGranularity(t *testing.T) {
+	src := `
+func main() {
+	var xs = [1, 2, 3]
+	xs | map(func(x) { return x + 1 }) | print
+	print("after")
+}
+`
+	const pipeline = "xs | map(func(x) { return x + 1 }) | print"
+	line, statement := debugger.GranularityLine, debugger.GranularityStatement
+	// The frames of the lambda are the program, main, print, the iterator of map, and it.
+	inLambda := stepAt{Name: "<lambda>", Text: pipeline, Depth: 5}
+	inMain := stepAt{Name: "main", Text: `print("after")`, Depth: 2}
+
+	t.Run("into", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inLambda, stepInto(t, s, src, line))
+		require.Empty(t, s.Output(), "the first element has not been printed yet")
+
+		// From inside the lambda the next calls of it are on the starting line, at the
+		// starting depth: passed over. The step ends in main, after the pipeline.
+		require.Equal(t, inMain, stepInto(t, s, src, line))
+		require.Equal(t, "2\n3\n4\n", s.Output())
+	})
+
+	t.Run("into, statement", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inLambda, stepInto(t, s, src, statement))
+		require.Equal(t, inLambda, stepInto(t, s, src, statement), "the next call of the lambda")
+	})
+
+	t.Run("over", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inMain, stepOver(t, s, src, line))
+		require.Equal(t, "2\n3\n4\n", s.Output(), "the callback ran, three times")
 	})
 }
 

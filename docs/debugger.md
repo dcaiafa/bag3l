@@ -641,11 +641,13 @@ All-stop model: one stop stops every coroutine; `continue` resumes all.
 Details:
 
 - **Depth** is `len(co.callStack)`.
-- **Line** granularity additionally requires the `(file, line)` to differ
-  from the starting one or the depth to be lower; **statement** granularity
-  stops at the next statement start even on the same line. Lines are
-  compared only at statement starts, which always have a real position
-  (instructions of synthesized code can map to an empty position).
+- **Line** granularity additionally requires, at the starting depth, the
+  `(file, line)` to differ from the starting one: a statement start at a
+  greater depth (step into) or a lower one stops the step whatever its line.
+  **Statement** granularity stops at the next statement start even on the
+  same line. Lines are compared only at statement starts, which always have
+  a real position (instructions of synthesized code can map to an empty
+  position).
 - Stepping never stops inside native frames. Step-into over a native call
   that calls back into Bag3l code (`map(xs, fn)`, a pipeline stage) stops at
   the first statement of the callback. Step-over skips it.
@@ -680,9 +682,11 @@ documentation is the full reference):
   that of the innermost Bag3l frame, at its call. The step ends after the native
   function returns, at the first statement start of the frame that called it, on
   whatever line, since the depth is lower.
-- Line granularity applies its rule to every statement start, so a statement on the
-  starting line in a deeper frame (a one-line lambda that the line calls) is passed
-  over; statement granularity stops in it.
+- Line granularity compares lines at the starting depth only, so a step into enters
+  a one-line lambda that the line calls: a statement start in a deeper frame stops
+  it, whatever its line. What it passes over is a statement on the starting line at
+  the starting depth, as the next calls of the callback that the step began in, which
+  a native function makes. A step over never reaches a deeper frame.
 - Step out takes no granularity, and stops at the first instruction the coroutine
   runs at a lower depth. When the stepping frame was called by a native function (a
   callback of `map`), that is after the native function has returned: the callback
