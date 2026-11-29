@@ -236,7 +236,11 @@ func TestLaunchCompileError(t *testing.T) {
 
 	program := writeFile(t, "bad.b3", "func main() {\n\tprint(nosuchname)\n}\n", 0o644)
 	dir := runtimeDir(t)
-	p, status := runDebug(t, dir, "bt\n", program)
+	// No command is written: the debugger can end before it reads one, and the write
+	// would then fail with a broken pipe.
+	p, stdin := startDebug(t, dir, program)
+	require.NoError(t, stdin.Close())
+	status := p.wait(t)
 	require.Equal(t, 2, status)
 	require.Contains(t, p.stderr.String(), `Symbol "nosuchname" not found`)
 	require.Contains(t, p.stderr.String(), "ended before the debugger could attach to it: exit status 2")
