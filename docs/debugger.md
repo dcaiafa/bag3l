@@ -874,6 +874,40 @@ Stop when a storage location's value changes.
   unless the previous instruction was a store or a call. This is expected
   to be several times slower than free running and is stated in the UI.
 
+Details fixed by the implementation (`internal/debugger/databp*.go`, whose
+header comment in `databp.go` is the reference):
+
+- A target is resolved at a stop, from a variables handle and a child
+  name or from an lvalue (`name`, `c[i]`, `c.m`; a negative index counts
+  from the end; an index or entry that is absent can be watched). Strings
+  and values that are not lists or maps have no watchable elements. The
+  captures of a function value are watchable. A local of a suspended
+  generator is not.
+- Same value: `==` for int, float, bool and str (an int and a float by
+  value; NaN is the same as NaN), `==` of the type for other `TraitEq`
+  types, identity otherwise.
+- The comparison runs after a store, an initialization of a local or
+  global, a call, and an instruction that runs an iterator, and whenever
+  the previous instruction is not known (a coroutine switch, a return, a
+  function entry, the end of a stop). The stop is reported for the
+  coroutine running at that point.
+- An entry stop, the end of a step or a pause at the same instruction
+  wins over a change: the change is neither reported nor counted, and is
+  not reported later. A breakpoint at that instruction is skipped when
+  the watchpoint stop came first.
+- A watchpoint on a frame variable is removed when its frame exits or its
+  coroutine ends, with an event. A frame has no identity the VM keeps, so
+  a disabled one cannot be followed while the program runs: enabling it
+  after the program has run removes it. A target of a frame variable is
+  good only for the stop it was resolved in; set later it is listed
+  unverified.
+- A change made by the debugger (an evaluation, a set) is not reported.
+- A watchpoint on a lifted local follows the box it was set on: when the
+  declaration runs again (the next loop iteration or call) the variable
+  has a new box, and the watchpoint stays on the old one.
+- While the program is being terminated watchpoints report nothing and do
+  not hold the trap.
+
 ## 10. Inspection and mutation
 
 ### 10.1 Scopes
