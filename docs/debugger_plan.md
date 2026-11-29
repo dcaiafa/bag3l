@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4, T6.1–T6.4, E4. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -141,9 +141,21 @@ every spike and task; the task texts were not).
   part (the handlers, the engine's completion, the golden transcripts,
   the terminal wiring; not the editor, the completer or the tests), not
   by an independent agent.
+- Sixth session: T6.3, T6.4, T6.1 (as T6.1a, T6.1b), T6.2 (as T6.2a,
+  T6.2b) with an independent review of the watchpoint engine and its
+  fixes, then E4. **Phase 6 is complete.** Merge commits:
+  `git log --merges 99d5b9b..646a777`. E4's bar is met
+  (`docs/debugger_notes/E4.md`: 3.0x to 5.9x against 20x). Only
+  `internal/debugger/databp*.go` was reviewed line by line by a fresh
+  agent. T6.1a, T6.1b, T6.3, T6.4 and T6.2b were read by the tech lead
+  in part (the hook files, the hunks in files that existed before, the
+  end-to-end transcripts; not every handler, not the tests), not by an
+  independent agent.
+- The root disk filled up during the sixth session. Build with `GOCACHE`
+  on another file system if it is still full.
 - `go vet`'s one finding is at `cmd/bag3l/main.go:200`.
-- Ready to start (dependencies merged): T6.1, T6.2, T6.3, T6.4 (check
-  each task's `Deps` and `Parallel`).
+- Ready to start (dependencies merged): Phase 7, from T7.1 (check each
+  task's `Deps` and `Parallel`).
 
 ### Decisions the user made during the run
 
@@ -746,6 +758,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   function shows the function's declaration line (the return instruction
   maps there); `breakpoints` prints an unbound entry as
   "(not bound MESSAGE)" without a colon.
+- **From E4, for T7, E7 and the user.** Report: `docs/debugger_notes/E4.md`
+  (the harness, scripts and throwaway diffs are in its appendices; the
+  scratch copy is gone). One watchpoint on a global that never changes
+  costs 3.04x (`fib`), 5.88x (`stores`) and 2.99x (`loops`, `GOGC=off`)
+  over free running attached; the A/A control is within 0.2%. Not fixed,
+  for the user to decide (section 7 of the report): two atomic counters
+  that only `TrapsForTest` and `WatchComparisonsForTest` read, and the
+  `trapSite` built for every instruction, are 17% to 31% of the added
+  time; a watchpoint on a local of the running frame costs up to 13.8x
+  (two frame views per comparison), so the TUI's notice (T7) should not
+  say only "several times". For E7: attached and free running is 1.32x
+  on an allocating program with the default collector on one CPU (1.03x
+  on all CPUs, 1.00x with `GOGC=off`), which spec 18 did not expect. The
+  S2 scripts have no global: E4 added `var watched = 0` and a
+  `func main()`.
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1617,7 +1644,7 @@ loop:
   builtin; arguments visible; hook flag is off when no native breakpoint is
   set; step-out from the native frame returns to the caller.
 
-### - [ ] E4 — Watchpoint cost
+### - [x] E4 — Watchpoint cost
 
 - **Deps:** T6.2.
 - **Spec:** 9.5 (cost), 21 (watchpoint bullet).
