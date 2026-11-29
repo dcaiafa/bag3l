@@ -347,14 +347,27 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
 - **From T5.3, for T6.3.** No frame id names a suspended generator's
   frame yet; `evalTargetOfGenerator` (`eval_bind.go`) is the scope of
   one and is reached only through `EvaluateInGeneratorForTest`. Give it
-  a real entry point. The write-back is skipped when the generator's
-  state or saved ip changed; one that suspends again at the same yield
-  looks unresumed (the VM has no resume counter).
-- **From T5.3, open.** `cmd/bag3l` `TestLaunchCompileError` failed once
-  in the `bag3ldebug` pass with "write |1: broken pipe" and passed 30
-  times alone: a race on the child's stdin in the launcher or the test,
-  not fixed. `internal/vm/eval_fortest.go` is gone;
-  `tests/eval_harness_test.go` uses the inspection API.
+  a real entry point. The write-back is skipped when the generator is no
+  longer suspended or its `ILIteratorInfo.Resumes` count changed.
+- **From T5.3.** `internal/vm/eval_fortest.go` is gone;
+  `tests/eval_harness_test.go` uses the inspection API. `cmd/bag3l`
+  `TestLaunchCompileError` was flaky ("write |1: broken pipe": it wrote
+  a command to a debugger that could already have ended); fixed in the
+  test.
+- **From the review of engine evaluation (fifth session).** One fresh
+  agent read `eval.go`, `eval_bind.go` and the hunks of T5.3 line by
+  line. Its three confirmed bugs were fixed before T5.4a started: a
+  step that did not cancel an evaluation registered after it was asked
+  for (from the request for a step until it is armed or refused, a new
+  evaluation fails with `ErrNotStopped`; a step refused with
+  `ErrReentrant` cancels nothing); the write-back into a generator that
+  the expression resumed to the same `yield` (`ILIteratorInfo.Resumes`);
+  `$ret` writable through an expression (a list-valued pseudo-variable
+  is bound to a copy per evaluation, so `set $ret[0] = 99` succeeds and
+  changes nothing). Left as they are: `Pause` also cancels an
+  evaluation that still waits for the stop behind another function; a
+  second call gets `ErrEvalInProgress` even when the first is about to
+  fail as not stopped; a nil context panics.
 - **T5.4.** `CompileEval` reads only immutable data, so `completions` can
   call it without a safepoint. An expression that calls a function
   returning nothing fails at run time; present that case specially.
