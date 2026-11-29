@@ -1147,6 +1147,7 @@ Supported (`true`): `supportsConfigurationDoneRequest`,
 `supportsFunctionBreakpoints`, `supportsInstructionBreakpoints`,
 `supportsDataBreakpoints`, `supportsBreakpointLocationsRequest`,
 `supportsSetVariable`, `supportsSetExpression`, `supportsEvaluateForHovers`,
+`supportsClipboardContext`,
 `supportsCompletionsRequest`, `supportsDisassembleRequest`,
 `supportsSteppingGranularity`, `supportsExceptionInfoRequest`,
 `supportsLoadedSourcesRequest`, `supportsDelayedStackTraceLoading`,
@@ -1270,7 +1271,27 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
 - Sizes a client controls are bounded: a page of `variables` or
   `stackTrace` has at most 10,000 items whatever `count` / `levels` ask
   for, `disassemble` at most 4,096 instructions, and a request that sets
-  more than 10,000 breakpoints is refused.
+  more than 10,000 breakpoints is refused. The text of an expression
+  (`evaluate`, `setExpression`, the value of `setVariable`, `completions`)
+  is at most 64 KiB, and `completions` answers at most 1,000 items.
+- `evaluate` with a context it does not know, or none, is `repl`. Its
+  failures have their own `message` and error id: `compile error` (11,
+  with `line` and `column` of the first problem in `body.error.variables`,
+  in the client's units), `runtime error` (12, the message and the stack),
+  `timeout` (13), `evaluation in progress` (14), `cancelled` (10, after a
+  `pause`), `not an expression` for an assignment. The `clipboard` context
+  gives the same summary as the others.
+- `setExpression` assigns and then evaluates the expression again to
+  answer the new value, so the subexpressions of the lvalue run twice. If
+  that reading fails the response is still a success, with a value that
+  says it is unavailable.
+- `completions` needs a stop. It offers the names visible in the frame,
+  the symbols of a package after `pkg.`, and after `path.` (identifiers
+  and `.name` steps only, evaluated with the 1 s limit) the keys of a map
+  that are identifiers. The match is by prefix and case sensitive. Every
+  item carries `start`.
+- With `format.hex` integers are shown as `0xff` and `-0xff`; names of map
+  keys and counts stay decimal.
 - A variable that is a parameter of its frame's function has the attribute
   `bag3l.param` in `presentationHint.attributes`, and one that is an
   argument the caller passed beyond the parameters (`args[N]`) has
