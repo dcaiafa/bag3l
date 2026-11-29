@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1, T5.2, T5.3. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -132,9 +132,18 @@ every spike and task; the task texts were not).
   by the tech lead in part (the executor's frame and its wait; not the
   renderers, the launcher or the tests) and exercised by E3 against the
   built binary, not reviewed line by line by an independent agent.
-- `go vet`'s one finding is now at `cmd/bag3l/main.go:200`.
-- Ready to start (dependencies merged): T5.3, T6.4. Next after those:
-  T6.3 (needs T5.3), T5.4 (needs T5.3; T4.3 is merged).
+- Fifth session: T5.3, an independent review of engine evaluation and
+  its fixes, then T5.4 as T5.4a, T5.4b, T5.4c. **Phase 5 is complete.**
+  `internal/debugger/eval.go` and `eval_bind.go` were reviewed line by
+  line by a fresh agent. T5.4a (the DAP handlers, `Engine.Complete`,
+  `compiler.EvalNames`), T5.4b (`cmds/eval*.go`, the renderers) and
+  T5.4c (the completer, the line editor) were read by the tech lead in
+  part (the handlers, the engine's completion, the golden transcripts,
+  the terminal wiring; not the editor, the completer or the tests), not
+  by an independent agent.
+- `go vet`'s one finding is at `cmd/bag3l/main.go:200`.
+- Ready to start (dependencies merged): T6.1, T6.2, T6.3, T6.4 (check
+  each task's `Deps` and `Parallel`).
 
 ### Decisions the user made during the run
 
@@ -183,6 +192,7 @@ The reference for every API below is its doc comments, not this plan.
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
 | Evaluation | `internal/debugger/eval.go`, `eval_bind.go` | `Engine.Evaluate(ctx, frame, text, EvalContext, opts...) (Variable, error)`, `Assign(ctx, frame, lvalue, expr) error`, `SetChildExpr(ctx, handle, name, expr, opts...) (Variable, error)`; `EvalRepl` / `EvalWatch` / `EvalHover` / `EvalClipboard` / `EvalVariables` (`String()` gives the DAP names), `EvalTimeout`; `ErrEvalInProgress`, `ErrEvalTimeout`, `ErrEvalCancelled`, `ErrNotAnExpression`, `ErrInvalidEvalContext`; `KindResult`. The comment at the top of `eval.go` is the reference. |
 | Evaluation over DAP | `internal/debugger/dapserver/eval*.go`, `internal/debugger/eval_complete.go`, `internal/compiler/eval_names.go` | `evaluate`, `setExpression`, `completions` and expression-valued `setVariable`, registered by `RegisterExecution`; failures mapped in `eval_errors.go` (`dapwire.ErrIDEvalCompile` / `Runtime` / `Timeout` / `InProgress`, `MessageEval*`). `Engine.Complete(ctx, frame, text, cursor) (Completions, error)`; `compiler.EvalNames(scope)`. Client: `Conn.Evaluate`, `Conn.SetExpression`, `Conn.Completions`; `ErrCancelled`, `ErrEvalCompile`, `ErrEvalRuntime`, `ErrEvalTimeout`, `ErrEvalInProgress`, `RequestError.Variables`. |
+| Line editor and completion | `internal/debugger/cmds/complete.go`, `internal/debugger/linemode/editor.go`, `complete.go`, `cmd/bag3l/linetty.go` | `cmds.NewCompleter(executor, timeout)` gives a `cmdlang.ArgCompleter` backed by the session (`DefaultCompleteTimeout`); `linemode.Config.TTY` (`linemode.TTY`: `MakeRaw`, `Size`) turns the editor on, `Config.Completer` replaces the default completer; `stdTTY` in `cmd/bag3l` is the real terminal. A pty test is in `cmd/bag3l/pty_linux_test.go`. |
 | Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
@@ -394,6 +404,17 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   executor sends `pause`, waits up to 5 s for the evaluation to end and
   returns `context.Canceled`. `globals PKG` for another package is
   still `ErrNotAvailableYet`; `watch` and `catch` too (phase 6).
+- **From T5.4c, for T7 and T8.1.** `cmds.Completer` is front-end
+  independent: the TUI console can use it with `cmdlang.Complete` as
+  line mode does. A lookup runs on a goroutine that is abandoned at the
+  deadline (client writes do not honor a context). History is in memory
+  only (T8.1 persists it). Spec 17, "Details fixed by the
+  implementation", has the rest.
+- **From T5.4c, open.** No SIGWINCH handling (the width is read at each
+  prompt); wide (CJK) characters misalign the candidate list; bracketed
+  paste is off; not run on macOS or Windows (they cross-build); a panic
+  in a goroutine outside the front end, or SIGKILL, leaves the terminal
+  raw if a prompt is up.
 - **From T5.4a, open.** The handle table gains an entry for every
   `evaluate` that gives a fresh collection, with no cap until the next
   resume. Compiling a 64 KiB chain of `.name` steps takes 1 to 2.5 s
@@ -1374,7 +1395,7 @@ event channel/callback. All engine tests compile snippets with
   context; cancellation; runtime error and stack overflow inside the
   expression leave the debuggee steppable afterwards.
 
-### - [ ] T5.4 — Evaluation over DAP and in the client
+### - [x] T5.4 — Evaluation over DAP and in the client
 
 - **Deps:** T5.3, T4.3. **Parallel:** none.
 - **Spec:** 13.3 (`evaluate`, `setVariable`, `setExpression`,
@@ -1398,7 +1419,7 @@ event channel/callback. All engine tests compile snippets with
     and both renderers of `linemode`; watches evaluated at each stop.
     Tests: transcript tests for the commands; `print path` restored in
     `tests/debugger/testdata/wc`.
-  - [ ] **T5.4c — Tab completion in line mode.** An argument completer
+  - [x] **T5.4c — Tab completion in line mode.** An argument completer
     for `cmdlang.Complete` backed by the session (expressions through
     `completions`), and a line editor for a terminal input
     (`golang.org/x/term` is already a dependency). Tests: the completer
