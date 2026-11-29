@@ -398,7 +398,7 @@ real.
 
   -d N   show at most N levels of nesting (0 shows only the summary)
   -x     show integers in hexadecimal
-  -r     show strings raw, without quotes
+  -r     show a string value raw: all of its text, without quotes
 
 The flags come before the expression. To print an expression that
 starts with -d, -x or -r, put -- before it: print -- -x`,

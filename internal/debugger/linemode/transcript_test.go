@@ -104,12 +104,18 @@ var transcript = []string{
 	"status",
 	"mode source",
 	"finish",
+	"display y",
 	"next",
+	"undisplay",
 	"delete 1",
 	"delete",
 	"break 25",
 	"continue",
 	"print n",
+	"print names",
+	"print -r \"\\x1b[31mred\\x07\"",
+	"whatis names",
+	"set n = n + 1",
 	"frob",
 	"frame 9",
 	"help bt",
@@ -205,6 +211,20 @@ func TestInterruptPausesTheProgram(t *testing.T) {
 
 	d.sess.Unblock()
 	require.Equal(t, "out|done\nProgram exited with code 0\n", c.ask("continue"))
+}
+
+// Ctrl-C while a command waits for an expression ends the wait, and the evaluation is
+// cancelled in the debuggee, which stays stopped: the next command is not refused for the
+// one that was cut short.
+func TestInterruptEndsAnEvaluation(t *testing.T) {
+	d := startDebuggee(t, blockingProgram)
+	c := startConsole(t, d, consoleOptions{stopOnEntry: true})
+
+	c.send("print dbg.block()")
+	d.sess.WaitBlocked(1) // The expression blocks, in the stopped program.
+	c.interrupt()
+	require.Equal(t, "Interrupted\n", c.reply())
+	require.Equal(t, "2\n", c.ask("print 1 + 1"))
 }
 
 // Ctrl-C right after continue is not lost. The session says that the program is stopped

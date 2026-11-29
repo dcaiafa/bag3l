@@ -1,0 +1,13 @@
+func nothing() {
+}
+
+func main() {
+  var n = 1
+  var s = "tab\there\nnext"
+  var xs = [10, [20, 30]]
+  var cfg = {name: "bob", tags: ["a", "b"]}
+  n = n + 1
+  n = n + 1
+  n = n + 1
+  print(n)
+}

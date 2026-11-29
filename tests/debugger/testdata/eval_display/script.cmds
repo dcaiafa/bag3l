@@ -1,0 +1,25 @@
+# display and undisplay (spec 15, 17): an expression that is shown, after the line of the
+# stop, at every stop. It is evaluated when it is added, if the program is stopped. One
+# that fails is shown with the reason, and the others are shown all the same.
+break prog.b3:10
+continue
+display total
+display x
+display xs
+display r
+display 100 / (x - 1)
+# Two stops that show them all: the second is inside square, where only x and r exist.
+continue
+step
+# Remove one, and the next stop does not show it. Removing one that is not there is an
+# error. A command's own stop has them too.
+undisplay 3
+-undisplay 3
+finish
+continue
+# Remove all, which is no error if there are none. A new display has a new number, and the
+# program ends: nothing is shown at its end.
+undisplay
+undisplay
+display total
+continue

@@ -1,0 +1,13 @@
+func bump(xs) {
+  xs[0] = xs[0] + 1
+}
+
+func main() {
+  var n = 1
+  var xs = [10, 20, 30]
+  var cfg = {name: "bob", retries: [1, 2]}
+  var total = 0
+  bump(xs)
+  total = n + xs[0]
+  print(n, xs, cfg, total)
+}

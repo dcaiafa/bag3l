@@ -4,8 +4,6 @@
 #
 #     bag3l debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt
 #
-# print is not implemented yet (T5.4), and answers "not available yet": args shows path in
-# its place, as the example shows it, and this case is to go back to print when it works.
 # The example leaves out the stop at the entry of the program, which comes first, and the
 # frame of the program that bt shows under main.
-break count; continue; args; bt
+break count; continue; print path; bt

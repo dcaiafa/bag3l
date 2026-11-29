@@ -149,9 +149,14 @@ Mode: source
 Step, twice (x=10) at main.b3:13
 13	    var y = add(x, x)
 Value returned is $ret[0] = 20
+(b3db) display y
+1: y = <error: compile error: 1:1: Symbol "y" not found.>
 (b3db) next
 Step, twice (x=10) at main.b3:14
 14	    return y
+1: y = 20
+(b3db) undisplay
+Deleted display 1
 (b3db) delete 1
 Deleted breakpoint 1
 (b3db) delete
@@ -163,7 +168,17 @@ Breakpoint 3 at main.b3:25 (main)
 Breakpoint 3, main () at main.b3:25
 25	    print(n, "red")
 (b3db) print n
-Error: print: not available yet
+20
+(b3db) print names
+list(2) ["x", "y"]
+  [0] = "x"
+  [1] = "y"
+(b3db) print -r "\x1b[31mred\x07"
+red
+(b3db) whatis names
+list
+(b3db) set n = n + 1
+n = 21
 (b3db) frob
 Error: unknown command "frob" (try "help")
 (b3db) frame 9
@@ -185,7 +200,7 @@ Examples:
   bt -a
   bt -a 3
 (b3db) continue
-out|20 red
+out|21 red
 Program exited with code 0
 (b3db) bt
 Error: backtrace: the program has exited with code 0

@@ -102,22 +102,23 @@ func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
 			stop.Frame = &shown.Frame
 		}
 	}
-	at := f.placeFor(ctx, stop)
+	at := f.placeFor(ctx, stop) // With the display expressions, which the stop shows (spec 17).
 	f.show(ctx, func(r renderer) string { return r.result("", stop, at) })
+	f.reportDisplays(at)
 	if n.Err != nil {
 		f.say("What the stop shows could not be fetched: " + n.Err.Error())
 	}
-	// The expressions of display are shown here, after the stop, once they can be
-	// evaluated (spec 17).
 }
 
 // placeFor looks up what is shown with the frame that a result is about: nil if it is
-// about none.
+// about none. A stop is shown with its display expressions as well, which are evaluated in
+// the frame that the stop selected.
 func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
 	var frame *cmds.Frame
+	stop := false
 	switch res := res.(type) {
 	case cmds.Stop:
-		frame = res.Frame
+		frame, stop = res.Frame, true
 	case cmds.SelectedFrame:
 		frame = &res.Frame
 	case cmds.SelectedCoroutine:
@@ -126,7 +127,35 @@ func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
 	if frame == nil {
 		return nil
 	}
-	return f.look(ctx, *frame)
+	p := f.look(ctx, *frame)
+	if stop {
+		p.displays, p.displaysErr = f.displays(ctx)
+	}
+	return p
+}
+
+// displays evaluates the display expressions for the stop that is shown. A program that is
+// not in that stop any more (it ran again, or ended, or the connection did) has nothing
+// for them to be of: the stop that follows shows them, and the end is told as it is.
+func (f *Frontend) displays(ctx context.Context) ([]cmds.Display, error) {
+	list, err := f.ex.Displays(ctx)
+	switch {
+	case err == nil:
+		return list, nil
+	case ctx.Err() != nil,
+		errors.Is(err, client.ErrStale), errors.Is(err, client.ErrNotStopped), errors.Is(err, client.ErrNotStarted),
+		errors.Is(err, client.ErrExited), errors.Is(err, client.ErrClosed), errors.Is(err, client.ErrConnectionLost):
+		return nil, nil
+	}
+	return nil, err
+}
+
+// reportDisplays says that the display expressions of the stop that was shown could not be
+// evaluated, if that is so.
+func (f *Frontend) reportDisplays(at *place) {
+	if at != nil && at.displaysErr != nil {
+		f.say("The display expressions could not be evaluated: " + at.displaysErr.Error())
+	}
 }
 
 // look finds what a frame is shown with. It is the selected frame of the session, which

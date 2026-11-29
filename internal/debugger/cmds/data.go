@@ -15,8 +15,8 @@ import (
 // This file is the commands of spec 15 "Data" that read a scope of the selected frame:
 // locals, args, captures, globals, stack and regs. They need a stop, like the commands of
 // "Stack and coroutines" do, and read the frame's scopes through Session.Query, so that
-// an answer that arrives after the program ran again is dropped. print, set, whatis,
-// display, undisplay and watch wait for evaluation (T5.4).
+// an answer that arrives after the program ran again is dropped. The commands that
+// evaluate an expression are in eval.go.
 
 // The scopes of a frame, by the names that spec 10.1 gives them.
 const (
@@ -64,9 +64,9 @@ func (e *Executor) arguments(ctx context.Context) (Result, error) {
 }
 
 // globals answers globals: the Globals scope of the selected frame, which is its
-// package's. The debuggee gives the values of no other package's globals (they are
-// read through evaluation, T5.4), so a package that is not the frame's is not
-// available yet.
+// package's. The debuggee gives the values of no other package's globals (an expression
+// names only what the file of the frame imports), so a package that is not the frame's is
+// not available yet.
 func (e *Executor) globals(ctx context.Context, cmd *cmdlang.Command) (Result, error) {
 	args, err := argsOf[cmdlang.GlobalsArgs](cmd)
 	if err != nil {

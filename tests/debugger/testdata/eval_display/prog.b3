@@ -1,0 +1,13 @@
+func square(x) {
+  var r = x * x
+  return r
+}
+
+func main() {
+  var total = 0
+  var xs = [1, 2, 3]
+  for x in xs {
+    total = total + square(x)
+  }
+  print(total)
+}

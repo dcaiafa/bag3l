@@ -94,6 +94,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	// Data.
 	case "locals", "args", "captures", "globals", "stack", "regs":
 		return e.data(ctx, cmd)
+	case "print", "set", "whatis", "display", "undisplay":
+		return e.evaluation(ctx, cmd)
 
 	// Code.
 	case "list":
@@ -109,8 +111,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	case "mode", "source", "layout", "focus", "help":
 		return e.ui(cmd)
 
-	// Waiting for evaluation (T5.4) and for the error filters (T6.1).
-	case "print", "set", "whatis", "display", "undisplay", "watch", "catch":
+	// Waiting for data breakpoints (T6.2) and for the error filters (T6.1).
+	case "watch", "catch":
 		return nil, ErrNotAvailableYet
 
 	default:

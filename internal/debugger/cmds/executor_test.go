@@ -46,6 +46,7 @@ func TestCommandsThatNeedAStopFailWhileTheProgramRuns(t *testing.T) {
 		"continue", "next", "step", "finish", "nexts", "steps", "nexti", "stepi",
 		"backtrace", "bt -a", "frame", "frame 1", "up", "down", "coroutines", "coroutine", "coroutine 1",
 		"break", "break 4", "clear +1", // A line of the selected frame.
+		"print 1", "set x = 1", "whatis 1",
 	} {
 		err := fail(t, ex, line)
 		require.ErrorIs(t, err, client.ErrNotStopped, line)
@@ -58,6 +59,11 @@ func TestCommandsThatNeedAStopFailWhileTheProgramRuns(t *testing.T) {
 	require.Equal(t, cmds.Toggled{Enabled: false, IDs: []int{1}}, run[cmds.Toggled](t, ex, "disable 1"))
 	run[cmds.Toggled](t, ex, "enable 1")
 	run[cmds.Deleted](t, ex, "delete 1")
+
+	// The display expressions are kept, and nothing is evaluated.
+	display := run[cmds.DisplayAdded](t, ex, "display x")
+	require.Equal(t, cmds.Display{ID: 1, Expr: "x"}, display.Display)
+	require.Equal(t, cmds.Undisplayed{IDs: []int{1}}, run[cmds.Undisplayed](t, ex, "undisplay"))
 
 	require.Equal(t, "pause", run[cmds.Stop](t, ex, "pause").Reason)
 	run[cmds.Backtrace](t, ex, "bt") // Now it has a stack to show.
@@ -102,15 +108,14 @@ func TestCancelledWaitLeavesTheSessionUsable(t *testing.T) {
 	require.Equal(t, cmds.Exited{ExitCode: 0}, run[cmds.Exited](t, ex, "continue"))
 }
 
-// The commands that wait for evaluation and for the error filters are not available
-// yet, and neither are the ones of launch mode when nothing launched the debuggee.
+// The commands that wait for the data breakpoints and for the error filters are not
+// available yet, and neither are the ones of launch mode when nothing launched the
+// debuggee.
 func TestCommandsThatAreNotAvailable(t *testing.T) {
 	d := startDebuggee(t, program)
 	ex, _ := d.stoppedAtEntry(t.Context())
 
-	for _, line := range []string{
-		"print 1", "set x = 1", "whatis x", "display x", "undisplay", "watch x", "catch", "catch throw on",
-	} {
+	for _, line := range []string{"watch x", "catch", "catch throw on"} {
 		require.ErrorIs(t, fail(t, ex, line), cmds.ErrNotAvailableYet, line)
 	}
 	for _, line := range []string{"restart", "signal int", "stdin hello"} {

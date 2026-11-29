@@ -1,0 +1,42 @@
+# print (spec 15, 10.2, 11): the value of an expression in the selected frame, as the
+# debuggee renders it, and below it the tree of its parts, one level deep unless -d says
+# otherwise. -x writes the integers in hexadecimal (not the numbers in the names of the
+# parts). -r writes the whole text of a string, as it is. A failure is the text of the
+# error, and the commands with the - in front go on after it.
+break prog.b3:18
+continue
+# A scalar, and an expression.
+print n
+print n * 2 + 1
+print neg
+# Hexadecimal.
+print -x n
+print -x neg
+print -x xs
+# A string is quoted and cut at 200 characters, and -r gives the text as it is.
+print s
+print -r s
+print long
+print -r long
+print -r lines
+print -r n
+# A collection: its summary, then its parts, a level of them; -d 0 is the summary alone,
+# and -d N goes N levels down.
+print xs
+print -d 0 xs
+print -d 2 xs
+print cfg
+print -d 3 cfg
+print cfg.tags
+print xs[3]
+# A closure has its captures for parts.
+print lam
+# What cannot be evaluated: a name that is not there, text that does not parse, an error
+# of the program, and a call that returns nothing.
+-print nosuch
+-print n +
+-print n / 0
+-print xs[9]
+-print nothing()
+# The same error from inside the program is the program's, and is not the expression's.
+-print bad()

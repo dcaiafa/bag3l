@@ -1,0 +1,68 @@
+Entry, main () at prog.b3:10
+10	  var n = 255
+Breakpoint 1 at prog.b3:18 (main)
+Breakpoint 1, main () at prog.b3:18
+18	  print(n)
+255
+511
+-26
+0xff
+-0x1a
+list(4) [0x1, 0x2, 0x3, list(2)]
+  [0] = 0x1
+  [1] = 0x2
+  [2] = 0x3
+  [3] = list(2) [0x4, 0x5]
+"tab\there"
+tab    here
+"01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"… (210 chars)
+012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+one
+two
+255
+list(4) [1, 2, 3, list(2)]
+  [0] = 1
+  [1] = 2
+  [2] = 3
+  [3] = list(2) [4, 5]
+list(4) [1, 2, 3, list(2)]
+list(4) [1, 2, 3, list(2)]
+  [0] = 1
+  [1] = 2
+  [2] = 3
+  [3] = list(2) [4, 5]
+    [0] = 4
+    [1] = 5
+map(3) {name: "bob", tags: list(2), opts: map(2)}
+  name = "bob"
+  tags = list(2) ["a", "b"]
+  opts = map(2) {x: 1, y: list(2)}
+map(3) {name: "bob", tags: list(2), opts: map(2)}
+  name = "bob"
+  tags = list(2) ["a", "b"]
+    [0] = "a"
+    [1] = "b"
+  opts = map(2) {x: 1, y: list(2)}
+    x = 1
+    y = list(2) [1, 2]
+      [0] = 1
+      [1] = 2
+list(2) ["a", "b"]
+  [0] = "a"
+  [1] = "b"
+list(2) [4, 5]
+  [0] = 4
+  [1] = 5
+func <lambda> (prog.b3:17)
+  n = 255
+Error: script.cmds:36: print: compile error: 1:1: Symbol "nosuch" not found.
+Error: script.cmds:37: print: compile error: 1:4: unexpected EOF
+Error: script.cmds:38: print: divide by zero
+ <eval>:1  $eval
+Error: script.cmds:39: print: cannot index value with key "9"
+ <eval>:1  $eval
+Error: script.cmds:40: print: the expression has no value: it calls a function that returned nothing (the call was made)
+Error: script.cmds:42: print: function was expected to return at least 1 values, but returned only 0
+ prog.b3:1  nothing
+ prog.b3:5  bad
+ <eval>:1  $eval

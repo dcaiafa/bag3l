@@ -30,8 +30,11 @@
 //     the line of the source, "N", a tab and the text, or in IL mode the instruction, as
 //     "FUNCTION+IP", a tab and its text. The reasons are Breakpoint N, Watchpoint N,
 //     Step, Entry, Paused and Error. finish adds the values of $ret. The arguments in the
-//     line are those of the function, as args gives them. The expressions of display are
-//     to follow (T5.4).
+//     line are those of the function, as args gives them. The expressions of display follow
+//     the notice of the stop, one on each line as "1: n = 3", and as "2: x = <error: ...>"
+//     for one that fails. Every stop that is shown has them, a command's own as well: the
+//     executor evaluates them in the frame that the stop selected (cmds.Executor.Displays),
+//     and a program that has run again, or ended, by then has no display to show.
 //   - A command's own stop is shown once, as its answer, and so is the exit. The stops that
 //     no command asked for are shown as they happen, and so is the output of the debuggee,
 //     while a command runs and while the prompt waits: the text starts a line of its own,
@@ -55,6 +58,12 @@
 //     and the answer. A script is taken as agreeing too.
 //   - An empty line repeats the last stepping command or list; the repeat of list goes on
 //     where it ended (spec 15).
+//   - print writes the summary of the value on a line, and below it its parts, indented by
+//     two spaces for each level, "name = summary" with the names aligned, as deep as the
+//     answer has them; a value with more parts than the answer holds ends its list with
+//     "(N more not shown)". A string asked for raw is its text as it is. set writes
+//     "lvalue = value", whatis the type, display the new expression as a stop shows it
+//     (or "Display N: expr" if the program is not stopped), and undisplay "Deleted display N".
 //   - Columns are aligned, in the style of the example: backtrace, breakpoints, coroutines and
 //     the listings of info. The lines of list and disassemble are marked B where a breakpoint
 //     is and > where the selected frame is.
@@ -90,6 +99,8 @@
 // one object for each line, which it takes to complete it; a line that has no end when
 // something else is written is made into an object without one. A new result type needs no
 // code: it is marshaled, unless its fields are named "type", "command" or "kind", which
-// the object has already (Help.Command is "topic"); the harness in tests/debugger requires
-// that no member is there twice.
+// the object has already (Help.Command is "topic", and the type of a value is "typeName" in
+// the answer of whatis); the harness in tests/debugger requires that no member is there
+// twice. The display expressions of a stop are the member "displays" of its object, a list of
+// the cmds.Display of the stop, where spec 17.1 has no object for them.
 package linemode
