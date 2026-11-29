@@ -633,7 +633,7 @@ All-stop model: one stop stops every coroutine; `continue` resumes all.
 | continue | breakpoint, watchpoint, error stop, pause, exit |
 | step into (statement / line) | next statement start in the stepping coroutine, at any depth |
 | step over (statement / line) | next statement start in the stepping coroutine at depth ≤ the starting depth |
-| step out | the stepping coroutine's depth drops below the starting depth; stops at the instruction after the call |
+| step out | the stepping coroutine is back in a frame that was below the stepping frame when the step began; stops at the instruction after the call |
 | step instruction (into) | after one instruction; enters calls |
 | step instruction (over) | next instruction at depth ≤ the starting depth |
 | pause | before the next instruction of whichever coroutine runs next, or immediately if none is running |
@@ -688,10 +688,15 @@ documentation is the full reference):
   the starting depth, as the next calls of the callback that the step began in, which
   a native function makes. A step over never reaches a deeper frame.
 - Step out takes no granularity, and stops at the first instruction the coroutine
-  runs at a lower depth. When the stepping frame was called by a native function (a
-  callback of `map`), that is after the native function has returned: the callback
-  being called again does not stop it. A step out of `main` stops in the program's
-  own function, which has no source.
+  runs in a frame that was below the stepping frame when the step began: the nearest
+  frame of Bag3l code under it (the native functions between have no instructions),
+  or one under that. A frame that a native function makes afterwards does not stop
+  it, at any depth: the callback being called again, the lambda of the next stage of
+  a pipeline. So when the stepping frame was called by a native function (a callback
+  of `map`), the stop is in the Bag3l frame that called the native function, after it
+  has returned, whatever else the natives call meanwhile. A step out of `main` stops
+  in the program's own function, which has no source. Frames are told apart by their
+  depth, function, generator and the base of their slots: the VM gives a frame no id.
 - A step never stops in code the program index does not know (a closure that an
   evaluation made and that outlived it: spec 21), at any granularity.
 - `$ret` is a list of the values of the callee's `return` statement, all of them

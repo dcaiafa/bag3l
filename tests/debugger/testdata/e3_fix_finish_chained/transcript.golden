@@ -1,0 +1,13 @@
+Entry, main () at prog.b3:6
+6	  var xs = [1, 2, 3]
+Breakpoint 1 at prog.b3:2 (double)
+Breakpoint 1, double (x=1) at prog.b3:2
+2	  return x * 2
+Deleted breakpoint 1
+Step, main () at prog.b3:7
+7	  var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into
+#0  main       prog.b3:7
+#1  <program>
+xs = list(3) [1, 2, 3]
+out|[4 6]
+Program exited with code 0

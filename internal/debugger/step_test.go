@@ -211,6 +211,49 @@ func main() {
 	})
 }
 
+// A step out ends only in a frame that was below the stepping frame when it began. The
+// lambda of the next stage of a pipeline is called by another native function, at a lower
+// depth than the callback that the step leaves, and is a frame that was not there: it does
+// not end the step. The stop is in the caller, main, after the whole pipeline, as it is
+// with one native function, and has no $ret. A breakpoint still ends the step.
+func TestStepOutThroughChainedNativeFunctions(t *testing.T) {
+	src := `
+func double(x) {
+	return x * 2
+}
+
+func main() {
+	var xs = [1, 2, 3]
+	var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into
+	print(ys)
+}
+`
+	const pipeline = "var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into"
+
+	t.Run("the caller", func(t *testing.T) {
+		s := stepStopAt(t, src, "return x * 2")
+		require.Equal(t, stepAt{Name: "main", Text: pipeline, Depth: 2, Mid: true}, stepOut(t, s, src))
+		require.NotContains(t, varsNames(stepLocals(t, s.Engine(), 1)), "$ret")
+		require.Empty(t, s.Output(), "the pipeline ran, and the print after it did not")
+
+		bpContinue(t, s)
+		require.NoError(t, s.WaitExit())
+		require.Equal(t, "[4 6]\n", s.Output())
+	})
+
+	t.Run("a breakpoint", func(t *testing.T) {
+		s := bpStart(t, src)
+		bp := bpSetAt(t, s.Engine(), src, "return x * 2")
+		bpRun(t, s)
+		bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID)
+
+		require.NoError(t, s.Engine().StepOut(1, debugger.GranularityStatement))
+		dbgtest.Expect[debugger.Continued](s)
+		bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID) // The next element.
+		require.Equal(t, "2", varsValues(stepLocals(t, s.Engine(), 1))["x"], "the second call of double")
+	})
+}
+
 // A step into at line granularity stops at a statement start in a deeper frame whatever
 // its line, as the table of spec 8 says ("at any depth"): the lambda of a pipeline stage
 // that is written on the line of the pipeline is entered, where the line rule would pass

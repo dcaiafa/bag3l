@@ -1,0 +1,14 @@
+# E3 F2, as the user decided it (spec 8): a step out ends only in a frame that was below the
+# stepping frame when the step began. double is called by the iterator of map, which the
+# iterator of filter calls, and list.into calls that: the lambda of filter is called by
+# another native function afterwards, a frame that was not there, and does not end the step.
+# The stop is in main, after the whole pipeline, where it is with one native function
+# (e3_callback), and has no $ret.
+break double
+continue
+delete 1
+finish
+bt
+locals
+# The pipeline ran to its end: the program goes on to print its result.
+continue

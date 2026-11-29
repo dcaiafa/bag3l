@@ -49,6 +49,32 @@ type stepState struct {
 	// read when the coroutine is before the OpRet that returns them, and nil
 	// otherwise: see step_ret.go.
 	Ret []vm.Value
+
+	// Caller is where a step out ends: see stepCaller.
+	Caller stepCaller
+}
+
+// stepCaller is the frame that a step out ends in: the frame of Bag3l code nearest
+// below the one that it steps out of. It is on the stack when the step begins, and runs
+// again only when the frames above it have returned: the ones between it and the
+// stepping frame belong to native functions, which have no instructions. A frame of
+// Bag3l code that is above it and below the stepping frame is one that a native function
+// made after the step began (the lambda of the next stage of a pipeline): it was not
+// there, and does not end the step.
+type stepCaller struct {
+	// Depth is the caller's depth: the number of frames of the call stack up to and
+	// including it. It is 0 if the stepping frame has no frame of Bag3l code below it,
+	// and then no instruction ends the step, which ends when the coroutine exits.
+	Depth int
+
+	// Fn, Iter and BP say which frame it is: the function it runs, the generator whose
+	// body it is, and where its slots begin on the operand stack. They do not change
+	// while the frame is on the stack, and another activation at its depth has not got
+	// them all unless it is the same call again. Fn is nil if they could not be read,
+	// and the frame at the caller's depth is taken to be it.
+	Fn   *vm.Fn
+	Iter *vm.ILIterator
+	BP   int
 }
 
 // stepper is what the engine keeps for stepping. Build it as a zero value.
@@ -80,7 +106,8 @@ func (s *stepper) Active() bool {
 //   - over, statement or line: a statement start at depth <= the starting depth;
 //   - into, instruction: any instruction, at any depth;
 //   - over, instruction: any instruction at depth <= the starting depth;
-//   - out: any instruction at depth < the starting depth (see stepOutDueLocked).
+//   - out: any instruction in a frame that was below the stepping frame when the step
+//     began (see stepOutDueLocked).
 //
 // Line granularity adds, for the statement starts at the starting depth, that they are
 // on another line than the one the step began on. One in a deeper frame stops a step
@@ -140,9 +167,12 @@ func (e *Engine) stepDueLocked(m *vm.VM, fn *vm.Fn, ip int) bool {
 
 // stepOutDueLocked is stepDueLocked for a step out of the coroutine co, which is at
 // the given depth before the instruction at ip of fn. The step is due at the first
-// instruction at a depth below the starting depth, which is the instruction after
-// the call when the caller is Bag3l code. It also reads the values the frame returns,
-// for $ret.
+// instruction that the coroutine runs in a frame that was below the stepping frame when
+// the step began (stepCaller): the instruction after the call when the caller is Bag3l
+// code, or where the error that left the frame is caught. A frame that a native function
+// made after the step began is not one of those, whatever its depth: a callback that
+// the native calls again, the lambda of the next stage of a pipeline. It also reads the
+// values the frame returns, for $ret.
 //
 // The coroutine is in the frame it steps out of at the starting depth, and in the
 // functions that frame calls, and the closures it defers, at greater depths. So at the
@@ -154,7 +184,14 @@ func (e *Engine) stepDueLocked(m *vm.VM, fn *vm.Fn, ip int) bool {
 // again. The step has $ret if the frame returned to its caller: the
 // stop is at depth - 1 and right after a call. Otherwise the frame left by an error,
 // and the stop is where it is caught, or the caller is a native function, and the stop
-// is in a frame further down once that returns.
+// is in the frame of Bag3l code that called that, once that returns.
+//
+// The frames below the stepping one are the stack as it was, so the ones that can run
+// are those of the caller, at its depth, and under it. Between the caller's depth and
+// the starting one there were native frames, and only frames made since can run there.
+// At the caller's depth the frame is taken for the caller only if it is the same
+// activation: another one is a frame made after a native function swallowed the error
+// that had unwound the caller.
 func (e *Engine) stepOutDueLocked(co vm.DebugCoroutine, fn *vm.Fn, ip, depth int) bool {
 	s := &e.step.Cur
 	switch {
@@ -167,6 +204,12 @@ func (e *Engine) stepOutDueLocked(co vm.DebugCoroutine, fn *vm.Fn, ip, depth int
 			s.Ret = returnedValues(co)
 		}
 		return false
+
+	case depth > s.Caller.Depth:
+		return false
+
+	case depth == s.Caller.Depth && !e.atStepCaller(co, fn):
+		return false
 	}
 
 	_, known := e.index.LocationOf(fn, ip)
@@ -177,6 +220,28 @@ func (e *Engine) stepOutDueLocked(co vm.DebugCoroutine, fn *vm.Fn, ip, depth int
 		e.step.Reported = newStepReport(s.CoID, s.Ret)
 	}
 	return true
+}
+
+// atStepCaller reports whether the frame of Bag3l code that is about to run an
+// instruction of fn, at the depth of the step's caller, is the caller: it runs the
+// function, is the body of the generator, and has the slots that the caller had.
+func (e *Engine) atStepCaller(co vm.DebugCoroutine, fn *vm.Fn) bool {
+	c := &e.step.Cur.Caller
+	if c.Fn == nil {
+		return true
+	}
+	if fn != c.Fn {
+		return false
+	}
+	df, err := co.Frame(0)
+	if err != nil {
+		return true
+	}
+	info, err := df.Info()
+	if err != nil {
+		return true
+	}
+	return info.Iter == c.Iter && info.BP == c.BP
 }
 
 // stepExitedLocked ends the step of the coroutine that has exited, if there is one:
