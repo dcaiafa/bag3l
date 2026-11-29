@@ -382,6 +382,18 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   characters, also in the `clipboard` context, so `print -r` reads the
   full text through the children of the value (the "full text" field,
   spec 10.2). `completions` needs a stop and a `Session.Query`.
+- **From T5.4b, for T5.4c and T7.** New in `cmds`: results `Printed`
+  (kind `value`, a tree of `ValueNode`), `Assigned`, `TypeOf`,
+  `DisplayAdded`, `Undisplayed`, the type `Display`;
+  `Executor.Displays(ctx) ([]Display, error)` gives the display
+  expressions at a stop (a failing one has `Error` set), and the front
+  end shows them after every stop it shows (`linemode/notify.go`);
+  `DefaultPrintDepth`, `PrintChildLimit`, `ErrNoSuchDisplay`. Text
+  rendering is in `linemode/eval_render.go`; the JSON shapes are in
+  `tests/debugger/testdata/eval_json`. Ctrl-C during an evaluation: the
+  executor sends `pause`, waits up to 5 s for the evaluation to end and
+  returns `context.Canceled`. `globals PKG` for another package is
+  still `ErrNotAvailableYet`; `watch` and `catch` too (phase 6).
 - **From T5.4a, open.** The handle table gains an entry for every
   `evaluate` that gives a fresh collection, with no cap until the next
   resume. Compiling a 64 KiB chain of `.name` steps takes 1 to 2.5 s
@@ -1381,7 +1393,7 @@ event channel/callback. All engine tests compile snippets with
     the typed methods on `client.Conn`. `terminate` must not wait behind
     a long evaluation. Tests: DAP session tests per handler; completion
     of locals, map members after `.`, package symbols.
-  - [ ] **T5.4b — Commands.** `print` (`-d`, `-x`, `-r`, multi-line
+  - [x] **T5.4b — Commands.** `print` (`-d`, `-x`, `-r`, multi-line
     pretty-printing), `set`, `whatis`, `display` / `undisplay` in `cmds`
     and both renderers of `linemode`; watches evaluated at each stop.
     Tests: transcript tests for the commands; `print path` restored in
