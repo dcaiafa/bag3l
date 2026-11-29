@@ -49,6 +49,7 @@ type Session struct {
 	coroutines []client.Coroutine
 	selection  client.Selection
 	stack      client.Stack
+	stackTotal int // Stack().Total, if it is more than the frames that SetStack gave: see SetStackTotal.
 	sources    []dap.Source
 	texts      map[string]string // The text of the sources, by path.
 	bps        []client.Breakpoint
@@ -97,12 +98,20 @@ func NewSession() *Session {
 // real session makes when it has fetched what the stop shows.
 
 // Stop puts the program in a stop. The coroutine is that of info (1 if it has none), and the frame
-// is the first of the stack that is not a native one.
+// is the first of the stack that is not a native one. Each breakpoint of the list that info names, by
+// its id (StopInfo.Breakpoints), has one more hit, as the real session counts the stops that name a
+// breakpoint (client.Breakpoint.Hits), and no notification tells that the list changed: a front end
+// reads the hits when it reads the stop.
 func (s *Session) Stop(info client.StopInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if info.CoroutineID == 0 {
 		info.CoroutineID = 1
+	}
+	for i := range s.bps {
+		if slices.Contains(info.Breakpoints, s.bps[i].ID) {
+			s.bps[i].Hits++
+		}
 	}
 	s.gen++
 	s.state = client.RunState{Kind: client.StateStopped, Stop: info}
@@ -140,7 +149,7 @@ func (s *Session) Disconnect(err error) {
 func (s *Session) leaveStop(st client.RunState) {
 	s.gen++
 	s.state = st
-	s.selection, s.stack = client.Selection{}, client.Stack{}
+	s.selection, s.stack, s.stackTotal = client.Selection{}, client.Stack{}, 0
 	s.emit(client.StateChanged{State: st})
 }
 
@@ -187,6 +196,15 @@ func (s *Session) SetStack(frames ...dap.StackFrame) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stack = client.Stack{Coroutine: s.selection.Coroutine, Frames: slices.Clone(frames), Total: len(frames)}
+}
+
+// SetStackTotal says that the stack of the stop has total frames, which is Stack().Total, when that is
+// more than the frames that SetStack gave: the real session fetches the first of them, and the front end
+// says how many it has not got. It is the stop's, as the frames are, and ends when the program runs.
+func (s *Session) SetStackTotal(total int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stackTotal = total
 }
 
 // SetCoroutines sets the list of coroutines.
@@ -376,6 +394,7 @@ func (s *Session) Stack() client.Stack {
 	defer s.mu.Unlock()
 	st := s.stack
 	st.Frames = slices.Clone(st.Frames)
+	st.Total = max(st.Total, s.stackTotal)
 	return st
 }
 
@@ -530,6 +549,22 @@ func (s *Session) AddInstructionBreakpoint(ctx context.Context, address string) 
 func (s *Session) AddDataBreakpoint(ctx context.Context, req client.DataBreakpointRequest) (client.Breakpoint, error) {
 	b := client.Breakpoint{Kind: client.DataBreakpoint, Expr: req.Expr, Description: req.Description}
 	return s.add(ctx, "AddDataBreakpoint", b, req)
+}
+
+// Unbind makes the breakpoint one that the debuggee could not bind, as the real session lists such a
+// breakpoint: not verified, with the message that the debuggee gave, and bound nowhere. It tells that
+// the list changed. The fake binds every breakpoint that it is given, where it was asked for it, and
+// this is how a test makes one that is not.
+func (s *Session) Unbind(id int, message string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.bps, func(b client.Breakpoint) bool { return b.ID == id })
+	if i < 0 {
+		return fmt.Errorf("%w: %d", client.ErrNoSuchBreakpoint, id)
+	}
+	s.bps[i].Verified, s.bps[i].Message, s.bps[i].Bound = false, message, client.Location{}
+	s.emit(client.BreakpointsChanged{})
+	return nil
 }
 
 // change applies f to the breakpoints with the ids, and tells that the list changed.

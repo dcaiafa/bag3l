@@ -38,12 +38,18 @@
 // A Session is the session of a program that has not started. A test moves it: Stop, Run, Exit and
 // Disconnect change the run state and make the notifications that the real session makes, and the
 // harness delivers them (call Harness.Settle after them); SetStack, SetCoroutines and SetSource give
-// it the data of a stop; SetMode changes the mode, as the key does. What the application calls is
-// recorded (Calls, CallsOf), so a test says that a key made the right call with the right
-// arguments. The calls that need a stop fail without one, as the real ones do (*client.StateError),
-// and Fail makes a method return an error. Query runs its function with the connection that
-// SetConn gave, nil by default: a test that needs the requests of the debuggee makes its own
-// client.Conn over an in-memory transport.
+// it the data of a stop (SetStackTotal says that the stack has more frames than it was given);
+// SetMode changes the mode, as the key does. What the application calls is recorded (Calls,
+// CallsOf), so a test says that a key made the right call with the right arguments. The calls that
+// need a stop fail without one, as the real ones do (*client.StateError), and Fail makes a method
+// return an error. Query runs its function with the connection that SetConn gave, nil by default: a
+// test that needs the requests of the debuggee makes its own client.Conn over an in-memory transport.
+//
+// The breakpoints that the application adds are bound where it asked for them, and each is a hit
+// for a Stop that names its id (StopInfo.Breakpoints), as the real session counts them; Unbind
+// makes one that the debuggee could not bind. A test that needs more than that of the list (a
+// breakpoint that was moved to another line, an entry that the real session would not make) wraps
+// the Session and gives its own Breakpoints.
 //
 // Gate holds the calls of a method until it is opened, which is how a test keeps a request in
 // flight: a pane asks for what it shows with Env.Async, the call waits at the gate, the test makes
