@@ -633,6 +633,27 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   attached read loop, and the decisions in spec 5 "Details fixed by the
   implementation". It was merged on the strength of its tests and report,
   without a line-by-line review.
+- **From T6.3.** Handle kind `hkGenerator` (`gen_values.go`); spec 12.2,
+  "Details fixed by the implementation", has the decisions.
+  `ErrGeneratorChanged` is the error of a write through a stale handle
+  (the DAP server passes it on as any `setVariable` failure).
+  `handleEntry.Gen` carries the generator to every handle reached from
+  its locals. `buildFrameVars(pseudo, df, info)` is `frameVarSets`
+  without the engine. `suspendedFrame(it)` gives a suspended generator's
+  frame at the yield's ip (the saved ip is one past it, outside a loop
+  body's block: `evalTargetOfGenerator` had that bug).
+  `EvaluateInGeneratorForTest` stays (T5.3's tests read a value that
+  `SetChildExpr` cannot return). **For T6.2a:** a local of a suspended
+  generator is not a watch target the spec lists; refuse it.
+- **From T6.4.** Spec 9.2, "Details fixed by the implementation", has the
+  decisions. The breakpoint table owns the native-call hook
+  (`nativeSites` in `nativebp.go`, `newBreakpointTable(setNativeHook)`);
+  `Engine.onNativeCall` stops through `stopHere` like `OnBreak`.
+  `Engine.NativeCallsForTest()` counts hook calls. A verified breakpoint
+  can now have no `Sites`: `dapserver` `breakpointOf` leaves
+  `instructionReference` out for it. End-to-end case
+  `tests/debugger/testdata/nativebp`. Open: `bt` in a native called by a
+  native shows the N1 Go-symbol names.
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1481,7 +1502,7 @@ loop:
   watchpoint; lifted variable watched after its frame returned; deleted map
   entry; disabled watchpoint costs no per-instruction hook (trap bit clear).
 
-### - [ ] T6.3 — Generator inspection
+### - [x] T6.3 — Generator inspection
 
 - **Deps:** T2.5, T5.3. **Parallel:** T6.1, T6.4.
 - **Spec:** 12.2, 10.2 (iterator row).
@@ -1493,7 +1514,7 @@ loop:
   closed generators; modifying a suspended generator's local changes its
   next yield.
 
-### - [ ] T6.4 — Native function breakpoints
+### - [x] T6.4 — Native function breakpoints
 
 - **Deps:** T2.3, T1.6. **Parallel:** T6.1, T6.3.
 - **Spec:** 9.2 (native functions).
