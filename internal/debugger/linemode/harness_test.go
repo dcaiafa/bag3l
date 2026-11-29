@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -172,6 +173,53 @@ type consoleOptions struct {
 	// terminalInput makes the front end take what is typed for a person's: it asks for
 	// consent, where it takes it as given otherwise.
 	terminalInput bool
+
+	// gate, if there is one, can hold what the console writes to the debuggee: a request
+	// of a command that the test sends is then on its way, and has not been heard.
+	gate *writeGate
+}
+
+// writeGate holds the writes of a connection from the time the test arms it, which makes
+// a request wait half way: the session has sent it, and the debuggee has not got it.
+type writeGate struct {
+	armed   atomic.Bool
+	reached chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newWriteGate() *writeGate {
+	return &writeGate{reached: make(chan struct{}), release: make(chan struct{})}
+}
+
+// Arm makes the gate hold the writes from now on.
+func (g *writeGate) Arm() { g.armed.Store(true) }
+
+// WaitReached waits until a write is held.
+func (g *writeGate) WaitReached(t *testing.T) {
+	t.Helper()
+	select {
+	case <-g.reached:
+	case <-time.After(waitTimeout):
+		t.Fatalf("no write was held within %v", waitTimeout)
+	}
+}
+
+// Release lets the writes that are held, and the ones that follow, go.
+func (g *writeGate) Release() { close(g.release) }
+
+// gatedConn is a connection whose writes a gate can hold.
+type gatedConn struct {
+	net.Conn
+	gate *writeGate
+}
+
+func (c *gatedConn) Write(b []byte) (int, error) {
+	if c.gate.armed.Load() {
+		c.gate.once.Do(func() { close(c.gate.reached) })
+		<-c.gate.release
+	}
+	return c.Conn.Write(b)
 }
 
 // console is a front end that a test types to: the commands are lines of its input, and
@@ -204,7 +252,13 @@ func startConsole(t *testing.T, d *debuggee, opts consoleOptions) *console {
 		Token:         testToken,
 		StopOnEntry:   opts.stopOnEntry,
 		ForwardOutput: opts.forwardOutput,
-		Dial:          func(context.Context) (net.Conn, error) { return d.ln.Dial(), nil },
+		Dial: func(context.Context) (net.Conn, error) {
+			nc := d.ln.Dial()
+			if opts.gate != nil {
+				return &gatedConn{Conn: nc, gate: opts.gate}, nil
+			}
+			return nc, nil
+		},
 	})
 	require.NoError(t, err)
 	sess, err := client.NewSession(ctx, client.SessionConfig{Conn: conn})
@@ -299,6 +353,12 @@ func (c *console) endInput() { require.NoError(c.t, c.in.Close()) }
 
 // interrupt types Ctrl-C.
 func (c *console) interrupt() { c.interrupts <- os.Interrupt }
+
+// awaitInterruptTaken waits until the front end has taken the Ctrl-C that was typed.
+func (c *console) awaitInterruptTaken() {
+	c.t.Helper()
+	require.Eventually(c.t, func() bool { return len(c.interrupts) == 0 }, waitTimeout, time.Millisecond)
+}
 
 // finish waits for the front end to end, which it does after a quit, or the end of the
 // input if the test closes it.
