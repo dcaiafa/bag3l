@@ -19,6 +19,7 @@ Execution
   stepi [N]                 si    Step one instruction into calls.
   pause                           Stop the program.
   restart                   r     Launch mode: restart the program.
+  reconnect                       Attach mode: connect to the debuggee again.
   signal SIG                      Launch mode: send a signal.
   kill                            Terminate the debuggee.
   detach                          Disconnect, leave the debuggee running.

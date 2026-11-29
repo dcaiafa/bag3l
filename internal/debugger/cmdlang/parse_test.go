@@ -60,6 +60,7 @@ var parseCases = []struct {
 	{"pause", "pause", cmdlang.NoArgs{}},
 	{"restart", "restart", cmdlang.NoArgs{}},
 	{"r", "restart", cmdlang.NoArgs{}},
+	{"reconnect", "reconnect", cmdlang.NoArgs{}},
 	{"signal SIGINT", "signal", cmdlang.SignalArgs{Signal: "SIGINT"}},
 	{"signal int", "signal", cmdlang.SignalArgs{Signal: "SIGINT"}},
 	{"signal TERM", "signal", cmdlang.SignalArgs{Signal: "SIGTERM"}},

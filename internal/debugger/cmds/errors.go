@@ -26,6 +26,10 @@ var (
 	// no Launch.
 	ErrLaunchOnly = errors.New("only available in launch mode")
 
+	// ErrAttachOnly is wrapped by the error of a command that only works when the
+	// debugger attached to the debuggee (reconnect), when the executor has no Reconnect.
+	ErrAttachOnly = errors.New("only available in attach mode")
+
 	// ErrTUIOnly is wrapped by the error of a command that is about what the TUI shows
 	// (layout, focus): line mode, which has nothing to lay out or to focus, gets it
 	// from the executor, and the TUI does these itself.
@@ -43,7 +47,7 @@ var (
 // client.ErrNotStarted, client.ErrExited, client.ErrConnectionLost and
 // client.ErrClosed when there is no connection, client.ErrNoSuchFrame,
 // client.ErrNoSuchCoroutine, client.ErrNoSuchBreakpoint), ErrNoSuchDisplay,
-// ErrNotAvailableYet, ErrNotWatchable (watch), ErrLaunchOnly, ErrTUIOnly, and
+// ErrNotAvailableYet, ErrNotWatchable (watch), ErrLaunchOnly, ErrAttachOnly, ErrTUIOnly, and
 // context.Canceled or context.DeadlineExceeded when the context of the command ended: a
 // wait that was cancelled is no failure of the session, which is as it was and can be used
 // at once. The commands that evaluate an expression (print, set, whatis, display, and

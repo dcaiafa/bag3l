@@ -157,6 +157,22 @@ Available only when the debugger launched the program (bag3l debug).
 
 ------------------------------------------------------------------------
 
+usage: reconnect
+
+Attach mode: connect to the debuggee again.
+
+Connects to the debuggee again, with the address and the token of the
+first connection, after that was lost or ended. The debuggee keeps what
+it had when a connection is lost, so a program that was stopped is still
+stopped; the breakpoints of the client are sent to it again.
+
+Examples:
+  reconnect
+
+Available only when the debugger attached to the program (bag3l attach).
+
+------------------------------------------------------------------------
+
 usage: signal SIG
 
 Launch mode: send a signal.

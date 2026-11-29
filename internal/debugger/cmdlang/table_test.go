@@ -24,7 +24,7 @@ var spec15Commands = []struct {
 }{
 	{cmdlang.CategoryExecution, []string{
 		"continue", "next", "step", "finish", "nexts", "steps", "nexti", "stepi",
-		"pause", "restart", "signal", "kill", "detach", "quit"}},
+		"pause", "restart", "reconnect", "signal", "kill", "detach", "quit"}},
 	{cmdlang.CategoryBreakpoints, []string{
 		"break", "watch", "catch", "breakpoints", "delete", "enable", "disable", "clear"}},
 	{cmdlang.CategoryStack, []string{
@@ -109,10 +109,13 @@ func TestExamplesParse(t *testing.T) {
 }
 
 func TestCommandFlags(t *testing.T) {
-	launchOnly, tuiOnly, repeatable := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	launchOnly, attachOnly, tuiOnly, repeatable := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, spec := range cmdlang.Commands() {
 		if spec.LaunchOnly {
 			launchOnly[spec.Name] = true
+		}
+		if spec.AttachOnly {
+			attachOnly[spec.Name] = true
 		}
 		if spec.TUIOnly {
 			tuiOnly[spec.Name] = true
@@ -122,6 +125,7 @@ func TestCommandFlags(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]bool{"restart": true, "signal": true, "stdin": true}, launchOnly)
+	assert.Equal(t, map[string]bool{"reconnect": true}, attachOnly)
 	assert.Equal(t, map[string]bool{"layout": true, "focus": true}, tuiOnly)
 	assert.Equal(t, map[string]bool{
 		"next": true, "step": true, "nexts": true, "steps": true,

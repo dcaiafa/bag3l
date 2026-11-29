@@ -111,7 +111,8 @@
 //   - The commands an empty line repeats (CommandSpec.Repeatable) are next,
 //     step, nexts, steps, nexti, stepi, finish, which is step out, and list;
 //     continue is not one of them. The commands for launch mode only are
-//     restart, signal and stdin; for the TUI only, layout and focus.
+//     restart, signal and stdin; for attach mode only, reconnect; for the TUI
+//     only, layout and focus.
 //   - undisplay without a number means all displays, as delete without ids
 //     means all breakpoints.
 //   - help resolves its argument like a command word while parsing, so
