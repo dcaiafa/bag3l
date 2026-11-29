@@ -645,6 +645,15 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   expression runs twice per stop (T7.7 settles it); the tree has no
   `SetCursor` and no stale marker of its own; an evaluation cancelled
   by the client keeps running in the debuggee.
+- **From T7.6, for T7.7 and E5.** The Disassembly pane is
+  `pane_disasm.go` and `disasm_*.go`: it asks the executor for
+  `disassemble *ADDR` (or a name, to browse) in one `Env.Async`, keeps
+  one listing, and asks nothing while hidden. `b` / `B` change only
+  instruction breakpoints at the cursor address. A browsed function, a
+  `GotoMsg` with an address and a console `disassemble` stay until the
+  next stop, selection change or `.`. Open: no key opens the browse
+  prompt; the pane handles the action `DisasmActionBrowse`
+  ("disasm.browse") and T7.7a binds it.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1969,7 +1978,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   stops, changed-value highlighting) and **T7.5b — Watch and IL Stack**
   (Deps: T7.5a; `pane_watch.go`, `pane_ilstack.go` on that tree).
 
-### - [ ] T7.6 — Disassembly pane and IL mode
+### - [x] T7.6 — Disassembly pane and IL mode
 
 - **Deps:** T7.1. **Parallel:** T7.2–T7.5.
 - **Spec:** 16.1 (IL mockup), 16.2 (Disassembly), 14 (mode).
@@ -1991,6 +2000,28 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   indicator and reconnect in attach mode; `NO_COLOR`.
 - **Tests:** `teatest` session against a real in-process debuggee: stop at
   entry, set a breakpoint with a key, continue, step, quit.
+- **Split (seventh session):**
+  - **T7.7a — Loose ends of the panes** (in `internal/debugger/tui`
+    only). What the pane tasks left open, each in the note of its task
+    under "Notes for the remaining tasks": the result of a resuming
+    command reaches the console, so `finish` shows `$ret` and `pause`
+    at a stop says so, still printing a stop once (T7.3a); `Env` gives
+    the prompt text and whether the debugger launched the program
+    (T7.3a, T7.3b); a program already stopped when the TUI starts is
+    written to the console (T7.3a); a script's commands that need
+    consent take it as agreed, as spec 17 says (T7.3a); the watchpoint
+    slowdown notice is said once, by the console (T7.5a); with the
+    Watch pane in the layout the console does not evaluate the
+    displays again at a stop (T7.5b); the Source pane tells the
+    executor the file it shows (`SetView`), so that `break N` and
+    `list` are about it (T7.2); a key for the Disassembly browse prompt
+    (T7.6); the console drops rows with `Scroller.DropHead` (T7.3b);
+    the fake session can make hit counts, unbound breakpoints and a
+    stack total (T7.4, T7.2, T7.6: their tests keep their wrappers);
+    `doc.go` describes the real panes. Tests: one for each behavior
+    changed.
+  - **T7.7b — Wiring** (Deps: T7.7a): the rest of T7.7 as written
+    above (the mouse is done in T7.1c).
 
 ### - [ ] E5 — TUI evaluation
 
