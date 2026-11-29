@@ -830,6 +830,24 @@ Three independent filters:
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
 
+Details fixed by the implementation (`internal/debugger/errbp*.go`):
+
+- An error that is not recoverable is for `runtime` alone; a recoverable
+  one that will be caught is for `throw` alone; one that will not be
+  caught is for `uncaught` and `throw`, and with both on the stop is
+  reported for `uncaught`.
+- The filters are engine state, all off until a client sets them. Setting
+  them replaces the whole set, works in every state, and applies to the
+  next error raised. A detach turns them off with the breakpoints.
+- `$error` is the error value as a `catch` block would get it: its summary
+  is the message and its children are `error` (the thrown value) and
+  `stack`. Whether it is recoverable is part of the stop's description,
+  not a child. It is read-only. It is listed in the Locals of the
+  innermost Bag3l frame of the stopped coroutine, and evaluable there and
+  in the native frames above it (the raise site of a native error).
+- No stop for: an error injected from outside, any error once the program
+  is being terminated, a rethrow of an error already reported.
+
 ### 9.5 Data breakpoints (watchpoints)
 
 Stop when a storage location's value changes.
