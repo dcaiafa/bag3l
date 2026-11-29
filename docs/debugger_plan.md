@@ -582,6 +582,20 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `Stack.Total` beyond the frames (the tests wrap it in `stackScript`);
   the Scroller draws the cursor row in reverse without the row's own
   attributes, so a dimmed native frame under the cursor is not dim.
+- **From T7.3a, for T7.7 and E5.** The Console pane takes its text
+  from `linemode/text.go` (`ResultText`, `StopText`, `FailureText`,
+  `RemovedText`, `DisconnectedText`), so line mode and the TUI print
+  the same. Stops are written from `client.Stopped` only, after their
+  lookups (5 s deadline), with later rows queued behind them. `source
+  FILE` runs each command through `Env.Exec`. Open, for T7.7 to
+  settle in the shell: the root passes a nil result for `Stop`, so
+  `finish` does not show `$ret`, and `pause` at a stop shows nothing;
+  `Env` does not expose `Config.Prompt` (the echo uses
+  `DefaultPrompt`); a script command that needs consent asks on the
+  status bar, where spec 17 takes it as agreed; a program already
+  stopped when the TUI attaches is not written to the console at the
+  first `ResyncMsg`; the console re-seats its window by hand when its
+  ring drops rows (use the scroller's head drop once T7.3b adds it).
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
