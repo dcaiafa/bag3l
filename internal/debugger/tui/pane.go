@@ -214,10 +214,10 @@ type PaneMouse struct {
 	Delta int
 }
 
-// MouseHandler is implemented by a pane that wants the mouse (spec 16.3): the placeholders do not,
-// and a pane that does not still gets the focus when it is clicked. The root model makes the hit
-// test, since it knows the layout, the tab that is in front in each slot and the zoom, so the
-// pane only gets what is on its content area, in the coordinates of the area, and reacts:
+// MouseHandler is implemented by a pane that wants the mouse (spec 16.3): a pane that does not still
+// gets the focus when it is clicked. The root model makes the hit test, since it knows the layout, the
+// tab that is in front in each slot and the zoom, so the pane only gets what is on its content area, in
+// the coordinates of the area, and reacts:
 //
 //   - A click is offered after the root has given the pane the focus (and has left the Command
 //     state, if the click is outside the console). It is what a pane makes of the cell that
@@ -242,9 +242,8 @@ type MouseHandler interface {
 // are in DefaultPanes, and Config.Panes replaces them.
 type PaneFactory func(env *Env) Pane
 
-// DefaultPanes returns the factories of the panes of the debugger, one for each PaneID. They are
-// the placeholders (pane_*.go), which a task replaces by writing the real pane in the same file,
-// under the same constructor name: nothing else has to change.
+// DefaultPanes returns the factories of the panes of the debugger, one for each PaneID: NewSourcePane
+// and the others of pane_*.go. Config.Panes replaces the factory of a pane.
 func DefaultPanes() map[PaneID]PaneFactory {
 	return map[PaneID]PaneFactory{
 		PaneSource:      func(env *Env) Pane { return NewSourcePane(env) },
