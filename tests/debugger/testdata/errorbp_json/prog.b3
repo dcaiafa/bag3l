@@ -1,0 +1,18 @@
+func check() {
+  try {
+    throw "bad value"
+  } catch e {
+    var msg = e.error
+  }
+}
+
+func divide(n) {
+  return 10 / n
+}
+
+func main() {
+  var d = 0
+  check()
+  check()
+  print(divide(d))
+}

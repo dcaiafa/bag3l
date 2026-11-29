@@ -9,12 +9,13 @@ import (
 
 // RegisterExecution registers the requests that run the program and look into it
 // (docs/debugger.md section 13.3), and what goes with them: the breakpoints
-// (setBreakpoints, setFunctionBreakpoints, setInstructionBreakpoints), the coroutines
-// (threads), the stack and the variables (stackTrace, scopes, variables, setVariable),
-// the evaluation of expressions (evaluate, setExpression, completions: the files eval*.go)
-// and the execution (continue, next, stepIn, stepOut, pause). Each request is a thin
-// map of one engine operation onto DAP, in the files of this group, whose comments
-// have the rules of each.
+// (setBreakpoints, setFunctionBreakpoints, setInstructionBreakpoints), the error filters
+// and what a stop at an error tells (setExceptionBreakpoints, exceptionInfo), the
+// coroutines (threads), the stack and the variables (stackTrace, scopes, variables,
+// setVariable), the evaluation of expressions (evaluate, setExpression, completions: the
+// files eval*.go) and the execution (continue, next, stepIn, stepOut, pause). Each request
+// is a thin map of one engine operation onto DAP, in the files of this group, whose
+// comments have the rules of each.
 //
 // The registration also has the group's part of the life of a client:
 //
@@ -38,8 +39,8 @@ import (
 //
 // Not here: the breakpoint event, which says that the binding of a breakpoint changed
 // or a watchpoint was removed (nothing binds late, and there are no watchpoints yet),
-// and the requests of the later tasks (the error and data breakpoints), which the
-// server answers with "unsupported request".
+// and the requests of the later tasks (the data breakpoints), which the server answers
+// with "unsupported request".
 //
 // It fails if a request it registers is registered already, or is one the server
 // handles itself.
@@ -90,6 +91,8 @@ func (g *execution) Register() error {
 		Register(s, "setBreakpoints", g.setBreakpoints),
 		Register(s, "setFunctionBreakpoints", g.setFunctionBreakpoints),
 		Register(s, "setInstructionBreakpoints", g.setInstructionBreakpoints),
+		Register(s, "setExceptionBreakpoints", g.setExceptionBreakpoints),
+		Register(s, "exceptionInfo", g.exceptionInfo),
 		Register(s, "threads", g.threads),
 		Register(s, "stackTrace", g.stackTrace),
 		Register(s, "scopes", g.scopes),

@@ -62,12 +62,19 @@ type Session struct {
 	watches    []Watch
 	nextWatch  int
 	subs       map[*Subscription]struct{}
+
+	// The error filters that are on (session_filters.go), and whether the debuggee of the
+	// connection has them as they are: they are sent as the breakpoints are, with s.bpMu
+	// held, and with the same rules for a connection that has ended.
+	filters     []ErrorFilter
+	filtersSent bool
 }
 
 // NewSession returns a session for the connection of cfg, and starts the goroutine
 // that takes its events. It asks the debuggee for its list of sources, which works in
 // any state, and nothing else: the program waits for Start, so that the breakpoints can
-// be set first. On an error the caller still owns the connection.
+// be set first. The error filters are the defaults of the built-in client (runtime and
+// uncaught on), which Start sends. On an error the caller still owns the connection.
 func NewSession(ctx context.Context, cfg SessionConfig) (*Session, error) {
 	if cfg.Conn == nil {
 		return nil, errors.New("client: a session needs a connection")
@@ -91,6 +98,7 @@ func NewSession(ctx context.Context, cfg SessionConfig) (*Session, error) {
 		nextBP:    1,
 		nextWatch: 1,
 		subs:      make(map[*Subscription]struct{}),
+		filters:   DefaultErrorFilters(),
 	}
 	s.wg.Go(func() { s.run(cfg.Conn) })
 	return s, nil
@@ -129,6 +137,10 @@ func (s *Session) Close() error {
 // be sent are listed unverified, with the error as the message, and the errors are
 // returned (the session is attached all the same).
 //
+// The error filters are sent to the new debuggee too: it has none on, or the ones that the
+// last client left, and takes the session's, whatever they are. If they cannot be sent that
+// is an error of Reattach as well, and Start sends them again.
+//
 // If the sources cannot be listed the session stays disconnected, and conn is the
 // caller's. So it is if Close is called while they are listed: the session is not
 // revived, the error is ErrSessionClosed, and conn is not closed, by Close or by
@@ -158,6 +170,7 @@ func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 		return ErrSessionClosed
 	}
 	s.conn, s.sources, s.files, s.coroutines = conn, sources, fileSet(sources), nil
+	s.filtersSent = false
 	s.gen++
 	s.leaveStop()
 	for i := range s.bps {
@@ -168,11 +181,13 @@ func (s *Session) Reattach(ctx context.Context, conn *Conn) error {
 	groups := s.reattachGroupsLocked()
 	s.wg.Go(func() { s.run(conn) })
 	s.mu.Unlock()
-	return s.syncAll(ctx, conn, groups)
+	return errors.Join(s.syncAll(ctx, conn, groups), s.sendFiltersLocked(ctx, conn))
 }
 
-// Start ends the configuration (spec 13.1): the debuggee starts the program, if it was
-// waiting, and tells the state it is in. The program is running when Start returns,
+// Start ends the configuration (spec 13.1): it sends the error filters, if the debuggee
+// does not have them, and then the debuggee starts the program, if it was waiting, and
+// tells the state it is in. If the filters cannot be sent the program is not started, and
+// Start can be called again. The program is running when Start returns,
 // unless the events that follow have taken it to a stop or to its exit already (the
 // debuggee of a client that attached again may be in either), or unless Reattach made
 // the session another debuggee's meanwhile: that one has not been started, and the
@@ -187,7 +202,11 @@ func (s *Session) Start(ctx context.Context) error {
 	conn, gen := s.conn, s.gen
 	s.mu.Unlock()
 
-	err := conn.ConfigurationDone(ctx)
+	err := s.sendFilters(ctx, conn)
+	if err != nil {
+		return err
+	}
+	err = conn.ConfigurationDone(ctx)
 	if err != nil {
 		return err
 	}

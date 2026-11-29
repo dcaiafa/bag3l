@@ -32,6 +32,9 @@ type Executor struct {
 	mu     sync.Mutex
 	view   *View    // What the user looks at, if a command said so (SetView).
 	listed *listing // What the last list command showed, which the next one may continue.
+
+	// catchMu makes the changes of the error filters that catch makes one after the other.
+	catchMu sync.Mutex
 }
 
 // New returns an executor for the session of cfg.
@@ -86,6 +89,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	// Breakpoints.
 	case "break", "breakpoints", "delete", "enable", "disable", "clear":
 		return e.breakpoints(ctx, cmd, confirmed)
+	case "catch":
+		return e.catch(ctx, cmd)
 
 	// Stack and coroutines.
 	case "backtrace", "frame", "up", "down", "coroutines", "coroutine":
@@ -111,8 +116,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	case "mode", "source", "layout", "focus", "help":
 		return e.ui(cmd)
 
-	// Waiting for data breakpoints (T6.2) and for the error filters (T6.1).
-	case "watch", "catch":
+	// Waiting for data breakpoints (T6.2).
+	case "watch":
 		return nil, ErrNotAvailableYet
 
 	default:

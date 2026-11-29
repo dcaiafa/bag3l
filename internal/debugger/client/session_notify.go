@@ -46,6 +46,9 @@ type (
 	// WatchesChanged: the watch expressions changed.
 	WatchesChanged struct{}
 
+	// ErrorFiltersChanged: the error filters that are on changed (SetErrorFilters).
+	ErrorFiltersChanged struct{}
+
 	// ModeChanged: the mode changed.
 	ModeChanged struct{ Mode Mode }
 
@@ -60,16 +63,17 @@ type (
 	Disconnected struct{ Err error }
 )
 
-func (StateChanged) notification()       {}
-func (Stopped) notification()            {}
-func (SelectionChanged) notification()   {}
-func (Output) notification()             {}
-func (BreakpointsChanged) notification() {}
-func (WatchesChanged) notification()     {}
-func (ModeChanged) notification()        {}
-func (CoroutineStarted) notification()   {}
-func (CoroutineExited) notification()    {}
-func (Disconnected) notification()       {}
+func (StateChanged) notification()        {}
+func (Stopped) notification()             {}
+func (SelectionChanged) notification()    {}
+func (Output) notification()              {}
+func (BreakpointsChanged) notification()  {}
+func (WatchesChanged) notification()      {}
+func (ErrorFiltersChanged) notification() {}
+func (ModeChanged) notification()         {}
+func (CoroutineStarted) notification()    {}
+func (CoroutineExited) notification()     {}
+func (Disconnected) notification()        {}
 
 // Subscription is a front end's view of the notifications of a session. Create one
 // with Session.Subscribe.

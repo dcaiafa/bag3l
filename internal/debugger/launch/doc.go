@@ -75,6 +75,7 @@
 //
 // Restart kills the debuggee, starts the program again with the same arguments and the
 // same directory, sets the session to the new debuggee (Session.Reattach sends it the
-// breakpoints) and starts the program, stopping at the entry if Config says so. A program
+// breakpoints and the error filters) and starts the program, stopping at the entry if
+// Config says so. A program
 // that does not compile any more is an *ExitError, and Restart can be tried again.
 package launch

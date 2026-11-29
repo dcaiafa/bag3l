@@ -62,9 +62,10 @@ func (s *Session) leaveStop() {
 
 // stopped is the event of a stop. The program is stopped from now on, and the session
 // fetches what the stop shows: the coroutines, and the stack of the one that stopped,
-// of which it selects the top frame of Bag3l code (spec 14). The two requests go
-// together; if the program runs before they are answered, or the user selects something
-// meanwhile, the answers do not overwrite that.
+// of which it selects the top frame of Bag3l code (spec 14), and, for a stop at an error,
+// which error it is (exceptionInfo: StopInfo.Exception). The requests go together; if the
+// program runs before they are answered, or the user selects something meanwhile, the
+// answers do not overwrite that.
 //
 // It does not take s.bpMu, which Reattach holds while it waits for this goroutine. So
 // it may be told of a breakpoint whose answer, with the id that the event names, is
@@ -87,19 +88,26 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 	s.mu.Unlock()
 
 	var (
-		list    []dapwire.CoroutineInfo
-		page    dap.StackTraceResponseBody
-		listErr error
-		pageErr error
-		wg      sync.WaitGroup
+		list      []dapwire.CoroutineInfo
+		page      dap.StackTraceResponseBody
+		listErr   error
+		pageErr   error
+		info      dap.ExceptionInfoResponseBody
+		infoErr   error
+		wg        sync.WaitGroup
+		atAnError = b.Reason == "exception"
 	)
 	wg.Go(func() { list, listErr = conn.Coroutines(context.Background()) })
 	wg.Go(func() {
 		page, pageErr = conn.StackTrace(context.Background(), dap.StackTraceArguments{ThreadId: b.ThreadId})
 	})
+	if atAnError {
+		// Which error it is, and which filter stopped the program, is part of what the stop shows.
+		wg.Go(func() { info, infoErr = conn.ExceptionInfo(context.Background(), b.ThreadId) })
+	}
 	wg.Wait()
 
-	failed := errors.Join(listErr, pageErr)
+	failed := errors.Join(listErr, pageErr, infoErr)
 	if errors.Is(failed, ErrNotStopped) || conn.Err() != nil {
 		return // The program has run on, or the connection has ended: the events say so next.
 	}
@@ -109,6 +117,9 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 		}
 		if pageErr == nil && !s.chosen {
 			s.selectLocked(b.ThreadId, page)
+		}
+		if atAnError && infoErr == nil {
+			s.state.Stop.Exception = exceptionInfoOf(info)
 		}
 		s.notify(Stopped{Stop: s.state.Stop.clone(), Err: failed})
 	})

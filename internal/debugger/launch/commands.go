@@ -13,9 +13,9 @@ import (
 var errClosed = errors.New("the launcher is closed")
 
 // Restart ends the debuggee, starts the program again with the same arguments, attaches
-// the session to the new debuggee, which sends it the breakpoints (Session.Reattach),
-// and starts the program (Session.Start), with a stop at the entry if Config.StopOnEntry
-// says so. The old debuggee is killed, and what it wrote has been delivered when the new
+// the session to the new debuggee, which sends it the breakpoints and the error filters
+// (Session.Reattach), and starts the program (Session.Start), with a stop at the entry if
+// Config.StopOnEntry says so. The old debuggee is killed, and what it wrote has been delivered when the new
 // one is started. If the new one ends before the session can attach to it (the file has
 // an error now), the error is an *ExitError, and the session is as it was, with a
 // connection that has ended; restart can be tried again.

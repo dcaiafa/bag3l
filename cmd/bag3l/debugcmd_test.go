@@ -109,25 +109,28 @@ func TestLaunchCapturesOutput(t *testing.T) {
 }
 
 // The exit status is the exit code of the program: 0, or 1 for an error. The code of -c is
-// a program as well.
+// a program as well. An error that nothing catches stops the program at the raise site
+// first (the uncaught filter is on by default, spec 9.4), and the second continue lets it
+// end.
 func TestLaunchExitCode(t *testing.T) {
 	t.Parallel()
 
 	failing := writeFile(t, "failing.b3", "func main() {\n\tthrow \"boom\"\n}\n", 0o644)
 	tests := []struct {
-		name string
-		args []string
-		want int
+		name     string
+		args     []string
+		commands string
+		want     int
 	}{
-		{"normal end", []string{"-c", `print("fine")`}, 0},
-		{"error", []string{failing}, 1},
-		{"error in code", []string{"-c", `throw "boom"`}, 1},
+		{"normal end", []string{"-c", `print("fine")`}, "continue\nquit\n", 0},
+		{"error", []string{failing}, "continue\ncontinue\nquit\n", 1},
+		{"error in code", []string{"-c", `throw "boom"`}, "continue\ncontinue\nquit\n", 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := runtimeDir(t)
-			p, status := runDebug(t, dir, "continue\nquit\n", tc.args...)
+			p, status := runDebug(t, dir, tc.commands, tc.args...)
 			require.Equal(t, tc.want, status, "stdout: %q\nstderr: %q", p.stdout.String(), p.stderr.String())
 			require.Contains(t, p.stdout.String(), "Program exited with code "+strconv.Itoa(tc.want)+"\n")
 			requireNoLeftovers(t, dir)

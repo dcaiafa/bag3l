@@ -129,4 +129,18 @@
 // empty if that is what the list says, and the function and the instruction sets always.
 // A set whose request failed, or was ended by its context, may or may not have reached
 // the debuggee, and is sent again with the next edit.
+//
+// Error filters. Which of the three filters of spec 9.4 (runtime, uncaught, throw) are on
+// is the session's too: ErrorFilters reads the set and SetErrorFilters replaces it, in any
+// state of the program and while there is no connection. A session starts with the defaults
+// of the built-in client, runtime and uncaught on and throw off. The debuggee has them all
+// off until it is told, so Start sends them, and Reattach sends them to the new debuggee,
+// which is how a restart keeps what the user set; a change is sent at once. The debuggee
+// turns them off when the client detaches, with the breakpoints.
+//
+// A stop at an error (the reason "exception") is fetched with the rest of the stop: the
+// session asks exceptionInfo for the coroutine that stopped, and StopInfo.Exception says
+// which filter stopped the program, the message of the error, whether a try/catch could
+// catch it and whether one will. The raise-site stack is the stack of the stop, which has
+// not been unwound.
 package client

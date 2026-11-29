@@ -107,8 +107,8 @@ import (
 // life of the engine, and zero means no breakpoint.
 type BreakpointID int
 
-// BreakpointKind is the kind of a breakpoint. Later tasks add the data and the
-// exception kinds after these.
+// BreakpointKind is the kind of a breakpoint. The error filters are not breakpoints of the
+// table: they are a set of their own (errbp.go). A later task adds the data kind after these.
 type BreakpointKind int
 
 const (

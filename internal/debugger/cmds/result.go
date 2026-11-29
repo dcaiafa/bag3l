@@ -82,6 +82,35 @@ type Stop struct {
 	// Ret is $ret: the values that the function returned, when the stop is the end of
 	// finish and the function returned some. Name is "$ret[0]" and so on.
 	Ret []Value `json:"ret,omitempty"`
+
+	// Error says which error the program stopped at, and which filter stopped it, for a
+	// stop with the reason "exception". It is nil for every other stop, and for one at an
+	// error that the session could not fetch it for.
+	Error *StopError `json:"error,omitempty"`
+}
+
+// StopError is the error that a stop with the reason "exception" is at (spec 9.4): which
+// filter stopped the program, and what the debuggee says of the error. The program is at
+// the raise site, before the error has unwound anything, and the frames of the stop are
+// its stack.
+type StopError struct {
+	// Filter is the filter that stopped the program: "runtime", "uncaught" or "throw". When
+	// two would have, it is the more specific: uncaught, for an error that no try block
+	// will catch, whatever the throw filter says.
+	Filter string `json:"filter"`
+
+	// Message is the message of the error, which is text of the debuggee. The debuggee cuts
+	// it at a few thousand characters.
+	Message string `json:"message"`
+
+	// Catchable says that a try/catch of the program can catch an error of this kind: it
+	// is false for a runtime error (the filter runtime), which nothing can.
+	Catchable bool `json:"catchable"`
+
+	// WillBeCaught says that a try block of the program will catch this error as it
+	// unwinds, which is the debuggee's prediction (spec 9.4: exact for Bag3l frames, best
+	// effort across native functions). It is false for a runtime error.
+	WillBeCaught bool `json:"willBeCaught"`
 }
 
 // Exited is the answer of a command that runs the program, when the program ends
@@ -569,6 +598,23 @@ type Undisplayed struct {
 	IDs []int `json:"ids"`
 }
 
+// ErrorFilter is one of the error filters of spec 9.4, and whether it is on.
+type ErrorFilter struct {
+	// Name is the name that catch takes: "runtime", "uncaught" or "throw".
+	Name string `json:"name"`
+
+	// On says that the filter stops the program at the errors that it is for.
+	On bool `json:"on"`
+}
+
+// ErrorFilterList is the answer of catch: the filters that the command was about, in the
+// order runtime, uncaught, throw, as they are now. That is all three for catch with no
+// filter, whatever it does (catch, catch on, catch off), and the one that the command
+// names otherwise (catch throw, catch throw on).
+type ErrorFilterList struct {
+	Filters []ErrorFilter `json:"filters"`
+}
+
 func (Stop) Kind() string               { return "stop" }
 func (Exited) Kind() string             { return "exited" }
 func (Detached) Kind() string           { return "detached" }
@@ -599,3 +645,4 @@ func (Assigned) Kind() string           { return "assigned" }
 func (TypeOf) Kind() string             { return "type" }
 func (DisplayAdded) Kind() string       { return "display" }
 func (Undisplayed) Kind() string        { return "undisplayed" }
+func (ErrorFilterList) Kind() string    { return "filters" }

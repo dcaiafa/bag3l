@@ -27,8 +27,8 @@ import (
 // that it has sent, and the ones whose request failed, and sends those again, empty as
 // they may be now: a breakpoint that the list does not have is not left on the debuggee.
 
-// BreakpointKind is the kind of a breakpoint. The error and data breakpoints are not
-// in the list yet.
+// BreakpointKind is the kind of a breakpoint. The error filters are not in the list, they
+// have a set of their own (SetErrorFilters), and the data breakpoints are not in it yet.
 type BreakpointKind int
 
 // The kinds of breakpoint.
