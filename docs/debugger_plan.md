@@ -558,6 +558,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   has `Harness.Clipboard` for OSC 52. For T7.7: call `App.Close()` when
   `Run` returns. Function keys do nothing in a one-shot prompt; Ctrl-C
   in Command pauses.
+- **From T7.1e, for T7.2-T7.6.** `tui/scroller.go`: every pane holds a
+  `*Scroller` (`NewScroller(ScrollerConfig{Env, Row, Text, Follow,
+  NoHScroll})`), which has the navigation of spec 16.3 with counts, the
+  search (literal, smart case, through the one-shot prompt, declines
+  `n` when none is active), `ScrollBy` for the wheel, `SetRows`, `Grow`,
+  `SetGutter`, `Cursor`, `SetCursor`, `EnsureVisible`, `Center`,
+  `Visible`, `StatusHint`. Its doc comments are the reference. Not
+  built: dropping rows at the head (T7.3b adds it for Output's ring).
+- **Rules for the pane tasks (T7.2-T7.6), which run in parallel in one
+  package.** A task edits only its own `pane_X.go`, new files whose
+  names start with its pane's name (`source_*.go`, `console_*.go`, ...)
+  and its own tests and golden frames. Every new package-level
+  identifier starts with the pane's name (`sourceRow`, `stackItem`), so
+  that two tasks cannot collide. A change that a shared file needs is
+  reported, not made, unless the task's entry here says otherwise.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1766,7 +1781,7 @@ May start once T4.3 is merged; it does not need phases 5–6 to begin, but
 T7.5 needs T5.4 for value editing and watch expressions. Panes live in one
 file each so T7.2–T7.6 can run in parallel (at most four at a time).
 
-### - [ ] T7.1 — Application shell
+### - [x] T7.1 — Application shell
 
 - **Deps:** S6, T4.3. **Parallel:** phase 5 and 6 tasks.
 - **Spec:** 16.1 (layouts, small-terminal rule), 16.3 (input states, global
@@ -1848,6 +1863,12 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   tint, follow-tail, search, and `i` to send a stdin line in launch mode.
 - **Tests:** command round trip against the fake session; history; output
   ring-buffer limit; follow-tail stops when scrolled up.
+- **Split (seventh session):** **T7.3a — Console** (`pane_console.go`,
+  `console_*.go`; history, Ctrl-r and completion through `LineHandler`;
+  results rendered into the scrollback; stop notices, displays, the
+  watchpoint slowdown notice; `source FILE`) and **T7.3b — Output**
+  (`pane_output.go`, `output_*.go`; it may add dropping rows at the
+  head to `scroller.go`). They may run in parallel.
 
 ### - [ ] T7.4 — Stack, Coroutines and Breakpoints panes
 
@@ -1870,6 +1891,11 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   shows an error if the debuggee lacks support), copy via OSC 52.
 - **Tests:** expand/collapse and paging against the fake session; changed
   highlighting; edit issues `setVariable`; watch error rendering.
+- **Split (seventh session):** **T7.5a — Variables** (`pane_variables.go`,
+  `variables_*.go`, and the tree shared by the three panes in
+  `tree.go`: lazy children, paging, expansion kept by path across
+  stops, changed-value highlighting) and **T7.5b — Watch and IL Stack**
+  (Deps: T7.5a; `pane_watch.go`, `pane_ilstack.go` on that tree).
 
 ### - [ ] T7.6 — Disassembly pane and IL mode
 
