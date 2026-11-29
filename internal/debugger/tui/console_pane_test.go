@@ -317,6 +317,22 @@ func TestConsoleWritesTheStopThatTheProgramIsInWhenTheApplicationStarts(t *testi
 	require.Equal(t, slices.Concat(consoleStopLines("Breakpoint 1"), consoleStopLines("Step")), consoleLines(h))
 }
 
+// A launched program is started, and stops at its entry, after the application was made and before the
+// program runs it: the subscription holds the notifications of that stop for the application, so the stop is
+// written once, from them, and not again from the state that the first ResyncMsg finds.
+func TestConsoleWritesTheStopOfAProgramThatStartedAfterTheApplicationWasMade(t *testing.T) {
+	panes := tuitest.TitlePanes(tui.PaneConsole)
+	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
+	h := tuitest.Prepare(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	consoleStopFixture(h.Executor, h.Session)
+	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	h.Session.SetStack(stack()...)
+	h.Session.Stop(client.StopInfo{Reason: "entry"}) // Session.Start, before the program runs the application.
+	h.Start()
+	h.Key("ctrl+w", "7", "ctrl+w", "z")
+	require.Equal(t, consoleStopLines("Entry"), consoleLines(h))
+}
+
 // A program that has not stopped when the application starts writes nothing at the start.
 func TestConsoleWritesNothingAtTheStartOfAProgramThatIsNotStopped(t *testing.T) {
 	h := consoleNew(t, nil)

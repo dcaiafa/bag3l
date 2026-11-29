@@ -127,6 +127,10 @@ type App struct {
 	lastMode  client.Mode
 	fetching  bool // The program stopped, and the Stopped that says that its stack is fetched has not come.
 	closed    bool
+
+	// stopped says that the program was stopped when the application subscribed to the session: no
+	// notification tells of that stop (ResyncMsg.Stopped).
+	stopped bool
 }
 
 // NewApp returns an application for the session of cfg. It subscribes to the session at once, so
@@ -177,6 +181,7 @@ func NewApp(cfg Config) (*App, error) {
 	// Subscribe first, and then read the session: a change in between is delivered too.
 	a.sub = a.subscribe()
 	a.lastKind, a.lastMode = a.session.State().Kind, a.session.Mode()
+	a.stopped = a.lastKind == client.StateStopped
 	err := a.start(cfg)
 	if err != nil {
 		a.Close()
@@ -222,9 +227,11 @@ func layoutOf(m client.Mode) string {
 	return LayoutDefault
 }
 
-// Init starts listening to the session, and has the panes read its state.
+// Init starts listening to the session, and has the panes read its state. The notifications that the
+// session made since NewApp subscribed (the program was started, and stopped at its entry) are in the
+// subscription, and come after it.
 func (a *App) Init() tea.Cmd {
-	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{}))
+	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{Stopped: a.stopped}))
 }
 
 // Update handles a message: see the files of the package for each part of it.

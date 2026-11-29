@@ -29,7 +29,7 @@ import (
 //     that a stop that is both is not written twice: the values that finish returned, which follow
 //     the stop, and the stop that pause answers when the program was stopped already, which no
 //     notification tells again (console_answer.go). The program that exits is shown in the same
-//     way, and so is one that is stopped when the application starts, at the first ResyncMsg. The
+//     way, and so is one that was stopped when the application subscribed, at the first ResyncMsg. The
 //     arguments, the line and the displays are looked up in the debuggee, which takes time, so the
 //     stop is written when they are here, and what comes after it waits for it (consoleSlot), to
 //     keep the order;
@@ -190,7 +190,7 @@ func (p *ConsolePane) Update(msg tea.Msg) tea.Cmd {
 	case ResponseMsg:
 		return p.onResponse(msg)
 	case ResyncMsg:
-		return p.resynced()
+		return p.resynced(msg)
 
 	case client.Stopped:
 		return p.stopped(msg)

@@ -109,12 +109,12 @@ func (p *ConsolePane) writeStop(n client.Stopped) tea.Cmd {
 // resynced handles a ResyncMsg. The first is the start of the application, where the program may be
 // stopped already (stopAtStart). A later one says that the pane missed notifications, and what waits for
 // the stop of one of them is written now, since the notification may be one of those that are gone.
-func (p *ConsolePane) resynced() tea.Cmd {
+func (p *ConsolePane) resynced(m ResyncMsg) tea.Cmd {
 	var cmd tea.Cmd
 	if p.synced {
 		p.add(p.after...)
 		p.after = nil
-	} else {
+	} else if m.Stopped {
 		cmd = p.stopAtStart()
 	}
 	p.synced = true
@@ -122,9 +122,9 @@ func (p *ConsolePane) resynced() tea.Cmd {
 	return cmd
 }
 
-// stopAtStart writes the stop that the program is in when the application starts, which no notification
-// tells of, since it was made before the application subscribed. A stop that is still being fetched is
-// told by its notification, when it is.
+// stopAtStart writes the stop that the program was in when the application subscribed to the session, if
+// it is in it still, which no notification tells of, since it was made before. A stop that is still being
+// fetched is told by its notification, when it is.
 func (p *ConsolePane) stopAtStart() tea.Cmd {
 	s := p.env.Session()
 	st := s.State()

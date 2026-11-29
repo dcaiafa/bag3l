@@ -69,10 +69,22 @@ type flight struct {
 }
 
 // New makes an application for the config, on fakes that it makes if the config has no session or
-// no executor, sends it the size of the terminal, and runs what that starts. The application listens to
-// no subscription: the harness delivers the notifications of the fake session itself (unless the
-// config has its own Subscribe).
+// no executor, starts it, sends it the size of the terminal, and runs what that starts. The
+// application listens to no subscription: the harness delivers the notifications of the fake session
+// itself (unless the config has its own Subscribe).
 func New(tb testing.TB, cfg tui.Config, w, h int) *Harness {
+	tb.Helper()
+	hn := Prepare(tb, cfg, w, h)
+	hn.Start()
+	return hn
+}
+
+// Prepare makes the application as New does, and does not start it: the application has subscribed to
+// the session (NewApp), and has not been given the size of the terminal or been asked to read the
+// session (Init). It is for a test of what comes between the two, which is what a launched program
+// does: it is started, and stops at its entry, after the application is made and before the program
+// runs it. Call Start to go on.
+func Prepare(tb testing.TB, cfg tui.Config, w, h int) *Harness {
 	tb.Helper()
 	hn := &Harness{TB: tb, w: w, h: h}
 	if cfg.Session == nil {
@@ -89,9 +101,16 @@ func New(tb testing.TB, cfg tui.Config, w, h int) *Harness {
 	app, err := tui.NewApp(cfg)
 	require.NoError(tb, err)
 	hn.App = app
-	hn.Run(app.Init())
-	hn.Send(tea.WindowSizeMsg{Width: w, Height: h})
 	return hn
+}
+
+// Start starts an application that Prepare made: it runs what Init returns (the panes read the
+// session, and the notifications that it made since are delivered after), and sends the size of the
+// terminal.
+func (h *Harness) Start() {
+	h.TB.Helper()
+	h.Run(h.App.Init())
+	h.Send(tea.WindowSizeMsg{Width: h.w, Height: h.h})
 }
 
 // Send handles a message, and everything that follows from it, and fails the test if a request

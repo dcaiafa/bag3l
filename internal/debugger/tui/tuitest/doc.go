@@ -5,18 +5,20 @@
 //
 // # The harness
 //
-// New makes an application on fakes, and sends it the size of the screen. Key sends key presses by
-// the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Click, WheelUp and
-// WheelDown use the mouse at a cell of the screen, Send any other message, Resize a new size. Each
-// of them runs the commands that the application returns, the commands that their messages return,
-// and the notifications that the fake session made, until nothing is left, so that when it returns
-// the screen is what a user would see, and there is nothing to wait for: no sleeps, and no polling.
-// Frame is the screen as plain text (Styled has the escape sequences),
-// Line and Status are rows of it (Status leaves out the hint of the help, "F1 help", which the
-// bar has at its right), Cursor is where the terminal's cursor is. A pane is tested through
-// the whole application and not alone, since the keys, the focus, the sizes and the chrome are the
-// root's: press the keys of the pane, read the frame, read the calls that the fake session got.
-// Config.Panes puts a pane of the test in the place of one that is not under test.
+// New makes an application on fakes, and sends it the size of the screen (Prepare makes it and leaves
+// it, and Start starts it, for a test of what the session does in between: a launched program stops at
+// its entry after the application has subscribed, and before the program runs it). Key sends key
+// presses by the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Click, WheelUp
+// and WheelDown use the mouse at a cell of the screen, Send any other message, Resize a new size. Each
+// of them runs the commands that the application returns, the commands that their messages return, and
+// the notifications that the fake session made, until nothing is left, so that when it returns the
+// screen is what a user would see, and there is nothing to wait for: no sleeps, and no polling. Frame
+// is the screen as plain text (Styled has the escape sequences), Line and Status are rows of it
+// (Status leaves out the hint of the help, "F1 help", which the bar has at its right), Cursor is where
+// the terminal's cursor is. A pane is tested through the whole application and not alone, since the
+// keys, the focus, the sizes and the chrome are the root's: press the keys of the pane, read the
+// frame, read the calls that the fake session got. Config.Panes puts a pane of the test in the place
+// of one that is not under test.
 //
 // A step fails the test if a request is left outstanding (App.Outstanding), since an answer that
 // the test did not see is a mistake in it; a test that keeps a request in flight on purpose sets

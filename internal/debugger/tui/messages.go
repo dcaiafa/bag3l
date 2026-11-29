@@ -14,7 +14,14 @@ import (
 // again: at the start, and after the notifications were missed, which is what a subscription
 // that lagged did (the state of the session is what it is now, whatever the panes were told).
 // The epoch has moved, so no answer to an earlier request is delivered after it.
-type ResyncMsg struct{}
+type ResyncMsg struct {
+	// Stopped is for the first one, at the start of the application: the program was stopped when the
+	// application subscribed to the session, so that no notification tells of that stop, which the
+	// panes that write the stops write from the state of the session. A program that stops after the
+	// application subscribed (it is started, as the application runs) has its notifications, which
+	// the subscription holds until the application listens, and the stop is not told twice.
+	Stopped bool
+}
 
 // ResponseMsg is the answer to a request that a pane made with Env.Async or Env.Call, and is
 // delivered to that pane alone. Tag is what the pane gave, and says which request it answers.

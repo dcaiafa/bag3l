@@ -70,8 +70,9 @@ func (e *Env) PromptText() string { return e.prompt }
 func (e *Env) Launched() bool { return e.launched }
 
 // Visible reports whether a pane is drawn now: it is the front of a slot of the layout at this size
-// of the terminal, which no zoom covers. It is how a pane asks whether another shows what it would
-// show too, as of its own place it is told by AreaMsg, when it changes.
+// of the terminal, which no zoom covers. A pane is told about itself with AreaMsg, when that changes;
+// this is how it asks about another, whose content it would not repeat: the console leaves out the
+// display expressions of a stop while the Watch pane, which shows them, is on the screen.
 func (e *Env) Visible(pane PaneID) bool {
 	return e.visible != nil && e.visible(pane)
 }
