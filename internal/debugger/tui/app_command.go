@@ -81,7 +81,9 @@ func (a *App) execute(line string, cmd *cmdlang.Command, confirmed bool) tea.Cmd
 }
 
 // onCommandDone handles the end of a command: quit ends the program, a command that needs consent
-// asks for it, and the answer of the others is delivered to the panes.
+// asks for it, and the answer of the others is delivered to the panes, those that wait for the
+// program too (a cmds.Stop, a cmds.Exited): the stop and the exit are also told by the notifications,
+// and it is for a pane that writes them to write each once.
 func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	cancel, ok := a.running[m.id]
 	if ok {
@@ -102,8 +104,6 @@ func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	case cmds.ConfirmationNeeded:
 		a.askConfirm(confirmQuestion(res), func() tea.Cmd { return a.execute(m.line, m.cmd, true) })
 		return nil
-	case cmds.Stop, cmds.Exited:
-		return a.finish(m.line, nil, nil) // The notification shows a stop, once.
 	}
 	return a.finish(m.line, m.res, nil)
 }

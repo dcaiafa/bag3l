@@ -51,9 +51,13 @@ type CommandMsg struct {
 // command in Line. The text in the Result is the debuggee's: sanitize what is drawn.
 //
 // Result is nil when there is nothing to show: a command that is carried out by the root itself
-// (layout, focus), and the commands whose answer is a stop or the exit of the program (cmds.Stop,
-// cmds.Exited), which the console is told of by the notification, so that each stop is shown once,
-// whoever caused it. A ConfirmationNeeded is not delivered: the root asks the user, and the
+// (layout, focus). The commands that wait for the program answer with the stop that it is in or its
+// exit (cmds.Stop, cmds.Exited), which is delivered like the others, and which the notifications
+// tell of too (client.Stopped, a client.StateChanged to the exit), whoever caused them: the two
+// come from different goroutines, in any order, so a pane that writes a stop or an exit writes it
+// once, from the notification, and takes from the answer what the notification has not (the values
+// that finish returned, the stop that pause answers for a program that was stopped already: the
+// Console pane has both). A ConfirmationNeeded is not delivered: the root asks the user, and the
 // answer of the command that follows is. Err has its text sanitized, and still wraps the
 // original error (errors.Is finds context.Canceled for a command that Ctrl-C ended).
 type CommandResultMsg struct {

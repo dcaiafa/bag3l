@@ -24,11 +24,15 @@ import (
 //   - every stop, once, as line mode shows a stop that nobody waited for: why the program stopped
 //     and where, with the arguments of the function, the line of source (the instruction, in IL
 //     mode), what a watchpoint changed, and then the display expressions. The notification is the
-//     one place that a stop is shown: the root passes no result for a command whose answer is a
-//     stop, so that a stop that is both is not written twice. The program that exits is shown in
-//     the same way. The arguments, the line and the displays are looked up in the debuggee, which
-//     takes time, so the stop is written when they are here, and what comes after it waits for it
-//     (consoleSlot), to keep the order;
+//     one place that a stop is shown, whoever caused it: the answer of a command that waited for
+//     it (a cmds.Stop, which the root passes on) is taken for what the notification has not, so
+//     that a stop that is both is not written twice: the values that finish returned, which follow
+//     the stop, and the stop that pause answers when the program was stopped already, which no
+//     notification tells again (console_answer.go). The program that exits is shown in the same
+//     way, and so is one that is stopped when the application starts, at the first ResyncMsg. The
+//     arguments, the line and the displays are looked up in the debuggee, which takes time, so the
+//     stop is written when they are here, and what comes after it waits for it (consoleSlot), to
+//     keep the order;
 //   - the notice that a watchpoint was removed by the debuggee, that the connection was lost, and,
 //     once, that the program runs slower while a watchpoint is enabled (the first one that is
 //     active after there were none; spec 9.5 and E4: ten times or more for a local variable);
@@ -79,6 +83,15 @@ type ConsolePane struct {
 
 	// The watchpoint notice has been said, and no watchpoint has been inactive since.
 	slowNoticed bool
+
+	// What the answers of the commands that wait for the program need (console_answer.go): how many
+	// stops have been told, the commands that began and have not ended, and the rows that wait for the
+	// stop that their command is the answer to.
+	stops int
+	runs  map[string]consoleRun
+	after []consoleRow
+
+	synced bool // A ResyncMsg has come: the next one is not the start of the application.
 
 	// The scripts that source runs, the innermost last.
 	scripts []*consoleScript
@@ -177,12 +190,10 @@ func (p *ConsolePane) Update(msg tea.Msg) tea.Cmd {
 	case ResponseMsg:
 		return p.onResponse(msg)
 	case ResyncMsg:
-		p.noticeSlowdown()
+		return p.resynced()
 
 	case client.Stopped:
-		return p.lookup(consoleStopped, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
-			return linemode.StopText(ctx, ex, sess, msg)
-		})
+		return p.stopped(msg)
 	case client.StateChanged:
 		if msg.State.Kind == client.StateExited {
 			p.addText(linemode.ResultText(context.Background(), p.env.Executor(), p.env.Session(), cmds.Exited{ExitCode: msg.State.ExitCode}), consolePlain)
@@ -217,10 +228,12 @@ func (p *ConsolePane) onCommand(m CommandMsg) {
 	}
 	prompt := p.env.PromptText()
 	p.add(consoleRow{text: prompt + m.Line, kind: consoleEcho, accent: len(prompt)})
+	p.begin(m.Line)
 }
 
 // onResult writes what a command answered, and goes on with the script that waited for it.
 func (p *ConsolePane) onResult(m CommandResultMsg) tea.Cmd {
+	run, known := p.end(m.Line)
 	script := p.scriptOf(m.Line)
 	where := ""
 	if script != nil {
@@ -236,8 +249,10 @@ func (p *ConsolePane) onResult(m CommandResultMsg) tea.Cmd {
 
 	var cmd tea.Cmd
 	switch res := m.Result.(type) {
-	case nil, cmds.Stop, cmds.Exited:
-		// Nothing, or what a notification shows: a stop is written once, and so is the exit.
+	case nil, cmds.Exited:
+		// Nothing, or what a notification shows: the exit is written once, from it.
+	case cmds.Stop:
+		cmd = p.answeredStop(run, known, res) // The stop is written from its notification: see console_answer.go.
 	case cmds.RunScript:
 		return p.source(res.File, where) // The script that sourced it goes on when this one has ended.
 	default:
