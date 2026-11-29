@@ -113,15 +113,9 @@ func (f *Frontend) noticeSlowdown() {
 // showStop shows a stop that no command waited for. The notification has the reason
 // of the stop and the session has the frame that it selected.
 func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
-	stop := cmds.StopOf(n.Stop)
-	if n.Err == nil {
-		res, err := f.ex.Execute(ctx, cmdFrame)
-		shown, ok := res.(cmds.SelectedFrame)
-		if err == nil && ok {
-			stop.Frame = &shown.Frame
-		}
-	}
-	at := f.placeFor(ctx, stop) // With the display expressions, which the stop shows (spec 17).
+	l := f.looker()
+	stop := l.stopOf(ctx, n)
+	at := l.placeFor(ctx, stop) // With the display expressions, which the stop shows (spec 17).
 	f.show(ctx, func(r renderer) string { return r.result("", stop, at) })
 	f.reportDisplays(at)
 	if n.Err != nil {
@@ -129,10 +123,24 @@ func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
 	}
 }
 
+// stopOf describes the stop that a notification tells of: its reason, and the frame that it
+// selected, which the session has if it fetched what the stop shows.
+func (l looker) stopOf(ctx context.Context, n client.Stopped) cmds.Stop {
+	stop := cmds.StopOf(n.Stop)
+	if n.Err == nil {
+		res, err := l.ex.Execute(ctx, cmdFrame)
+		shown, ok := res.(cmds.SelectedFrame)
+		if err == nil && ok {
+			stop.Frame = &shown.Frame
+		}
+	}
+	return stop
+}
+
 // placeFor looks up what is shown with the frame that a result is about: nil if it is
 // about none. A stop is shown with its display expressions as well, which are evaluated in
 // the frame that the stop selected.
-func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
+func (l looker) placeFor(ctx context.Context, res cmds.Result) *place {
 	var frame *cmds.Frame
 	stop := false
 	switch res := res.(type) {
@@ -146,9 +154,9 @@ func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
 	if frame == nil {
 		return nil
 	}
-	p := f.look(ctx, *frame)
+	p := l.look(ctx, *frame)
 	if stop {
-		p.displays, p.displaysErr = f.displays(ctx)
+		p.displays, p.displaysErr = l.displays(ctx)
 	}
 	return p
 }
@@ -156,8 +164,8 @@ func (f *Frontend) placeFor(ctx context.Context, res cmds.Result) *place {
 // displays evaluates the display expressions for the stop that is shown. A program that is
 // not in that stop any more (it ran again, or ended, or the connection did) has nothing
 // for them to be of: the stop that follows shows them, and the end is told as it is.
-func (f *Frontend) displays(ctx context.Context) ([]cmds.Display, error) {
-	list, err := f.ex.Displays(ctx)
+func (l looker) displays(ctx context.Context) ([]cmds.Display, error) {
+	list, err := l.ex.Displays(ctx)
 	switch {
 	case err == nil:
 		return list, nil
@@ -179,16 +187,16 @@ func (f *Frontend) reportDisplays(at *place) {
 
 // look finds what a frame is shown with. It is the selected frame of the session, which
 // is what the commands that give the arguments and the instruction are about.
-func (f *Frontend) look(ctx context.Context, frame cmds.Frame) *place {
+func (l looker) look(ctx context.Context, frame cmds.Frame) *place {
 	p := &place{frame: frame}
-	res, err := f.ex.Execute(ctx, cmdArgs)
+	res, err := l.ex.Execute(ctx, cmdArgs)
 	args, ok := res.(cmds.VariableList)
 	if err == nil && ok {
 		p.args, p.hasArgs = args.Variables, true
 	}
 
-	if f.sess.Mode() == client.ModeIL {
-		res, err = f.ex.Execute(ctx, cmdDisassemble)
+	if l.sess.Mode() == client.ModeIL {
+		res, err = l.ex.Execute(ctx, cmdDisassemble)
 		dis, ok := res.(cmds.Disassembly)
 		if err == nil && ok {
 			for i, in := range dis.Instructions {
@@ -198,18 +206,18 @@ func (f *Frontend) look(ctx context.Context, frame cmds.Frame) *place {
 			}
 		}
 	} else if frame.File != "" && frame.Line > 0 {
-		p.source, p.hasSource = f.sourceLine(ctx, frame.File, frame.Line)
+		p.source, p.hasSource = l.sourceLine(ctx, frame.File, frame.Line)
 	}
 	return p
 }
 
 // sourceLine returns the text of a line of a file of the program, as the debuggee has it.
-func (f *Frontend) sourceLine(ctx context.Context, file string, line int) (string, bool) {
-	for _, src := range f.sess.Sources() {
+func (l looker) sourceLine(ctx context.Context, file string, line int) (string, bool) {
+	for _, src := range l.sess.Sources() {
 		if src.Path != file {
 			continue
 		}
-		text, err := f.sess.SourceText(ctx, src)
+		text, err := l.sess.SourceText(ctx, src)
 		if err != nil {
 			return "", false
 		}
