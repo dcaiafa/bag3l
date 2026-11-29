@@ -1305,6 +1305,24 @@ event channel/callback. All engine tests compile snippets with
   at each stop); Tab completion in line mode via `completions`.
 - **Tests:** DAP session tests per handler; transcript tests for the
   commands; completion of locals, map members after `.`, package symbols.
+- **Split** (fifth session, approved by the user), run in this order,
+  none in parallel:
+  - [ ] **T5.4a — DAP.** The four handlers in `dapserver` (`evaluate`,
+    expression-valued `setVariable`, `setExpression`, `completions`),
+    whatever the engine lacks for `completions`, `ValueFormat.Hex`, and
+    the typed methods on `client.Conn`. `terminate` must not wait behind
+    a long evaluation. Tests: DAP session tests per handler; completion
+    of locals, map members after `.`, package symbols.
+  - [ ] **T5.4b — Commands.** `print` (`-d`, `-x`, `-r`, multi-line
+    pretty-printing), `set`, `whatis`, `display` / `undisplay` in `cmds`
+    and both renderers of `linemode`; watches evaluated at each stop.
+    Tests: transcript tests for the commands; `print path` restored in
+    `tests/debugger/testdata/wc`.
+  - [ ] **T5.4c — Tab completion in line mode.** An argument completer
+    for `cmdlang.Complete` backed by the session (expressions through
+    `completions`), and a line editor for a terminal input
+    (`golang.org/x/term` is already a dependency). Tests: the completer
+    against a session; the editor against a pseudo-input.
 
 ---
 
