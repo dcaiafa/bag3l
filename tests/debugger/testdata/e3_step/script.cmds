@@ -1,0 +1,43 @@
+# Spec 8, the rows of the table and the "Details" of the stepping of one coroutine, on a
+# program of plain functions. The program has no globals, so the entry stop is main's first
+# statement. Line 19 has two statements.
+#
+# Step over at line granularity skips the second statement of line 19, and statement
+# granularity stops at it: the text of a stop does not show the column, so the IL view does.
+next
+mode il
+frame
+nexts
+mode source
+nexts
+# Step into: the first statement of pair, one frame deeper. Step out: the stop is in the
+# middle of the statement of line 20 (the instruction after the call), and shows what pair
+# returned as $ret, at the top of Locals of the innermost frame only. It is gone after the next
+# resume, and the locals that line 20 declares are not shown until they are initialized.
+step
+finish
+locals
+up
+locals
+down
+next
+locals
+# A function that returns nothing has no $ret. The stop is the statement after the call, as
+# the call is the last instruction of its statement. steps is the statement variant of step:
+# into the call all the same.
+steps
+finish
+# A call that is a statement drops its value, and $ret has it all the same.
+step
+finish
+# A function that ends with an error is not stepped out of: the stop is where the error is
+# caught, with no $ret.
+nexts
+step
+finish
+locals
+# Step out of main: the program's own function, which has no source. A step out of its last
+# frame ends when the coroutine does, and the program goes on.
+finish
+bt
+finish

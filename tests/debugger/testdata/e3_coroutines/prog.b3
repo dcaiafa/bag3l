@@ -1,0 +1,15 @@
+import "co"
+import "time"
+
+func napper(name) {
+  var shout = name + "!"
+  sleep(3600 * time.SECOND)
+  print("woke", shout)
+}
+
+func main() {
+  co.start(func() { napper("a") })
+  co.start(func() { napper("b") })
+  var marker = 1
+  print("main", marker)
+}

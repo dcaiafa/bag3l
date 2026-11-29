@@ -1,0 +1,44 @@
+# Spec 9 (the rules of breakpoints), 9.1 (source), 9.2 (function) and 9.3 (instruction).
+#
+# A request that cannot be bound is still a breakpoint, listed as not bound with the reason:
+# a file that is not in the program, a line after the last statement, a function that is not
+# there, an address that is not an instruction.
+break nosuch.b3:3
+break prog.b3:99
+break nosuch
+break *0x0016000001000100
+# A line with no statement binds to the next line that has one, and a column that is not the
+# start of a statement moves forward to the next one: line 5 is blank, and column 21 of line 9
+# is in the middle of its statement, so the next start is on line 11.
+break prog.b3:5
+break prog.b3:9:5
+break prog.b3:9:21
+# Two breakpoints at one site share its patch, and both are reported, in the order of their
+# ids. The for header is a statement start on entry and after each iteration: the breakpoint
+# is hit at each of them (the loop has three iterations, so four times).
+break 8
+break 8
+breakpoints
+continue
+continue
+continue
+# A function breakpoint binds to the first statement start of the function, where the
+# parameters are readable; an instruction breakpoint to an exact instruction, and stops
+# before it runs.
+break twice
+break *twice+2
+continue
+continue
+# A disabled breakpoint does not stop, and an enabled one is back. Ids are not reused, and
+# the breakpoints of the file that is added to keep their ids and hit counts. The whole list
+# shows them.
+disable 6 8
+delete 7
+break 15
+continue
+enable 8
+continue
+breakpoints
+# The disabled breakpoint on line 9 is passed over: the next stop is the function breakpoint,
+# and the hits of the disabled one did not change.
+continue

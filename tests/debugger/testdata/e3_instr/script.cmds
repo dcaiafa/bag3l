@@ -1,0 +1,27 @@
+# Spec 8, the rows of the instruction granularity, in IL mode, where a stop shows the
+# instruction that is about to run. The depth of spec 8 is the number of frames of the call
+# stack, which regs shows as callDepth.
+mode il
+regs
+bt
+# Step instruction (into): one instruction each, and the call is entered: the stop is the first
+# instruction of the callee, before its prologue ran (the argument is not readable yet).
+stepi
+stepi
+stepi
+regs
+bt
+stepi
+frame
+stack
+# Step out from the middle of a function: the instruction after the call, with $ret.
+finish
+# Step instruction (over): the call runs and the stop is the instruction after it, at the same
+# depth.
+stepi
+stepi
+stepi
+nexti
+# A count steps that many times and shows the last stop.
+nexti 3
+stepi 2

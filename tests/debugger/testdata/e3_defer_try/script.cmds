@@ -1,0 +1,30 @@
+# Spec 10.1 (Registers: try depth and pending defers; Locals of a synthesized frame), 8
+# (stepping through defer, throw and catch; $ret) and 12.1's frame names (f (defer)).
+#
+# Inside the try of main the try depth is 1.
+break 16
+continue
+regs
+break risky
+continue
+# The defer statement has not run yet: no pending defers. After it there is one.
+regs
+next
+regs
+# Step out of a function that has a pending defer: the deferred call runs at a deeper depth
+# and does not end the step, and $ret is what risky returned.
+finish
+# The second call throws. Step into the throw: the deferred call runs during the unwinding,
+# in a frame that the stack names risky (defer), whose Locals are the variables of risky
+# that it captures.
+continue
+next 2
+bt
+step
+bt
+locals
+args
+# Step out of the thunk: the deferred call runs, and the error goes on. The stop is where it
+# is caught, in the catch block of main, with no $ret.
+finish
+locals

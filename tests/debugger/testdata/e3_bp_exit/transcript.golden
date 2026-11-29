@@ -1,0 +1,27 @@
+Entry, main () at prog.b3:6
+6	  defer cleanup()
+Breakpoint 1 at prog.b3:2 (cleanup)
+Step, main () at prog.b3:7
+7	  var n = 1
+Step, main () at prog.b3:8
+8	  print(n)
+out|cleanup runs
+Program exited with code 1
+Num  Enb  Hits  What
+1    y    0     prog.b3:2
+Entry, main () at prog.b3:6
+6	  defer cleanup()
+out|1
+Breakpoint 1, cleanup () at prog.b3:2
+2	  print("cleanup runs")
+out|cleanup runs
+Program exited with code 0
+Breakpoint 2 at prog.b3:8 (main)
+Num  Enb  Hits  What
+1    y    1     prog.b3:2 (cleanup)
+2    y    0     prog.b3:8 (main)
+State: exited (exit code 0)
+Mode: source
+Program: prog.b3
+Directory: <dir>
+Debuggee: bag3l <version>, debugger protocol 1, exited

@@ -1,0 +1,19 @@
+#! program: main.b3
+#
+# Spec 9.1, file matching: the exact path as recorded first, then a unique suffix on whole path
+# components, the same path written differently; a name that two files match is ambiguous, and
+# the breakpoint is not bound, with the candidates listed. The files are main.b3, a/lib.b3,
+# b/lib.b3 and p/main.b3.
+info sources
+# Exact: main.b3 is also the end of p/main.b3, and the exact name wins.
+break main.b3:6
+# A unique suffix, and the path written differently.
+break p/main.b3:2
+break ./main.b3:6
+break a/lib.b3:2
+break b/lib.b3:2
+# The same name for two files.
+break lib.b3:2
+# Not a suffix on whole components.
+break ib.b3:2
+breakpoints

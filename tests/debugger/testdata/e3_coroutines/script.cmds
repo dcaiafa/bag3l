@@ -1,0 +1,30 @@
+# Spec 12.1 and 8 (all-stop), with coroutines that sleep for an hour, so that what blocks
+# stays blocked while the script runs. The program is ended by the end of the script.
+#
+# A coroutine starts at once, and runs until it blocks: the function breakpoint stops in it,
+# and main, which handed over to start it, is ready: the stop forbids it to go on. The thread
+# is named by the function literal that it started with. The top location of a ready
+# coroutine is where it called the native function from.
+break napper
+continue
+coroutines
+bt -a
+# The second coroutine, when the first is blocked in sleep, which is where it waits (the
+# native function), and the third is the one that runs.
+continue
+coroutines
+# Every coroutine can be inspected while stopped: its stack, its scopes, and the arguments of
+# the native frame it blocks in. A selected coroutine shows its top frame of Bag3l code.
+coroutine 2
+frame
+locals
+frame 0
+args
+-locals
+# The stop of a breakpoint in main: the two others are blocked.
+delete 1
+break prog.b3:14
+coroutine 1
+continue
+coroutines
+bt -a

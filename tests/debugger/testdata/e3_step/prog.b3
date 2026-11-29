@@ -1,0 +1,29 @@
+func inc(n) {
+  return n + 1
+}
+
+func pair(a) {
+  return a, a * 2
+}
+
+func noret() {
+  var t = 1
+}
+
+func fail() {
+  throw "failed"
+}
+
+func main() {
+  var x = 0
+  x = inc(x); x = inc(x)
+  var p, q = pair(x)
+  noret()
+  inc(q)
+  try {
+    fail()
+  } catch err {
+    x = x + 10
+  }
+  print(x, p, q)
+}

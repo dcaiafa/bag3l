@@ -1,0 +1,9 @@
+func inc(n) {
+  return n + 1
+}
+
+func main() {
+  var x = inc(1)
+  var y = inc(x)
+  print(x, y)
+}

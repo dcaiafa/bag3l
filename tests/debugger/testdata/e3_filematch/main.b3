@@ -1,0 +1,7 @@
+import "//a"
+import "//b"
+import "//p"
+
+func main() {
+  print(a.name(), b.name(), p.name())
+}

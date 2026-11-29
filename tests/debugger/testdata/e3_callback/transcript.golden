@@ -1,0 +1,42 @@
+Entry, main () at prog.b3:11
+11	  var xs = [1, 2, 3]
+Step, main () at prog.b3:12
+12	  var a = xs | map(double) | list.into
+out|double 1
+out|double 2
+out|double 3
+Step, main () at prog.b3:13
+13	  var b = xs | map(double) | list.into
+Step, double (x=1) at prog.b3:2
+2	  print("double", x)
+out|double 1
+out|double 2
+out|double 3
+Step, main () at prog.b3:13
+13	  var b = xs | map(double) | list.into
+xs = list(3) [1, 2, 3]
+a  = list(3) [2, 4, 6]
+Step, main () at prog.b3:14
+14	  var s = str.replace("abab", regex("b"), shout)
+Step, shout (m="b") at prog.b3:7
+7	  return str.to_upper(m)
+#0  shout       prog.b3:7
+#1  str.replace (native)
+#2  main        prog.b3:14
+#3  <program>
+Step, main () at prog.b3:14
+14	  var s = str.replace("abab", regex("b"), shout)
+Step, main () at prog.b3:15
+15	  var c = xs | map(func(x) { return x + 1 }) | list.into
+Step, <lambda> (x=1) at prog.b3:15
+15	  var c = xs | map(func(x) { return x + 1 }) | list.into
+#0  <lambda>   prog.b3:15
+(4 more frames)
+Step, <lambda> (x=2) at prog.b3:15
+15	  var c = xs | map(func(x) { return x + 1 }) | list.into
+Step, main () at prog.b3:16
+16	  var d = xs | map(func(x) {
+Step, <lambda> (x=1) at prog.b3:17
+17	    return x * 10
+#0  <lambda>   prog.b3:17
+(4 more frames)

@@ -1,0 +1,60 @@
+Entry, main () at prog.b3:14
+14	  var r = 0
+Breakpoint 1 at prog.b3:16 (main)
+Breakpoint 1, main () at prog.b3:16
+16	    r = risky(1)
+ip            = 4
+sp            = 3
+bp            = 1
+nArg          = 0
+argSlots      = 0
+nLocals       = 2
+tryDepth      = 1
+pendingDefers = 0
+callDepth     = 2
+Breakpoint 2 at prog.b3:6 (risky)
+Breakpoint 2, risky (x=1) at prog.b3:6
+6	  defer cleanup(x)
+ip            = 2
+sp            = 5
+bp            = 5
+nArg          = 1
+argSlots      = 1
+nLocals       = 0
+tryDepth      = 0
+pendingDefers = 0
+callDepth     = 3
+Step, risky (x=1) at prog.b3:7
+7	  if x > 1 {
+ip            = 5
+sp            = 5
+bp            = 5
+nArg          = 1
+argSlots      = 1
+nLocals       = 0
+tryDepth      = 0
+pendingDefers = 1
+callDepth     = 3
+out|cleanup 1
+Step, main () at prog.b3:16
+16	    r = risky(1)
+Value returned is $ret[0] = 1
+Breakpoint 2, risky (x=2) at prog.b3:6
+6	  defer cleanup(x)
+Step, risky (x=2) at prog.b3:8
+8	    throw "too big"
+#0  risky      prog.b3:8
+#1  main       prog.b3:17
+#2  <program>
+Step, risky (defer) (x=2) at prog.b3:6
+6	  defer cleanup(x)
+#0  risky (defer) prog.b3:6
+#1  risky         prog.b3:8
+#2  main          prog.b3:17
+#3  <program>
+x = 2
+x = 2
+out|cleanup 2
+Step, main () at prog.b3:19
+19	    r = -1
+r = 1
