@@ -217,7 +217,7 @@ func (f *Frontend) conclude(ctx context.Context, cmd *cmdlang.Command, o outcome
 		f.settle(ctx) // The output of the program that came before it is shown first.
 	}
 
-	at := f.placeFor(ctx, o.res)
+	at := f.looker().placeFor(ctx, o.res)
 	f.emit(func(r renderer) string { return r.result(cmd.Name, o.res, at) })
 	f.reportDisplays(at)
 	f.noticeSlowdown()
