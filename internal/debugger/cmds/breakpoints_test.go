@@ -124,3 +124,54 @@ func TestBreakpointListAndEdits(t *testing.T) {
 	require.Empty(t, listed())
 	require.Equal(t, cmds.Deleted{IDs: []int{}}, run[cmds.Deleted](t, ex, "delete"), "nothing to delete asks nothing")
 }
+
+// The breakpoints can be edited after the program has exited (spec 9: they are recorded
+// and patch nothing), also when the debuggee is gone: it closes the connection at the end
+// of the session of a program that was killed. The list has the change, which is all
+// there is to make, so the commands succeed; a new breakpoint is listed unverified, and
+// says that the program has exited. What a command cannot do for other reasons it still
+// cannot.
+func TestBreakpointsAreEditedAfterTheProgramHasExited(t *testing.T) {
+	t.Run("the debuggee is gone", func(t *testing.T) {
+		d := startDebuggee(t, blocking)
+		ex, s := d.running(t.Context())
+		run[cmds.BreakpointAdded](t, ex, "break main.b3:5")
+		require.Equal(t, cmds.Exited{ExitCode: 1}, run[cmds.Exited](t, ex, "kill"))
+		receive(t, s.Conn().Done())
+
+		added := run[cmds.BreakpointAdded](t, ex, "break main.b3:4").Breakpoint
+		require.Equal(t, 2, added.ID)
+		require.False(t, added.Verified)
+		require.Equal(t, "the program has exited", added.Message)
+		listed := run[cmds.BreakpointList](t, ex, "breakpoints").Breakpoints
+		require.Len(t, listed, 2)
+		require.Equal(t, added, listed[1])
+
+		require.Equal(t, cmds.Toggled{Enabled: false, IDs: []int{1}}, run[cmds.Toggled](t, ex, "disable 1"))
+		require.Equal(t, cmds.Toggled{Enabled: true, IDs: []int{1}}, run[cmds.Toggled](t, ex, "enable 1"))
+		require.Equal(t, cmds.Deleted{IDs: []int{2}}, run[cmds.Deleted](t, ex, "delete 2"))
+		require.Equal(t, cmds.Deleted{IDs: []int{1}}, run[cmds.Deleted](t, ex, "clear main.b3:5"))
+		require.ErrorIs(t, fail(t, ex, "delete 9"), client.ErrNoSuchBreakpoint)
+
+		run[cmds.BreakpointAdded](t, ex, "break main.b3:5")
+		ask := run[cmds.ConfirmationNeeded](t, ex, "delete")
+		require.Equal(t, cmds.ConfirmationNeeded{Command: "delete", Action: cmds.ConfirmDeleteAll, Count: 1}, ask)
+		res, err := ex.ExecuteConfirmed(t.Context(), parse(t, "delete"))
+		require.NoError(t, err)
+		require.Equal(t, cmds.Deleted{IDs: []int{3}}, res)
+		require.Empty(t, run[cmds.BreakpointList](t, ex, "breakpoints").Breakpoints)
+	})
+
+	// After an exit that the debuggee is still there to hear, it answers.
+	t.Run("the debuggee is there", func(t *testing.T) {
+		d := startDebuggee(t, blocking)
+		ex, _ := d.running(t.Context())
+		run[cmds.Stop](t, ex, "pause")
+		d.sess.Unblock()
+		require.Equal(t, cmds.Exited{ExitCode: 0}, run[cmds.Exited](t, ex, "continue"))
+
+		added := run[cmds.BreakpointAdded](t, ex, "break main.b3:5").Breakpoint
+		require.True(t, added.Verified, added.Message)
+		require.Equal(t, 5, added.Bound.Line)
+	})
+}

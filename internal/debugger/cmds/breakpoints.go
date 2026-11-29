@@ -60,11 +60,26 @@ func (e *Executor) breakAt(ctx context.Context, cmd *cmdlang.Command) (Result, e
 	default:
 		bp, err = e.sess.AddInstructionBreakpoint(ctx, target.Address)
 	}
+	err = e.edited(err)
 	if err != nil {
 		// The list has it, unverified, and sends it again with the next edit.
 		return nil, fmt.Errorf("breakpoint %d is in the list, but the debuggee was not told: %w", bp.ID, err)
 	}
 	return BreakpointAdded{Breakpoint: e.describe(ctx, bp)}, nil
+}
+
+// edited is the error of a command that edited the breakpoint list, given the error that
+// the session returned for it. A debuggee that is gone with its program, the connection
+// having ended after the exit, cannot be told, and there is nothing to tell it: the list
+// has the change, spec 9 has breakpoints set after the exit recorded and patching
+// nothing, and a restart sends the list to the new debuggee. That is no failure of the
+// command, as it is none after an exit that the debuggee is still there to hear. Any
+// other error is returned.
+func (e *Executor) edited(err error) error {
+	if err != nil && ended(err) && e.sess.State().Kind == client.StateExited {
+		return nil
+	}
+	return err
 }
 
 // listBreakpoints lists the breakpoints, by id.
@@ -85,7 +100,7 @@ func (e *Executor) deleteBreakpoints(ctx context.Context, cmd *cmdlang.Command, 
 		return nil, err
 	}
 	if len(args.IDs) > 0 {
-		err = e.sess.DeleteBreakpoints(ctx, args.IDs...)
+		err = e.edited(e.sess.DeleteBreakpoints(ctx, args.IDs...))
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +117,7 @@ func (e *Executor) deleteBreakpoints(ctx context.Context, cmd *cmdlang.Command, 
 	if !confirmed {
 		return ConfirmationNeeded{Command: "delete", Action: ConfirmDeleteAll, Count: len(ids)}, nil
 	}
-	err = e.sess.ClearBreakpoints(ctx)
+	err = e.edited(e.sess.ClearBreakpoints(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +136,7 @@ func (e *Executor) toggleBreakpoints(ctx context.Context, cmd *cmdlang.Command) 
 	} else {
 		err = e.sess.DisableBreakpoints(ctx, args.IDs...)
 	}
+	err = e.edited(err)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +168,7 @@ func (e *Executor) clearBreakpoints(ctx context.Context, cmd *cmdlang.Command) (
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("there is no breakpoint at %s", args.Loc.Raw)
 	}
-	err = e.sess.DeleteBreakpoints(ctx, ids...)
+	err = e.edited(e.sess.DeleteBreakpoints(ctx, ids...))
 	if err != nil {
 		return nil, err
 	}

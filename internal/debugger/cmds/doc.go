@@ -101,6 +101,13 @@
 //   - break without a location is at the current line of the source in either mode.
 //   - kill waits for the program to exit, and answers Exited. pause answers the stop
 //     that the program is in, if it is stopped.
+//   - break, delete, enable, disable and clear work after the program has exited, also
+//     when the debuggee is gone (it closes the connection at the end of the session of a
+//     program that was ended): the session's list has the change, which is all that can be
+//     made (spec 9: breakpoints set after the exit are recorded and patch nothing, and a
+//     restart sends the list), so they succeed. A breakpoint that break adds then is not
+//     bound, and says that the program has exited. Any other error of the session still
+//     fails the command.
 //   - quit in attach mode detaches, after confirmation if the program is stopped,
 //     since detaching makes it run; in launch mode it ends the program, and asks
 //     nothing. The front end exits when it gets Quit; the executor does not close the
