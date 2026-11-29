@@ -174,6 +174,8 @@ func (r *textRenderer) result(command string, res cmds.Result, at *place) string
 		writeExited(&b, res)
 	case cmds.Detached:
 		b.WriteString("Detached; the program keeps running\n")
+	case cmds.Reconnected:
+		b.WriteString("Connected to the debuggee again\n")
 	case cmds.Signaled:
 		writeSignaled(&b, res)
 	case cmds.StdinSent:

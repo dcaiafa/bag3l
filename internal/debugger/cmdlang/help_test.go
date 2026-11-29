@@ -145,6 +145,10 @@ func TestHelpFor(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, text, "Available only when the debugger launched the program (bag3l debug).")
 
+		text, err = cmdlang.HelpFor("reconnect")
+		require.NoError(t, err)
+		assert.Contains(t, text, "Available only when the debugger attached to the program (bag3l attach).")
+
 		text, err = cmdlang.HelpFor("focus")
 		require.NoError(t, err)
 		assert.Contains(t, text, "Available only in the TUI, not in line mode.")

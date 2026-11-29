@@ -19,6 +19,12 @@ type Config struct {
 	// Launch gives the commands that only launch mode has. Nil in attach mode, which
 	// also is how the executor knows what quit does.
 	Launch Launch
+
+	// Reconnect is what reconnect does, in attach mode: it connects to the debuggee again,
+	// with what the first connection was made with, and gives the new connection to the
+	// session (Session.Reconnect does that). Nil if the debugger cannot connect again: it
+	// launched the debuggee, or no one knows where it listens.
+	Reconnect func(ctx context.Context) error
 }
 
 // Executor runs parsed commands of the command language (internal/debugger/cmdlang)
@@ -26,8 +32,9 @@ type Config struct {
 // pause may be executed while another command waits for the program to stop. Create
 // it with New. The package documentation is the reference.
 type Executor struct {
-	sess   *client.Session
-	launch Launch
+	sess      *client.Session
+	launch    Launch
+	reconnect func(ctx context.Context) error
 
 	mu     sync.Mutex
 	view   *View    // What the user looks at, if a command said so (SetView).
@@ -42,7 +49,7 @@ func New(cfg Config) (*Executor, error) {
 	if cfg.Session == nil {
 		return nil, errors.New("cmds: an executor needs a session")
 	}
-	return &Executor{sess: cfg.Session, launch: cfg.Launch}, nil
+	return &Executor{sess: cfg.Session, launch: cfg.Launch, reconnect: cfg.Reconnect}, nil
 }
 
 // Execute runs one command, and returns its answer, or an *Error. A command that
@@ -85,6 +92,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 		return e.execution(ctx, cmd, confirmed)
 	case "restart", "signal", "stdin":
 		return e.launchCommand(ctx, cmd)
+	case "reconnect":
+		return e.reconnectCommand(ctx)
 
 	// Breakpoints.
 	case "break", "breakpoints", "delete", "enable", "disable", "clear":

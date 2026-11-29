@@ -98,7 +98,7 @@ func TestResolve(t *testing.T) {
 			"se": "set", "sig": "signal", "sou": "source", "std": "stdin",
 			"stat": "status", "stac": "stack", "disab": "disable",
 			"disas": "disassemble", "disp": "display", "un": "undisplay",
-			"wa": "watch", "wh": "whatis", "reg": "regs", "res": "restart",
+			"wa": "watch", "wh": "whatis", "reg": "regs", "res": "restart", "rec": "reconnect",
 			"cap": "captures", "cat": "catch", "cl": "clear", "m": "mode",
 			"i": "info", "h": "help", "k": "kill", "g": "globals", "a": "args",
 			"e": "enable", "en": "enable", "det": "detach", "del": "delete",
@@ -126,7 +126,7 @@ func TestResolve(t *testing.T) {
 			"bre":   {"break", "breakpoints"},
 			"u":     {"undisplay", "up"},
 			"w":     {"watch", "whatis"},
-			"re":    {"regs", "restart"},
+			"re":    {"reconnect", "regs", "restart"},
 			"nex":   {"next", "nexti", "nexts"},
 		} {
 			spec, err := cmdlang.Resolve(prefix)

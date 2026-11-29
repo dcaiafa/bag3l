@@ -78,6 +78,12 @@
 // end and gives the application back. Use it for a few end to end tests, and the harness for the
 // rest: run them under -race, which is where the mistakes of a test of this kind show.
 //
+// The config may have a real session and a real executor (a *client.Session and a *cmds.Executor, over
+// a debuggee that the test runs in its process: real_debuggee_test.go of package tui has one). Then
+// Program.Session and Program.Executor are nil, and Settle cannot know how many notifications the session
+// made, so the test waits for what the screen shows (WaitForText) or for a state of the application or of the
+// session (WaitFor), which is also what a user does.
+//
 // # Golden frames
 //
 // RequireGolden compares a frame with testdata/<name of the test>.golden, and writes it with the

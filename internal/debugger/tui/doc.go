@@ -61,6 +61,18 @@
 // outside the console, which call Cancel; the function keys do nothing in it, since spec 16.3 gives them
 // their meaning in Command only. The terminal's cursor is on the line in both, and hidden in Normal.
 //
+// The session can end while the application stays, which it does so that the last state can be read: the
+// program exits (the status bar says EXITED and the code), or the connection to the debuggee ends (it says
+// DISCONNECTED, and "connection lost" where the end was not asked for), and the panes keep what they showed.
+// Then the key of ActRestart (R in the default map) is hinted at the right of the status bar, and runs
+// restart if the debugger launched the program (Config.Launched) and reconnect if it attached to it, as if
+// the command was typed. In any other state it says on the status bar why it does nothing: a program that is
+// alive is restarted with the command, so that a key that was pressed by mistake does not end it. The quit
+// key asks one question, by what quitting does here, and runs quit as agreed to: the program is ended in
+// launch mode, and the debuggee is left running in attach mode, a program that is stopped being let go (the
+// executor's own question, which is not asked again). The quit command that is typed asks nothing in launch
+// mode and what the executor asks in attach mode.
+//
 // The end of a command reaches the panes as a CommandResultMsg with the executor's answer: that of a
 // command that waited for the program is the stop that it is in (cmds.Stop), or its exit, which the
 // notifications tell of as well, in any order with the answer, since the two come from different
@@ -153,4 +165,24 @@
 // (App.Close: the subscription to the session ends, and the requests that panes have in flight are
 // cancelled); the owner of a program that ended in another way calls Close when Run returns.
 // tuitest.Program runs one in memory for the tests.
+//
+// bag3l debug and bag3l attach (cmd/bag3l, tuisession.go) run it when Selection.UseTUI says so: both
+// standard streams are terminals, and none of --no-tui, --exec and --json is given. The application is made
+// before the session is started, so that it misses nothing. The program is given the context of the command
+// (tea.WithContext), and the signals are the command's, not Bubble Tea's (tea.WithoutSignalHandler):
+//
+//   - SIGINT is the key Ctrl-C, which is how the terminal sends it while it is raw, and does not end the
+//     debugger: the quit key does.
+//   - SIGTERM and SIGHUP end the context, which kills the program and gives the terminal back before the
+//     debuggee is ended and its directory is removed; the status is 128 plus the number of the signal.
+//   - SIGQUIT gives the terminal back and is then taken as the process takes it, with the dump of its
+//     goroutines.
+//   - A panic of the application is caught by Bubble Tea, which restores the terminal and ends the program
+//     with an error.
+//
+// NO_COLOR is honored by the theme (DefaultTheme, NoColor) and by the color profile of the program, which is
+// colorprofile.Ascii then, so that nothing is drawn in a color and the attributes stay. The text that a
+// launched debuggee writes comes on the pipes of its process, and goes to the Output pane through an
+// OutputSink. The commands of --init are run in the console with an ExecMsg (source FILE), once the stop that
+// they need has been fetched.
 package tui

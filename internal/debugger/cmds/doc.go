@@ -8,8 +8,10 @@
 //
 // # Using it
 //
-// New takes a Config: the Session, and a Launch if the debugger started the debuggee
-// (bag3l debug), which is what restart, signal and stdin need and what quit looks at.
+// New takes a Config: the Session, a Launch if the debugger started the debuggee
+// (bag3l debug), which is what restart, signal and stdin need and what quit looks at, and
+// a Reconnect if the debugger attached to it (bag3l attach) and knows how to connect
+// again, which is what reconnect needs.
 // Execute runs one *cmdlang.Command, and returns a Result or an *Error. The executor
 // is safe for concurrent use, so a front end may execute pause while another command
 // waits for the program. A script runner honors Command.IgnoreFailure itself: the
@@ -196,6 +198,13 @@
 //     since detaching makes it run; in launch mode it ends the program, and asks
 //     nothing. The front end exits when it gets Quit; the executor does not close the
 //     session.
+//   - reconnect is for a session that has no connection, one that was lost or that detach
+//     ended, and fails for any other state (a connection that is open holds the debuggee's one
+//     slot, and a program that has exited has no debuggee to connect to). It connects with
+//     Config.Reconnect and answers Reconnected, without waiting for the program: what the
+//     debuggee is doing comes as the events of the session, as it does for a program that
+//     was running or stopped at the start. In launch mode, and where there is no Reconnect,
+//     it fails with ErrAttachOnly.
 //   - signal sends SIGINT or SIGTERM (spec 14), and no other.
 //   - A column is passed on as it is written: the debuggee counts UTF-16 code units
 //     (cmdlang counts bytes, which is the same for ASCII).

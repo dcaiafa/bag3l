@@ -202,7 +202,8 @@ func (a *App) connectionText() string {
 }
 
 // statusRight returns what is shown at the right of the status bar, in the order of what
-// matters: the keys typed so far, a message, the hint of the focused pane.
+// matters: the keys typed so far, a message, how to start the session again once it has ended (a
+// program that exited, a connection that was lost), the hint of the focused pane.
 func (a *App) statusRight() (string, Paint) {
 	pending := a.parser.Pending()
 	switch {
@@ -212,9 +213,15 @@ func (a *App) statusRight() (string, Paint) {
 		return a.flash.Text, a.theme.Error
 	case a.flash.Text != "":
 		return a.flash.Text, a.theme.Bold
+	case a.input != InputNormal:
+		return "", Paint{}
+	}
+	command, ok := a.again()
+	if ok && a.againKey != "" {
+		return a.againKey + " " + command, a.theme.Bold
 	}
 	hinter, ok := a.panes[a.focus].(StatusHinter)
-	if ok && a.input == InputNormal {
+	if ok {
 		return SanitizeText(hinter.StatusHint()), a.theme.Dim
 	}
 	return "", Paint{}

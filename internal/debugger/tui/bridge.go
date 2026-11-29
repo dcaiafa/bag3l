@@ -24,10 +24,17 @@ import (
 const maxBatch = 256
 
 // NotificationMsg carries notifications of the session from the bridge to the root model, which
-// delivers them to the panes, each one by itself, in the order that the session made them: one, or
-// the several that were waiting. A test that has no subscription to wait on sends it itself.
+// delivers them to the panes, each one by itself, in the order that they come: one, or the several
+// that were waiting. A test that has no subscription to wait on sends it itself, and so does the owner
+// of the program for what the session does not know: the output of a debuggee that the debugger
+// launched, which arrives on the pipes of the process (client.Output, with the category "stdout" or
+// "stderr"), and which the Output pane takes as it takes the output that the session forwards. Only
+// the bridge's messages make the root wait for the subscription again: one that is sent from outside
+// would start one more wait for each, and the waits would take the notifications out of order.
 type NotificationMsg struct {
 	Notifications []client.Notification
+
+	bridged bool // The bridge made it, taking the notifications from the subscription.
 }
 
 // SubscriptionEndedMsg tells the root that the subscription ended: Err is client.ErrLagged if the
@@ -62,14 +69,14 @@ func listen(sub Subscription, gen int) tea.Cmd {
 				if !ok {
 					// What came before the end is delivered first: the next wait finds the
 					// channel closed, and says so.
-					return NotificationMsg{Notifications: batch}
+					return NotificationMsg{Notifications: batch, bridged: true}
 				}
 				batch = append(batch, n)
 			default:
-				return NotificationMsg{Notifications: batch}
+				return NotificationMsg{Notifications: batch, bridged: true}
 			}
 		}
-		return NotificationMsg{Notifications: batch}
+		return NotificationMsg{Notifications: batch, bridged: true}
 	}
 }
 

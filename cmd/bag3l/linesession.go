@@ -24,9 +24,10 @@ const linePrompt = "(b3db) "
 // ended, by failing (spec 17).
 const statusScriptFailed = 3
 
-// lineModeFlags are the debugger flags that are about line mode, which both subcommands
-// take.
+// lineModeFlags are the debugger flags that are about the front end, which both subcommands
+// take: line mode's, and the ones that choose between it and the TUI.
 type lineModeFlags struct {
+	noTUI  *Flag
 	noStop *Flag
 	exec   *[]string // The values of --exec and -x, in the order they were given.
 	init   *Flag
@@ -35,16 +36,22 @@ type lineModeFlags struct {
 
 // addLineModeFlags adds the flags to a subcommand's.
 func addLineModeFlags(flags *Flags) *lineModeFlags {
-	flags.AddFlag(&Flag{Name: "no-tui", Desc: "Line mode (it is the only mode until the TUI exists)", Value: new(bool)})
+	noTUI := flags.AddFlag(&Flag{Name: "no-tui", Desc: "Line mode, also at a terminal", Value: new(bool)})
 	execs := new([]string)
-	flags.AddFlag(&Flag{Name: "exec", Desc: "Run the debugger commands CMDS, which are separated by ;, once connected (may be repeated)", Value: execs})
+	flags.AddFlag(&Flag{Name: "exec", Desc: "Line mode: run the debugger commands CMDS, which are separated by ;, once connected (may be repeated)", Value: execs})
 	flags.AddFlag(&Flag{Name: "x", Desc: "The same as --exec", Value: execs})
 	return &lineModeFlags{
+		noTUI:  noTUI,
 		noStop: flags.AddFlag(&Flag{Name: "no-stop", Desc: "Do not stop at the entry of the program", Value: new(bool)}),
 		exec:   execs,
 		init:   flags.AddFlag(&Flag{Name: "init", Desc: "Run the debugger commands in FILE once connected, before those of --exec", Value: new(string)}),
 		json:   flags.AddFlag(&Flag{Name: "json", Desc: "Line mode: write a JSON object for each result and event, and no text", Value: new(bool)}),
 	}
+}
+
+// NoTUI returns the value of --no-tui.
+func (f *lineModeFlags) NoTUI() bool {
+	return *f.noTUI.Value.(*bool)
 }
 
 // NoStop returns the value of --no-stop.
@@ -102,6 +109,10 @@ type lineSessionConfig struct {
 	// did not launch the debuggee.
 	Launch cmds.Launch
 
+	// Reconnect is what the executor runs reconnect with: nil if the debugger launched the
+	// debuggee.
+	Reconnect func(ctx context.Context) error
+
 	// JSON makes the front end write JSON objects (--json).
 	JSON bool
 
@@ -114,7 +125,7 @@ type lineSessionConfig struct {
 // from the standard input, and writes to the standard output; Ctrl-C is for the debugger
 // from here on, and pauses the program (spec 14).
 func newLineSession(cfg lineSessionConfig) (*lineSession, error) {
-	ex, err := cmds.New(cmds.Config{Session: cfg.Session, Launch: cfg.Launch})
+	ex, err := cmds.New(cmds.Config{Session: cfg.Session, Launch: cfg.Launch, Reconnect: cfg.Reconnect})
 	if err != nil {
 		return nil, err
 	}

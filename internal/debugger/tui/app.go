@@ -86,6 +86,7 @@ type App struct {
 	env      *Env
 	prompt   string
 	addr     string
+	againKey string // The label of the key that restarts or reconnects, for the status bar.
 
 	panes map[PaneID]Pane
 
@@ -175,6 +176,7 @@ func NewApp(cfg Config) (*App, error) {
 	}
 	a.parser = NewKeyParser(a.km)
 	a.helpHint = helpHintOf(a.km)
+	a.againKey = againKeyOf(a.km)
 	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
 	a.env.visible = a.isVisible
 
@@ -260,7 +262,11 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return nil
 
 	case NotificationMsg:
-		return tea.Batch(a.onNotifications(msg.Notifications), listen(a.sub, a.subGen))
+		cmd := a.onNotifications(msg.Notifications)
+		if !msg.bridged {
+			return cmd // Not the bridge's: nothing was taken from the subscription, so there is nothing to wait for again.
+		}
+		return tea.Batch(cmd, listen(a.sub, a.subGen))
 	case SubscriptionEndedMsg:
 		return a.onSubscriptionEnded(msg)
 	case ResponseMsg:

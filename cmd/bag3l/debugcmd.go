@@ -17,6 +17,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 	"github.com/dcaiafa/bag3l/internal/debugger/launch"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
+	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
 // This file is the debug subcommand (docs/debugger.md sections 4, 14 and 17):
@@ -53,6 +54,10 @@ import (
 //
 // Ctrl-C pauses the program, and never reaches the debuggee, which is in a process group
 // of its own.
+//
+// The front end is the TUI when the standard input and output are terminals and none of
+// --no-tui, --exec and --json is given (spec 4): debugTUI has the statuses above but 3,
+// since a command of --init that fails is shown in the console and the user goes on.
 func runDebugCommand(args []string) int {
 	// SIGTERM and SIGHUP end the debugger, which has to end the debuggee and remove its
 	// directory first. Until the program is started, so does Ctrl-C.
@@ -91,12 +96,21 @@ func runDebugCommand(args []string) int {
 		return endedWith(ctx, 2, err)
 	}
 
+	// What the debuggee writes goes to the front end: line mode writes it with its own output, and the TUI
+	// shows it in its Output pane, and the terminal gets it only where there is no screen to show it.
+	useTUI := lineFlags.useTUI()
 	var front atomic.Pointer[linemode.Frontend]
+	output := func(stream, text string) { debuggeeOutput(&front, stream, text) }
+	var sink *tui.OutputSink
+	if useTUI {
+		sink = tui.NewOutputSink(terminalOutput)
+		output = sink.Write
+	}
 	l, err := launch.Start(startCtx, launch.Config{
 		Args:        programArgs,
 		StdinFile:   *flagStdin.Value.(*string),
 		StopOnEntry: !lineFlags.NoStop(),
-		Output:      func(stream, text string) { debuggeeOutput(&front, stream, text) },
+		Output:      output,
 	})
 	var ended *launch.ExitError
 	switch {
@@ -110,6 +124,9 @@ func runDebugCommand(args []string) int {
 	defer l.Close()
 	sess := l.Session()
 
+	if useTUI {
+		return debugTUI(ctx, l, sink, lineFlags.NoStop(), scripts)
+	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, Launch: l, JSON: lineFlags.JSON(), Settle: l.Settle})
 	if err != nil {
 		return endedWith(ctx, 2, err)
@@ -147,6 +164,37 @@ func runDebugCommand(args []string) int {
 	_ = l.Close()
 	exit, _ := l.Exit()
 	return debugStatus(end, quit, state, exit, aborted)
+}
+
+// debugTUI debugs the program that the launcher started in the TUI, and returns the exit status of the
+// command, which is the one of runDebugCommand: the program's exit code if it ended, 0 if the debugger ended a
+// program that was alive, 128 plus the number of the signal if one ended the debugger, and 1 if the TUI failed.
+// There is no 3 here: a command of --init that fails is shown in the console, and the user goes on.
+func debugTUI(ctx context.Context, l *launch.Launcher, sink *tui.OutputSink, noStop bool, scripts []script) int {
+	sess := l.Session()
+	ex, err := cmds.New(cmds.Config{Session: sess, Launch: l})
+	if err != nil {
+		return endedWith(ctx, 2, err)
+	}
+	sink.Hold() // The program starts as the screen is made, and its output is for the screen.
+	cfg := tuiConfig{Session: sess, Executor: ex, Addr: "launched", Launched: true, Output: sink, AwaitStop: !noStop}
+	if len(scripts) > 0 {
+		cfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
+	}
+	quit, err := runTUI(ctx, cfg)
+	if err != nil || ctx.Err() != nil {
+		return endedWith(ctx, 1, err)
+	}
+
+	// What the program was when the TUI ended, before it is ended, and then its process, with everything it
+	// wrote shown: as line mode does it, a program that quit ended is given a moment to end.
+	state := sess.State()
+	if quit.Killed {
+		awaitExit(sess)
+	}
+	_ = l.Close()
+	exit, _ := l.Exit()
+	return debugStatus(linemode.EndQuit, quit, state, exit, false)
 }
 
 // quitWait is how long a debugger that quit waits for the program to end, which it does

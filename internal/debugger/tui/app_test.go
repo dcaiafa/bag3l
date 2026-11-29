@@ -363,7 +363,8 @@ func TestStatusBar(t *testing.T) {
 			h := newStopped(t, tui.Config{}, 120, 40)
 			tt.set(h.Session)
 			h.Settle()
-			require.Equal(t, tt.want, h.Status())
+			// A lost connection has the hint of the key that connects again (restart_test.go).
+			require.Equal(t, tt.want, strings.TrimSpace(strings.TrimSuffix(h.Status(), "R reconnect")))
 		})
 	}
 

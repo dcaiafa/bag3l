@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 )
 
 // This file is the part of the root model that handles the keys: the three input states, the
@@ -113,6 +114,8 @@ func (a *App) global(act Action) (tea.Cmd, bool) {
 		return a.stepKey(act), true
 	case ActPause:
 		return a.pause(), true
+	case ActRestart:
+		return a.restartKey(), true
 	case ActMode:
 		mode := client.ModeIL
 		if a.session.Mode() == client.ModeIL {
@@ -130,13 +133,66 @@ func (a *App) global(act Action) (tea.Cmd, bool) {
 	case ActRedraw:
 		return tea.ClearScreen, true
 	case ActQuit:
-		a.askConfirm("Quit the debugger?", func() tea.Cmd { return a.execute("quit", cmdQuit, false) })
+		// The question says what quitting does here, and is the only one: the executor does not ask again.
+		a.askConfirm(a.quitQuestion(), func() tea.Cmd { return a.execute("quit", cmdQuit, true) })
 	case ActHelp:
 		a.openHelp()
 	default:
 		return nil, false
 	}
 	return nil, true
+}
+
+// quitQuestion words the question that the quit key asks, by what quitting does in this mode and
+// state: in launch mode it ends the program, if it is alive; in attach mode it leaves the debuggee
+// running, and a program that is stopped is let go, which the executor asks about with the question
+// that this one is, so that the user is asked once (the quit command that is typed is not asked: the
+// executor does, if it has to).
+func (a *App) quitQuestion() string {
+	st := a.session.State()
+	live := st.Kind != client.StateExited && st.Kind != client.StateDisconnected
+	switch {
+	case a.env.launched && live:
+		return "Quit the debugger and end the program?"
+	case a.env.launched:
+		// Nothing to end: the program has ended.
+	case st.Kind == client.StateStopped:
+		return confirmQuestion(cmds.ConfirmationNeeded{Command: "quit", Action: cmds.ConfirmDetachStopped})
+	case live:
+		return "Quit the debugger? The program keeps running."
+	}
+	return "Quit the debugger?"
+}
+
+// again says what the key that starts the session again does now: the command that it runs
+// (restart in launch mode, reconnect in attach mode), and whether it can be run. A program that
+// the debugger launched can be started again when it has ended or its debuggee has gone, and a
+// connection can be made again when there is none.
+func (a *App) again() (command string, ok bool) {
+	kind := a.session.State().Kind
+	if a.env.launched {
+		return "restart", kind == client.StateExited || kind == client.StateDisconnected
+	}
+	return "reconnect", kind == client.StateDisconnected
+}
+
+// restartKey runs restart or reconnect, as if it was typed, if the session has ended; it says on
+// the status bar that it has not otherwise. restart is for a program that is alive too, but the
+// key is not: the command is typed for that, so that the program is not ended by a key that was
+// pressed by mistake.
+func (a *App) restartKey() tea.Cmd {
+	command, ok := a.again()
+	switch {
+	case ok:
+		return a.runLine(command, false, false)
+	case a.env.launched:
+		a.flash = FlashMsg{Text: `the program is alive: ":restart" ends it and starts it again`, Error: true}
+	case a.session.State().Kind == client.StateExited:
+		a.flash = FlashMsg{Text: "the program has exited: there is no debuggee to connect to", Error: true}
+	default:
+		a.flash = FlashMsg{Text: "the connection to the debuggee is open", Error: true}
+	}
+	return nil
 }
 
 // stepKey continues or steps, by the granularity of the mode: a line in source mode, an

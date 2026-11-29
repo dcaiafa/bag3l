@@ -140,6 +140,19 @@ re-applies the breakpoints and watch expressions.`,
 		parse:      parseNoArgs,
 	},
 	{
+		Name:     "reconnect",
+		Category: CategoryExecution,
+		Usage:    "reconnect",
+		Summary:  "Attach mode: connect to the debuggee again.",
+		Help: `Connects to the debuggee again, with the address and the token of the
+first connection, after that was lost or ended. The debuggee keeps what
+it had when a connection is lost, so a program that was stopped is still
+stopped; the breakpoints of the client are sent to it again.`,
+		Examples:   []string{"reconnect"},
+		AttachOnly: true,
+		parse:      parseNoArgs,
+	},
+	{
 		Name:     "signal",
 		Category: CategoryExecution,
 		Usage:    "signal SIG",

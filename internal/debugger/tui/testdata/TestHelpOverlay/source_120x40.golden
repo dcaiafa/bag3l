@@ -30,11 +30,11 @@
 │ │   s, F11                    Step into (same rule)                                                                │ │
 ├ │   o, Shift-F11              Step out                                                                             │─┤
 │C│   Ctrl-c                    Pause / cancel evaluation                                                            │ │
+│ │   R                         Restart the program after it ended (launch mode); reconnect after the connection     │ │
+│ │                             ended (attach mode)                                                                  │ │
 │ │   b, F9                     Toggle breakpoint at the cursor (a column with a count; an IL address in             │ │
 │ │                             Disassembly)                                                                         │ │
 │ │   B                         Enable / disable breakpoint at the cursor                                            │ │
-│ │   m, F4                     Toggle source / IL mode                                                              │ │
-│ │   K                         Frame up                                                                             │ │
-├─│   J                         Frame down                                                                           │─┤
-│ └─ Esc, q, ?, F1 close ─────────────────────────────────────────────────────────────────────────────── 1-36 of 47 ─┘ │
+├─│   m, F4                     Toggle source / IL mode                                                              │─┤
+│ └─ Esc, q, ?, F1 close ─────────────────────────────────────────────────────────────────────────────── 1-36 of 49 ─┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

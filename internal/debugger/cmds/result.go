@@ -158,6 +158,11 @@ type Exited struct {
 // the session is disconnected.
 type Detached struct{}
 
+// Reconnected is the answer of reconnect: the session is connected to the debuggee again, and
+// what the debuggee is doing is told as it is for any program, by the events that follow (a
+// program that was stopped is stopped, and the stop is a notification of the session).
+type Reconnected struct{}
+
 // Quit is the answer of quit: the front end is to exit. The executor has done what
 // quitting is for the debuggee.
 type Quit struct {
@@ -676,6 +681,7 @@ type ErrorFilterList struct {
 func (Stop) Kind() string               { return "stop" }
 func (Exited) Kind() string             { return "exited" }
 func (Detached) Kind() string           { return "detached" }
+func (Reconnected) Kind() string        { return "reconnected" }
 func (Quit) Kind() string               { return "quit" }
 func (ConfirmationNeeded) Kind() string { return "confirm" }
 func (BreakpointAdded) Kind() string    { return "breakpoint" }

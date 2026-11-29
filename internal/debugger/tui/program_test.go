@@ -76,9 +76,10 @@ func TestProgramEndToEnd(t *testing.T) {
 	p.Observe(func(*tui.App) { answers = variables.count(tui.ResponseMsg{}) })
 	require.Equal(t, 2, answers, "the pane asked again, and has the answer")
 
-	// Quit asks first, and the program ends when the answer is yes.
+	// Quit asks first, with the question of what it does to a program that is stopped and was not
+	// launched, and the program ends when the answer is yes.
 	p.Key("q")
-	p.WaitForText("Quit the debugger? (y/n)")
+	p.WaitForText("The program is stopped, and quitting lets it run. Quit anyway? (y/n)")
 	require.Len(t, p.Executor.Executed(), 1, "nothing was run before the answer")
 	p.Key("y")
 	final := p.Finish()
