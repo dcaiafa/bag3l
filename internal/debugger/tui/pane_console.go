@@ -256,7 +256,7 @@ func (p *ConsolePane) onResult(m CommandResultMsg) tea.Cmd {
 	case cmds.RunScript:
 		return p.source(res.File, where) // The script that sourced it goes on when this one has ended.
 	default:
-		cmd = p.lookup(consolePlain, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
+		cmd = p.lookup(consolePlain, p.env.Executor(), func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
 			return linemode.ResultText(ctx, ex, sess, res)
 		})
 	}
@@ -297,11 +297,11 @@ func (p *ConsolePane) onResponse(m ResponseMsg) tea.Cmd {
 const consoleLookupTimeout = 5 * time.Second
 
 // lookup reserves a place in the scrollback for the text that render makes, and returns the command
-// that makes it: it asks the executor and the session, so it is not for the goroutine of the
+// that makes it: it asks the executor ex and the session, so it is not for the goroutine of the
 // program. first is the kind of the first row of the text.
-func (p *ConsolePane) lookup(first consoleKind, render func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string) tea.Cmd {
+func (p *ConsolePane) lookup(first consoleKind, ex linemode.LookExecutor, render func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string) tea.Cmd {
 	slot := p.reserve(first)
-	ex, sess := p.env.Executor(), p.env.Session()
+	sess := p.env.Session()
 	return p.env.Call(PaneConsole, slot, func(ctx context.Context) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, consoleLookupTimeout)
 		defer cancel()

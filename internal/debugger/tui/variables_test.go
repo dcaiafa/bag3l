@@ -270,7 +270,8 @@ func TestVariablesEditIssuesSetVariable(t *testing.T) {
 }
 
 // What the keys of the pane do with the variable under the cursor: copy the value, print it and watch it (both
-// by its evaluate name), and set a data breakpoint on it.
+// by its evaluate name), and set a data breakpoint on it. What the watchpoint costs is not the pane's to say:
+// it posts nothing to the console (see TestWatchpointCostIsSaidOnceByTheConsole).
 func TestVariablesKeysOfTheVariable(t *testing.T) {
 	var echoed []string
 	console := &variablesEchoPane{lines: &echoed}
@@ -289,23 +290,38 @@ func TestVariablesKeysOfTheVariable(t *testing.T) {
 	h.Key("7", "G", "p")
 	require.Contains(t, h.Status(), "no variable to print", "a scope is not a variable")
 
-	// A data breakpoint: the debuggee names the location, and the first one is followed by what it costs.
+	// A data breakpoint: the debuggee names the location.
 	d.setInfo("n", dap.DataBreakpointInfoResponseBody{DataId: "d1", Description: "n (local of count)"})
 	d.setInfo("path", dap.DataBreakpointInfoResponseBody{Description: "a parameter that nothing assigns"})
 	h.Key("3", "G", "W")
 	require.Equal(t, [][]any{{client.DataBreakpointRequest{Expr: "n", DataID: "d1", Description: "n (local of count)"}}},
 		variablesArgs(h.Session.CallsOf("AddDataBreakpoint")))
 	require.Contains(t, h.Status(), "watchpoint 1: n (local of count)")
-	require.Len(t, echoed, 1)
-	require.Contains(t, echoed[0], "runs several times slower")
-	require.Contains(t, echoed[0], "ten times or more")
 	h.Key("W")
 	require.Len(t, h.Session.CallsOf("AddDataBreakpoint"), 2)
-	require.Len(t, echoed, 1, "the cost is told once, when the first becomes active")
+	require.Empty(t, echoed, "the pane posts nothing to the console")
 
 	h.Key("2", "G", "W")
 	require.Contains(t, h.Status(), "cannot watch path: a parameter that nothing assigns")
 	require.Len(t, h.Session.CallsOf("AddDataBreakpoint"), 2)
+}
+
+// That the program runs slower while a watchpoint is enabled is said once, by the console, which sees the
+// list of breakpoints change whoever changed it: with the Variables pane and the Console pane both in the
+// application the user reads it once, when the first watchpoint is set, and not again for the second.
+func TestWatchpointCostIsSaidOnceByTheConsole(t *testing.T) {
+	console := map[tui.PaneID]tui.PaneFactory{tui.PaneConsole: tui.DefaultPanes()[tui.PaneConsole]}
+	h, d := variablesNewApp(t, tui.Config{Panes: console})
+	variablesStop(h)
+	d.setInfo("n", dap.DataBreakpointInfoResponseBody{DataId: "d1", Description: "n (local of count)"})
+	const notice = "runs several times slower"
+
+	h.Key("3", "G", "W")
+	require.Contains(t, h.Status(), "watchpoint 1: n (local of count)")
+	require.Equal(t, 1, strings.Count(h.Frame(), notice))
+	h.Key("W")
+	require.Len(t, h.Session.CallsOf("AddDataBreakpoint"), 2)
+	require.Equal(t, 1, strings.Count(h.Frame(), notice), "it is told when the first becomes active, and not again")
 }
 
 // A debuggee that has no data breakpoints says so, and sets none.

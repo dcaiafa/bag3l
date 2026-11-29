@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
@@ -14,22 +13,12 @@ import (
 // This file is what the keys of the Variables pane do with the variable that the cursor is on: edit it,
 // set a data breakpoint on it, copy it, print it, and watch it.
 
-// variablesSlowdownNotice is what the user is told when a watchpoint becomes active and none was (spec 9.5,
-// and E4, which measured 3x to 6x for a global and up to 14x for a local variable of the running frame).
-const variablesSlowdownNotice = "While a watchpoint is enabled, the program runs several times slower, and ten times or more when it is on a local variable."
-
 // variablesSetTag tags the request that assigns a variable: label says which, for the message.
 type variablesSetTag struct{ label string }
 
-// variablesWatchTag tags the request that sets a data breakpoint: expr is what it watches.
+// variablesWatchTag tags the request that sets a data breakpoint: expr is what it watches. The answer is
+// the entry of the list (a client.Breakpoint).
 type variablesWatchTag struct{ expr string }
-
-// variablesWatchResult is the answer of that request: the entry of the list, and whether it is the first
-// watchpoint that is enabled.
-type variablesWatchResult struct {
-	bp    client.Breakpoint
-	first bool
-}
 
 // variablesNotWatchable is the error of a variable that the debuggee says cannot be watched, and why.
 type variablesNotWatchable struct{ name, reason string }
@@ -137,26 +126,23 @@ func (p *VariablesPane) watchpoint() (bool, tea.Cmd) {
 		if !watchable {
 			return nil, &variablesNotWatchable{name: expr, reason: info.Description}
 		}
-		first := !slices.ContainsFunc(s.Breakpoints(), func(b client.Breakpoint) bool {
-			return b.Kind == client.DataBreakpoint && b.Enabled
-		})
 		bp, err := s.AddDataBreakpoint(ctx, client.DataBreakpointRequest{Expr: expr, DataID: id, Description: info.Description})
 		if err != nil {
 			// The list has it, and sends it again with the next edit.
 			return nil, fmt.Errorf("watchpoint %d is in the list, but the debuggee was not told: %w", bp.ID, err)
 		}
-		return variablesWatchResult{bp: bp, first: first}, nil
+		return bp, nil
 	})
 }
 
-// onWatchpoint says what became of the data breakpoint: why it was not set, or which it is and, for the first
-// one that is enabled, what it costs.
+// onWatchpoint says what became of the data breakpoint: why it was not set, or which it is. What the
+// first one that is enabled costs is said by the console, when the list of breakpoints changes (it says it
+// for the ones that the commands set as well).
 func (p *VariablesPane) onWatchpoint(tag variablesWatchTag, msg ResponseMsg) tea.Cmd {
 	if msg.Err != nil {
 		return p.env.FlashError(treeErrorText(msg.Err))
 	}
-	res, _ := msg.Value.(variablesWatchResult)
-	bp := res.bp
+	bp, _ := msg.Value.(client.Breakpoint)
 	if !bp.Verified {
 		text := fmt.Sprintf("watchpoint %d on %s is not bound", bp.ID, tag.expr)
 		if bp.Message != "" {
@@ -168,11 +154,7 @@ func (p *VariablesPane) onWatchpoint(tag variablesWatchTag, msg ResponseMsg) tea
 	if what == "" {
 		what = tag.expr
 	}
-	cmds := []tea.Cmd{p.env.Flash(fmt.Sprintf("watchpoint %d: %s", bp.ID, what))}
-	if res.first {
-		cmds = append(cmds, p.env.Echo(variablesSlowdownNotice))
-	}
-	return tea.Batch(cmds...)
+	return p.env.Flash(fmt.Sprintf("watchpoint %d: %s", bp.ID, what))
 }
 
 // copyValue is value.copy: the value as the row shows it, made safe, goes to the clipboard.

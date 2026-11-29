@@ -74,7 +74,7 @@ func (p *ConsolePane) answeredStop(run consoleRun, known bool, res cmds.Stop) te
 	// A command that the pane did not see begin has no way to tell: the stop is taken as written.
 	written := !known || p.stops > run.stops
 	if !written && run.pause && run.stopped {
-		return p.lookup(consoleStopped, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
+		return p.lookup(consoleStopped, p.stopExecutor(), func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
 			return linemode.ResultText(ctx, ex, sess, res)
 		})
 	}
@@ -101,7 +101,7 @@ func (p *ConsolePane) stopped(n client.Stopped) tea.Cmd {
 
 // writeStop returns the command that writes the stop that the notification tells of.
 func (p *ConsolePane) writeStop(n client.Stopped) tea.Cmd {
-	return p.lookup(consoleStopped, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
+	return p.lookup(consoleStopped, p.stopExecutor(), func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
 		return linemode.StopText(ctx, ex, sess, n)
 	})
 }
@@ -133,6 +133,23 @@ func (p *ConsolePane) stopAtStart() tea.Cmd {
 	}
 	return p.writeStop(client.Stopped{Stop: sanitizeStop(st.Stop)})
 }
+
+// stopExecutor returns the executor that the text of a stop is looked up with. The display expressions are a
+// part of a stop (spec 15: they are shown at every stop), and the Watch pane shows them as well, evaluated for
+// the stop, while it is on the screen: then the stop does not evaluate them again, and the console does not
+// repeat what the pane says. Without the pane (another layout, a small terminal, a pane that is behind a tab
+// or under a zoom) the console shows them, as line mode does.
+func (p *ConsolePane) stopExecutor() linemode.LookExecutor {
+	if p.env.Visible(PaneWatch) {
+		return consoleNoDisplays{p.env.Executor()}
+	}
+	return p.env.Executor()
+}
+
+// consoleNoDisplays is an executor that has no display expressions to evaluate.
+type consoleNoDisplays struct{ linemode.LookExecutor }
+
+func (consoleNoDisplays) Displays(context.Context) ([]cmds.Display, error) { return nil, nil }
 
 // consoleReturned makes the rows that tell the values that finish returned, as line mode does: "Value
 // returned is $ret[0] = 3".

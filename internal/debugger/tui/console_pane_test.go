@@ -684,6 +684,49 @@ func TestConsoleKeepsTenThousandRowsAndFollowsItsEnd(t *testing.T) {
 	require.Contains(t, h.Status(), "Ln 10000/10000")
 }
 
+// The rows that are dropped at the head take the matches of the search that are in them, and move the
+// others up with their rows: the search goes on from the rows that are left, which are not looked at again.
+func TestConsoleKeepsWhatItsSearchFoundWhenRowsAreDropped(t *testing.T) {
+	h := consoleNew(t, nil)
+	var first, second strings.Builder
+	for i := 1; i <= 10000; i++ {
+		mark := ""
+		if i%2500 == 0 {
+			mark = " needle"
+		}
+		fmt.Fprintf(&first, "line %05d%s\n", i, mark)
+	}
+	for i := 1; i <= 3000; i++ {
+		fmt.Fprintf(&second, "more %05d\n", i)
+	}
+	texts := []string{first.String(), second.String()}
+	h.Executor.OnFunc("help", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+		text := texts[0]
+		texts = texts[1:]
+		return cmds.Help{Text: text}, nil
+	})
+
+	h.Key(":")
+	consoleRun(h, "help")
+	h.Key("esc", "/")
+	h.Type("needle")
+	h.Key("enter", "ctrl+l") // Ctrl-l takes away the message that the search wrapped.
+	require.Contains(t, h.Status(), "/needle [1/4]", "the needles of the lines 2500, 5000, 7500 and 10000")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 02500 needle")
+
+	// 3,001 rows come, and the oldest go: the line 2500 is one of them, and the cursor was on it.
+	h.Key(":")
+	consoleRun(h, "help")
+	h.Key("esc")
+	require.Contains(t, h.Status(), "/needle [0/3]", "the first needle is gone, and the cursor is at the first row")
+	h.Key("n")
+	require.Contains(t, h.Status(), "/needle [1/3]")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 05000 needle", "the match moved up with its row")
+	h.Key("n", "n")
+	require.Contains(t, h.Status(), "/needle [3/3]")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 10000 needle")
+}
+
 // The wheel scrolls the scrollback without the focus, and a console that is scrolled up does not
 // follow the rows that are posted.
 func TestConsoleScrollsWithTheWheel(t *testing.T) {

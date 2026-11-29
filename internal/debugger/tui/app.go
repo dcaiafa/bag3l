@@ -172,6 +172,7 @@ func NewApp(cfg Config) (*App, error) {
 	a.parser = NewKeyParser(a.km)
 	a.helpHint = helpHintOf(a.km)
 	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
+	a.env.visible = a.isVisible
 
 	// Subscribe first, and then read the session: a change in between is delivered too.
 	a.sub = a.subscribe()

@@ -10,19 +10,21 @@ import (
 )
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
-// to ask, the theme to draw with, what the application was made with (PromptText, Launched), the
-// requests that cost time (Async, Call), and the requests to the rest of the screen (Prompt,
-// PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus, EditLine), each of which is a command
-// for the pane to return. All of it is for the goroutine of the program, which is the one that runs
-// Update, Handle and View: the commands that Env returns are what runs elsewhere.
+// to ask, the theme to draw with, what the application was made with (PromptText, Launched), which
+// panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
+// the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus,
+// EditLine), each of which is a command for the pane to return. All of it is for the goroutine of
+// the program, which is the one that runs Update, Handle and View: the commands that Env returns are
+// what runs elsewhere.
 type Env struct {
 	session  Session
 	executor Executor
 	theme    *Theme
 
-	// What the application was made with (Config).
+	// What the application was made with (Config), and where the panes are: the root gives visible.
 	prompt   string
 	launched bool
+	visible  func(PaneID) bool
 
 	// life is the context of the life of the application: App.Close cancels it, and every request
 	// is made under it, so that nothing that a pane asked for outlives the program.
@@ -66,6 +68,13 @@ func (e *Env) PromptText() string { return e.prompt }
 // Launched says that the debugger started the debuggee (Config.Launched) and did not attach to it:
 // only then is there a standard input that it can write to (spec 14, launch-mode extras).
 func (e *Env) Launched() bool { return e.launched }
+
+// Visible reports whether a pane is drawn now: it is the front of a slot of the layout at this size
+// of the terminal, which no zoom covers. It is how a pane asks whether another shows what it would
+// show too, as of its own place it is told by AreaMsg, when it changes.
+func (e *Env) Visible(pane PaneID) bool {
+	return e.visible != nil && e.visible(pane)
+}
 
 // Epoch returns the current stop epoch, which starts at 0 and only grows.
 func (e *Env) Epoch() uint64 { return e.epoch }
