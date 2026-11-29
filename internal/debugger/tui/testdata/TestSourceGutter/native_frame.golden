@@ -1,0 +1,32 @@
+┌ 1 Source  examples/wc.b3 ──────────────────────────────────┬ 2 Variables ────────────────────────┐
+│no source: native function map                              │Variables                            │
+│    1  #!/usr/bin/env bag3l                                 │                                     │
+│    2  // wc counts the words of the files it is given.     │                                     │
+│    3  import "file"                                        │                                     │
+│    4  import "str"                                         │                                     │
+│    5                                                       │                                     │
+│    6  func count(path) {                                   │                                     │
+│ ●  7    var n = 0                                          │                                     │
+│●▶  8    for line in file.lines(path) {                     │                                     │
+│ ●  9      ●n += len(str.fields(line))                      │                                     │
+│   10    }                                                  ├ 3 Watch ────────────────────────────┤
+│ ○ 11    return n                                           │Watch                                │
+│   12  }                                                    │                                     │
+│   13                                                       ├ 4 Stack  5 Coro…  6 Brea… ──────────┤
+│ ● 14  func main(args) {                                    │Stack                                │
+│   15    var totals = args | map(count)                     │                                     │
+│ ◌ 16    print(f"total: {sum(totals)}") // done             │                                     │
+│   17    return totals                                      │                                     │
+│   18  }                                                    │                                     │
+│                                                            │                                     │
+│                                                            │                                     │
+│                                                            │                                     │
+├ 7 Console  8 Output ───────────────────────────────────────┴─────────────────────────────────────┤
+│Console                                                                                           │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│ (b3db)                                                                                           │
+├──────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ STOPPED breakpoint 2 │ main │ <native> │ source │ 127.0.0.1:4711               Ln 15/18  F1 help │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
