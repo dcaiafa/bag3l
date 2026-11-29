@@ -90,9 +90,10 @@ func main() {
 		{"err", "boom", "error", true, 2, 0},
 		{"obj", "thing(<thing 1>)", "thing", false, 0, 0},
 		{"it", "Iterator (open)", "Iterator", false, 0, 0},
-		{"notStarted", "iterator (not started)", "iterator", false, 0, 0},
-		{"suspended", "iterator (suspended at main.b3:" + line("yield 1") + ")", "iterator", false, 0, 0},
-		{"finished", "iterator (finished)", "iterator", false, 0, 0},
+		// A generator has its state, its function and its defers (gen_test.go).
+		{"notStarted", "iterator (not started)", "iterator", true, 3, 0},
+		{"suspended", "iterator (suspended at main.b3:" + line("yield 1") + ")", "iterator", true, 3, 0},
+		{"finished", "iterator (finished)", "iterator", true, 3, 0},
 	}
 	for _, r := range rows {
 		v := varsFind(t, locals, r.name)
@@ -132,7 +133,7 @@ func main() {
 	args := env.vars(frames[1], debugger.ScopeArguments)
 	require.Equal(t, "iterator (running)", args[0].Value)
 	require.Equal(t, "iterator", args[0].Type)
-	require.Zero(t, args[0].Handle, "a generator has no children yet: the later task adds them")
+	require.NotZero(t, args[0].Handle, "a running generator has children too (gen_test.go)")
 	env.finish()
 }
 

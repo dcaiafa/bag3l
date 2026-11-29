@@ -31,6 +31,8 @@ func (e *Engine) valueChildren(h Handle, entry handleEntry, start, count int, f 
 		return e.boxChildren(h, entry, start, count, f), nil
 	case hkString:
 		return stringChildren(entry, start, count), nil
+	case hkGenerator:
+		return e.generatorChildren(h, entry, start, count, f)
 	}
 	return nil, fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 }
@@ -239,6 +241,8 @@ func (e *Engine) setValueChild(h Handle, entry handleEntry, name string, value v
 		return e.setBoxChild(h, entry, name, value, f)
 	case hkString:
 		return setStringChild(entry, name, value)
+	case hkGenerator:
+		return e.setGeneratorChild(h, entry, name, value, f)
 	case hkClosure, hkError, hkErrorStack:
 		if hasReadOnlyChild(entry, name) {
 			return Variable{}, fmt.Errorf("%w: %s", ErrReadOnly, name)

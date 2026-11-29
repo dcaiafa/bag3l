@@ -138,6 +138,13 @@ func (e *Engine) pseudoVars(ref frameRef) descList {
 // the decision of which captures are the wrapped function's own variables and which
 // names are hidden.
 func (e *Engine) frameVarSets(ref frameRef, df vm.DebugFrame, info vm.DebugFrameInfo) frameVars {
+	return buildFrameVars(e.pseudoVars(ref), df, info)
+}
+
+// buildFrameVars is frameVarSets for a frame whose pseudo-variables are given. It needs
+// nothing of the engine, which is what lets a generator, whose frame is on no call stack
+// and has no pseudo-variable, list its locals the way a frame does (gen_values.go).
+func buildFrameVars(pseudo descList, df vm.DebugFrame, info vm.DebugFrameInfo) frameVars {
 	dbg := info.Fn.DebugInfo()
 	ip := info.IP
 	past := ip >= dbg.PrologueEnd
@@ -228,7 +235,7 @@ func (e *Engine) frameVarSets(ref frameRef, df vm.DebugFrame, info vm.DebugFrame
 		}
 	}
 
-	locals := slices.Concat(e.pseudoVars(ref), mParams, ownParams, extraArgs, mLocals, ownLocals)
+	locals := slices.Concat(pseudo, mParams, ownParams, extraArgs, mLocals, ownLocals)
 
 	// A capture is hidden by a parameter or a local of the frame that has its name.
 	captures := make(descList, 0, len(plain))

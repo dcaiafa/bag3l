@@ -129,8 +129,10 @@ func TypeName(v vm.Value) (name string) {
 
 // ChildCounts returns how many children v has, for paging: the named ones and the
 // indexed ones. A list has its elements as indexed children; a map its entries,
-// a closure its captures, an error its two fields, a box its content and a string
-// that a summary cuts its full text as named children; any other value has none.
+// a closure its captures, an error its two fields, a box its content, a string
+// that a summary cuts its full text and a generator its state, its function, its defers
+// and, while it is suspended, its locals (gen_values.go) as named children; any other
+// value has none.
 func ChildCounts(v vm.Value) (named, indexed int) {
 	kind, ok := containerKind(v)
 	if !ok {
@@ -158,9 +160,8 @@ func containerKind(v vm.Value) (kind handleKind, ok bool) {
 		return hkError, true
 	case vm.ValueRef:
 		return hkBox, v.Ref != nil
-	// A generator (*vm.ILIterator) has no children yet: the task that expands it
-	// adds its kind of handle, its case here and in childCounts and valueChildren,
-	// and nothing else changes.
+	case *vm.ILIterator:
+		return hkGenerator, v != nil
 	case vm.String:
 		s := v.String()
 		// A string of up to 200 bytes cannot have more than 200 characters.
@@ -184,6 +185,8 @@ func childCounts(v vm.Value, kind handleKind) (named, indexed int) {
 		return 0, len(v.(*vm.RuntimeError).Stack)
 	case hkBox, hkString:
 		return 1, 0
+	case hkGenerator:
+		return generatorChildCount(v.(*vm.ILIterator)), 0
 	}
 	return 0, 0
 }
@@ -427,21 +430,9 @@ func (r *valueRenderer) funcSummary(fn *vm.Fn) string {
 	return s
 }
 
-// generatorSummary renders a generator by its type and its state.
+// generatorSummary renders a generator by its type and its state (GeneratorState).
 func (r *valueRenderer) generatorSummary(it *vm.ILIterator) string {
-	info := it.DebugInfo()
-	if info.State != vm.ILIteratorSuspended {
-		return "iterator (" + info.State.String() + ")"
-	}
-	// The generator continues after the yield it is suspended at, and the
-	// instruction before is the yield.
-	if r.index != nil {
-		loc, ok := r.index.LocationOf(info.Fn, info.SavedIP-1)
-		if ok && loc.Line > 0 {
-			return "iterator (suspended at " + loc.File + ":" + strconv.Itoa(loc.Line) + ")"
-		}
-	}
-	return "iterator (suspended)"
+	return "iterator (" + r.GeneratorState(it.DebugInfo()) + ")"
 }
 
 // boxSummary renders a box of the IL stack: box(content).
