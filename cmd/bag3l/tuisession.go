@@ -110,9 +110,9 @@ func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
 		return cmds.Quit{}, fmt.Errorf("starting the program: %w", err)
 	}
 
-	// The theme of the app is chosen from the environment, and so is the color of Bubble Tea, except that
-	// NO_COLOR is any text here and for it only some are true: the colors that the app does not draw are
-	// not added either.
+	// The theme of the app has no colors with NO_COLOR (tui.NoColor: any text that is not empty, as
+	// no-color.org says). Bubble Tea reads NO_COLOR as a boolean, so "yes" would not be one for it: with the
+	// ASCII profile the program drops the colors that anything else would add, and keeps the attributes.
 	opts := []tea.ProgramOption{tea.WithContext(ctx), tea.WithoutSignalHandler()}
 	if tui.NoColor() {
 		opts = append(opts, tea.WithColorProfile(colorprofile.Ascii))
