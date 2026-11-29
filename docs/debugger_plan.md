@@ -608,6 +608,19 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `Executor.SetView`, so `break N` and `list` in the console stay
   relative to the frame's file, not to a file being browsed; the fake
   session binds every breakpoint as asked (the tests wrap it).
+- **From T7.5a, for T7.5b, T7.7 and E5.** `tree.go` (with
+  `tree_nodes.go`, `tree_draw.go`): `NewTree(TreeConfig{Env, Pane,
+  Load, PageSize})`, `TreeNode`, `TreeEntry`, `SetRoots`, `Clear`,
+  `NextStop` (the baseline of changed values), `Abandon`, `SetNotice`,
+  `Cursor`, `HandleResponse`; a pane embeds `*Tree` as it would a
+  `Scroller`, and the doc comments are the guide. Helpers of the same
+  package that T7.5b can use: `variablesLoad`, `variablesNode`,
+  `variablesRef`, `treeErrorText`; `variables_debuggee_test.go` is a
+  scripted DAP debuggee over `net.Pipe` for `Session.SetConn`. A
+  changed value has `*` in a gutter cell and a bold value. The
+  Variables pane leaves the IL Stack scope out (it is T7.5b's pane).
+  Both the Variables pane (on `W`) and the Console can say the
+  watchpoint slowdown notice: T7.7 keeps one.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
