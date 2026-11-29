@@ -89,6 +89,7 @@ type Scroller struct {
 	re      *regexp.Regexp
 	found   []int
 	scanned int
+	gone    int // The rows that DropHead dropped, which found and scanned do not know of yet: see matches.
 }
 
 // NewScroller returns a Scroller with no rows and no size. It panics if cfg has no Env or no Row.
@@ -120,12 +121,36 @@ func (s *Scroller) SetGutter(n int) { s.gutter = max(n, 0) }
 // its row number, in range, and the search looks at all the rows again.
 func (s *Scroller) SetRows(n int) {
 	s.setCount(n)
-	s.found, s.scanned = nil, 0
+	s.found, s.scanned, s.gone = nil, 0, 0
 }
 
 // Grow says that k rows were added at the end, and the others did not change: a log. The search looks
 // at the new rows only, and with Follow a cursor on the last row goes on to the new last row.
 func (s *Scroller) Grow(k int) { s.setCount(s.n + max(k, 0)) }
+
+// DropHead says that the first k rows are gone and the others moved up to take their place: the row
+// that was row k is row 0 now. It is how a log that keeps its last rows only (the Output pane) gives up
+// its oldest as new ones come at the end (Grow), and it keeps the view of a reader who has scrolled up
+// where it is: the window and the cursor move up with their rows, so the same rows stay in view for as
+// long as they are there, and a window or a cursor whose rows are gone is at the first row. The search
+// forgets the matches in the rows that are gone and keeps the others, as they were found: no row is
+// looked at again. A log that adds rows and drops rows at once calls Grow first: a reader whose rows are
+// all gone is then at the first row that is left, and is not taken to the end by Follow, as it would be
+// if the rows were dropped before. It takes a few steps whatever the search has found: the matches are
+// brought up to date when the search is next used (matches).
+func (s *Scroller) DropHead(k int) {
+	k = min(max(k, 0), s.n)
+	if k == 0 {
+		return
+	}
+	s.n -= k
+	s.cursor = max(s.cursor-k, 0)
+	s.top = max(s.top-k, 0)
+	if s.re != nil {
+		s.gone += k
+	}
+	s.fix()
+}
 
 func (s *Scroller) setCount(n int) {
 	atEnd := s.cursor >= s.n-1
@@ -331,7 +356,7 @@ func (s *Scroller) startSearch() (bool, tea.Cmd) {
 
 // setPattern makes p the search, or ends the search if p is empty.
 func (s *Scroller) setPattern(p string) {
-	s.pattern, s.re, s.found, s.scanned = "", nil, nil, 0
+	s.pattern, s.re, s.found, s.scanned, s.gone = "", nil, nil, 0, 0
 	if p == "" || s.text == nil {
 		return
 	}
@@ -346,10 +371,21 @@ func (s *Scroller) setPattern(p string) {
 	s.pattern, s.re = p, re
 }
 
-// matches returns the rows that match the search, in order, having looked at the new rows.
+// matches returns the rows that match the search, in order, having looked at the new rows. First it takes
+// in the rows that DropHead dropped since: the matches in them are gone, and the others have moved up
+// with their rows, so that it is done once for all the drops that came since it was last used.
 func (s *Scroller) matches() []int {
 	if s.re == nil {
 		return nil
+	}
+	if s.gone > 0 {
+		k := s.gone
+		s.gone = 0
+		s.scanned = max(s.scanned-k, 0)
+		s.found = s.found[sort.SearchInts(s.found, k):]
+		for i := range s.found {
+			s.found[i] -= k
+		}
 	}
 	for ; s.scanned < s.n; s.scanned++ {
 		if s.re.MatchString(s.text(s.scanned)) {
