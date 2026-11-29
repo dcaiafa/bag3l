@@ -65,6 +65,10 @@ type bpSpec struct {
 	// ref is what the name of a function breakpoint resolved to. The breakpoints on
 	// native functions are registered by the callee it holds (nativebp.go).
 	ref FuncRef
+
+	// wp is what a data breakpoint watches and the value it last saw (databp_table.go).
+	// It is nil for every other kind.
+	wp *watchpoint
 }
 
 // bpKey is the identity of a breakpoint inside its kind and scope: what the
@@ -74,6 +78,7 @@ type bpKey struct {
 	line, col int
 	name      string
 	addr      uint64
+	loc       watchLoc
 }
 
 // key returns the identity of the breakpoint the spec describes.
@@ -83,6 +88,8 @@ func (s *bpSpec) key() bpKey {
 		return bpKey{line: s.ReqLine, col: s.ReqCol}
 	case BreakpointFunction:
 		return bpKey{name: s.ReqFunc}
+	case BreakpointData:
+		return bpKey{loc: s.wp.Target.loc}
 	default:
 		return bpKey{addr: s.ReqAddr}
 	}
@@ -204,6 +211,10 @@ type breakpointTable struct {
 	// have no instruction to patch, and keeps the VM's native call hook on while there
 	// are any (nativebp.go).
 	native *nativeSites
+
+	// watches holds the enabled data breakpoints, which have no instruction to patch
+	// either: the engine keeps the debug trap set while there are any (databp_table.go).
+	watches watchSites
 
 	// sealed is set when the program has exited: nothing runs any more, so nothing
 	// is patched, now or later.
@@ -413,6 +424,7 @@ func (t *breakpointTable) Seal() {
 	}
 	clear(t.sites)
 	t.native.Clear()
+	t.watches.Clear()
 	t.sealed = true
 }
 
@@ -441,6 +453,7 @@ func (t *breakpointTable) removeLocked(b *breakpoint) {
 // t.mu must be held for writing.
 func (t *breakpointTable) bindLocked(b *breakpoint) {
 	t.bindNativeLocked(b)
+	t.bindWatchLocked(b)
 	for _, s := range b.Sites() {
 		site := patchSite{fn: s.Fn, ip: s.IP}
 		ps := t.sites[site]
@@ -460,6 +473,7 @@ func (t *breakpointTable) bindLocked(b *breakpoint) {
 // writing.
 func (t *breakpointTable) unbindLocked(b *breakpoint) {
 	t.unbindNativeLocked(b)
+	t.unbindWatchLocked(b)
 	for _, s := range b.Sites() {
 		site := patchSite{fn: s.Fn, ip: s.IP}
 		ps := t.sites[site]

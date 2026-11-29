@@ -340,6 +340,7 @@ func (e *Engine) SetChild(h Handle, name string, value vm.Value, opts ...ViewOpt
 
 // setChildInStop is SetChild for code that is in a stop already.
 func (e *Engine) setChildInStop(h Handle, name string, value vm.Value, f ValueFormat) (Variable, error) {
+	e.noteDebuggerWrite()
 	entry, err := e.handles.Lookup(int(h))
 	if err != nil {
 		return Variable{}, err

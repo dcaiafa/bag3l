@@ -504,6 +504,9 @@ func (e *Engine) evalIn(
 		ctx, cancel = context.WithTimeoutCause(ctx, limit, ErrEvalTimeout)
 		defer cancel()
 	}
+	// Whatever the expression changes is the debugger's doing, not the program's: the
+	// watchpoints take it as the value they last saw when the stop ends (databp_hook.go).
+	e.noteDebuggerWrite()
 	rets, evalErr := e.vm.DebugEval(ctx, closure, nil, prog.NRet)
 
 	// The effects of the expression on the variables are real, also when it failed

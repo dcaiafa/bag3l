@@ -5,9 +5,10 @@
 // calls and an event stream. It has no network, DAP or TUI types.
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
-// the rules of every method, the locks. Breakpoints (breakpoints.go), stepping
-// (step.go), the data view (frames.go, scopes.go, variables.go) and evaluation
-// (eval.go) are built on it. The tests drive it through internal/debugger/dbgtest.
+// the rules of every method, the locks. Breakpoints (breakpoints.go), data
+// breakpoints (databp.go), stepping (step.go), the data view (frames.go, scopes.go,
+// variables.go) and evaluation (eval.go) are built on it. The tests drive it through
+// internal/debugger/dbgtest.
 //
 // # Using it
 //
@@ -65,7 +66,10 @@
 //     be stale (see VM.DebugHold).
 //   - Running: the program runs, and the engine does nothing per instruction: the
 //     debug trap is clear and OnTrap is not called. While a step is in progress it is
-//     set, and OnTrap looks at every instruction until the step ends (step.go).
+//     set, and OnTrap looks at every instruction until the step ends (step.go). It is
+//     set too while an enabled watchpoint exists, and OnTrap looks at every instruction
+//     for as long as there is one (databp.go). syncTrapLocked is the one place that
+//     decides.
 //   - Stopping: a pause or a safepoint has been asked for and the world has not
 //     stopped yet (the trap is set, the scheduler is held), or it has stopped
 //     only for a safepoint, and goes on as soon as the safepoint functions have
@@ -387,6 +391,26 @@ type Engine struct {
 	// errbp is the state of the error breakpoints: the filters that are on (errbp.go).
 	// It is atomic, so the hook reads it without the lock.
 	errbp errorBreakpoints
+
+	// tracker is what the hooks remember from one instruction to the next for the data
+	// breakpoints (databp_hook.go). Like skipOnce, only hooks and functions that run while
+	// the world is stopped touch it, and the stop protocol orders them.
+	tracker watchTracker
+
+	// watchEpoch counts the stops that have ended, and is guarded by mu: a target in a
+	// frame is good only for the stop it was found in (databp.go). watchDirty says that the
+	// debugger may have written to the program in the stop that is in progress.
+	watchEpoch uint64
+	watchDirty atomic.Bool
+
+	// trapOn is what the debug trap was last set to, and trapOther says that something
+	// other than the watchpoints wants it (an entry stop, a step, a request that waits for
+	// the world), both set by syncTrapLocked. OnTrap reads trapOther without the lock, to
+	// do nothing when the trap is on for the watchpoints alone and they found nothing.
+	// compares counts the comparisons of the watchpoints, for the tests.
+	trapOn    atomic.Bool
+	trapOther atomic.Bool
+	compares  atomic.Int64
 
 	// dispatching is true once the event goroutine has been started.
 	dispatching bool

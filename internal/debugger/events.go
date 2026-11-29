@@ -33,7 +33,8 @@ const (
 	// source or function breakpoint.
 	StopInstructionBreakpoint
 
-	// StopDataBreakpoint is a hit of a watchpoint. Nothing produces it yet.
+	// StopDataBreakpoint is a hit of a watchpoint (databp.go): after the instruction that
+	// changed a watched location. StopInfo.Data has the old and the new values.
 	StopDataBreakpoint
 
 	// StopException is a stop at an error that one of the error filters is on for
@@ -99,12 +100,18 @@ type StopInfo struct {
 	// StopException, and is nil for every other. It is shared by every copy of the stop
 	// and of its event, and must not be changed.
 	Error *ErrorInfo
+
+	// Data has the changes that the program stopped for, one for each watchpoint of
+	// HitBreakpointIDs and in the same order, for a stop with the reason
+	// StopDataBreakpoint, and is nil for every other. It is shared by every copy of the
+	// stop and of its event, and must not be changed.
+	Data []DataChange
 }
 
 // Event is something the engine reports: the events of the debuggee's life, in
 // the order they happened. The concrete types are Stopped, Continued,
-// CoroutineStarted, CoroutineExited, Exited and Terminated. The set is closed:
-// only this package implements Event.
+// CoroutineStarted, CoroutineExited, WatchpointRemoved, Exited and Terminated. The set
+// is closed: only this package implements Event.
 type Event interface {
 	isEvent()
 	String() string
@@ -113,14 +120,16 @@ type Event interface {
 // Stopped is sent when the world stops for a reason the user sees: a pause, the
 // entry, a breakpoint, and later steps. All coroutines are stopped (spec 8:
 // all-stop). A stop that only makes room for a safepoint (AtSafepoint) is not
-// reported. HitBreakpointIDs is set for the stops that breakpoints cause, and Error for
-// a stop at an error, as for StopInfo.
+// reported. HitBreakpointIDs is set for the stops that breakpoints cause, Error for a
+// stop at an error and Data for a stop at a change of a watched location, as for
+// StopInfo.
 type Stopped struct {
 	Reason           StopReason
 	CoroutineID      uint32
 	Idle             bool
 	HitBreakpointIDs []BreakpointID
 	Error            *ErrorInfo
+	Data             []DataChange
 }
 
 // Info returns the stop as a StopInfo.
@@ -235,6 +244,7 @@ const (
 	evCoroutineExited
 	evExited
 	evTerminated
+	evWatchpointRemoved
 )
 
 // eventRec is an emitted event, before it is given its public type.
@@ -243,6 +253,8 @@ type eventRec struct {
 	stop StopInfo // Stopped; the coroutine of Continued.
 	id   uint32   // CoroutineStarted, CoroutineExited.
 	err  error    // CoroutineExited, Exited.
+
+	removed *WatchpointRemoved // WatchpointRemoved.
 }
 
 func (r eventRec) event() Event {
@@ -259,6 +271,8 @@ func (r eventRec) event() Event {
 		return Exited{Err: r.err}
 	case evTerminated:
 		return Terminated{}
+	case evWatchpointRemoved:
+		return *r.removed
 	default:
 		panic(fmt.Sprintf("debugger: unknown event kind %d", r.kind))
 	}

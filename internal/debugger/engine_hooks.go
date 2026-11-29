@@ -20,15 +20,27 @@ var _ vm.Debugger = (*Engine)(nil)
 
 // OnTrap is called by the VM before every instruction while the debug trap is
 // set, which it is only while a pause or a safepoint is waiting for the world to
-// stop, the entry stop is pending, or a step is in progress. It stops the world if
-// that is what the engine is waiting for, and otherwise returns at once, leaving the
-// trap as it was: the entry stop looks at every instruction until the first
-// statement start, and a step at every instruction of its coroutine until it ends
-// (stepDueLocked). The step ends at the instruction where its rule says, and the
+// stop, the entry stop is pending, a step is in progress, or a watchpoint is enabled.
+// It stops the world if that is what the engine is waiting for, and otherwise returns
+// at once, leaving the trap as it was: the entry stop looks at every instruction until
+// the first statement start, and a step at every instruction of its coroutine until it
+// ends (stepDueLocked). The step ends at the instruction where its rule says, and the
 // stop is a visible one with reason StopStep, which satisfies a pause or a
 // safepoint that was waiting for the world to stop here, like the entry.
+//
+// The watchpoints are looked at first (watchTrap): they find what the instruction that
+// ran before this boundary changed. A change is a stop of its own, with reason
+// StopDataBreakpoint, unless the entry stop, a step that ends or a pause is at this
+// boundary: the stop that was reached first is the one reported, and the change is neither
+// reported nor counted, as for a breakpoint (spec 9; databp.go). When the trap is set for
+// the watchpoints alone and they found nothing, the hook returns without taking the lock.
 func (e *Engine) OnTrap(m *vm.VM) {
 	e.traps.Add(1)
+
+	hit := e.watchTrap(m)
+	if hit == nil && !e.trapOther.Load() && e.bps.WatchesActive() {
+		return
+	}
 
 	e.mu.Lock()
 	rec := e.cur
@@ -55,6 +67,12 @@ func (e *Engine) OnTrap(m *vm.VM) {
 		// waiting for the world to stop here.
 		e.stopHere(m, stopRequest{reason: StopStep, visible: true, trap: true})
 
+	case hit != nil && !e.terminating.Load() && (rec == nil || !rec.pausePending):
+		// A watched location changed in the instruction before this one. It also
+		// satisfies a request for a safepoint that was waiting for the world to stop
+		// here, as a breakpoint does; a pause comes first.
+		e.stopAtData(m, hit)
+
 	case rec != nil:
 		// A request is waiting for the world to stop: this is the stop, whichever
 		// instruction it is before.
@@ -65,7 +83,7 @@ func (e *Engine) OnTrap(m *vm.VM) {
 		// statement start (and keeps the trap), a step is looking for its end (and
 		// keeps it too), or the request that set the trap has been satisfied some
 		// other way (a stop of an idle world) and the trap is stale.
-		if !e.entryPending && !e.step.Active() {
+		if !e.entryPending && !e.step.Active() && !e.bps.WatchesActive() {
 			e.syncTrapLocked()
 		}
 		e.mu.Unlock()
@@ -255,13 +273,16 @@ func (e *Engine) OnCoroutineStart(m *vm.VM, id uint32) {
 
 // OnCoroutineExit is called on the fiber of a coroutine after its function has
 // finished. It counts the coroutine out and sends CoroutineExited, and ends the step
-// of the coroutine, if it had one (spec 8). When the last one goes the program is
+// of the coroutine, if it had one (spec 8), and the watchpoints of the variables in its
+// frames, which are gone (databp.go), with an event each before CoroutineExited. When the
+// last one goes the program is
 // draining: Run is about to return, and a stop that was being waited for will not
 // happen (see OnExit).
 func (e *Engine) OnCoroutineExit(m *vm.VM, id uint32, err error) {
 	e.mu.Lock()
 	e.live--
 	e.stepExitedLocked(id)
+	e.removeCoroutineWatchesLocked(id)
 	e.emitLocked(eventRec{kind: evCoroutineExited, id: id, err: err})
 	e.mu.Unlock()
 }
@@ -311,7 +332,7 @@ func (e *Engine) OnExit(m *vm.VM, err error) {
 		e.cur = nil
 	}
 	e.entryPending = false
-	e.vm.SetDebugTrap(false)
+	e.setTrapLocked(false)
 	e.setStateLocked(StateExited)
 
 	// A function that is running directly, before the program started or since it
