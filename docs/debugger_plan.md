@@ -1685,6 +1685,25 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** layout golden frames at 120×40, 80×24 and 70×18; focus
   movement; chord and count parsing; state transitions; status bar text for
   each run state.
+- **Split (seventh session)** into two tasks that run one after the
+  other, following the build order of S6.md section 10.2:
+  - **T7.1a — Foundations** (steps 1, 2, 3 and 6): the module change
+    (current releases, see the T7.1 note under "Notes for the remaining
+    tasks"), then the parts with no session behind them: `keymap.go`,
+    `keyparser.go` (`Binding`, `KeyMap`, `Validate`, `KeyParser`,
+    `KeyName`, the default map of spec 16.3), `layout.go`, `compose.go`,
+    `theme.go` (`Paint`, `NO_COLOR`), `sanitize.go`. Tests: chord and
+    count parsing; `Validate` on the default map; the tiling property
+    test; sanitizing.
+  - **T7.1b — Application** (steps 4, 5, 7 and 8; Deps: T7.1a):
+    `pane.go`, `env.go` (the pane interface, messages, the epoch,
+    `Env.Async`, `Outstanding()`), `app.go` (root model, focus, zoom,
+    tabs, Normal / Command, status bar, help overlay, mouse routing),
+    the bridge from `client.Session`, `tuitest/` with the fake session
+    and the `teatest` helper, placeholder panes. Tests: the golden
+    frames at the three sizes; focus movement; state transitions;
+    status bar text for each run state; stale-response dropping; the
+    key-decoding table through a real `tea.Program`.
 
 ### - [ ] T7.2 — Source pane
 
