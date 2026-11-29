@@ -16,8 +16,9 @@ import (
 )
 
 // This file is the test harness of compiler.CompileEval: it plays the part of the
-// debugger engine, which does not exist yet, so that what CompileEval produces can
-// be run against a real frame.
+// debugger engine (internal/debugger: eval.go and eval_bind.go, which do the same
+// from a stop), so that what CompileEval produces can be run against a real frame
+// from a program, with no debugger.
 //
 // A program under test imports nothing and calls natives of the builtin package
 // `dbg` (it is a builtin package, so the main package has it automatically; any
@@ -42,7 +43,9 @@ import (
 //
 // The engine of the debugger has the job of the natives: find the frame, call
 // CompileEval with its function, ip and package, and bind the captures it returns.
-// The harness binds them as the design says (docs/debugger.md section 11.2):
+// The harness finds the frames through the inspection API (DebugFrame), from a
+// native function, where nothing else runs, and binds the captures as the design
+// says (docs/debugger.md section 11.2):
 //
 //   - a variable of the frame that is lifted, and a capture of the frame, are
 //     bound to the box it already has: the variable is shared;
@@ -53,7 +56,7 @@ import (
 //     choosing (evalHarness.Pseudo).
 //
 // The closure of the expression runs with VM.Call, on the coroutine that asked: the
-// scratch coroutine of the design is another task's.
+// scratch coroutine of the design is the engine's (VM.DebugEval).
 
 // evalRecord is what the harness did for one text.
 type evalRecord struct {
@@ -204,16 +207,16 @@ func (h *evalHarness) evalNative(
 		}
 		text := args[0].String()
 
-		frames := m.FramesForTest()
+		frames := evalFrames(m)
 		if depth >= len(frames) {
 			return nil, fmt.Errorf("dbg: there is no frame at depth %d", depth)
 		}
 		fr := frames[depth]
 
 		scope := compiler.EvalScope{
-			Pkg:    fr.Fn.Pkg(),
-			Fn:     fr.Fn,
-			IP:     fr.IP,
+			Pkg:    fr.info.Fn.Pkg(),
+			Fn:     fr.info.Fn,
+			IP:     fr.info.IP,
 			Pseudo: h.pseudoNames(),
 		}
 		if where == evalWithoutFrame {
@@ -236,6 +239,35 @@ func (h *evalHarness) evalNative(
 	}
 }
 
+// evalFrame is a frame of Bag3l code of the running coroutine, as the inspection API
+// has it.
+type evalFrame struct {
+	df   vm.DebugFrame
+	info vm.DebugFrameInfo
+}
+
+// evalFrames returns the frames of Bag3l code of the running coroutine, innermost
+// first. The frames of native functions are not in it, so the caller of a native
+// function that calls evalFrames is the first. It must be called from a native
+// function: nothing else runs then, which the inspection API needs.
+func evalFrames(m *vm.VM) []evalFrame {
+	co, ok := m.DebugCurrentCoroutine()
+	if !ok {
+		return nil
+	}
+	var frames []evalFrame
+	for _, df := range co.Frames() {
+		info, err := df.Info()
+		if err != nil {
+			panic(err)
+		}
+		if info.Fn != nil {
+			frames = append(frames, evalFrame{df: df, info: info})
+		}
+	}
+	return frames
+}
+
 // evalPadValues returns values with nils added at the end until there are nRet of
 // them, which a native function has to return at least.
 func evalPadValues(values []vm.Value, nRet int) []vm.Value {
@@ -253,7 +285,7 @@ func (h *evalHarness) run1(
 	prog *compiler.EvalProgram,
 	nRet int,
 ) ([]vm.Value, error) {
-	fr := m.FramesForTest()[depth]
+	fr := evalFrames(m)[depth]
 
 	boxes := make([]vm.ValueRef, len(prog.Captures))
 	var writeBack []func()
@@ -264,29 +296,33 @@ func (h *evalHarness) run1(
 			boxes[i] = vm.NewValueRef(&v)
 
 		case compiler.EvalVarCapture:
-			boxes[i] = fr.Caps[c.Index]
+			caps, err := fr.df.Captures()
+			require.NoError(h.t, err, c.Name)
+			boxes[i] = caps[c.Index]
 
 		case compiler.EvalVarParam, compiler.EvalVarLocal:
-			require.NotNil(h.t, fr.Stack, "%s: the frame is on a stack the harness cannot reach", c.Name)
-			slot := fr.BP + c.Index
+			slotKind, origin := vm.SlotLocal, vm.VarOrigin{Kind: vm.OriginLocal, Index: c.Index}
 			if c.Kind == compiler.EvalVarParam {
-				slot = fr.BP - fr.ArgSlots + c.Index
+				slotKind, origin = vm.SlotArg, vm.VarOrigin{Kind: vm.OriginParam, Index: c.Index}
 			}
 
 			if c.Lifted {
-				box, ok := fr.Stack[slot].(vm.ValueRef)
-				require.True(h.t, ok, "%s: slot %d holds %T, which is no box", c.Name, slot, fr.Stack[slot])
+				raw, err := fr.df.Slot(slotKind, c.Index)
+				require.NoError(h.t, err, c.Name)
+				box, ok := raw.(vm.ValueRef)
+				require.True(h.t, ok, "%s: the slot holds %T, which is no box", c.Name, raw)
 				boxes[i] = box
 				continue
 			}
 
-			v := fr.Stack[slot]
+			v, err := fr.df.Var(origin)
+			require.NoError(h.t, err, c.Name)
 			box := vm.NewValueRef(&v)
 			boxes[i] = box
 			writeBack = append(writeBack, func() {
-				// The stack may have been replaced by a bigger one: find the frame
-				// again.
-				m.FramesForTest()[depth].Stack[slot] = *box.Ref
+				// The handle finds the frame again on every call: the stack may have
+				// been replaced by a bigger one.
+				require.NoError(h.t, fr.df.SetVar(origin, *box.Ref), c.Name)
 			})
 
 		default:

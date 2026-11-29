@@ -6,9 +6,8 @@
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
 // the rules of every method, the locks. Breakpoints (breakpoints.go), stepping
-// (step.go) and the data view (frames.go, scopes.go, variables.go) are built on it;
-// evaluation is added by a later task, and what it depends on is the protocol
-// described here. The tests drive it through internal/debugger/dbgtest.
+// (step.go), the data view (frames.go, scopes.go, variables.go) and evaluation
+// (eval.go) are built on it. The tests drive it through internal/debugger/dbgtest.
 //
 // # Using it
 //
@@ -141,10 +140,10 @@
 // hold, and the debug trap, which is set before the request waits, is what stops
 // it at its first instruction. The one stop that results is made by whichever
 // coroutine reaches a trap first. The one exception to "no second hook" is an
-// evaluation that the engine will run itself on a scratch fiber while the world is
-// stopped (fiber.Scheduler.RunExclusive, in a later task): its code is trapped
-// like any other, and the engine's hooks ignore it, since they run while a stop is
-// established.
+// evaluation, which the engine runs itself on a scratch fiber while the world is
+// stopped (fiber.Scheduler.RunExclusive, see eval.go): the VM does not call the trap
+// and error hooks for its code, and OnBreak, which it does call, returns the original
+// instruction without stopping.
 //
 // # Safepoints
 //
@@ -198,7 +197,9 @@
 // for calls that do not wait for the program (DebugHold, DebugRelease,
 // SetDebugTrap, SignalError, DebugCoroutines), and with the table's lock held only
 // for the non-waiting vm.Fn.PatchBreak and RestoreInstr. The VM never calls a hook
-// with one of its locks held, so there is no path back.
+// with one of its locks held, so there is no path back. The evaluation that is in
+// progress (Engine.eval) is guarded by mu too, and cancelling it (cancelEvalLocked)
+// never waits.
 //
 // No engine lock is held while waiting for the VM, for a function of the
 // caller's, or for the consumer. The methods that wait are: AtSafepoint, which
@@ -207,7 +208,9 @@
 // needing the VM; Terminate, the same when it resumes a stop; and Wait. The hooks
 // never wait for the VM, since they run in it; they wait for the engine only in the
 // owner's loop, which is how they park, and in OnCoroutineStart of the first
-// coroutine, for a function that is running directly.
+// coroutine, for a function that is running directly. Evaluate, Assign and
+// SetChildExpr wait as WhileStopped does, for a function that runs an expression in
+// the stop, and so for the expression.
 //
 // Everything else (the skip-once mark) is touched only by hooks and by functions
 // that run while the world is stopped, and the stop protocol orders those, as
@@ -373,6 +376,12 @@ type Engine struct {
 	// step is the step in progress and the $ret of the last step out (step.go). It
 	// keeps the debug trap set while it is in progress.
 	step stepper
+
+	// eval is the evaluation that was asked for and has not finished, or nil: it is
+	// there from the call of Evaluate, Assign or SetChildExpr until it returns, which is
+	// what makes a second one fail, and it is how Pause and a resume cancel it
+	// (eval.go).
+	eval *evalRun
 
 	// dispatching is true once the event goroutine has been started.
 	dispatching bool

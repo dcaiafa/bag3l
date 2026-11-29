@@ -78,10 +78,17 @@ var (
 )
 
 // frameRef says which frame a handle is about, the way the inspection API does:
-// the coroutine, and the index from the innermost frame, which is 0.
+// the coroutine, and the index from the innermost frame, which is 0. The zero
+// value is no frame: coroutine ids are positive, and the value of an evaluation that
+// was made without a frame belongs to none (eval.go).
 type frameRef struct {
 	CoroutineID uint32
 	Index       int
+}
+
+// none reports whether r is no frame.
+func (r frameRef) none() bool {
+	return r.CoroutineID == 0
 }
 
 // handleKind says what a handle stands for.
@@ -126,7 +133,9 @@ type handleEntry struct {
 
 	// Frame is the frame of an hkFrame and of an hkScope, and Scope is the kind of
 	// an hkScope. A collection has the frame of the scope it was reached from, which
-	// is the scope that an expression about its children is evaluated in.
+	// is the scope that an expression about its children is evaluated in (SetChildExpr);
+	// the collection that an evaluation gave has the frame the expression was evaluated
+	// in, which is none if it had no frame.
 	Frame frameRef
 	Scope ScopeKind
 
@@ -153,6 +162,16 @@ type scopeKey struct {
 	Kind  ScopeKind
 }
 
+// resultKey identifies the value that an evaluation gave, by what the handle stands
+// for and the frame the expression was evaluated in. Its fields are comparable, like
+// those that sameEntry compares.
+type resultKey struct {
+	Frame    frameRef
+	Kind     handleKind
+	EvalName string
+	Value    vm.Value
+}
+
 // handleTable is the table of ids of one engine: see the comment at the top of
 // the file. Build it with newHandleTable.
 type handleTable struct {
@@ -166,6 +185,7 @@ type handleTable struct {
 	frames   map[frameRef]FrameID
 	scopes   map[scopeKey]Handle
 	children map[childKey]Handle
+	results  map[resultKey]Handle
 }
 
 func newHandleTable() *handleTable {
@@ -175,6 +195,7 @@ func newHandleTable() *handleTable {
 		frames:   make(map[frameRef]FrameID),
 		scopes:   make(map[scopeKey]Handle),
 		children: make(map[childKey]Handle),
+		results:  make(map[resultKey]Handle),
 	}
 }
 
@@ -201,6 +222,7 @@ func (t *handleTable) Invalidate() {
 	clear(t.frames)
 	clear(t.scopes)
 	clear(t.children)
+	clear(t.results)
 }
 
 // Lookup returns the entry of an id: ErrInvalidHandle if it was never given out,
@@ -272,6 +294,23 @@ func (t *handleTable) Child(parent Handle, ordinal int, entry handleEntry) Handl
 	}
 	h = Handle(t.alloc(entry))
 	t.children[key] = h
+	return h
+}
+
+// Result returns the handle of a collection that an evaluation gave: the one it was
+// given before in this stop for the same value from the same frame, or a new one. The
+// collection has no parent. It belongs to the frame the expression was evaluated in
+// (none if it had no frame), and its children, which Child gives handles to, belong to
+// that frame too.
+func (t *handleTable) Result(frame frameRef, entry handleEntry) Handle {
+	entry.Frame = frame
+	key := resultKey{Frame: frame, Kind: entry.Kind, EvalName: entry.EvalName, Value: entry.Value}
+	h, ok := t.results[key]
+	if ok {
+		return h
+	}
+	h = Handle(t.alloc(entry))
+	t.results[key] = h
 	return h
 }
 

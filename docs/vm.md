@@ -39,7 +39,7 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
 | `disasm.go` | The names of the opcodes and of the operators (`OpCode.String`, `Op.String`) with the shape of each opcode's operands (`opInfos`), and `Disassemble`, which decodes bytecode into `DisasmLine`s. See "Disassembler and instruction addresses" |
 | `address.go` | The 64-bit instruction addresses of the debugger protocol: `EncodeAddr`, `DecodeAddr`, `FormatAddr`, `ParseAddr`, `(*Program).AddrOf`, `(*Program).FnAt` |
-| `fortest.go`, `eval_fortest.go`, `debug_eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `eval_fortest.go` has the view of the frames a test needs to play the debugger's part in an evaluation, and `debug_eval_fortest.go` what a test needs to stop the world and look at a coroutine's pending error to test `DebugEval` |
+| `fortest.go`, `debug_eval_fortest.go` | Accessors for tests outside the package (`*ForTest`); `debug_eval_fortest.go` has what a test needs to stop the world and look at a coroutine's pending error to test `DebugEval` |
 | `nil.go` | Empty placeholder file |
 
 ## Program model
