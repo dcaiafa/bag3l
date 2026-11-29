@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1, T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1, T5.2, T5.3. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -181,6 +181,7 @@ The reference for every API below is its doc comments, not this plan.
 | Program index | `internal/debugger/index*.go` | `Engine.Index()`: file and line resolution, function lookup, `EntryIP`, `LocationOf`, addresses |
 | Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
+| Evaluation | `internal/debugger/eval.go`, `eval_bind.go` | `Engine.Evaluate(ctx, frame, text, EvalContext, opts...) (Variable, error)`, `Assign(ctx, frame, lvalue, expr) error`, `SetChildExpr(ctx, handle, name, expr, opts...) (Variable, error)`; `EvalRepl` / `EvalWatch` / `EvalHover` / `EvalClipboard` / `EvalVariables` (`String()` gives the DAP names), `EvalTimeout`; `ErrEvalInProgress`, `ErrEvalTimeout`, `ErrEvalCancelled`, `ErrNotAnExpression`, `ErrInvalidEvalContext`; `KindResult`. The comment at the top of `eval.go` is the reference. |
 | Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
@@ -323,6 +324,37 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   never blocks keeps the evaluation from returning. Collection handles
   already record the frame they were reached from, for expression-valued
   `SetChild`.
+- **From T5.3, for T5.4a.** The result of `Evaluate` is a `Variable`
+  (`Value`, `Type`, `Handle` and counts for `Children`), so the handler
+  answers as `variables` does. Frame id 0 is no frame (main package
+  scope); a native frame is treated the same. A compile error is
+  `*compiler.EvalError` (position in the text), a runtime error
+  `*vm.RuntimeError`, an abort wraps `vm.ErrEvalAborted` with
+  `ErrEvalTimeout`, `ErrEvalCancelled` or the context's error. `Pause`
+  cancels a running evaluation and the stop stays; `Continue`, the steps
+  and `Terminate` cancel it and wait. All contexts but `repl` have the
+  1 s limit; `Assign` and `SetChildExpr` have none. `Assign` returns no
+  value: `setExpression` reads it back with `Evaluate`. `Evaluate` of an
+  assignment text is `ErrNotAnExpression`. A second evaluation fails at
+  once with `ErrEvalInProgress`, also while the first waits for the
+  stop. The three methods take a context, so a handler passes
+  `rc.Context()`; the other waiting methods still take none. Results
+  and their children have no evaluate name. `ValueFormat.Hex` is still
+  not applied by the engine. Not audited: limits on the size of an
+  expression text (100,000 nested parentheses do not crash).
+- **From T5.3, for T6.1.** `$error` is bound from `pseudoVars`
+  (`step_ret.go`) like `$ret`: adding it there makes it evaluable.
+- **From T5.3, for T6.3.** No frame id names a suspended generator's
+  frame yet; `evalTargetOfGenerator` (`eval_bind.go`) is the scope of
+  one and is reached only through `EvaluateInGeneratorForTest`. Give it
+  a real entry point. The write-back is skipped when the generator's
+  state or saved ip changed; one that suspends again at the same yield
+  looks unresumed (the VM has no resume counter).
+- **From T5.3, open.** `cmd/bag3l` `TestLaunchCompileError` failed once
+  in the `bag3ldebug` pass with "write |1: broken pipe" and passed 30
+  times alone: a race on the child's stdin in the launcher or the test,
+  not fixed. `internal/vm/eval_fortest.go` is gone;
+  `tests/eval_harness_test.go` uses the inspection API.
 - **T5.4.** `CompileEval` reads only immutable data, so `completions` can
   call it without a safepoint. An expression that calls a function
   returning nothing fails at run time; present that case specially.
@@ -1278,7 +1310,7 @@ event channel/callback. All engine tests compile snippets with
   calls a function containing a breakpoint does not stop; program state is
   intact after a failing evaluation (stack depth, `sp`, pending errors).
 
-### - [ ] T5.3 — Engine evaluation
+### - [x] T5.3 — Engine evaluation
 
 - **Deps:** T5.1, T5.2, T2.5. **Parallel:** none.
 - **Spec:** 11 (whole section), 10.3 (last paragraph).
