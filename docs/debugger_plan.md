@@ -182,6 +182,7 @@ The reference for every API below is its doc comments, not this plan.
 | Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
 | Evaluation | `internal/debugger/eval.go`, `eval_bind.go` | `Engine.Evaluate(ctx, frame, text, EvalContext, opts...) (Variable, error)`, `Assign(ctx, frame, lvalue, expr) error`, `SetChildExpr(ctx, handle, name, expr, opts...) (Variable, error)`; `EvalRepl` / `EvalWatch` / `EvalHover` / `EvalClipboard` / `EvalVariables` (`String()` gives the DAP names), `EvalTimeout`; `ErrEvalInProgress`, `ErrEvalTimeout`, `ErrEvalCancelled`, `ErrNotAnExpression`, `ErrInvalidEvalContext`; `KindResult`. The comment at the top of `eval.go` is the reference. |
+| Evaluation over DAP | `internal/debugger/dapserver/eval*.go`, `internal/debugger/eval_complete.go`, `internal/compiler/eval_names.go` | `evaluate`, `setExpression`, `completions` and expression-valued `setVariable`, registered by `RegisterExecution`; failures mapped in `eval_errors.go` (`dapwire.ErrIDEvalCompile` / `Runtime` / `Timeout` / `InProgress`, `MessageEval*`). `Engine.Complete(ctx, frame, text, cursor) (Completions, error)`; `compiler.EvalNames(scope)`. Client: `Conn.Evaluate`, `Conn.SetExpression`, `Conn.Completions`; `ErrCancelled`, `ErrEvalCompile`, `ErrEvalRuntime`, `ErrEvalTimeout`, `ErrEvalInProgress`, `RequestError.Variables`. |
 | Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
@@ -368,6 +369,28 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   evaluation that still waits for the stop behind another function; a
   second call gets `ErrEvalInProgress` even when the first is about to
   fail as not stopped; a nil context panics.
+- **From T5.4a, for T5.4b and T5.4c.** Spec 13, "Details fixed by the
+  implementation", has the wire decisions (error kinds, limits,
+  `setExpression` reading back, what `completions` offers). The client
+  errors are `errors.Is`-able (`client.ErrEvalCompile` and the others);
+  a compile error carries line and column in `RequestError.Variables`.
+  A call of a function that returns nothing has no marker: it is a
+  runtime error whose text contains "expected to return at least 1
+  values", and `print` must match the text to present it specially.
+  `ValueFormat.Hex` works (`format.hex`; `-x`). There is no request for
+  a raw or untruncated string: the summary cuts strings at 200
+  characters, also in the `clipboard` context, so `print -r` reads the
+  full text through the children of the value (the "full text" field,
+  spec 10.2). `completions` needs a stop and a `Session.Query`.
+- **From T5.4a, open.** The handle table gains an entry for every
+  `evaluate` that gives a fresh collection, with no cap until the next
+  resume. Compiling a 64 KiB chain of `.name` steps takes 1 to 2.5 s
+  and `pause` cannot cut a compile short. `objectSummary` calls
+  `String()` of native objects (a `lib.Buffer` copies itself for a
+  200-character summary). `tests` `TestDebugEvalStress` failed once in
+  a full parallel run of the junior's and passed 300 times alone: watch
+  for it. The evaluate response can be lost when `terminate` closes the
+  connection first.
 - **T5.4.** `CompileEval` reads only immutable data, so `completions` can
   call it without a safepoint. An expression that calls a function
   returning nothing fails at run time; present that case specially.
@@ -1352,7 +1375,7 @@ event channel/callback. All engine tests compile snippets with
   commands; completion of locals, map members after `.`, package symbols.
 - **Split** (fifth session, approved by the user), run in this order,
   none in parallel:
-  - [ ] **T5.4a — DAP.** The four handlers in `dapserver` (`evaluate`,
+  - [x] **T5.4a — DAP.** The four handlers in `dapserver` (`evaluate`,
     expression-valued `setVariable`, `setExpression`, `completions`),
     whatever the engine lacks for `completions`, `ValueFormat.Hex`, and
     the typed methods on `client.Conn`. `terminate` must not wait behind
