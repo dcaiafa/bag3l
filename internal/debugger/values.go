@@ -20,7 +20,8 @@ import (
 //
 //	nil, bool, int, float  the literal, as print writes it (a float with a whole
 //	                       value prints like an int, as print does: the type
-//	                       tells them apart)
+//	                       tells them apart); an int in hexadecimal if the format
+//	                       asks for it: 0x1f, -0x1f
 //	str                    quoted and escaped as a Bag3l string literal; a string
 //	                       of more than 200 characters shows the first 200 and,
 //	                       after the closing quote, an ellipsis and the total:
@@ -59,9 +60,15 @@ import (
 
 // ValueFormat says how values are rendered. It is passed down to every summary.
 type ValueFormat struct {
-	// Hex asks for integers in hexadecimal (DAP's value formatting option). It is
-	// reserved: it is threaded through all the rendering, and nothing applies it
-	// yet; formatInt, below, is the one place that will.
+	// Hex asks for integers in hexadecimal (DAP's value formatting option): an int
+	// is 0x followed by its digits in lower case, and a negative one has the sign of
+	// its value in front, as -0x1f, the way that the %#x of the language's own formats
+	// writes it, and not as the bits of its two's complement. It applies to every int
+	// that a summary shows: a variable, an element in the preview of a list, the value
+	// of an entry of a map, the content of a box, what an error was thrown with. It
+	// does not apply to what is not the value of an int: the number of elements in
+	// list(3), the index in [0], and the name that a map key makes, which does not
+	// depend on the format, so that a name can be found again whatever the format.
 	Hex bool
 }
 
@@ -309,7 +316,7 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int, inPreview 
 	case *vm.NativeFn:
 		return "func " + r.NativeName(v) + " (native)"
 	case *vm.RuntimeError:
-		return limitedText(r.errorMessage(v, inPreview))
+		return limitedText(r.errorMessage(v, f, inPreview))
 	case *vm.Regex:
 		return regexSummary(v)
 	case *vm.ILIterator:
@@ -339,9 +346,19 @@ func objectSummary(v vm.Value) string {
 	return typ + "(" + text + ")"
 }
 
-// formatInt renders an integer. It is where ValueFormat.Hex will apply.
+// formatInt renders an integer, in decimal or, if the format asks for it, in
+// hexadecimal (ValueFormat.Hex): the digits of the magnitude after 0x, with the sign of
+// the value in front. The magnitude of the smallest int is taken as an unsigned number,
+// which can hold it.
 func formatInt(i vm.Int, f ValueFormat) string {
-	return strconv.FormatInt(i.Int64(), 10)
+	n := i.Int64()
+	if !f.Hex {
+		return strconv.FormatInt(n, 10)
+	}
+	if n < 0 {
+		return "-0x" + strconv.FormatUint(-uint64(n), 16)
+	}
+	return "0x" + strconv.FormatUint(uint64(n), 16)
 }
 
 // stringSummary quotes s as a Bag3l string literal and, if it has more than
@@ -379,7 +396,7 @@ func regexSummary(re *vm.Regex) string {
 // as an element of the preview is: an error and the collection it was thrown with can
 // hold each other, so the preview of one would otherwise hold the preview of the
 // other without end.
-func (r *valueRenderer) errorMessage(e *vm.RuntimeError, inPreview bool) string {
+func (r *valueRenderer) errorMessage(e *vm.RuntimeError, f ValueFormat, inPreview bool) string {
 	switch {
 	case e.Err != nil:
 		return e.Err.Error()
@@ -391,9 +408,9 @@ func (r *valueRenderer) errorMessage(e *vm.RuntimeError, inPreview bool) string 
 		return thrown.String()
 	}
 	if inPreview {
-		return r.previewItem(e.ErrValue, ValueFormat{})
+		return r.previewItem(e.ErrValue, f)
 	}
-	return r.Summary(e.ErrValue, ValueFormat{})
+	return r.Summary(e.ErrValue, f)
 }
 
 // funcSummary renders a function of Bag3l: its name as the user knows it and

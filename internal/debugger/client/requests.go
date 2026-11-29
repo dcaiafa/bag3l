@@ -155,8 +155,10 @@ func (c *Conn) Variables(ctx context.Context, args dap.VariablesArguments) ([]da
 	return resp.Body.Variables, nil
 }
 
-// SetVariable assigns a value, which is a literal, to the child of a scope or of a
-// value (spec 10.3), and returns the variable as it is after.
+// SetVariable assigns the value of an expression, which args.Value says, to the child of
+// a scope or of a value (spec 10.3), and returns the variable as it is after. The
+// expression is evaluated in the scope of the frame that the child is in, and a literal
+// is one. It fails as Evaluate does if the expression does.
 func (c *Conn) SetVariable(ctx context.Context, args dap.SetVariableArguments) (dap.SetVariableResponseBody, error) {
 	resp, err := callAs[*dap.SetVariableResponse](ctx, c, &dap.SetVariableRequest{
 		Request:   dapwire.RequestHeader("setVariable"),
@@ -166,6 +168,68 @@ func (c *Conn) SetVariable(ctx context.Context, args dap.SetVariableArguments) (
 		return dap.SetVariableResponseBody{}, err
 	}
 	return resp.Body, nil
+}
+
+// Evaluate evaluates args.Expression, a Bag3l expression, in the scope of the frame
+// args.FrameId, which 0 leaves out (the scope is then the program's own), and returns the
+// value as a variable is shown: its text as Result, its type and, if it has children,
+// the reference to read them with Variables, and how many of them there are, named or
+// indexed (spec 11, and 13.3). args.Context is "repl", "watch", "hover", "clipboard" or
+// "variables"; "repl", which is also what any other and none mean, has no time limit, and
+// the rest are aborted after a second. args.Format asks for integers in hexadecimal.
+//
+// The program has to be stopped. An expression has real effects and can run for a long
+// time: Pause cuts it short, and the request then fails with ErrCancelled, with the
+// program still stopped. What else can go wrong is in the class of the error, as
+// errors.Is finds it: ErrNotStopped, ErrEvalCompile (Format has the problems with their
+// positions), ErrEvalRuntime (the expression raised an error), ErrEvalTimeout,
+// ErrEvalInProgress. An expression that calls a function that returns nothing is a
+// runtime error, with the language's message.
+func (c *Conn) Evaluate(ctx context.Context, args dap.EvaluateArguments) (dap.EvaluateResponseBody, error) {
+	resp, err := callAs[*dap.EvaluateResponse](ctx, c, &dap.EvaluateRequest{
+		Request:   dapwire.RequestHeader("evaluate"),
+		Arguments: args,
+	})
+	if err != nil {
+		return dap.EvaluateResponseBody{}, err
+	}
+	return resp.Body, nil
+}
+
+// SetExpression assigns the value of the expression args.Value to args.Expression, which
+// has to be something that can be assigned: a variable, cfg.retries[0], xs[i] (spec
+// 10.3), in the scope of the frame args.FrameId, and returns the new value as Evaluate
+// does. The debuggee reads the value back by evaluating args.Expression again, so what
+// that has of side effects happens twice. It fails as Evaluate does; a position in a
+// compile error is in the text args.Expression + " = " + args.Value.
+func (c *Conn) SetExpression(ctx context.Context, args dap.SetExpressionArguments) (dap.SetExpressionResponseBody, error) {
+	resp, err := callAs[*dap.SetExpressionResponse](ctx, c, &dap.SetExpressionRequest{
+		Request:   dapwire.RequestHeader("setExpression"),
+		Arguments: args,
+	})
+	if err != nil {
+		return dap.SetExpressionResponseBody{}, err
+	}
+	return resp.Body, nil
+}
+
+// Completions returns what the text args.Text can be completed with at the position
+// args.Line, args.Column (the first line, if there is none), which is counted as the
+// client said in initialize, in the scope of the frame args.FrameId, which 0 leaves out:
+// the names that the frame can use, the members of the value left of a dot, the symbols
+// of a package (spec 13.3). Each item replaces the word that ends at the position: it
+// starts at Start, in the same column unit, and has Length characters. The word is the
+// prefix of every item. The program has to be stopped, and a position with nothing to
+// offer is an empty list.
+func (c *Conn) Completions(ctx context.Context, args dap.CompletionsArguments) ([]dap.CompletionItem, error) {
+	resp, err := callAs[*dap.CompletionsResponse](ctx, c, &dap.CompletionsRequest{
+		Request:   dapwire.RequestHeader("completions"),
+		Arguments: args,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body.Targets, nil
 }
 
 // Continue resumes the program, every coroutine of it, whatever the thread. The

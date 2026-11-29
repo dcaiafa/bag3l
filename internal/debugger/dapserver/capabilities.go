@@ -5,8 +5,10 @@ import (
 )
 
 // capabilities returns what the debuggee tells a client in the response to
-// initialize (spec 13.2). Every flag that the spec lists as supported is set,
-// and no other: the flags that go-dap has for what the debugger does not do
+// initialize (spec 13.2). Every flag that the spec lists as supported is set, and
+// one more: supportsClipboardContext, which 13.2 does not list, and which the
+// evaluate request honors, since 13.3 gives it the context clipboard. No other is:
+// the flags that go-dap has for what the debugger does not do
 // (conditional breakpoints, hit conditions, log points, step back, restart
 // frame, goto targets, restart request, modules, memory reads and writes,
 // single-thread execution, step-in targets) stay false, and so absent from the
@@ -21,6 +23,7 @@ func capabilities() dap.Capabilities {
 		SupportsSetVariable:                true,
 		SupportsSetExpression:              true,
 		SupportsEvaluateForHovers:          true,
+		SupportsClipboardContext:           true,
 		SupportsCompletionsRequest:         true,
 		SupportsDisassembleRequest:         true,
 		SupportsSteppingGranularity:        true,
