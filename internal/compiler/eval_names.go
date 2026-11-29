@@ -98,8 +98,8 @@ type EvalName struct {
 // identifiers. The names that the compiler makes up for what it synthesizes (they
 // start with `$`: the initializer of a package, the builtins that implement the
 // language's own syntax) are not, and neither is the blank identifier. A name that is
-// a keyword of the language is: a package would have to export one, which nothing
-// forbids and nothing does.
+// a keyword of the language would be, if a package exported one: the caller that
+// offers names to be typed leaves those out.
 //
 // The scope is checked as CompileEval checks it, and the error is not about a name,
 // but about the scope. Like CompileEval, it reads data that does not change after the

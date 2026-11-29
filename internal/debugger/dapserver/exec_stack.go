@@ -9,7 +9,7 @@ import (
 
 // This file is the inspection requests (docs/debugger.md sections 10 and 13.3):
 // stackTrace, scopes, variables and setVariable. They map the engine's data view
-// (Frames, Scopes, Children, SetChild) onto DAP, and are valid only while the program
+// (Frames, Scopes, Children, SetChildExpr) onto DAP, and are valid only while the program
 // is stopped: otherwise the engine says so, and the error response is the
 // "notStopped" of spec 13.3. The ids that they give out, the frameId of a frame and the
 // variablesReference of a scope or a value, are the engine's handles, which are
