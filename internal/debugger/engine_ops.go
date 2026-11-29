@@ -95,6 +95,10 @@ func (e *Engine) armEntryLocked(opts StartOptions) {
 //     can resume.
 //   - Exited: ErrExited.
 //
+// An evaluation that is running in the stop (Evaluate) is cancelled, and Continue
+// returns after it has ended, as it does after any function that runs in the stop:
+// the evaluation fails with an error that satisfies errors.Is(err, ErrEvalCancelled).
+//
 // It returns ErrReentrant when called from a function that AtSafepoint or
 // WhileStopped is running.
 func (e *Engine) Continue() error {
@@ -120,6 +124,7 @@ func (e *Engine) Continue() error {
 		e.mu.Unlock()
 		return ErrReentrant
 	}
+	e.cancelEvalLocked(ErrEvalCancelled)
 	ended := e.resumeLocked(rec)
 	e.mu.Unlock()
 	<-ended
@@ -144,6 +149,10 @@ func (e *Engine) Continue() error {
 //     that runs in the stop (WhileStopped, AtSafepoint), which cannot wait, leaves
 //     it to the end of the stop. Either way the program stops again right after
 //     the resume, with reason pause, and the Stopped event comes after Continued.
+//     The one effect it has is on an evaluation that is running in the stop
+//     (Evaluate): it is cancelled, and fails with an error that satisfies
+//     errors.Is(err, ErrEvalCancelled). The stop does not end, and no event is sent;
+//     this is how a client interrupts an expression that does not return.
 //   - Running, Stopping or Stopped, while the entry stop is still pending: nothing
 //     to do, and no error: the entry stop is the next stop (the program is a few
 //     instructions from it), and a pause would stop before the first statement, at
@@ -171,6 +180,10 @@ func (e *Engine) Pause() error {
 			e.mu.Unlock()
 			return ErrTerminating
 		}
+		// A pause is also what cancels an evaluation: it is what the stop is busy with,
+		// and it has no end of its own that a client could wait for. It does so
+		// whatever else the pause turns out to be.
+		e.cancelEvalLocked(ErrEvalCancelled)
 		if e.entryPending {
 			// The entry stop is the next stop, whatever the engine does before it
 			// (run, serve a safepoint, stop at a breakpoint before the first
@@ -246,7 +259,8 @@ func (e *Engine) Pause() error {
 //     program ends after it.
 //   - Stopped: it resumes the program so that the error is delivered, like
 //     Continue, and returns when the resume is committed. A Continued event is
-//     sent.
+//     sent. An evaluation that is running in the stop (Evaluate) is cancelled first,
+//     and the resume waits for it to end.
 //   - Exited: nothing to do.
 //
 // An error injected while a coroutine is stopped in a hook is delivered at the
@@ -274,6 +288,7 @@ func (e *Engine) Terminate() error {
 		e.cur.pausePending = false
 	}
 	e.syncTrapLocked()
+	e.cancelEvalLocked(ErrTerminated)
 	e.vm.SignalError(ErrTerminated)
 	e.cond.Broadcast() // A stop that is waiting may have to end now.
 

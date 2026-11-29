@@ -136,7 +136,10 @@ var ErrInvalidGranularity = errors.New("debugger: not a stepping granularity")
 //   - A granularity that is none of the three (StepInto and StepOver): ErrInvalidGranularity.
 //   - Called from a function that AtSafepoint or WhileStopped is running: ErrReentrant.
 //
-// In every error case nothing has changed: the program is stopped as it was.
+// In every error case nothing has changed: the program is stopped as it was. The one
+// exception is an evaluation that is running in the stop (Evaluate): a step is a
+// resume, so it is cancelled as soon as the step is asked for, and the step is armed
+// after it has ended; if the step is then refused, the evaluation is gone all the same.
 func (e *Engine) StepInto(coroutineID uint32, g StepGranularity) error {
 	return e.startStep(coroutineID, stepInto, g)
 }
@@ -192,6 +195,11 @@ func (e *Engine) startStep(coroutineID uint32, kind stepKind, g StepGranularity)
 	if kind != stepOut && !g.valid() {
 		return fmt.Errorf("%w: %d", ErrInvalidGranularity, int(g))
 	}
+
+	// An evaluation that is running in the stop holds it, and armStep, which is one of
+	// the functions that wait for the stop, runs after it: cancel it, so that it ends
+	// at once and does not make the step wait for as long as it takes.
+	e.cancelEval(ErrEvalCancelled)
 
 	var ended <-chan struct{}
 	var stepErr error

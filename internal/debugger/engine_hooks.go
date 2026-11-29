@@ -33,9 +33,10 @@ func (e *Engine) OnTrap(m *vm.VM) {
 	e.mu.Lock()
 	rec := e.cur
 	if rec != nil && rec.established {
-		// The world is stopped already, so this is not the program: it is code the
-		// engine runs itself on a fiber of its own (an evaluation), which is trapped
-		// like any other. It must not stop.
+		// The world is stopped already, so this is not the program: it would be code
+		// the engine runs itself on a fiber of its own, an evaluation, for which the VM
+		// does not call OnTrap (eval.go), so this is the net under that. It must not
+		// stop.
 		e.mu.Unlock()
 		return
 	}

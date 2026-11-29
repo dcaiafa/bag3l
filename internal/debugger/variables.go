@@ -71,6 +71,10 @@ const (
 	// KindField is a field that a value has by itself: the thrown value and the
 	// stack of an error, the content of a box, the full text of a string.
 	KindField
+
+	// KindResult is the value that an evaluation gave (Evaluate): it is in no
+	// container, and its Name is the text of the expression.
+	KindResult
 )
 
 // String returns the lower case name of the kind.
@@ -98,6 +102,8 @@ func (k VariableKind) String() string {
 		return "register"
 	case KindField:
 		return "field"
+	case KindResult:
+		return "result"
 	default:
 		return fmt.Sprintf("VariableKind(%d)", int(k))
 	}
