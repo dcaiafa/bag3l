@@ -257,7 +257,7 @@ func TestInputStates(t *testing.T) {
 	require.Equal(t, []tuitest.Executed{{Name: "next", Raw: "next"}}, h.Executor.Executed())
 	require.Contains(t, h.Line(line), "(b3db) ", "the line is empty again")
 	require.NotContains(t, h.Line(line), "next")
-	require.Contains(t, console.msgs, tui.CommandMsg{Line: "next"})
+	require.Contains(t, console.msgs, tui.CommandMsg{Line: "next", Typed: true})
 	require.Contains(t, console.msgs, tui.CommandResultMsg{Line: "next"}, "a stop is shown by its notification, once")
 	h.Key("enter")
 	require.Len(t, h.Executor.Executed(), 2, "an empty line repeats the last stepping command")

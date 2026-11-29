@@ -154,9 +154,23 @@ func message(msg tea.Msg) tea.Cmd {
 }
 
 // Prompt asks for a one-shot prompt on the console line, with the label and the text to start
-// from: see PromptMsg. submit is called with the text when the user presses Enter.
+// from: see PromptMsg. submit is called with the text when the user presses Enter. A prompt that
+// wants to know when it is cancelled, or when its text changes, is asked for with PromptWith.
 func (e *Env) Prompt(label, initial string, submit func(text string) tea.Cmd) tea.Cmd {
 	return message(PromptMsg{Label: label, Initial: initial, Submit: submit})
+}
+
+// PromptWith is Prompt with every callback of PromptMsg: Submit, Cancel and Change.
+func (e *Env) PromptWith(p PromptMsg) tea.Cmd {
+	return message(p)
+}
+
+// EditLine replaces the text of the console line with text, and puts the cursor at the byte offset
+// cursor, if the line still has the text base, which is the one that the edit was made for
+// (LineState.Text): see LineEditMsg. It is what the Console pane returns when it completes a word
+// with a command that took time; an edit that it can make at once is returned by HandleLine.
+func (e *Env) EditLine(base, text string, cursor int) tea.Cmd {
+	return message(LineEditMsg{Base: base, LineEdit: LineEdit{Text: text, Cursor: cursor}})
 }
 
 // Flash shows the text on the status bar until the next key.

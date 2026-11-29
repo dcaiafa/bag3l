@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // This file is the part of the root model that is about where things are: the layout placed on the
@@ -129,6 +131,36 @@ func (a *App) syncFocus() {
 	}
 	a.panes[focus].SetFocused(true)
 	a.pushed = focus
+}
+
+// sentArea is where a pane is on the screen, as the root last told it with an AreaMsg.
+type sentArea struct {
+	visible bool
+	w, h    int
+}
+
+// syncAreas tells each pane that became visible or hidden, or is visible and has another size, with
+// an AreaMsg, after the messages of the root have been handled: SetSize and SetFocused were called
+// already. A pane is visible if it is the front of a slot of the screen that is drawn (the zoomed
+// one, while the screen is zoomed). It returns the commands that the panes made of it.
+func (a *App) syncAreas() tea.Cmd {
+	shown := make(map[PaneID]bool)
+	for _, slot := range a.current().Slots() {
+		if slot.Focusable() {
+			shown[a.frontOf(slot)] = true
+		}
+	}
+	var cmds []tea.Cmd
+	for _, id := range focusablePanes {
+		size := a.sizes[id]
+		now, last := sentArea{visible: shown[id], w: size[0], h: size[1]}, a.areas[id]
+		if now.visible == last.visible && (!now.visible || now == last) {
+			continue // Nothing that the pane cares about changed: a hidden pane is not told of its size.
+		}
+		a.areas[id] = now
+		cmds = append(cmds, a.panes[id].Update(AreaMsg{Visible: now.visible, W: now.w, H: now.h}))
+	}
+	return tea.Batch(cmds...)
 }
 
 // focusPane gives the focus to a pane, and brings its tab to the front. It leaves the zoom if the

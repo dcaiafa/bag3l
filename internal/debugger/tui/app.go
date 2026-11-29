@@ -94,7 +94,8 @@ type App struct {
 	pushed   PaneID  // The pane that was last told that it has the focus.
 	front    map[PaneID]PaneID
 	sizes    map[PaneID][2]int
-	consoleW int // The width of the content area of the slot of the console.
+	areas    map[PaneID]sentArea // What each pane was last told of its place (AreaMsg).
+	consoleW int                 // The width of the content area of the slot of the console.
 
 	// The input.
 	input    InputState
@@ -147,6 +148,7 @@ func NewApp(cfg Config) (*App, error) {
 		panes:     make(map[PaneID]Pane),
 		front:     make(map[PaneID]PaneID),
 		sizes:     make(map[PaneID][2]int),
+		areas:     make(map[PaneID]sentArea),
 		line:      newPromptLine(),
 		running:   make(map[int]context.CancelFunc),
 		subscribe: subscribe,
@@ -221,7 +223,7 @@ func (a *App) Init() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.update(msg)
 	a.syncFocus()
-	return a, cmd
+	return a, tea.Batch(cmd, a.syncAreas())
 }
 
 func (a *App) update(msg tea.Msg) tea.Cmd {
@@ -238,7 +240,7 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onMouse(msg)
 	case tea.PasteMsg:
 		if a.input != InputNormal && a.help == nil {
-			return a.line.update(msg)
+			return a.editLine(msg)
 		}
 		return nil
 
@@ -259,13 +261,15 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return pane.Update(msg)
 
 	case PromptMsg:
-		a.openPrompt(msg)
+		return a.openPrompt(msg)
+	case LineEditMsg:
+		a.onLineEdit(msg)
 		return nil
 	case FlashMsg:
 		a.flash = FlashMsg{Text: SanitizeText(msg.Text), Error: msg.Error}
 		return nil
 	case ExecMsg:
-		return a.runLine(msg.Line)
+		return a.runLine(msg.Line, false)
 	case FocusMsg:
 		if !a.focusPane(msg.Pane) {
 			a.flash = FlashMsg{Text: fmt.Sprintf("the %s pane is not on the screen at this size", msg.Pane)}

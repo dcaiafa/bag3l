@@ -55,6 +55,7 @@ type Session struct {
 	nextBP     int
 	watches    []client.Watch
 	nextWatch  int
+	filters    []client.ErrorFilter
 	gen        uint64 // The stop generation: it moves when the program runs, stops, or ends.
 	conn       *client.Conn
 
@@ -76,12 +77,14 @@ type Session struct {
 var _ tui.Session = (*Session)(nil)
 
 // NewSession returns a session of a program that has not started (client.StateNotStarted), in
-// source mode, with no coroutines, frames, sources or breakpoints.
+// source mode, with no coroutines, frames, sources or breakpoints, and with the error filters that
+// a session starts with (client.DefaultErrorFilters).
 func NewSession() *Session {
 	return &Session{
 		texts:     make(map[string]string),
 		nextBP:    1,
 		nextWatch: 1,
+		filters:   client.DefaultErrorFilters(),
 		failures:  make(map[string]error),
 		gates:     make(map[string]*Gate),
 		parked:    make(chan *Gate, 64),
@@ -201,8 +204,8 @@ func (s *Session) SetSource(file, text string) {
 	s.texts[file] = text
 }
 
-// SetConn sets the connection that Query gives to its function, which is nil: a test that needs
-// the requests of the debuggee makes a client.Conn of its own.
+// SetConn sets the connection that Query gives to its function, and that Conn returns, which is nil:
+// a test that needs the requests of the debuggee makes a client.Conn of its own.
 func (s *Session) SetConn(conn *client.Conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -435,6 +438,13 @@ func (s *Session) SourceText(ctx context.Context, src dap.Source) (string, error
 	return text, nil
 }
 
+// Conn returns the connection that SetConn gave, or nil.
+func (s *Session) Conn() *client.Conn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conn
+}
+
 func (s *Session) Query(ctx context.Context, f func(ctx context.Context, conn *client.Conn) error) error {
 	gen, err := s.call(ctx, "Query", true)
 	if err != nil {
@@ -601,6 +611,41 @@ func (s *Session) Watches() []client.Watch {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.watches)
+}
+
+func (s *Session) ErrorFilters() []client.ErrorFilter {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.filters)
+}
+
+// SetErrorFilters replaces the set, as the real session does: in the order of
+// client.AllErrorFilters, a filter that is listed twice is on once, and a value that is not a filter
+// fails with an error that wraps client.ErrNoSuchErrorFilter and changes nothing. It works in every
+// state, and tells the subscribers if the set changed.
+func (s *Session) SetErrorFilters(ctx context.Context, filters ...client.ErrorFilter) error {
+	_, err := s.call(ctx, "SetErrorFilters", false, filters)
+	if err != nil {
+		return err
+	}
+	for _, f := range filters {
+		if !f.Valid() {
+			return fmt.Errorf("%w: %q", client.ErrNoSuchErrorFilter, string(f))
+		}
+	}
+	var set []client.ErrorFilter
+	for _, f := range client.AllErrorFilters() {
+		if slices.Contains(filters, f) {
+			set = append(set, f)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Equal(s.filters, set) {
+		s.filters = set
+		s.emit(client.ErrorFiltersChanged{})
+	}
+	return nil
 }
 
 // The subscriptions.

@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
 )
 
 // This file is the part of the root model that handles the keys: the three input states, the
@@ -147,6 +148,7 @@ func (a *App) stepKey(act Action) tea.Cmd {
 	if s.Mode() == client.ModeIL {
 		g = client.GranularityInstruction
 	}
+	a.rememberStep(act)
 	switch act.ID {
 	case ActContinue:
 		return a.resume("continue", s.Continue)
@@ -156,6 +158,36 @@ func (a *App) stepKey(act Action) tea.Cmd {
 		return a.resume("step", func(ctx context.Context) error { return s.StepIn(ctx, g) })
 	}
 	return a.resume("finish", s.StepOut)
+}
+
+// stepCommands are the commands that the keys that step are: by line in source mode, and by
+// instruction in IL mode (the second name). Continue is not one of them: an empty line does not
+// repeat it.
+var stepCommands = map[ActionID][2]string{
+	ActStepOver: {"next", "nexti"},
+	ActStepInto: {"step", "stepi"},
+	ActStepOut:  {"finish", "finish"},
+}
+
+// rememberStep makes a step that a key made the command that an empty line at the prompt repeats, as
+// if it had been typed (spec 16.3: Enter on an empty prompt repeats the last stepping command).
+func (a *App) rememberStep(act Action) {
+	names, ok := stepCommands[act.ID]
+	if !ok {
+		return
+	}
+	name := names[0]
+	if a.session.Mode() == client.ModeIL {
+		name = names[1]
+	}
+	cmd, err := cmdlang.ParseLine(name)
+	if err != nil || cmd == nil {
+		return
+	}
+	spec, ok := cmdlang.Lookup(cmd.Name)
+	if ok && spec.Repeatable {
+		a.lastCmd = cmd
+	}
 }
 
 // resume returns the command that makes a request that runs the program, if the program is
@@ -283,40 +315,59 @@ func (a *App) moveCoroutine(act Action) tea.Cmd {
 func (a *App) enterCommand() {
 	a.input = InputCommand
 	a.showSlotOf(PaneConsole)
-	a.line.reset(a.prompt, "", nil)
+	a.line.reset(a.prompt, "", promptHooks{})
 	a.fitLine()
 }
 
-// openPrompt opens the one-shot prompt that a pane asked for, on the console line.
-func (a *App) openPrompt(msg PromptMsg) {
+// openPrompt opens the one-shot prompt that a pane asked for, on the console line. If another prompt
+// or a question is open, the request is refused and the pane is told, with Cancel.
+func (a *App) openPrompt(msg PromptMsg) tea.Cmd {
 	if a.input != InputNormal || a.confirm != nil {
 		a.flash = FlashMsg{Text: "a prompt is open already"}
-		return
+		if msg.Cancel == nil {
+			return nil
+		}
+		return msg.Cancel()
 	}
 	a.closeHelp() // The prompt is to be seen.
 	a.input = InputPrompt
 	a.parser.Reset()
 	a.showSlotOf(PaneConsole)
-	a.line.reset(SanitizeText(msg.Label), SanitizeText(msg.Initial), msg.Submit)
+	a.line.reset(SanitizeText(msg.Label), SanitizeText(msg.Initial), promptHooks{submit: msg.Submit, cancel: msg.Cancel, change: msg.Change})
 	a.fitLine()
+	return nil
 }
 
 // leaveLine returns to the Normal state, and takes the line away.
 func (a *App) leaveLine() {
 	a.input = InputNormal
-	a.line.reset("", "", nil)
+	a.line.reset("", "", promptHooks{})
+}
+
+// cancelLine is Esc on the console line: it returns to the Normal state, and tells the pane whose
+// prompt it was, if it was one, that it ended without an answer.
+func (a *App) cancelLine() tea.Cmd {
+	cancel := a.line.hooks.cancel
+	a.leaveLine()
+	if cancel == nil {
+		return nil
+	}
+	return cancel()
 }
 
 // lineKey handles a key of the Command and the prompt states: Esc leaves, Enter runs the line or
-// hands it to the pane that asked for it, the function keys and (in the Command state) Ctrl-C
-// keep their global meaning, and the rest edits the line.
+// hands it to the pane that asked for it, the function keys (in the Command state) and Ctrl-C keep
+// their global meaning, and the rest edits the line, but for the keys that the Console pane takes
+// (lineKeys). In a one-shot prompt Ctrl-C is Esc, and the function keys do nothing: spec 16.3 gives
+// them their meaning in the Command state, where the line is the console's.
 func (a *App) lineKey(name string, msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case name == "esc", name == "ctrl+c" && a.input == InputPrompt:
-		a.leaveLine()
-		return nil
+		return a.cancelLine()
 	case name == "enter":
 		return a.submitLine()
+	case isFunctionKey(name) && a.input == InputPrompt:
+		return nil
 	case isFunctionKey(name), name == "ctrl+c":
 		actions, _ := a.km.Resolve([]string{name}, PaneConsole, 0)
 		for _, act := range actions {
@@ -326,23 +377,78 @@ func (a *App) lineKey(name string, msg tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 	}
-	return a.line.update(msg)
+	if a.input == InputCommand {
+		cmd, ok := a.lineAction(name)
+		if ok {
+			return cmd
+		}
+	}
+	return a.editLine(msg)
+}
+
+// lineKeys are the keys of the console line that the Console pane takes in the Command state, if it
+// is a LineHandler, and the action that each is.
+var lineKeys = map[string]ActionID{
+	"up":     ActLineHistoryPrev,
+	"down":   ActLineHistoryNext,
+	"ctrl+r": ActLineHistorySearch,
+	"tab":    ActLineComplete,
+}
+
+// lineAction offers the key to the Console pane, if it is one of lineKeys and the pane is a
+// LineHandler, and carries out the edit that it answers with. It reports whether the pane took the key.
+func (a *App) lineAction(name string) (tea.Cmd, bool) {
+	id, ok := lineKeys[name]
+	if !ok {
+		return nil, false
+	}
+	h, ok := a.panes[PaneConsole].(LineHandler)
+	if !ok {
+		return nil, false
+	}
+	edit, cmd := h.HandleLine(Action{ID: id, Keys: name}, LineState{Text: a.line.value(), Cursor: a.line.cursorByte()})
+	if edit != nil {
+		a.line.setText(edit.Text, edit.Cursor)
+	}
+	return cmd, true
+}
+
+// onLineEdit makes an edit that a command asked for with Env.EditLine, if the line is still in the
+// Command state with the text that it was made for.
+func (a *App) onLineEdit(msg LineEditMsg) {
+	if a.input != InputCommand || a.line.value() != msg.Base {
+		return
+	}
+	a.line.setText(msg.Text, msg.Cursor)
+}
+
+// editLine gives a key, or a paste, to the text input of the line, and tells the prompt that asked
+// for it, if there is one and the text changed.
+func (a *App) editLine(msg tea.Msg) tea.Cmd {
+	before := a.line.value()
+	cmd := a.line.update(msg)
+	after := a.line.value()
+	change := a.line.hooks.change
+	if a.input != InputPrompt || change == nil || after == before {
+		return cmd
+	}
+	return tea.Batch(cmd, change(after))
 }
 
 // submitLine is Enter on the console line.
 func (a *App) submitLine() tea.Cmd {
 	text := a.line.value()
 	if a.input == InputPrompt {
-		submit := a.line.submit
+		submit := a.line.hooks.submit
 		a.leaveLine()
 		if submit == nil {
 			return nil
 		}
 		return submit(text)
 	}
-	a.line.reset(a.prompt, "", nil) // The Command state stays, with a line to type the next command in.
+	a.line.reset(a.prompt, "", promptHooks{}) // The Command state stays, with a line to type the next command in.
 	a.fitLine()
-	return a.runLine(text)
+	return a.runLine(text, true)
 }
 
 // isFunctionKey reports whether the key name is that of a function key, with or without shift.

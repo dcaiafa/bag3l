@@ -3,9 +3,11 @@ package tui_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
@@ -265,4 +267,268 @@ func TestOnlyEnvMakesAnAnswerThatCounts(t *testing.T) {
 	require.Zero(t, h.App.Outstanding())
 	require.Zero(t, h.App.StaleDropped())
 	require.Zero(t, variables.count(tui.ResponseMsg{}), "nothing was asked, so there is nothing to deliver")
+}
+
+// 15. A step that a key made is the command that an empty line at the prompt repeats, as one that was
+// typed is. Continue is not a stepping command.
+func TestAnEmptyLineRepeatsTheStepOfAKey(t *testing.T) {
+	h := newStopped(t, tui.Config{}, 120, 40)
+	for _, name := range []string{"next", "step", "finish", "nexti", "stepi"} {
+		h.Executor.On(name, cmds.Stop{Reason: "step"}, nil)
+	}
+	// repeated presses the key, which runs the program, stops it again, and runs an empty line at the
+	// prompt: it returns the command that the executor ran for it.
+	repeated := func(key string) string {
+		h.Key(key)
+		h.Session.SetStack(stack()...)
+		h.Session.Stop(client.StopInfo{Reason: "step"})
+		h.Settle()
+		before := len(h.Executor.Executed())
+		h.Key(":", "enter", "esc")
+		ran := h.Executor.Executed()
+		require.Len(t, ran, before+1, "the empty line ran a command after %s", key)
+		return ran[before].Name
+	}
+	require.Equal(t, "next", repeated("n"))
+	require.Equal(t, "step", repeated("s"))
+	require.Equal(t, "finish", repeated("o"))
+	require.Equal(t, "next", repeated("f10"))
+	require.Equal(t, "step", repeated("f11"))
+	require.Equal(t, "finish", repeated("o"))
+	require.Equal(t, "finish", repeated("c"), "continue is not repeated: the step before it is")
+
+	h.Key("m") // In IL mode a key steps by instruction.
+	require.Equal(t, "nexti", repeated("n"))
+	require.Equal(t, "stepi", repeated("s"))
+}
+
+// 9. A one-shot prompt tells the pane that asked for it how it ended: Enter calls Submit, and Esc,
+// Ctrl-C and a click outside the console call Cancel; Change is called with the text after each key
+// that changed it. A request while a prompt is open is refused and cancelled. The function keys do
+// nothing in a prompt (spec 16.3 gives them their meaning in the Command state).
+func TestPromptCallbacks(t *testing.T) {
+	makeSource, source := record(tui.PaneSource)
+	var events []string
+	note := func(format string, args ...any) { events = append(events, fmt.Sprintf(format, args...)) }
+	prompt := func(name string) tea.Cmd {
+		return source.env.PromptWith(tui.PromptMsg{
+			Label: "/", Initial: "x",
+			Submit: func(text string) tea.Cmd { note("%s submit %s", name, text); return nil },
+			Cancel: func() tea.Cmd { note("%s cancel", name); return nil },
+			Change: func(text string) tea.Cmd { note("%s change %s", name, text); return nil },
+		})
+	}
+	twice := false
+	source.handle = func(a tui.Action) (bool, tea.Cmd) {
+		if a.ID != tui.ActSearch {
+			return false, nil
+		}
+		if twice {
+			return true, tea.Batch(prompt("first"), prompt("second"))
+		}
+		return true, prompt("p")
+	}
+	h := newStopped(t, tui.Config{Panes: map[tui.PaneID]tui.PaneFactory{tui.PaneSource: makeSource}}, 120, 40)
+	scr, err := tui.Arrange(tui.LayoutDefault, 120, 40)
+	require.NoError(t, err)
+	i, ok := scr.SlotOf(tui.PaneVariables)
+	require.True(t, ok)
+	away := scr.Slots()[i].Content() // Outside the console.
+
+	// Enter submits, after the changes that the keys made; the text that it starts with is not one.
+	h.Key("/")
+	h.Type("ab")
+	h.Key("backspace", "enter")
+	require.Equal(t, []string{"p change xa", "p change xab", "p change xa", "p submit xa"}, events)
+	require.Equal(t, tui.InputNormal, h.App.Input())
+
+	// Esc, Ctrl-C and a click away cancel, and nothing is submitted.
+	events = nil
+	h.Key("/")
+	h.Type("c")
+	h.Key("esc")
+	h.Key("/", "ctrl+c")
+	h.Key("/")
+	h.Click(away.X+1, away.Y+1) // The focus is on Variables now.
+	require.Equal(t, []string{"p change xc", "p cancel", "p cancel", "p cancel"}, events)
+	require.Equal(t, tui.InputNormal, h.App.Input())
+	h.Key("ctrl+w", "1")
+
+	// A function key does nothing while the prompt is open.
+	events = nil
+	h.Key("/", "f10", "f5")
+	require.Equal(t, tui.InputPrompt, h.App.Input())
+	require.Empty(t, h.Session.Calls(), "no step, no continue")
+	require.Empty(t, events)
+	h.Key("esc")
+
+	// A second prompt while one is open is refused, and its pane is told.
+	events = nil
+	twice = true
+	h.Key("/")
+	require.Equal(t, []string{"second cancel"}, events)
+	require.Contains(t, h.Status(), "a prompt is open already")
+	h.Key("enter")
+	require.Equal(t, []string{"second cancel", "first submit x"}, events)
+}
+
+// 9. The Console pane takes Up, Down, Ctrl-r and Tab of the console line, in the Command state, if it
+// implements LineHandler: it is given the line, and answers with the line that it wants, at once or
+// from a command; and none of them is offered in any other state.
+type lineConsole struct {
+	*recorder
+	got  []tui.Action
+	line []tui.LineState
+	do   func(a tui.Action, line tui.LineState) (*tui.LineEdit, tea.Cmd)
+}
+
+func (c *lineConsole) HandleLine(a tui.Action, line tui.LineState) (*tui.LineEdit, tea.Cmd) {
+	c.got = append(c.got, a)
+	c.line = append(c.line, line)
+	return c.do(a, line)
+}
+
+func TestConsoleLineHooks(t *testing.T) {
+	console := &lineConsole{recorder: &recorder{id: tui.PaneConsole}}
+	makeConsole := func(env *tui.Env) tui.Pane { console.env = env; return console }
+	console.do = func(a tui.Action, line tui.LineState) (*tui.LineEdit, tea.Cmd) {
+		switch a.ID {
+		case tui.ActLineHistoryPrev:
+			return &tui.LineEdit{Text: "print n", Cursor: 5}, nil
+		case tui.ActLineComplete:
+			// A completion that took time: the line is edited when its command ends, if it is still
+			// the line that the completion was for.
+			return nil, console.env.EditLine(line.Text, line.Text+"é", len(line.Text+"é"))
+		}
+		return nil, nil
+	}
+	makeSource, source := record(tui.PaneSource)
+	source.handle = func(a tui.Action) (bool, tea.Cmd) {
+		if a.ID != tui.ActSearch {
+			return false, nil
+		}
+		return true, source.env.Prompt("/", "", nil)
+	}
+	h := newStopped(t, tui.Config{Panes: map[tui.PaneID]tui.PaneFactory{tui.PaneConsole: makeConsole, tui.PaneSource: makeSource}}, 120, 40)
+
+	// Not in the Normal state: Tab moves the focus, as it did.
+	h.Key("tab", "up", "ctrl+r")
+	require.Empty(t, console.got)
+	h.Key("ctrl+w", "1")
+
+	h.Key(":")
+	h.Type("pr")
+	h.Key("up")
+	require.Equal(t, []tui.Action{{ID: tui.ActLineHistoryPrev, Keys: "up"}}, console.got)
+	require.Equal(t, []tui.LineState{{Text: "pr", Cursor: 2}}, console.line)
+	require.Contains(t, h.Frame(), "(b3db) print n")
+	x, y, _ := h.Cursor()
+	line := h.Line(y)
+	require.Equal(t, utf8.RuneCountInString(line[:strings.Index(line, "print n")])+5, x, "the cursor is where the edit put it")
+
+	h.Key("tab") // The line is "print n", and the edit comes from a command: "é" is added at the end.
+	require.Contains(t, h.Frame(), "(b3db) print né")
+	h.Key("down", "ctrl+r")
+	require.Equal(t, []tui.ActionID{tui.ActLineHistoryPrev, tui.ActLineComplete, tui.ActLineHistoryNext, tui.ActLineHistorySearch},
+		[]tui.ActionID{console.got[0].ID, console.got[1].ID, console.got[2].ID, console.got[3].ID})
+	require.Equal(t, tui.LineState{Text: "print né", Cursor: len("print né")}, console.line[2], "the cursor counts bytes")
+
+	// An edit made for a line that the user has typed on since is dropped.
+	stale := console.env.EditLine("print", "dropped", 7)
+	h.Run(stale)
+	require.NotContains(t, h.Frame(), "dropped")
+
+	// Nor in a one-shot prompt.
+	h.Key("esc")
+	count := len(console.got)
+	h.Key("/")
+	require.Equal(t, tui.InputPrompt, h.App.Input())
+	h.Key("up", "down", "ctrl+r", "tab")
+	require.Len(t, console.got, count)
+}
+
+// 10. A pane is told when it becomes visible and when it becomes hidden (AreaMsg), and is told its
+// size, after SetSize, while it is visible: a tab that comes to the front, a layout that has the pane
+// or leaves it out, the Command state that puts the console in front of Output, the zoom, a
+// terminal that is too small. A pane that is hidden all along is not told anything.
+func TestPanesAreToldWhenTheyAreVisible(t *testing.T) {
+	ids := []tui.PaneID{tui.PaneStack, tui.PaneCoroutines, tui.PaneDisassembly, tui.PaneOutput, tui.PaneConsole}
+	panes := make(map[tui.PaneID]tui.PaneFactory)
+	recs := make(map[tui.PaneID]*recorder)
+	for _, id := range ids {
+		panes[id], recs[id] = record(id)
+	}
+	h := newStopped(t, tui.Config{Panes: panes}, 120, 40)
+
+	// told returns the AreaMsgs that the pane got since the last time, and forgets them.
+	told := func(id tui.PaneID) []tui.AreaMsg {
+		var list []tui.AreaMsg
+		for _, m := range recs[id].msgs {
+			a, ok := m.(tui.AreaMsg)
+			if ok {
+				list = append(list, a)
+			}
+		}
+		recs[id].msgs = nil
+		return list
+	}
+	// shown is what a pane that is told it is visible has: the size that SetSize gave it last.
+	shown := func(id tui.PaneID) []tui.AreaMsg {
+		return []tui.AreaMsg{{Visible: true, W: recs[id].w, H: recs[id].h}}
+	}
+	hidden := func(id tui.PaneID) []tui.AreaMsg {
+		return []tui.AreaMsg{{Visible: false, W: recs[id].w, H: recs[id].h}}
+	}
+
+	// At the start the panes in front of their slots are visible, and have their size. The tabs
+	// behind, and the pane that the layout leaves out, were hidden all along: they are not told.
+	require.Equal(t, shown(tui.PaneStack), told(tui.PaneStack))
+	require.Equal(t, shown(tui.PaneConsole), told(tui.PaneConsole))
+	require.Positive(t, recs[tui.PaneStack].w)
+	require.Positive(t, recs[tui.PaneStack].h)
+	require.Empty(t, told(tui.PaneCoroutines))
+	require.Empty(t, told(tui.PaneOutput))
+	require.Empty(t, told(tui.PaneDisassembly))
+
+	// A tab that comes to the front: the one that was in front is hidden, and has the size still.
+	h.Key("ctrl+w", "5")
+	require.Equal(t, hidden(tui.PaneStack), told(tui.PaneStack))
+	require.Equal(t, shown(tui.PaneCoroutines), told(tui.PaneCoroutines))
+
+	// A layout that has the pane (IL mode), and one that leaves it out. The slot of the tabs changes
+	// size with the layout, and the tab that is in front is told.
+	h.Key("m")
+	require.Equal(t, shown(tui.PaneDisassembly), told(tui.PaneDisassembly))
+	require.Equal(t, shown(tui.PaneCoroutines), told(tui.PaneCoroutines))
+	require.Empty(t, told(tui.PaneStack), "a tab that is behind is not told of a size")
+	h.Key("m")
+	require.Equal(t, hidden(tui.PaneDisassembly), told(tui.PaneDisassembly))
+	told(tui.PaneCoroutines)
+
+	// The Command state puts the console in front of Output, and Esc takes it away.
+	h.Key("ctrl+w", "8")
+	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, hidden(tui.PaneConsole), told(tui.PaneConsole))
+	h.Key(":")
+	require.Equal(t, hidden(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, shown(tui.PaneConsole), told(tui.PaneConsole))
+	h.Key("esc")
+	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, hidden(tui.PaneConsole), told(tui.PaneConsole))
+
+	// The zoom shows one slot: Output has all of it, and the others are hidden.
+	h.Key("ctrl+w", "z")
+	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, hidden(tui.PaneCoroutines), told(tui.PaneCoroutines))
+	h.Key("ctrl+w", "z")
+	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, shown(tui.PaneCoroutines), told(tui.PaneCoroutines))
+
+	// A terminal that is too small for the panes shows none of them.
+	h.Resize(29, 7)
+	require.Equal(t, hidden(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, hidden(tui.PaneCoroutines), told(tui.PaneCoroutines))
+	h.Resize(120, 40)
+	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
+	require.Equal(t, shown(tui.PaneCoroutines), told(tui.PaneCoroutines))
 }

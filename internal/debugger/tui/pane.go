@@ -66,6 +66,58 @@ type StatusHinter interface {
 	StatusHint() string
 }
 
+// The actions of the console line, which the root offers to the Console pane (LineHandler). They are
+// not in the key map: their keys are fixed (Up, Down, Ctrl-r and Tab), and they are only offered in
+// the Command state, where the keys edit the line.
+const (
+	ActLineHistoryPrev   ActionID = "line.history_prev"   // Up: an older entry of the history.
+	ActLineHistoryNext   ActionID = "line.history_next"   // Down: a newer entry, and after the newest the line that was typed.
+	ActLineHistorySearch ActionID = "line.history_search" // Ctrl-r: search the history backwards.
+	ActLineComplete      ActionID = "line.complete"       // Tab: complete the word under the cursor.
+)
+
+// LineState is the console line as the root has it when it asks a LineHandler what to do with a key.
+type LineState struct {
+	// Text is what was typed after the prompt, on one line.
+	Text string
+
+	// Cursor is where the cursor is, as a byte offset into Text: 0 is before the first character
+	// and len(Text) after the last, as cmdlang.Complete takes it.
+	Cursor int
+}
+
+// LineEdit is the line that a LineHandler asks for: the text, and where the cursor is in it as a byte
+// offset (clamped to the text). The root makes the text safe to show (SanitizeText) and keeps the
+// cursor after the same characters.
+type LineEdit struct {
+	Text   string
+	Cursor int
+}
+
+// LineHandler is implemented by the Console pane, to supply what the console line has no code for:
+// the history (Up and Down, and Ctrl-r to search it) and the completion of the word under the cursor
+// (Tab). The line belongs to the root: it draws it, edits it, and keeps the cursor on it. In the
+// Command state it asks the pane about these four keys instead of editing the line (and edits it
+// itself as before, if the pane does not implement LineHandler); the other keys are the line's. The
+// one-shot prompts of the other panes have none of this.
+//
+// a is the action (ActLineHistoryPrev, ActLineHistoryNext, ActLineHistorySearch or ActLineComplete,
+// with Keys the key that was pressed) and line is what is on the line now. The pane answers in
+// two ways, which it may combine:
+//
+//   - edit, if it is not nil, is the new text and cursor of the line, made at once: the entry of
+//     the history, the word completed.
+//   - cmd is a command to run: the candidates of a completion listed in the scrollback with Env.Echo,
+//     or, for a completion that has to ask the debuggee, a command that ends with Env.EditLine, which
+//     the root applies only if the line still has the text it was made for.
+//
+// Both are nil for a key that does nothing (no older entry). The history belongs to the pane: it
+// adds a line when it gets a CommandMsg that has Typed, and tells which of its entries it is on from
+// what it did last.
+type LineHandler interface {
+	HandleLine(a Action, line LineState) (edit *LineEdit, cmd tea.Cmd)
+}
+
 // WheelLines is how many lines a step of the mouse wheel scrolls: the Delta of a wheel PaneMouse
 // is plus or minus this.
 const WheelLines = 3
