@@ -1442,6 +1442,24 @@ package documentation is the full reference):
 | `stack` | | IL operand stack of the selected frame |
 | `regs` | | Frame registers |
 
+Details fixed by the implementation (`internal/debugger/cmds`, whose
+`doc.go` has the rest):
+
+- `print` shows the value and, for a collection, its parts one level
+  deep (`-d N` for more, `-d 0` for the summary alone), at most 100
+  parts per value, with a line that says how many were left out. `-r`
+  applies to a value that is a string: all of its text, unquoted.
+- A call of a function that returns nothing is reported as "the
+  expression has no value" (the call was made).
+- `set` prints the new value; `whatis` the type name.
+- `display` evaluates at once when stopped, and keeps an expression that
+  fails (a name may resolve in a later frame). The displays are shown
+  after every stop, numbered, each evaluated in the `watch` context in
+  the selected frame; one that fails shows its error. `undisplay` with
+  no number deletes all.
+- Ctrl-C during an evaluation sends `pause`, which cancels it; the
+  program stays stopped.
+
 ### Code
 
 | Command | Short | Action |
@@ -1720,7 +1738,7 @@ Breakpoint 1, count (path="notes.txt") at wc.b3:11
 The example is abbreviated: the stop at the entry of the program comes first
 (the commands run after it is shown), and the stack ends with a frame for the
 program, `#2  <program>`. `tests/debugger/testdata/wc` is the example as the
-command writes it (with `args` where `print` is not implemented yet).
+command writes it.
 
 Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
 
