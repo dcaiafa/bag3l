@@ -786,6 +786,21 @@ Rules fixed by the implementation (`internal/debugger/breakpoints*.go`):
   its arguments are shown as `arg0…argN`.
 - Anonymous closures cannot be named; use a source breakpoint.
 
+Details fixed by the implementation (`internal/debugger/nativebp.go`):
+
+- A breakpoint on a native function is verified and has no position: no
+  file, line, address or `instructionReference`; its function is the
+  qualified name (`str.split`, `$global.print`).
+- The VM's native-call hook is on exactly while at least one enabled
+  breakpoint is bound to a native function.
+- The stop is before the function runs; writing `arg0…argN` there changes
+  the call. A step or pause stop at the calling instruction and the
+  breakpoint's stop are two stops. A hit ends a step in progress.
+- Two names that reach one function (`hex.encode`, `encoding/hex.encode`)
+  are two breakpoints, both reported and counted.
+- Not seen: the `next` and close functions of a native iterator advanced
+  by `next` or `for` (the call that makes the iterator is seen).
+
 ### 9.3 Instruction breakpoints
 
 Bind to an exact `(fn, ip)`; see the address format in 13.3. They stop
@@ -1104,6 +1119,25 @@ generator's frame also appears in the call stack of the coroutine running
 it, named `<fn> (iterator)`.
 
 Native iterators show only their type and closed state.
+
+Details fixed by the implementation (`internal/debugger/gen_values.go`,
+`gen_scope.go`):
+
+- Locals are children only while the generator is suspended. A running
+  generator shows `state` and `function` (its locals and defers are those
+  of its frame in the call stack); one that has not started or has
+  finished shows `state`, `function` and `defers` = 0. A generator that
+  has not started does not show its parameters.
+- Captures that are variables of enclosing functions are not children. An
+  expression in the generator's scope reads them all the same.
+- A local named `state`, `function` or `defers` is shown as
+  `state (local)`. The children have no evaluate name.
+- Setting a local with an expression evaluates it in the generator's
+  scope, at the yield it is suspended at.
+- A handle belongs to the generator in the state it was given out in. A
+  write through it after the generator was resumed (even to the same
+  `yield`), finished or closed fails and writes nothing; asking for the
+  variable again gives a handle that writes.
 
 ## 13. Remote API (DAP)
 
