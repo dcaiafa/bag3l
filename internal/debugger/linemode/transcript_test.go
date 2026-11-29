@@ -221,7 +221,6 @@ func TestInterruptRightAfterContinuePausesTheProgram(t *testing.T) {
 	c.send("continue")
 	gate.WaitReached(t)
 	c.interrupt()
-	c.awaitInterruptTaken()
 	gate.Release()
 	require.Equal(t, "Paused, main () at main.b3:4\n4\t    dbg.block()\n", c.reply())
 	require.NotContains(t, c.out.String(), "Interrupted")

@@ -270,7 +270,7 @@ func startConsole(t *testing.T, d *debuggee, opts consoleOptions) *console {
 	in, typed := io.Pipe()
 	c := &console{
 		t: t, d: d, sess: sess, out: newRecorder(), in: typed,
-		interrupts: make(chan os.Signal, 1), ended: make(chan ended, 1), runDone: make(chan struct{}),
+		interrupts: make(chan os.Signal), ended: make(chan ended, 1), runDone: make(chan struct{}),
 	}
 	fe, err := linemode.New(linemode.Config{
 		Session: sess, Executor: ex, In: in, Out: c.out, Prompt: prompt, Interrupts: c.interrupts,
@@ -351,14 +351,9 @@ func (c *console) awaitRunning() {
 // endInput closes the input of the front end, as the end of the file that a terminal gives.
 func (c *console) endInput() { require.NoError(c.t, c.in.Close()) }
 
-// interrupt types Ctrl-C.
+// interrupt types Ctrl-C. It returns when the front end has taken it: the channel that
+// delivers it has no buffer.
 func (c *console) interrupt() { c.interrupts <- os.Interrupt }
-
-// awaitInterruptTaken waits until the front end has taken the Ctrl-C that was typed.
-func (c *console) awaitInterruptTaken() {
-	c.t.Helper()
-	require.Eventually(c.t, func() bool { return len(c.interrupts) == 0 }, waitTimeout, time.Millisecond)
-}
 
 // finish waits for the front end to end, which it does after a quit, or the end of the
 // input if the test closes it.
