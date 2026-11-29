@@ -188,12 +188,15 @@ literally named `debug` or `attach` is run with `bag3l ./debug`.
 | Flag | Applies to | Meaning |
 | --- | --- | --- |
 | `--token=T`, `--token-file=PATH` | attach | Session token. If neither is given, prompt for it (no echo). |
-| `--no-tui` | both | Line mode. Implied when stdout is not a terminal. |
-| `--exec=CMDS`, `-x CMDS` | both | Run `;`-separated debugger commands after connecting. Repeatable. |
-| `--init=FILE` | both | Run commands from a file after connecting (before `--exec`). |
+| `--no-tui` | both | Line mode. Implied when stdin or stdout is not a terminal, and by `--exec` and `--json`. |
+| `--exec=CMDS`, `-x CMDS` | both | Line mode: run `;`-separated debugger commands after connecting. Repeatable. |
+| `--init=FILE` | both | Run commands from a file after connecting (before `--exec`). In the TUI they run in the console. |
 | `--json` | both | Line mode only: one JSON object per command result / event. |
 | `--no-stop` | both | Do not stop at entry. |
 | `--stdin=FILE` | debug | Connect the debuggee's stdin to `FILE`. |
+
+The TUI (section 16) is the front end when stdin and stdout are both terminals and none of
+`--no-tui`, `--exec` and `--json` is given; otherwise the front end is line mode (section 17).
 
 ### Launch (`bag3l debug`)
 
@@ -1504,6 +1507,12 @@ Shared by the TUI and line mode (`internal/debugger/client`).
   colors, layout, default error filters, startup commands.
 - **After exit.** The client stays open showing the exit code and output;
   `restart` is available in launch mode.
+- **Reconnection.** In attach mode, a connection that is lost (or that `detach`
+  ended) leaves the client open with the last state it had. `reconnect`
+  connects again with the address and the token of the first connection and
+  attaches the session to the debuggee, which kept its state (spec 5): a program
+  that was stopped is stopped again, and the breakpoints are sent to it, as a
+  restart sends them to a new program.
 
 ## 15. Command language
 
@@ -1539,6 +1548,13 @@ package documentation is the full reference):
 - In a location, a trailing `:N` or `:N:C` makes it a file location; a
   name without a colon is a function, and `PKG.FUNC` splits at the last
   dot.
+- `reconnect` is for a session that has no connection, one that was lost or that
+  `detach` ended, and fails for any other state: a connection that is open holds
+  the debuggee's one slot, and a program that has exited has no debuggee to
+  connect to. A debuggee that has not noticed that its client is gone refuses the
+  connection as busy, which the client tries again for a few seconds. The command
+  answers once connected, without waiting for the program: what the debuggee is
+  doing comes as the events of the session.
 
 ### Locations
 
@@ -1563,6 +1579,7 @@ package documentation is the full reference):
 | `stepi [N]` | `si` | Step one instruction into calls |
 | `pause` | | Stop the program |
 | `restart` | `r` | Launch mode: restart the program |
+| `reconnect` | | Attach mode: connect to the debuggee again |
 | `signal SIG` | | Launch mode: send a signal |
 | `kill` | | Terminate the debuggee |
 | `detach` | | Disconnect, leave the debuggee running |
@@ -1784,6 +1801,7 @@ Global keys (Normal state):
 | `F11`, `s` | Step into (same rule) |
 | `Shift-F11`, `o` | Step out |
 | `Ctrl-c` | Pause / cancel evaluation |
+| `R` | Restart the program after it ended (launch mode); reconnect after the connection ended (attach mode) |
 | `F9`, `b` | Toggle breakpoint at the cursor (source line, column-aware with a count prefix; IL address in Disassembly) |
 | `B` | Enable/disable breakpoint at the cursor |
 | `m`, `F4` | Toggle source / IL mode |
@@ -1809,6 +1827,32 @@ Navigation in any pane:
 | `gg`, `G`, `NG` | Top, bottom, line `N` |
 | `zz` | Center the cursor line |
 | `/`, `n`, `N` | Search forward; next / previous match |
+
+Details fixed by the implementation (`internal/debugger/tui`, `cmd/bag3l`):
+
+- `Ctrl-c` is the key that pauses, since the terminal is raw and sends no signal. A
+  SIGINT that comes from outside does what the key does, and the debugger is not ended
+  by one or by two: `q` quits. SIGTERM and SIGHUP end the debugger, which gives the
+  terminal back, ends the debuggee (launch mode) and removes its directory, and exits
+  with 128 plus the number of the signal.
+- `q` asks one question, by what quitting does: `Quit the debugger and end the program?`
+  in launch mode, `Quit the debugger? The program keeps running.` in attach mode, and for
+  an attached program that is stopped `The program is stopped, and quitting lets it run.
+  Quit anyway?`, which is the question that the `quit` command asks (that command, when
+  typed, asks nothing in launch mode). The answer yes runs `quit` as agreed to.
+- `R` is hinted at the right of the status bar (`R restart`, `R reconnect`) when it can be
+  used: the program of a launched debuggee has exited or its debuggee is gone, or the
+  connection of an attach was lost. It runs `restart` or `reconnect` as if it was typed,
+  which the console shows. While the program is alive the key does not restart it, and
+  says so: the command `restart` does, so that a key that was pressed by mistake does not
+  end the program.
+- A failing command of `--init` is shown in the console, ends the script as in line mode, and
+  the TUI goes on: the exit status is not 3. The status is that of line mode otherwise:
+  the exit code of the program if it ended, 0 if the debugger ended a live program or
+  detached.
+- What a launched program writes is shown in the Output pane, and not on the terminal; what it
+  writes while there is no screen (the errors of a program that does not compile, what it
+  writes as it ends after the debugger quit) is written to the terminal.
 
 Rules that resolve overlaps between the tables (found by spike S6,
 `docs/debugger_notes/S6.md` section 7.4):
@@ -1865,7 +1909,8 @@ generated from the active map.
 - While the program runs the Output pane keeps updating and navigation
   keeps working.
 - Connection loss is shown in the status bar; the client offers reconnect
-  (attach mode) and keeps the last known state readable.
+  (attach mode: the `reconnect` command and its key, hinted at the right of the
+  status bar) and keeps the last known state readable.
 - Colors come from the 16-color palette by default so terminal themes
   apply; `NO_COLOR` is honored. With `NO_COLOR` the colors are dropped and
   the text attributes (bold, dim, reverse, underline) are kept; no state is
@@ -1882,7 +1927,7 @@ generated from the active map.
 
 ## 17. Line mode
 
-`--no-tui`, or automatically when stdout is not a terminal.
+`--no-tui`, or automatically when stdin or stdout is not a terminal, and with `--exec` or `--json`.
 
 - A `(b3db) ` prompt reading commands from stdin; the same language as the
   TUI prompt.
@@ -2058,6 +2103,7 @@ The kinds of `result` (`Kind()` of the Go type; the type has the members):
 | `help` | `help` | `topic` if the help is of a command, `text` |
 | `filters` | `catch` | `filters`: `name`, `on` (the filters the command was about, as they are after it) |
 | `detached` | `detach` | none |
+| `reconnected` | `reconnect` | none |
 | `signaled` | `signal` | `signal` |
 | `stdin` | `stdin` | `bytes` |
 | `quit` | `quit` | `detached` or `killed` if the debuggee was left running, or ended |
