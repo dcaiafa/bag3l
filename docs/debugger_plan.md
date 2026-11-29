@@ -654,6 +654,26 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `instructionReference` out for it. End-to-end case
   `tests/debugger/testdata/nativebp`. Open: `bt` in a native called by a
   native shows the N1 Go-symbol names.
+- **From T6.1a, for T6.1b.** `Engine.SetErrorFilters(...ErrorFilter)`
+  replaces the set (no arguments: all off), `ErrorFilters()` reads it;
+  `FilterRuntime` / `FilterUncaught` / `FilterThrow`, `String()` gives
+  the DAP ids, `ParseErrorFilter(id)`, `ErrInvalidErrorFilter`. Both work
+  in any state without a safepoint. `ClearBreakpoints` turns the filters
+  off, so the existing detach hook already covers them. A stop has
+  reason `StopException` and `Stopped.Error` / `StopInfo.Error`
+  (`*ErrorInfo{Filter, Message, Recoverable, WillBeCaught}`; also from
+  `CurrentStop()`), which is what `exceptionInfo` answers from; the
+  raise-site stack is `Frames` of the stopped coroutine. `Message` is
+  raw debuggee text. `$error` is evaluable (`$error.error` is the thrown
+  value). Spec 9.4, "Details fixed by the implementation", has the rest.
+  To do in T6.1b: `dapserver` sends no text or description with an
+  exception stop yet; the `BreakpointKind` comment in `breakpoints.go`
+  still says a later task adds the exception kinds.
+- **From T6.1a, pre-existing and not fixed (for the user).** A defer that
+  throws while another error unwinds loses its "defer threw error ...
+  while handling error" text. `Terminate` at an error stop makes `Run`
+  return the original error, not `ErrTerminated`, when no instruction
+  runs afterwards in that coroutine.
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1455,7 +1475,7 @@ event channel/callback. All engine tests compile snippets with
 Split for size (sixth session). Each part goes through the whole per-task
 loop:
 
-- [ ] **T6.1a** — the engine half of T6.1 (`internal/debugger` only): the
+- [x] **T6.1a** — the engine half of T6.1 (`internal/debugger` only): the
   three filters, the stop at the raise site, `$error`, what the engine
   exposes for `exceptionInfo`. Tests: the engine-level ones of T6.1.
   Parallel: T6.3, T6.4.
