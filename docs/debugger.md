@@ -665,7 +665,8 @@ Details:
   top of the Locals scope until the next resume.
 - **Entry.** With stop-at-entry the first stop is at the first statement
   executed by the program (package initializers of dependencies run as
-  ordinary code and are debuggable).
+  ordinary code and are debuggable). For a program whose main package has
+  global initializers that statement is in `<init>`, before `main`.
 - **Exit.** When `VM.Run` returns the engine sends `exited` (exit code) and
   `terminated`.
 
