@@ -1104,6 +1104,13 @@ type ILIteratorInfo struct {
 	// the body ends, whichever way it does.
 	Closed bool
 
+	// Resumes is the number of times the generator has been resumed: how many times
+	// the VM has started to run its body, the first time included, whatever the state
+	// is now. It never goes down, so a generator that has the same Resumes in two
+	// descriptions was not resumed in between. SavedIP does not say that: a generator
+	// that yields in a loop is suspended at the same yield after every resume.
+	Resumes uint64
+
 	// Captures are the boxes of the generator's captures, which are those of its
 	// body's frame: a copy of the list, available in every state. They are the
 	// parameters of the generator that the body uses, and variables of the
@@ -1130,6 +1137,7 @@ func (i *ILIterator) DebugInfo() ILIteratorInfo {
 		Fn:       i.fn,
 		NRet:     i.iterNRet,
 		Closed:   i.closed,
+		Resumes:  i.resumes,
 		Captures: slices.Clone(i.captures),
 	}
 	if info.State == ILIteratorSuspended {

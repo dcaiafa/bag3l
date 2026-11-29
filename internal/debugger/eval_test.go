@@ -222,6 +222,72 @@ func main() {
 	require.Equal(t, "false\n", env.s.Output(), "the generator has run to its end")
 }
 
+// An expression that resumes a generator, and leaves it suspended at the yield it was
+// suspended at (a loop yields at one place again and again), makes what it copied out of
+// the generator stale too: the copies are not written back, and the program goes on from
+// where the expression left the generator.
+func TestEvaluateInAGeneratorThatYieldsAtTheSameYieldAgain(t *testing.T) {
+	src := `
+import "dbg"
+
+var g = nil
+
+func gen() {
+	var n = 0
+	for i in range(1, 100) {
+		n = n + 1
+		yield n
+	}
+}
+
+func main() {
+	g = gen()
+	g()
+	dbg.pause()
+	dbg.tick()
+	print(g())
+}
+`
+	env := varsStart(t, src)
+	ctx := context.Background()
+
+	// The function runs in the stop, on a goroutine that a failed require would end: it
+	// asserts, which only fails the test.
+	err := env.e.WhileStopped(func(debugger.StopInfo) {
+		pkg := env.s.Program().MainPackage()
+		var global vm.Value
+		for _, gl := range pkg.DebugInfo().Globals {
+			if gl.Name == "g" {
+				var err error
+				global, err = pkg.DebugGlobal(gl.Index)
+				assert.NoError(t, err)
+			}
+		}
+		it, ok := global.(*vm.ILIterator)
+		if !assert.True(t, ok, "g is %T", global) {
+			return
+		}
+
+		show := func(text string) string {
+			v, err := env.e.EvaluateInGeneratorForTest(ctx, it, text)
+			assert.NoError(t, err, text)
+			return debugger.Summary(v, debugger.ValueFormat{})
+		}
+
+		// It is suspended at its yield, after the first value.
+		assert.Equal(t, "1", show("n"))
+
+		// The expression resumes it, and it yields at the same place with the second
+		// value: n is 2 now, and not the 1 that the expression copied out of it.
+		assert.Equal(t, "list(2) [1, 2]", show("[n, g()]"))
+		assert.Equal(t, "2", show("n"))
+	})
+	require.NoError(t, err)
+
+	env.finish()
+	require.Equal(t, "3\n", env.s.Output(), "the program gets the third value, after the expression's")
+}
+
 // The world is idle when every coroutine is blocked in a native function: the stop is
 // owned by a goroutine of the engine, not by a coroutine, and the frame of the
 // coroutine that is blocked is a scope like any other.
@@ -542,6 +608,78 @@ func main() {
 	}
 }
 
+// A step that waits for the stop, because the owner of the stop is busy with a function,
+// is asked for until it has armed the resume, and no evaluation can begin meanwhile: it
+// fails with ErrNotStopped. One that began after the step had cancelled the evaluations
+// that existed was cancelled by nobody: it ran in the stop that the step had resumed, or
+// kept the step waiting behind it, for as long as it took, which is for ever for a call
+// that blocks. The test runs in a bubble, where it can tell that a call has reached the
+// queue, and fails by a timeout and not by a hang.
+func TestStepRefusesEvaluationsWhileItWaitsForTheStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := `
+import "dbg"
+
+func main() {
+	var x = 1
+	dbg.pause()
+	dbg.tick()
+	x = x + 1
+	print("x", x)
+}
+`
+		env := varsStart(t, src)
+		top := env.top()
+
+		// The owner of the stop runs a function that does not return.
+		busy := make(chan struct{})
+		release := make(chan struct{})
+		held := make(chan error, 1)
+		go func() {
+			held <- env.e.WhileStopped(func(debugger.StopInfo) {
+				close(busy)
+				<-release
+			})
+		}()
+		<-busy
+
+		// The step is asked for, and its function waits in the queue. Then an evaluation
+		// is asked for.
+		stepped := make(chan error, 1)
+		go func() {
+			stepped <- env.e.StepOver(env.co, debugger.GranularityStatement)
+		}()
+		synctest.Wait()
+		evaluated := make(chan error, 1)
+		go func() {
+			_, err := env.e.Evaluate(context.Background(), top.ID, "dbg.block()", debugger.EvalRepl)
+			evaluated <- err
+		}()
+		synctest.Wait()
+		close(release)
+		require.NoError(t, <-held)
+
+		await := func(done <-chan error, what string) error {
+			t.Helper()
+			select {
+			case err := <-done:
+				return err
+			case <-time.After(dbgtest.DefaultTimeout):
+				t.Fatalf("%s did not end within %v", what, dbgtest.DefaultTimeout)
+				return nil
+			}
+		}
+		require.ErrorIs(t, await(evaluated, "the evaluation"), debugger.ErrNotStopped)
+		require.NoError(t, await(stepped, "the step"))
+
+		stopped := env.waitStopped()
+		require.Equal(t, debugger.StopStep, stopped.Reason)
+		require.Equal(t, varsLine(t, src, "x = x + 1"), env.top().Line)
+		env.finish()
+		require.Equal(t, "x 2\n", env.s.Output())
+	})
+}
+
 // A failure of the expression, of the text, or of the kind of text, leaves the program
 // as it was: the same frames and variables, and it can be stepped and continued. This is
 // true of a runtime error and of a stack overflow, which the expression cannot catch.
@@ -683,6 +821,27 @@ func TestEvaluateReturnValuesOfAStepOut(t *testing.T) {
 	require.ErrorAs(t, err, new(*compiler.EvalError))
 
 	// Another stop has no $ret.
+	bpContinue(t, s)
+	require.NoError(t, s.WaitExit())
+}
+
+// An expression cannot write the elements of $ret either: it gets a copy of the list,
+// made for the evaluation, so what it assigns is lost with the copy, and $ret is what
+// the function returned, for the data view and for the next evaluation.
+func TestEvaluateCannotWriteReturnValues(t *testing.T) {
+	s := stepStopAt(t, stepProgram, "var sum = a + b")
+	stepOut(t, s, stepProgram)
+	e := s.Engine()
+	ctx := context.Background()
+	top, _ := stepFrame(t, e, 1)
+
+	require.NoError(t, e.Assign(ctx, top.ID, "$ret[0]", "99"))
+
+	require.Equal(t, "list(1) [3]", varsFind(t, stepLocals(t, e, 1), "$ret").Value)
+	got, err := e.Evaluate(ctx, top.ID, "$ret[0]", debugger.EvalRepl)
+	require.NoError(t, err)
+	require.Equal(t, "3", got.Value)
+
 	bpContinue(t, s)
 	require.NoError(t, s.WaitExit())
 }

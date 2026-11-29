@@ -139,7 +139,10 @@ var ErrInvalidGranularity = errors.New("debugger: not a stepping granularity")
 // In every error case nothing has changed: the program is stopped as it was. The one
 // exception is an evaluation that is running in the stop (Evaluate): a step is a
 // resume, so it is cancelled as soon as the step is asked for, and the step is armed
-// after it has ended; if the step is then refused, the evaluation is gone all the same.
+// after it has ended; if the step is then refused, the evaluation is gone all the same,
+// but for a step that is refused with ErrReentrant, which cancels nothing. From the call
+// until the step has armed the resume or been refused, no evaluation can begin: it fails
+// with an error that satisfies errors.Is(err, ErrNotStopped).
 func (e *Engine) StepInto(coroutineID uint32, g StepGranularity) error {
 	return e.startStep(coroutineID, stepInto, g)
 }
@@ -191,21 +194,37 @@ func (e *Engine) StepOut(coroutineID uint32, g StepGranularity) error {
 // commits the resume in the same critical section: nothing can resume the stop, or
 // stop it for another reason, between the two. Then it waits for the owner of the
 // stop to end it, as Continue does.
+//
+// The step is a request from the call until armStep has run, which is when it has armed
+// the resume or been refused. An evaluation that is running in the stop holds it, and
+// armStep, which is one of the functions that wait for the stop, runs after it: the
+// request cancels it, so that it ends at once and does not make the step wait for as
+// long as it takes. It does that in the critical section that counts the request, and
+// no evaluation begins while the request is counted (beginEval): one that began after
+// the cancellation would be cancelled by nobody, and would hold the step up, or run in
+// the stop that the step has resumed.
 func (e *Engine) startStep(coroutineID uint32, kind stepKind, g StepGranularity) error {
 	if kind != stepOut && !g.valid() {
 		return fmt.Errorf("%w: %d", ErrInvalidGranularity, int(g))
 	}
 
-	// An evaluation that is running in the stop holds it, and armStep, which is one of
-	// the functions that wait for the stop, runs after it: cancel it, so that it ends
-	// at once and does not make the step wait for as long as it takes.
-	e.cancelEval(ErrEvalCancelled)
+	err := e.beginStepRequest()
+	if err != nil {
+		return err
+	}
 
 	var ended <-chan struct{}
 	var stepErr error
-	err := e.WhileStopped(func(StopInfo) {
+	ran := false
+	err = e.WhileStopped(func(StopInfo) {
+		ran = true
 		ended, stepErr = e.armStep(coroutineID, kind, g)
 	})
+	if !ran {
+		// WhileStopped refused the function, and armStep, which ends the request when it
+		// runs, did not.
+		e.endStepRequest()
+	}
 	if err != nil {
 		return err
 	}
@@ -216,10 +235,42 @@ func (e *Engine) startStep(coroutineID uint32, kind stepKind, g StepGranularity)
 	return nil
 }
 
+// beginStepRequest counts a step that has been asked for, and cancels the evaluation that
+// exists, which the step would wait for (startStep). The two are one critical section, so
+// that an evaluation that begins after it is refused (beginEval) until armStep has run,
+// and the only evaluation that the step can find in front of it, or in the stop that it
+// resumes, is one that was cancelled here.
+//
+// A step that WhileStopped would refuse with ErrReentrant, because it is called from the
+// function that the owner of the stop is running, returns that error and cancels nothing:
+// it has no business with the evaluation of another goroutine. The check is exact, since
+// the goroutine is the owner or is not whatever the others do, and it is made under the
+// same lock that the request is counted and the evaluation cancelled with.
+func (e *Engine) beginStepRequest() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.state == StateStopped && !e.cur.resume && e.onOwnerLocked() {
+		return ErrReentrant
+	}
+	e.step.Requests++
+	e.cancelEvalLocked(ErrEvalCancelled)
+	return nil
+}
+
+// endStepRequest ends a request that beginStepRequest counted.
+func (e *Engine) endStepRequest() {
+	e.mu.Lock()
+	e.step.Requests--
+	e.mu.Unlock()
+}
+
 // armStep starts the step and commits the resume of the stop. It runs in the stop, on
 // the goroutine that owns it. It returns the channel that is closed when the stop has
-// ended.
+// ended. It ends the request for the step when it returns, with the resume committed or
+// the step refused, and before the owner can end the stop.
 func (e *Engine) armStep(coroutineID uint32, kind stepKind, g StepGranularity) (<-chan struct{}, error) {
+	defer e.endStepRequest()
+
 	co, err := e.coroutineInStop(coroutineID)
 	if err != nil {
 		return nil, err

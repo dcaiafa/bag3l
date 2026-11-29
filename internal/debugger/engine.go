@@ -198,8 +198,9 @@
 // SetDebugTrap, SignalError, DebugCoroutines), and with the table's lock held only
 // for the non-waiting vm.Fn.PatchBreak and RestoreInstr. The VM never calls a hook
 // with one of its locks held, so there is no path back. The evaluation that is in
-// progress (Engine.eval) is guarded by mu too, and cancelling it (cancelEvalLocked)
-// never waits.
+// progress (Engine.eval) and the count of the steps that have been asked for and have
+// not armed the resume (Engine.step.Requests) are guarded by mu too, and cancelling the
+// evaluation (cancelEvalLocked) never waits.
 //
 // No engine lock is held while waiting for the VM, for a function of the
 // caller's, or for the consumer. The methods that wait are: AtSafepoint, which

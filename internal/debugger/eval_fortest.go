@@ -24,5 +24,6 @@ func (e *Engine) EvaluateInGeneratorForTest(
 	if err != nil {
 		return nil, err
 	}
-	return e.evalIn(ctx, target, text, evalExpression, 0)
+	value, _, err := e.evalIn(ctx, target, text, evalExpression, 0)
+	return value, err
 }

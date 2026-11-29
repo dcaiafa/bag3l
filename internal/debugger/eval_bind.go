@@ -87,15 +87,16 @@ func (e *Engine) evalTargetOfGenerator(it *vm.ILIterator) (evalTarget, error) {
 }
 
 // resumed reports whether the generator that is the scope has run since the target was
-// made: it is not suspended any more, or it is suspended at another yield. A generator
-// that the expression resumed and that yielded at the same place again is not told from
-// one that did not run: there is no count of the resumes to tell by.
+// made: it is not suspended any more (it finished, or the expression closed it), or it
+// was resumed. The count of its resumes says that also when it is suspended at the same
+// yield again, as a generator that yields in a loop is after every resume, and the saved
+// ip does not.
 func (t evalTarget) resumed() bool {
 	if t.iter == nil {
 		return false
 	}
 	now := t.iter.DebugInfo()
-	return now.State != vm.ILIteratorSuspended || now.SavedIP != t.before.SavedIP
+	return now.State != vm.ILIteratorSuspended || now.Resumes != t.before.Resumes
 }
 
 // scope returns the scope that compiler.CompileEval compiles in.
@@ -115,7 +116,10 @@ func (t evalTarget) scope() compiler.EvalScope {
 // the variable prog.Captures[i], bound as spec 11.2 step 2 says.
 //
 //   - A pseudo-variable is a box of its own that holds its value, which the compiler
-//     does not let an expression assign.
+//     does not let an expression assign. One whose value is a list ($ret) is read-only
+//     as well, its elements too, and the compiler does not know: the box holds a shallow
+//     copy of the list, made for this evaluation, so that what the expression writes
+//     to its elements is lost with the copy and does not reach the engine's own list.
 //   - A capture of the frame, and a parameter or a local that is lifted, are bound to the
 //     box that the frame has, so the expression and the program share the variable, and
 //     a closure that the expression makes and that outlives it still does.
@@ -126,7 +130,7 @@ func (t evalTarget) scope() compiler.EvalScope {
 // declaration has not run (and Var then says so), or the prologue has not boxed the
 // argument yet, which Var reads as the argument it still is. Nothing has been changed
 // when it fails.
-func (t evalTarget) bind(prog *compiler.EvalProgram) (*vm.Closure, evalCopies, error) {
+func (t evalTarget) bind(prog *compiler.EvalProgram) (*vm.Closure, *evalCopies, error) {
 	boxes := make([]vm.ValueRef, len(prog.Captures))
 	var copies evalCopies
 	var frameCaps []vm.ValueRef
@@ -141,6 +145,12 @@ func (t evalTarget) bind(prog *compiler.EvalProgram) (*vm.Closure, evalCopies, e
 			v, err := t.pseudo.At(found).Get()
 			if err != nil {
 				return nil, nil, fmt.Errorf("cannot read %s: %w", c.Name, err)
+			}
+			list, isList := v.(*vm.List)
+			if isList {
+				given := copyList(list)
+				copies.lists = append(copies.lists, evalListCopy{own: list, given: given})
+				v = given
 			}
 			boxes[i] = vm.NewValueRef(&v)
 
@@ -165,14 +175,14 @@ func (t evalTarget) bind(prog *compiler.EvalProgram) (*vm.Closure, evalCopies, e
 			}
 			boxes[i] = box
 			if copied != nil {
-				copies = append(copies, *copied)
+				copies.vars = append(copies.vars, *copied)
 			}
 
 		default:
 			return nil, nil, fmt.Errorf("debugger: cannot bind %s, a variable of kind %v", c.Name, c.Kind)
 		}
 	}
-	return vm.NewClosure(prog.Fn, boxes), copies, nil
+	return vm.NewClosure(prog.Fn, boxes), &copies, nil
 }
 
 // bindVariable binds a parameter or a local of the frame. It returns the box, and, for a
@@ -209,20 +219,67 @@ type evalCopy struct {
 	box    vm.ValueRef
 }
 
-// evalCopies are the variables of a frame that were copied in, to be copied out.
-type evalCopies []evalCopy
+// evalCopies are what an evaluation was given in place of what the frame and the engine
+// have: the copies that bind made.
+type evalCopies struct {
+	// vars are the variables of the frame that were copied in, to be copied out.
+	vars []evalCopy
+
+	// lists are the lists of pseudo-variables that the expression got a copy of.
+	lists evalListCopies
+}
 
 // writeBack stores what each box holds in its variable, found again in the frame, which
 // is what the program sees from now on. It stores all of them, also those that the
 // expression did not change, and returns the failures of the ones it could not store,
 // which are not expected: the world is stopped, so the frame is where it was.
-func (c evalCopies) writeBack(df vm.DebugFrame) error {
+func (c *evalCopies) writeBack(df vm.DebugFrame) error {
 	var errs []error
-	for _, cp := range c {
+	for _, cp := range c.vars {
 		err := df.SetVar(cp.origin, *cp.box.Ref)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("cannot write %s back: %w", cp.name, err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// evalListCopy is the copy of the list of a pseudo-variable that an expression was
+// given: own is the engine's list, which the data view shows and which is read-only, and
+// given is what the expression got instead.
+type evalListCopy struct {
+	own   *vm.List
+	given *vm.List
+}
+
+// evalListCopies are the copies of the lists of the pseudo-variables that an expression
+// got.
+type evalListCopies []evalListCopy
+
+// shown returns the value that a client is shown for v, the value of an expression: v,
+// but for a list that is a copy that the expression got, which is the engine's list that
+// it is a copy of. An expression whose value is $ret gives $ret, which the Locals scope
+// shows as well, and so its elements are as read-only here as they are there. The
+// program is given the copy, as is any other value that the expression keeps.
+func (c evalListCopies) shown(v vm.Value) vm.Value {
+	list, isList := v.(*vm.List)
+	if !isList {
+		return v
+	}
+	for _, cp := range c {
+		if cp.given == list {
+			return cp.own
+		}
+	}
+	return v
+}
+
+// copyList returns a new list that has the elements of l: the values are shared, a
+// collection that an element holds is the same one.
+func copyList(l *vm.List) *vm.List {
+	values := make([]vm.Value, l.Len())
+	for i := range values {
+		values[i] = l.Get(i)
+	}
+	return vm.NewListWithSlice(values)
 }
