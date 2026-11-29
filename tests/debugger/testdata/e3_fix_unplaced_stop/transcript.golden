@@ -1,0 +1,64 @@
+Entry, main () at prog.b3:20
+20	  for v in gen() {
+Breakpoint 1 at prog.b3:2 ($anon)
+Breakpoint 1, gen (iterator) () at prog.b3:2
+2	  yield 1
+Step, main () at prog.b3:20
+20	  for v in gen() {
+#0  main       prog.b3:20
+#1  <program>
+   15	  defer cleanup()
+   16	  return
+   17	}
+   18	
+   19	func main() {
+ > 20	  for v in gen() {
+   21	    print(v)
+   22	  }
+   23	  var xs = [1, 2]
+   24	  for y in xs | map(double) {
+Deleted breakpoint 1
+Breakpoint 2 at prog.b3:7 (double)
+out|1
+out|2
+Breakpoint 2, double (x=1) at prog.b3:7
+7	  return x * 2
+Step, main () at prog.b3:24
+24	  for y in xs | map(double) {
+#0  main       prog.b3:24
+#1  <program>
+#0  main () at prog.b3:24
+24	  for y in xs | map(double) {
+   19	func main() {
+   20	  for v in gen() {
+   21	    print(v)
+   22	  }
+   23	  var xs = [1, 2]
+ > 24	  for y in xs | map(double) {
+   25	    print(y)
+   26	  }
+   27	  f()
+   28	}
+Deleted breakpoint 2
+Breakpoint 3 at prog.b3:11 (cleanup)
+out|2
+out|4
+Breakpoint 3, cleanup () at prog.b3:11
+11	  print("cleanup")
+out|cleanup
+Step, f (defer) () at prog.b3:15
+15	  defer cleanup()
+#0  f (defer)  prog.b3:15
+#1  f          prog.b3:16
+#2  main       prog.b3:27
+#3  <program>
+   10	func cleanup() {
+B  11	  print("cleanup")
+   12	}
+   13	
+   14	func f() {
+ > 15	  defer cleanup()
+   16	  return
+   17	}
+   18	
+   19	func main() {

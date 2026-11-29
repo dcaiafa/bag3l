@@ -628,6 +628,58 @@ func TestIndexLocationOfSynthesizedCode(t *testing.T) {
 	require.False(t, loc.Stmt)
 }
 
+// PlaceOf is LocationOf for an instruction that has a position, and puts one that the
+// compiler synthesized (the code after the call of next in a for, the end of a defer
+// thunk) at the nearest position of its function before it, with no column. An
+// instruction with none before it, the whole of $main, has no place.
+func TestIndexPlaceOf(t *testing.T) {
+	prog, ix := indexBuildSource(t, indexSrcSingle)
+
+	placed, unplaced := 0, 0
+	for _, f := range indexAllFns(prog) {
+		locs := f.Fn.Locations()
+		n := len(f.Fn.Instrs())
+		for ip := range n {
+			where := fmt.Sprintf("%s ip %d", indexFnName(f.Fn), ip)
+			got, ok := ix.PlaceOf(f.Fn, ip)
+			covering, _ := ix.LocationOf(f.Fn, ip)
+			if covering.Line > 0 {
+				require.True(t, ok, where)
+				require.Equal(t, covering, got, where)
+				continue
+			}
+
+			var want *vm.LocationInfo
+			for i := range locs {
+				if locs[i].IP <= ip && locs[i].Line > 0 {
+					want = &locs[i]
+				}
+			}
+			if want == nil {
+				require.False(t, ok, where)
+				unplaced++
+				continue
+			}
+			require.True(t, ok, where)
+			require.Equal(t, want.File, got.File, where)
+			require.Equal(t, want.Line, got.Line, where)
+			require.Zero(t, got.Col, where)
+			require.False(t, got.Stmt, where)
+			placed++
+		}
+
+		for _, ip := range []int{-1, n, n + 1} {
+			_, ok := ix.PlaceOf(f.Fn, ip)
+			require.False(t, ok, "%s ip %d", indexFnName(f.Fn), ip)
+		}
+	}
+	require.Positive(t, placed, "the program has synthesized code that follows a position")
+	require.Positive(t, unplaced, "$main has no position at all")
+
+	_, ok := ix.PlaceOf(nil, 0)
+	require.False(t, ok)
+}
+
 func TestIndexLocationOfDoesNotAllocate(t *testing.T) {
 	prog, ix := indexBuildSource(t, indexSrcSingle)
 	fn := indexFnNamed(t, prog, "main", vm.FnKindFunc)

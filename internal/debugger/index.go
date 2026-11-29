@@ -338,6 +338,30 @@ func (f *indexFn) LocationAt(ip int) (loc vm.LocationInfo, ok bool) {
 	return f.Locs[i-1], true
 }
 
+// PlaceAt returns the source position to show for the instruction at ip: that of the
+// entry that covers it or, if the compiler synthesized the instruction (the entry has
+// no file), that of the nearest entry before it that has a position. The position of
+// an earlier entry is where the code that the instruction belongs to came from, not a
+// statement start of ip: its Stmt is false and its Col 0. ok is false as it is for
+// LocationAt, and when no entry of the function up to ip has a position.
+func (f *indexFn) PlaceAt(ip int) (loc vm.LocationInfo, ok bool) {
+	if ip < 0 || ip >= f.Info.NumInstrs {
+		return vm.LocationInfo{}, false
+	}
+	i := sort.Search(len(f.Locs), func(i int) bool { return f.Locs[i].IP > ip })
+	for j := i - 1; j >= 0; j-- {
+		loc = f.Locs[j]
+		if loc.File == "" || loc.Line == 0 {
+			continue
+		}
+		if j != i-1 {
+			loc.Col, loc.Stmt = 0, false
+		}
+		return loc, true
+	}
+	return vm.LocationInfo{}, false
+}
+
 // HasExtent reports whether the function has a source extent: a declaration
 // position and an end position in the same file. A function the compiler
 // synthesized has none, or only the first: the main function of a script

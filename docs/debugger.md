@@ -874,6 +874,10 @@ Details fixed by the implementation (`internal/debugger/values*.go`,
 - Frame names: `<lambda>` for a function literal, `<init>` for a package
   initializer, `<program>` for the program's entry function, the exported
   name for a native function (`str.fields`, `print`).
+- A frame at an instruction that the compiler synthesized (where `finish` stops
+  after a generator body, a callback of a `for`, or a deferred call) has no
+  position of its own: it shows the nearest earlier position of its function,
+  with no column. One with none before it, such as `<program>`, shows none.
 - A truncated string shows its first 200 characters and the total length,
   and has one child, `full`, with the whole text. Collection previews show
   at most five elements; nested collections appear as `list(n)` / `map(n)`.
