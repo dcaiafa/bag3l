@@ -17,6 +17,12 @@ const tab = "    "
 // U+FFFD. The newline is kept: it is how lines of text end. An unterminated string sequence
 // (OSC and the like) is cut at the end of its line, so that it cannot swallow what follows.
 //
+// The characters that change the direction in which the text around them is shown are removed
+// too: the embeddings and overrides (U+202A to U+202E) and the isolates (U+2066 to U+2069), with
+// which a debuggee could make a line read as something other than what it is, and so are the
+// line and paragraph separators (U+2028, U+2029), which a renderer may take for line breaks. The
+// zero-width characters stay, the joiner among them: emoji and some scripts are made with it.
+//
 // Text returns s itself, without allocating, when there is nothing to change in it.
 func Text(s string) string {
 	if !needsSanitizing(s) {
@@ -42,6 +48,8 @@ func Text(s string) string {
 			i = skipString(s, i)
 		case r < 0x20 || (0x7f <= r && r <= 0x9f):
 			// A control character: dropped.
+		case isBidiOrSeparator(r):
+			// Dropped, as the control characters are.
 		default:
 			b.WriteRune(r)
 		}
@@ -61,13 +69,20 @@ func needsSanitizing(s string) bool {
 			return true
 		case c >= 0x80:
 			r, size := utf8.DecodeRuneInString(s[i:])
-			if (r == utf8.RuneError && size == 1) || (0x80 <= r && r <= 0x9f) {
+			if (r == utf8.RuneError && size == 1) || (0x80 <= r && r <= 0x9f) || isBidiOrSeparator(r) {
 				return true
 			}
 			i += size - 1
 		}
 	}
 	return false
+}
+
+// isBidiOrSeparator reports whether r is a bidirectional formatting character (the embeddings and
+// overrides U+202A to U+202E, the isolates U+2066 to U+2069) or the line or paragraph separator
+// (U+2028, U+2029): what Text removes besides the control characters.
+func isBidiOrSeparator(r rune) bool {
+	return (0x202a <= r && r <= 0x202e) || (0x2066 <= r && r <= 0x2069) || r == 0x2028 || r == 0x2029
 }
 
 // skipEscape returns the index after the escape sequence whose ESC is just before i.
