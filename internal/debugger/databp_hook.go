@@ -178,8 +178,11 @@ const (
 const (
 	// reasonFrameExited is what a watchpoint says when it is removed because the frame of
 	// the variable it watched exited, and reasonCoroutineEnded when its coroutine ended.
+	// reasonFrameUnknown is for a disabled one that is enabled after the program has run:
+	// its frame may have exited, and cannot be told from a later call of the function.
 	reasonFrameExited    = "the frame of the variable has exited"
 	reasonCoroutineEnded = "the coroutine of the variable has ended"
+	reasonFrameUnknown   = "the program has run since the watchpoint was disabled, and its frame cannot be recognized"
 )
 
 // LookAt reads the location of the watchpoint at an instruction boundary.
@@ -311,7 +314,8 @@ func (e *Engine) noteDebuggerWrite() {
 }
 
 // watchStopEndedLocked is what the end of a stop does for the watchpoints, before the
-// program runs again: it counts the stop, which is what makes a target in a frame stale,
+// program runs again: it counts the stop, which is what makes a target in a frame stale, and
+// a watchpoint in a frame that was disabled in it unknown (breakpoint.FrameUnknown),
 // makes the first look after it compare, and, if the debugger may have written to the
 // program, reads every enabled watchpoint again, so that what the debugger changed is not
 // found as a change of the program after the stop. A watchpoint that cannot be read is left

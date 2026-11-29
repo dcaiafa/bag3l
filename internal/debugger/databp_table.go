@@ -11,7 +11,10 @@ import (
 // count, and the table's operations (Replace, Add, Delete, Clear, SetEnabled, Seal)
 // treat it as they do the others. What it has of its own is the registry of the enabled
 // ones, which the hook that runs before every instruction reads, and the rules of when a
-// watchpoint is in it.
+// watchpoint is in it. A replacement also differs for it in one way: a watchpoint that it
+// keeps can take the binding of the request that matched it, when its own cannot be
+// followed and the request's can (rebindWatchLocked), because what a data breakpoint binds
+// to depends on the stop it was asked for in.
 //
 // # The registry
 //
@@ -35,13 +38,24 @@ import (
 // watchpoint is what a data breakpoint has besides what every breakpoint has: the
 // location it watches and the value it last saw there.
 type watchpoint struct {
-	// Target is the location, and never changes.
+	// Target is the location. Only a replacement changes it, which gives a watchpoint that
+	// could not be followed the target of a request for the same location that can be
+	// (breakpointTable.Replace).
 	Target WatchTarget
 
 	// Last is what the location held when it was last looked at. The hook sets it, and
 	// the functions that run in a stop set it when the debugger may have changed the
 	// location, or when the watchpoint is enabled.
 	Last seenValue
+
+	// Epoch is the stop (Engine.watchEpoch) in which a watchpoint on a variable in a frame was
+	// last known to be on the right frame: the stop that made it or, once it is disabled, the
+	// stop that disabled it. An enabled watchpoint does not need it, since the hook sees its
+	// frame exit. A disabled one is not looked at, and once the program has run its frame
+	// cannot be told from a later call of the same function at the same depth (the VM gives a
+	// frame no id), so it can be enabled again only in that stop (FrameUnknown). Only
+	// functions that run in a stop write it.
+	Epoch uint64
 }
 
 // watchSet is a snapshot of the registry: the enabled watchpoints, in the order of their
@@ -104,6 +118,34 @@ func (b *breakpoint) Watchpoint() *watchpoint {
 	return b.spec.wp
 }
 
+// FrameUnknown reports whether b is a disabled watchpoint on a variable in a frame that
+// cannot be told from another any more, when the stop in progress is the one numbered
+// epoch: it was disabled in an earlier stop, so the program has run since. Its frame may
+// have exited, and a later call of the same function at the same depth has the same
+// coroutine, depth, function, generator and slots, so what the location names now may be
+// another variable than the one it named. Nothing else is in doubt: an enabled watchpoint is
+// followed by the hook, and a location that is not in a frame does not depend on one.
+func (b *breakpoint) FrameUnknown(epoch uint64) bool {
+	w := b.Watchpoint()
+	return w != nil && !b.enabled && w.Target.loc.Kind == locFrame && w.Epoch != epoch
+}
+
+// TakesBinding reports whether b, a data breakpoint that a replacement matched with the
+// request spec for the same location, is to be given the binding of the request, and not
+// keep its own. It is when the request was verified, which says that its location was read
+// in the stop the replacement is made in, and what b has is worth less: b is not verified
+// (it was asked for with a target of a stop that was over, or its location could not be
+// read), or it is disabled and its frame cannot be recognized any more (FrameUnknown). Any
+// other binding is kept. So are the bindings of the other kinds, always: what they were
+// asked for gives the same answer whenever it is asked, since the program does not change,
+// and the request has nothing better.
+func (b *breakpoint) TakesBinding(spec *bpSpec) bool {
+	if spec.Kind != BreakpointData || !spec.Verified {
+		return false
+	}
+	return !b.spec.Verified || b.FrameUnknown(spec.wp.Epoch)
+}
+
 // bindWatchLocked registers b with the watchpoints, if it is a verified data breakpoint.
 // After the program has exited nothing is registered: the breakpoint is only recorded,
 // as it is for the patched sites. t.mu must be held for writing.
@@ -120,6 +162,24 @@ func (t *breakpointTable) unbindWatchLocked(b *breakpoint) {
 		return
 	}
 	t.watches.Unbind(b)
+}
+
+// rebindWatchLocked is what a replacement does for a breakpoint that it matched with a
+// request, when the request has the better binding (TakesBinding): the breakpoint takes the
+// request's, with the location it read and the value it saw there, and keeps its id, its
+// enabled flag and its hit count, which are not in the binding. If it is enabled it is
+// registered now, which it was not while it was not verified. A disabled one stays
+// disabled, and, in a frame, is a disabled one of the stop that the request was made in. The
+// breakpoint is not in the registry when this changes it, since neither of the cases that
+// call for it is. t.mu must be held for writing.
+func (t *breakpointTable) rebindWatchLocked(b *breakpoint, spec *bpSpec) {
+	if !b.TakesBinding(spec) {
+		return
+	}
+	b.spec = *spec
+	if b.Enabled() {
+		t.bindLocked(b)
+	}
 }
 
 // WatchSet returns the snapshot of the enabled watchpoints, which OnTrap reads at every

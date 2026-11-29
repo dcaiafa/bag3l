@@ -398,7 +398,8 @@ type Engine struct {
 	tracker watchTracker
 
 	// watchEpoch counts the stops that have ended, and is guarded by mu: a target in a
-	// frame is good only for the stop it was found in (databp.go). watchDirty says that the
+	// frame is good only for the stop it was found in, and a watchpoint in a frame that is
+	// disabled only for the stop it was disabled in (databp.go). watchDirty says that the
 	// debugger may have written to the program in the stop that is in progress.
 	watchEpoch uint64
 	watchDirty atomic.Bool

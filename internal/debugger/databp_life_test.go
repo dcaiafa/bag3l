@@ -724,3 +724,137 @@ func main() {
 	require.Equal(t, bp.ID, removed.Breakpoint.ID)
 	env.finish()
 }
+
+// A program that calls a function twice at the same depth: the frame of the second call has
+// the coroutine, the depth, the function and the slots of the frame of the first.
+const dbpTwoCalls = `
+import "dbg"
+
+func work(n) {
+	var x = n
+	dbg.pause()
+	dbg.tick()
+	x = x + 100
+	dbg.tick()
+}
+
+func main() {
+	work(1)
+	work(2)
+}
+`
+
+// A watchpoint on a variable in a frame that is disabled is not looked at, and the frame of
+// the next call of the function cannot be told from the one it was made for. So it can be
+// enabled again only in the stop that disabled it: after the program has run it is removed,
+// with the event, the call fails as it does for an id that is not a breakpoint, and the
+// variable of the other call is not watched.
+func TestWatchDisabledInAFrameCannotBeEnabledAfterTheProgramRan(t *testing.T) {
+	env := varsStart(t, dbpTwoCalls)
+	bp := dbpWatch(t, env, dbpLocalTarget(t, env, "x"))[0]
+	require.NoError(t, env.e.SetBreakpointEnabled(bp.ID, false))
+
+	// In the stop that disabled it, it can be enabled again, and disabled again.
+	require.NoError(t, env.e.SetBreakpointEnabled(bp.ID, true))
+	require.NoError(t, env.e.SetBreakpointEnabled(bp.ID, false))
+
+	stop := dbpResume(t, env)
+	require.Equal(t, debugger.StopPause, stop.Reason, "x = x + 100 of the first call was not watched")
+	require.Equal(t, "2", env.local("x").Value, "the second call")
+
+	err := env.e.SetBreakpointEnabled(bp.ID, true)
+	require.ErrorIs(t, err, debugger.ErrNoSuchBreakpoint)
+	removed := dbgtest.Expect[debugger.WatchpointRemoved](env.s)
+	require.Equal(t, bp.ID, removed.Breakpoint.ID)
+	require.Contains(t, removed.Reason, "its frame cannot be recognized")
+	require.Empty(t, env.e.Breakpoints())
+	require.False(t, env.e.TrapForTest())
+
+	env.finish()
+	require.Equal(t, 2, engineCountStops(env.s.Events()), "the two pauses, and no change of the second call's x: %v", env.s.Events())
+}
+
+// A fresh target for the variable takes the place of a disabled watchpoint that the program has
+// run since: the id, the enabled flag and the hit count stay, the location is the target's,
+// and it is a disabled watchpoint of this stop, which can be enabled in it.
+func TestWatchFreshTargetTakesThePlaceOfAStaleDisabledWatchpoint(t *testing.T) {
+	env := varsStart(t, dbpTwoCalls)
+	bp := dbpWatch(t, env, dbpLocalTarget(t, env, "x"))[0]
+	stop := dbpResume(t, env)
+	dbpRequireChange(t, env.e, stop, 1, dbpChange(bp.ID, "x", "1", "101"))
+	require.NoError(t, env.e.SetBreakpointEnabled(bp.ID, false))
+
+	stop = dbpResume(t, env)
+	require.Equal(t, debugger.StopPause, stop.Reason, "the second call")
+
+	got, err := env.e.SetDataBreakpoints([]debugger.WatchTarget{dbpLocalTarget(t, env, "x")})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, bp.ID, got[0].ID, "the id is kept")
+	require.False(t, got[0].Enabled, "and the enabled flag")
+	require.Equal(t, 1, got[0].HitCount, "and the hit count")
+	require.True(t, got[0].Verified, got[0].Message)
+	require.False(t, env.e.TrapForTest(), "it is disabled still")
+
+	require.NoError(t, env.e.SetBreakpointEnabled(bp.ID, true))
+	require.True(t, env.e.TrapForTest())
+	stop = dbpResume(t, env)
+	dbpRequireChange(t, env.e, stop, 1, dbpChange(bp.ID, "x", "2", "102"))
+	require.Equal(t, 2, bpMustGet(t, env.e, bp.ID).HitCount)
+	env.finish()
+}
+
+// A request whose target was found in a stop that is over is not verified, but it is a
+// watchpoint, with an id. Asking again with a target found in this stop makes that
+// watchpoint verified, whatever else it has, and binds it if it is enabled: the next change
+// stops the program. A disabled one is verified but stays disabled, with no trap held.
+func TestWatchFreshTargetVerifiesAStaleRequest(t *testing.T) {
+	src := `
+import "dbg"
+
+func main() {
+	var x = 1
+	dbg.pause()
+	dbg.tick()
+	dbg.pause()
+	dbg.tick()
+	x = 2
+	dbg.tick()
+}
+`
+	for _, disabled := range []bool{false, true} {
+		name := "enabled"
+		if disabled {
+			name = "disabled"
+		}
+		t.Run(name, func(t *testing.T) {
+			env := varsStart(t, src)
+			stale := dbpLocalTarget(t, env, "x")
+			stop := dbpResume(t, env)
+			require.Equal(t, debugger.StopPause, stop.Reason)
+
+			got, err := env.e.SetDataBreakpoints([]debugger.WatchTarget{stale})
+			require.NoError(t, err)
+			require.False(t, got[0].Verified)
+			require.Contains(t, got[0].Message, "program has run")
+			id := got[0].ID
+			if disabled {
+				require.NoError(t, env.e.SetBreakpointEnabled(id, false))
+			}
+
+			got = dbpWatch(t, env, dbpLocalTarget(t, env, "x"))
+			require.Equal(t, id, got[0].ID, "the same watchpoint")
+			require.Empty(t, got[0].Message)
+			require.Equal(t, !disabled, got[0].Enabled, "the enabled flag is kept")
+			require.Equal(t, !disabled, env.e.TrapForTest())
+
+			if disabled {
+				require.NoError(t, env.e.SetBreakpointEnabled(id, true))
+				require.True(t, env.e.TrapForTest())
+			}
+			stop = dbpResume(t, env)
+			dbpRequireChange(t, env.e, stop, 1, dbpChange(id, "x", "1", "2"))
+			env.finish()
+		})
+	}
+}

@@ -293,7 +293,10 @@ func (t *breakpointTable) List() []Breakpoint {
 // enabled flag and its hit count, and the rest get new ones; an existing
 // breakpoint that no spec matches is deleted. A key that appears twice in specs
 // matches the first of the existing breakpoints that have it, then the next, and
-// then makes new ones. The world must be stopped.
+// then makes new ones. The binding of a kept breakpoint is its own, which the same
+// request always produces, except for a data breakpoint, whose binding depends on the
+// stop that it was asked for in: one that could not be followed takes the binding of the
+// spec when that can (rebindWatchLocked). The world must be stopped.
 func (t *breakpointTable) Replace(kind BreakpointKind, scope string, specs []bpSpec) []Breakpoint {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -323,6 +326,7 @@ func (t *breakpointTable) Replace(kind BreakpointKind, scope string, specs []bpS
 		if match >= 0 {
 			kept[match] = true
 			old[match].Rerequest(spec)
+			t.rebindWatchLocked(old[match], spec)
 			result[i] = old[match]
 			continue
 		}
