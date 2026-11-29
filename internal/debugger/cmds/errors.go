@@ -9,9 +9,13 @@ import (
 
 var (
 	// ErrNotAvailableYet is wrapped by the error of a command that the debugger does
-	// not implement yet: watch, and the globals of a package that is not the
-	// selected frame's.
+	// not implement yet: the globals of a package that is not the selected frame's.
 	ErrNotAvailableYet = errors.New("not available yet")
+
+	// ErrNotWatchable is wrapped by the error of watch for a location that the debuggee
+	// says cannot be watched: a function, an expression that is not a variable, an
+	// element or an entry, a local of a generator. The text says why.
+	ErrNotWatchable = errors.New("the location cannot be watched")
 
 	// ErrNoSuchDisplay is wrapped by the error of undisplay with the number of a display
 	// expression that there is none of.
@@ -39,11 +43,12 @@ var (
 // client.ErrNotStarted, client.ErrExited, client.ErrConnectionLost and
 // client.ErrClosed when there is no connection, client.ErrNoSuchFrame,
 // client.ErrNoSuchCoroutine, client.ErrNoSuchBreakpoint), ErrNoSuchDisplay,
-// ErrNotAvailableYet, ErrLaunchOnly, ErrTUIOnly, and context.Canceled or
-// context.DeadlineExceeded when the context of the command ended: a wait that was
-// cancelled is no failure of the session, which is as it was and can be used at once.
-// The commands that evaluate an expression (print, set, whatis, display) also fail with
-// the classes of an evaluation, client.ErrEvalCompile, client.ErrEvalRuntime and the
+// ErrNotAvailableYet, ErrNotWatchable (watch), ErrLaunchOnly, ErrTUIOnly, and
+// context.Canceled or context.DeadlineExceeded when the context of the command ended: a
+// wait that was cancelled is no failure of the session, which is as it was and can be used
+// at once. The commands that evaluate an expression (print, set, whatis, display, and
+// watch, which evaluates the container of an element) also fail with the classes of an
+// evaluation, client.ErrEvalCompile, client.ErrEvalRuntime and the
 // others of the client, and client.ErrStale if the program ran meanwhile.
 type Error struct {
 	Command string

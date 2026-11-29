@@ -108,13 +108,11 @@ func TestCancelledWaitLeavesTheSessionUsable(t *testing.T) {
 	require.Equal(t, cmds.Exited{ExitCode: 0}, run[cmds.Exited](t, ex, "continue"))
 }
 
-// The command that waits for the data breakpoints is not available yet, and neither are
-// the ones of launch mode when nothing launched the debuggee.
+// The commands of launch mode are not available when nothing launched the debuggee.
 func TestCommandsThatAreNotAvailable(t *testing.T) {
 	d := startDebuggee(t, program)
 	ex, _ := d.stoppedAtEntry(t.Context())
 
-	require.ErrorIs(t, fail(t, ex, "watch x"), cmds.ErrNotAvailableYet)
 	for _, line := range []string{"restart", "signal int", "stdin hello"} {
 		require.ErrorIs(t, fail(t, ex, line), cmds.ErrLaunchOnly, line)
 	}

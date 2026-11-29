@@ -27,6 +27,10 @@ const (
 
 	// TargetInstruction: AddInstructionBreakpoint, with Address.
 	TargetInstruction TargetKind = "instruction"
+
+	// TargetData: AddDataBreakpoint, a watchpoint, with Expr. It is the Target of the entries
+	// that watch makes, and no location (Resolve) gives it.
+	TargetData TargetKind = "data"
 )
 
 // Target is a location of spec 15 resolved to what the session's breakpoint methods
@@ -47,6 +51,9 @@ type Target struct {
 
 	// Address is an instruction address in the form of spec 13.3.
 	Address string `json:"address,omitempty"`
+
+	// Expr is the lvalue that a data breakpoint watches, as it was written.
+	Expr string `json:"expr,omitempty"`
 }
 
 // View is the place that the locations without a file are relative to: "N" is line N

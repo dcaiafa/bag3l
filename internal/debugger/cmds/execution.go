@@ -358,7 +358,37 @@ func StopOf(info client.StopInfo) Stop {
 			WillBeCaught: x.WillBeCaught,
 		}
 	}
+	for _, c := range info.Changes {
+		stop.Changes = append(stop.Changes, StopChange{
+			Breakpoint: c.Breakpoint,
+			Expr:       c.Expr,
+			Old:        dataValueOf(c.Old),
+			New:        dataValueOf(c.New),
+		})
+	}
 	return stop
+}
+
+func dataValueOf(v client.DataValue) DataValue {
+	return DataValue{Absent: v.Absent, Value: v.Value, Type: v.Type}
+}
+
+// WatchpointRemovedOf describes a notification that the debuggee removed a watchpoint, as a
+// WatchpointRemoved, for a front end to show.
+func WatchpointRemovedOf(n client.WatchpointRemoved) WatchpointRemoved {
+	b := n.Breakpoint
+	return WatchpointRemoved{
+		Breakpoint: Breakpoint{
+			ID:          b.ID,
+			Target:      Target{Kind: TargetData, Expr: b.Expr},
+			Enabled:     b.Enabled,
+			Verified:    b.Verified,
+			Message:     b.Message,
+			Description: b.Description,
+			Hits:        b.Hits,
+		},
+		Reason: n.Reason,
+	}
 }
 
 // valueOf describes a variable as a Value.

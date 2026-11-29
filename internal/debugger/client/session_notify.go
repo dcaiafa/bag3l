@@ -49,6 +49,16 @@ type (
 	// ErrorFiltersChanged: the error filters that are on changed (SetErrorFilters).
 	ErrorFiltersChanged struct{}
 
+	// WatchpointRemoved: the debuggee removed a watchpoint by itself, because what it
+	// watched is gone: the frame of the variable has exited, or its coroutine has ended
+	// (spec 9.5). Breakpoint is the entry of the list as it was, with its hit count, and
+	// the list does not have it any more. Reason says why, in words of the debuggee. A
+	// BreakpointsChanged follows.
+	WatchpointRemoved struct {
+		Breakpoint Breakpoint
+		Reason     string
+	}
+
 	// ModeChanged: the mode changed.
 	ModeChanged struct{ Mode Mode }
 
@@ -70,6 +80,7 @@ func (Output) notification()              {}
 func (BreakpointsChanged) notification()  {}
 func (WatchesChanged) notification()      {}
 func (ErrorFiltersChanged) notification() {}
+func (WatchpointRemoved) notification()   {}
 func (ModeChanged) notification()         {}
 func (CoroutineStarted) notification()    {}
 func (CoroutineExited) notification()     {}

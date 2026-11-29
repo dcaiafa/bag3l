@@ -143,4 +143,23 @@
 // which filter stopped the program, the message of the error, whether a try/catch could
 // catch it and whether one will. The raise-site stack is the stack of the stop, which has
 // not been unwound.
+//
+// Data breakpoints. A watchpoint (spec 9.5) is an entry of the breakpoint list, of the kind
+// DataBreakpoint, with an id of the same sequence, hits counted from hitBreakpointIds, and
+// the commands that enable, disable and delete the others. It is made of a location that
+// Conn.DataBreakpointInfo found, in a stop (AddDataBreakpoint), and the data breakpoints are
+// sent as one set, the enabled ones, as the function breakpoints are. A stop at one (the
+// reason "data breakpoint") is fetched with the rest of the stop: the session asks
+// bag3l/status for the changes, and StopInfo.Changes has a change for each watchpoint that
+// was hit, with the old and the new value of its location, the id of the entry in the list,
+// and what it watches. A watchpoint is tied to the program that is running: when the debuggee
+// removes one by itself, because the frame of its variable has exited or its coroutine has
+// ended (the breakpoint event, reason "removed"), the entry leaves the list and the
+// subscribers get a WatchpointRemoved notification, with the entry as it was. A Reattach
+// sends the entries to the new debuggee with the rest of the list. A debuggee that is the
+// same one, which the connection was lost to, still knows their locations and keeps them
+// (their hit counts are the session's). Another run of the program, which is what a restart
+// makes, does not know them: it answers each unverified, with a message, so the entries stay
+// in the list, not bound, until they are deleted; they are not set again by themselves,
+// since the variable that one watched belongs to the run that made it.
 package client

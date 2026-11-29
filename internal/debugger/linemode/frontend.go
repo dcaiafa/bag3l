@@ -121,6 +121,8 @@ type Frontend struct {
 	quitRes  cmds.Quit        // ...and what it did to the debuggee.
 	quitting bool             // The command that runs is quit: the end of the program is what it asks for, and no news.
 
+	slowNoticed bool // The user was told that a watchpoint slows the program, and one has been active since.
+
 	// mu guards what is written, and the state of the writing: everything below.
 	mu         sync.Mutex
 	out        io.Writer

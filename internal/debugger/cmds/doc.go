@@ -60,6 +60,22 @@
 // whether one will. The frames of the stop are the raise-site stack, and $error is the
 // error, in the expressions that the stop's frames evaluate (spec 9.4).
 //
+// # Data breakpoints
+//
+// watch LVALUE sets a data breakpoint, a watchpoint (spec 9.5), which stops the program when the
+// value of a location changes. It needs a stop: the debuggee finds the location in the
+// selected frame (dataBreakpointInfo), and the command answers a WatchpointAdded, the new entry
+// of the breakpoint list, whose Breakpoint has the target of kind "data" and the description
+// that the debuggee gave of the location ("n (local of main)"). A location that cannot be
+// watched fails with ErrNotWatchable and the reason. The entry is in the list like the other
+// breakpoints: breakpoints shows it, with its hits, and delete, enable and disable work on it
+// by its id (clear LOC does not: a watchpoint has no place in the code). A stop at one is a
+// Stop with the reason "data breakpoint", the ids of the watchpoints that changed, and Changes,
+// the old and the new value of each. A watchpoint on a variable of a frame goes when the frame
+// exits, which the debuggee tells and the session passes on as a WatchpointRemoved
+// (WatchpointRemovedOf makes the one a front end shows); and the program runs several times
+// slower while one is enabled, which the front end says.
+//
 // # Locations
 //
 // Resolve turns a location of spec 15 into a Target, which is what the breakpoint
@@ -163,6 +179,14 @@
 //     restart sends the list), so they succeed. A breakpoint that break adds then is not
 //     bound, and says that the program has exited. Any other error of the session still
 //     fails the command.
+//   - watch watches the location that the lvalue names in the selected frame, and the
+//     expression is evaluated for the container and the index of an element, as print
+//     does, with its effects (the watch limit of a second, and a pause cancels it). An
+//     element past the end of a list and an entry that a map does not have can be
+//     watched: their value is absent until they are there. Two watch commands for one
+//     location are two watchpoints, with two ids. The entry that watch adds is in the list
+//     after the program exits or the debuggee is gone, like the others, but watch itself
+//     needs a stop.
 //   - catch answers the same for all of its forms, the filters that it names (all three if
 //     it names none) as they are after it: catch throw on is the throw filter, on. It works in
 //     every state, and after the program has exited too (the session keeps the filters, and a
@@ -253,6 +277,6 @@
 // makes the *Error of them. A command that needs a stop calls needStop first, and one
 // that asks the debuggee about the stop does it in Session.Query (inFrame, for a scope of
 // the selected frame). Waiting for a stop is await, with a Subscription made before the
-// request that runs the program. watch is answered with ErrNotAvailableYet in dispatch
-// until the task that writes the data breakpoints does it.
+// request that runs the program. A command that is not written yet is answered with
+// ErrNotAvailableYet in dispatch.
 package cmds

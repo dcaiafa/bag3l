@@ -22,7 +22,8 @@ func registerStatus(s *Server, engine Engine, prog ProgramInfo) error {
 
 // status answers bag3l/status: what state the program is in, why it stopped and
 // in which coroutine, when it is stopped, which program it is, where, with
-// which VM, and the version of the protocol, which the client checks.
+// which VM, and the version of the protocol, which the client checks. A program that
+// is stopped at data breakpoints also has what changed (exec_data.go).
 //
 // The state comes from the engine at the moment of the call: "waiting" is a
 // program that has not started (it is at the gate, or the VM has not run yet),
@@ -54,6 +55,9 @@ func (g *statusHandler) status(rc *RequestContext, req *dapwire.StatusRequest) (
 		body.State = dapwire.StateStopped
 		body.StopReason = stop.Reason.String()
 		body.ThreadID = int(stop.CoroutineID)
+		if len(stop.Data) > 0 {
+			body.DataChanges = dataChangesOf(stop.Data)
+		}
 		return &dapwire.StatusResponse{Body: body}, nil
 	}
 	switch g.engine.State() {

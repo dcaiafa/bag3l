@@ -26,6 +26,8 @@ func (s *Session) handle(conn *Conn, ev dap.EventMessage) {
 	switch ev := ev.(type) {
 	case *dap.StoppedEvent:
 		s.stopped(conn, ev.Body)
+	case *dap.BreakpointEvent:
+		s.breakpointChanged(ev.Body)
 	case *dap.ContinuedEvent:
 		s.resume(0)
 	case *dap.ExitedEvent:
@@ -50,10 +52,10 @@ func (s *Session) setState(st RunState) {
 }
 
 // leaveStop drops what a stop showed, which the program running makes out of date: the
-// selection, the stack, what the coroutines were doing and the ids of the breakpoints
-// that it hit. s.mu must be held.
+// selection, the stack, what the coroutines were doing, the ids of the breakpoints
+// that it hit and what a data breakpoint changed. s.mu must be held.
 func (s *Session) leaveStop() {
-	s.selection, s.stack, s.chosen, s.stopIDs = Selection{}, Stack{}, false, nil
+	s.selection, s.stack, s.chosen, s.stopIDs, s.stopData = Selection{}, Stack{}, false, nil, nil
 	for i := range s.coroutines {
 		c := &s.coroutines[i]
 		c.State, c.BlockedIn, c.Top = "", "", nil
@@ -62,8 +64,9 @@ func (s *Session) leaveStop() {
 
 // stopped is the event of a stop. The program is stopped from now on, and the session
 // fetches what the stop shows: the coroutines, and the stack of the one that stopped,
-// of which it selects the top frame of Bag3l code (spec 14), and, for a stop at an error,
-// which error it is (exceptionInfo: StopInfo.Exception). The requests go together; if the
+// of which it selects the top frame of Bag3l code (spec 14), for a stop at an error,
+// which error it is (exceptionInfo: StopInfo.Exception), and for a stop at data breakpoints
+// what changed (bag3l/status: StopInfo.Changes). The requests go together; if the
 // program runs before they are answered, or the user selects something meanwhile, the
 // answers do not overwrite that.
 //
@@ -94,8 +97,11 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 		pageErr   error
 		info      dap.ExceptionInfoResponseBody
 		infoErr   error
+		status    dapwire.StatusBody
+		statusErr error
 		wg        sync.WaitGroup
 		atAnError = b.Reason == "exception"
+		atData    = b.Reason == dataBreakpointReason
 	)
 	wg.Go(func() { list, listErr = conn.Coroutines(context.Background()) })
 	wg.Go(func() {
@@ -105,9 +111,13 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 		// Which error it is, and which filter stopped the program, is part of what the stop shows.
 		wg.Go(func() { info, infoErr = conn.ExceptionInfo(context.Background(), b.ThreadId) })
 	}
+	if atData {
+		// So is what changed, which DAP has no place for in the event.
+		wg.Go(func() { status, statusErr = conn.Status(context.Background()) })
+	}
 	wg.Wait()
 
-	failed := errors.Join(listErr, pageErr, infoErr)
+	failed := errors.Join(listErr, pageErr, infoErr, statusErr)
 	if errors.Is(failed, ErrNotStopped) || conn.Err() != nil {
 		return // The program has run on, or the connection has ended: the events say so next.
 	}
@@ -121,8 +131,68 @@ func (s *Session) stopped(conn *Conn, b dap.StoppedEventBody) {
 		if atAnError && infoErr == nil {
 			s.state.Stop.Exception = exceptionInfoOf(info)
 		}
+		if atData && statusErr == nil {
+			s.takeChanges(b, status)
+		}
 		s.notify(Stopped{Stop: s.state.Stop.clone(), Err: failed})
 	})
+}
+
+// dataBreakpointReason is the reason of the stopped event of a stop at data breakpoints.
+const dataBreakpointReason = "data breakpoint"
+
+// takeChanges makes what the debuggee says in answer to bag3l/status the changes of the
+// stop that the program is in, if the answer is about that stop: the program may have
+// run, and stopped again, since the event. s.mu must be held.
+func (s *Session) takeChanges(b dap.StoppedEventBody, status dapwire.StatusBody) {
+	if status.State != dapwire.StateStopped || status.StopReason != b.Reason || status.ThreadID != b.ThreadId {
+		return
+	}
+	s.stopData = status.DataChanges
+	s.state.Stop.Changes = s.changesLocked()
+}
+
+// changesLocked returns the changes of the stop, from what the debuggee told (which has its
+// ids for the watchpoints), with the ids of the list. s.mu must be held.
+func (s *Session) changesLocked() []DataChange {
+	if len(s.stopData) == 0 {
+		return nil
+	}
+	out := make([]DataChange, len(s.stopData))
+	for i, c := range s.stopData {
+		out[i] = DataChange{Expr: c.Description, Old: dataValueOf(c.Old), New: dataValueOf(c.New)}
+		j := slices.IndexFunc(s.bps, func(x Breakpoint) bool { return x.Kind == DataBreakpoint && x.serverID == c.ID })
+		if j >= 0 {
+			out[i].Breakpoint = s.bps[j].ID
+		}
+	}
+	return out
+}
+
+func dataValueOf(v dapwire.DataValue) DataValue {
+	return DataValue{Absent: v.Absent, Value: v.Value, Type: v.Type}
+}
+
+// breakpointChanged is the breakpoint event. Of what it can tell (spec 13.4) the debuggee
+// says only that it removed a watchpoint, which is what the frame of its variable exiting
+// does: the entry leaves the list, and the subscribers are told, with the entry as it was.
+// A watchpoint that the list does not have, or that is disabled, is none of the session's.
+func (s *Session) breakpointChanged(b dap.BreakpointEventBody) {
+	if b.Reason != "removed" || b.Breakpoint.Id == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.bps, func(x Breakpoint) bool {
+		return x.Kind == DataBreakpoint && x.serverID == b.Breakpoint.Id
+	})
+	if i < 0 {
+		return
+	}
+	gone := s.bps[i]
+	s.bps = slices.Delete(s.bps, i, i+1)
+	s.notify(WatchpointRemoved{Breakpoint: gone, Reason: b.Breakpoint.Message})
+	s.notify(BreakpointsChanged{})
 }
 
 // breakpointsNamed returns the ids of the breakpoints of the list that the debuggee
@@ -170,6 +240,9 @@ func (s *Session) addLateHits() {
 	s.countHits(late)
 	s.state.Stop.Breakpoints = append(s.state.Stop.Breakpoints, late...)
 	slices.Sort(s.state.Stop.Breakpoints)
+	if len(s.stopData) > 0 {
+		s.state.Stop.Changes = s.changesLocked()
+	}
 	s.notify(StateChanged{State: s.state.clone()})
 }
 

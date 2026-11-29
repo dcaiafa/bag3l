@@ -75,6 +75,13 @@ type StopInfo struct {
 	// a stop with the reason "exception". The session fetches it with the rest of what a
 	// stop shows (Stopped), so it is nil before that is done, and when it could not be.
 	Exception *ExceptionInfo
+
+	// Changes say what changed, for a stop with the reason "data breakpoint": a change for
+	// each watchpoint that was hit, in the order of Breakpoints, with the value that the
+	// location had and the one it has. The session fetches them with the rest of what a
+	// stop shows (Stopped), so they are nil before that is done, and when they could not
+	// be (Description and Text have what the debuggee wrote of them in the event).
+	Changes []DataChange
 }
 
 func (i StopInfo) clone() StopInfo {
@@ -83,7 +90,35 @@ func (i StopInfo) clone() StopInfo {
 		exception := *i.Exception
 		i.Exception = &exception
 	}
+	i.Changes = slices.Clone(i.Changes)
 	return i
+}
+
+// DataValue is the value that a watched location had at an instant, as the debuggee
+// renders it (spec 10.2). It is text of the program, which a front end sanitizes.
+type DataValue struct {
+	// Absent says that the location had no value then: an entry of a map that was not
+	// there, or was deleted, and an index past the end of a list.
+	Absent bool
+
+	// Value is the summary of the value, and Type its type name. Both are empty if Absent.
+	Value string
+	Type  string
+}
+
+// DataChange is a change that a stop at a data breakpoint is for (spec 9.5): a location
+// that the program changed, and its value before the instruction that did it and after.
+type DataChange struct {
+	// Breakpoint is the id of the watchpoint in the list (Breakpoint.ID). It is 0 if the
+	// list has none: the debuggee named a watchpoint that this session does not know.
+	Breakpoint int
+
+	// Expr is what the watchpoint watches, as the debuggee names it: "n", "xs[2]". It is
+	// text of the program, or of the user.
+	Expr string
+
+	// Old and New are the values before and after.
+	Old, New DataValue
 }
 
 // StateError is the error of an operation that the run state does not allow: one that

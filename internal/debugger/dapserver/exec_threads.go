@@ -145,8 +145,8 @@ func (g *execution) threads(rc *RequestContext, req *dap.ThreadsRequest) (*dap.T
 }
 
 // onEngineEvent is the group's observer of the engine's events (Server.OnEngineEvent):
-// it keeps the record of the coroutines, and tells the client why a coroutine ended
-// with an error.
+// it keeps the record of the coroutines, tells the client why a coroutine ended
+// with an error, and tells it of a watchpoint that the engine removed.
 //
 // The thread event has no field for the error (DAP has none), so an output event of
 // the console category, which names the coroutine and gives the error's message, is
@@ -156,6 +156,8 @@ func (g *execution) threads(rc *RequestContext, req *dap.ThreadsRequest) (*dap.T
 // for it.
 func (g *execution) onEngineEvent(ev debugger.Event) {
 	switch ev := ev.(type) {
+	case debugger.WatchpointRemoved:
+		g.watchpointRemoved(ev)
 	case debugger.CoroutineStarted:
 		g.record.Started(ev.ID)
 	case debugger.CoroutineExited:

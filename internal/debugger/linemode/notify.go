@@ -3,6 +3,7 @@ package linemode
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
@@ -64,6 +65,10 @@ func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled b
 		f.show(ctx, func(r renderer) string { return r.coroutine(n.ID, true) })
 	case client.CoroutineExited:
 		f.show(ctx, func(r renderer) string { return r.coroutine(n.ID, false) })
+	case client.WatchpointRemoved:
+		removed := cmds.WatchpointRemovedOf(n)
+		f.show(ctx, func(r renderer) string { return r.removed(removed) })
+		f.noticeSlowdown()
 	case client.StateChanged:
 		switch n.State.Kind {
 		case client.StateExited:
@@ -83,6 +88,26 @@ func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled b
 		}
 	}
 	return false
+}
+
+// slowdownNotice is what the user is told when the first watchpoint is enabled (spec 9.5).
+const slowdownNotice = "While a watchpoint is enabled, the program runs several times slower."
+
+// noticeSlowdown tells the user that the program runs slower while a watchpoint is enabled,
+// when one becomes active and none was: once, and not at every stop. The notice is made
+// again for the first watchpoint that is active after there were none. A watchpoint is
+// active if the debuggee watches the location, which it says when it is set.
+func (f *Frontend) noticeSlowdown() {
+	active := slices.ContainsFunc(f.sess.Breakpoints(), func(b client.Breakpoint) bool {
+		return b.Kind == client.DataBreakpoint && b.Enabled && b.Verified
+	})
+	switch {
+	case !active:
+		f.slowNoticed = false
+	case !f.slowNoticed:
+		f.slowNoticed = true
+		f.say(slowdownNotice)
+	}
 }
 
 // showStop shows a stop that no command waited for. The notification has the reason

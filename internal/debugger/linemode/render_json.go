@@ -173,6 +173,12 @@ func (r *jsonRenderer) coroutine(id int, started bool) string {
 	return r.endLine() + object("coroutine", field{"event", event}, field{"id", id})
 }
 
+// removed makes the object of a watchpoint that the debuggee removed: its entry of the list as
+// it was, and why.
+func (r *jsonRenderer) removed(w cmds.WatchpointRemoved) string {
+	return r.endLine() + object("watchpoint", field{"event", "removed"}, w)
+}
+
 func (r *jsonRenderer) disconnected(err error) string {
 	return r.endLine() + object("disconnected", field{"message", err.Error()})
 }

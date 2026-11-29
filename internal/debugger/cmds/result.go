@@ -83,6 +83,11 @@ type Stop struct {
 	// finish and the function returned some. Name is "$ret[0]" and so on.
 	Ret []Value `json:"ret,omitempty"`
 
+	// Changes say what changed, for a stop with the reason "data breakpoint": a change for
+	// each watchpoint that was hit, in the order of Breakpoints. They are empty if the
+	// session could not fetch them (Description and Text have what the debuggee wrote).
+	Changes []StopChange `json:"changes,omitempty"`
+
 	// Error says which error the program stopped at, and which filter stopped it, for a
 	// stop with the reason "exception". It is nil for every other stop, and for one at an
 	// error that the session could not fetch it for.
@@ -111,6 +116,34 @@ type StopError struct {
 	// unwinds, which is the debuggee's prediction (spec 9.4: exact for Bag3l frames, best
 	// effort across native functions). It is false for a runtime error.
 	WillBeCaught bool `json:"willBeCaught"`
+}
+
+// DataValue is the value that a watched location had at an instant, as the debuggee renders
+// it (spec 10.2).
+type DataValue struct {
+	// Absent says that the location had no value then: an entry of a map that was not there,
+	// or was deleted, and an index past the end of a list.
+	Absent bool `json:"absent,omitempty"`
+
+	// Value is the summary of the value, and Type its type name.
+	Value string `json:"value,omitempty"`
+	Type  string `json:"type,omitempty"`
+}
+
+// StopChange is a change that a stop at a data breakpoint is for (spec 9.5): a watched
+// location that the program changed, and its value before the instruction that did it and
+// after.
+type StopChange struct {
+	// Breakpoint is the id of the watchpoint in the breakpoint list. It is 0 if the list
+	// has no such entry.
+	Breakpoint int `json:"breakpoint"`
+
+	// Expr is what the watchpoint watches, as the debuggee names it: "n", "xs[2]".
+	Expr string `json:"expr"`
+
+	// Old and New are the values before and after.
+	Old DataValue `json:"old"`
+	New DataValue `json:"new"`
 }
 
 // Exited is the answer of a command that runs the program, when the program ends
@@ -179,6 +212,12 @@ type Breakpoint struct {
 	// breakpoint is bound to, when it is known.
 	InFunction string `json:"inFunction,omitempty"`
 
+	// Description is what the debuggee said that a data breakpoint, a watchpoint, watches
+	// when it was asked for it: the location and where it is ("n (local of main)"). It is
+	// empty for the other kinds. A watchpoint has no Bound: it is bound to a location of
+	// the program, and not to a place of the code.
+	Description string `json:"description,omitempty"`
+
 	// Hits is the number of stops that the breakpoint caused since the session began.
 	Hits int `json:"hits"`
 }
@@ -186,6 +225,25 @@ type Breakpoint struct {
 // BreakpointAdded is the answer of break.
 type BreakpointAdded struct {
 	Breakpoint Breakpoint `json:"breakpoint"`
+}
+
+// WatchpointAdded is the answer of watch: the new entry of the breakpoint list, a
+// Breakpoint with the target of kind "data". Verified says that the debuggee watches the
+// location, and the program is slower while one does (spec 9.5); if it did not bind it,
+// Message says why.
+type WatchpointAdded struct {
+	Breakpoint Breakpoint `json:"breakpoint"`
+}
+
+// WatchpointRemoved is what a front end is told when the debuggee removes a watchpoint by
+// itself, because what it watched is gone: the frame of the variable has exited, or its
+// coroutine has ended (spec 9.5). It is not the answer of a command (it has no Kind). The
+// entry is not in the list any more: Breakpoint is what it was, with its hits.
+type WatchpointRemoved struct {
+	Breakpoint Breakpoint `json:"breakpoint"`
+
+	// Reason says why, in the words of the debuggee.
+	Reason string `json:"reason"`
 }
 
 // BreakpointList is the answer of breakpoints: the whole list, by id.
@@ -621,6 +679,7 @@ func (Detached) Kind() string           { return "detached" }
 func (Quit) Kind() string               { return "quit" }
 func (ConfirmationNeeded) Kind() string { return "confirm" }
 func (BreakpointAdded) Kind() string    { return "breakpoint" }
+func (WatchpointAdded) Kind() string    { return "watchpoint" }
 func (BreakpointList) Kind() string     { return "breakpoints" }
 func (Deleted) Kind() string            { return "deleted" }
 func (Toggled) Kind() string            { return "toggled" }

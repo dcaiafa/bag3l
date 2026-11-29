@@ -1,0 +1,34 @@
+# Spec 9.5 and 15 (watch): data breakpoints. The program has a global, a function with a
+# local, and a list that a native function sorts in place.
+break main
+continue
+# A global. The program is slower while a watchpoint is enabled, which is said once.
+watch total
+breakpoints
+# A location that cannot be watched is refused with the reason, and nothing is set: an
+# expression that is not an lvalue, a function, a name that is not there.
+-watch 1 + 2
+-watch bump
+-watch nosuch
+# The stop is after the instruction that changed the global, with the old and the new value;
+# the list counts the hit.
+continue
+breakpoints
+# A local of the frame, and an element of the list of the caller. The notice is not said
+# again.
+watch local
+up
+watch xs[0]
+breakpoints
+# The frame of bump exits: the debuggee removes the watchpoint on its local, and says so. The
+# list is sorted in place by a native function, which changes its first element: the stop is
+# after the call.
+continue
+# bump runs again, and changes the global again.
+continue
+# With no watchpoint left, the next one is the first that is active, and the notice is said
+# again.
+delete 2 4
+breakpoints
+watch total
+continue

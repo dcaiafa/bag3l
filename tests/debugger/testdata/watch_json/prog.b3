@@ -1,0 +1,14 @@
+var total = 0
+var ys = [1]
+
+func bump(n) {
+  var local = n
+  total = total + local
+  var seen = total
+}
+
+func main() {
+  bump(1)
+  list.append(ys, 7)
+  print(total)
+}

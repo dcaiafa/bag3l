@@ -10,22 +10,25 @@ import (
 // RegisterExecution registers the requests that run the program and look into it
 // (docs/debugger.md section 13.3), and what goes with them: the breakpoints
 // (setBreakpoints, setFunctionBreakpoints, setInstructionBreakpoints), the error filters
-// and what a stop at an error tells (setExceptionBreakpoints, exceptionInfo), the
-// coroutines (threads), the stack and the variables (stackTrace, scopes, variables,
-// setVariable), the evaluation of expressions (evaluate, setExpression, completions: the
-// files eval*.go) and the execution (continue, next, stepIn, stepOut, pause). Each request
-// is a thin map of one engine operation onto DAP, in the files of this group, whose
-// comments have the rules of each.
+// and what a stop at an error tells (setExceptionBreakpoints, exceptionInfo), the data
+// breakpoints (dataBreakpointInfo, setDataBreakpoints: exec_data.go), the coroutines
+// (threads), the stack and the variables (stackTrace, scopes, variables, setVariable), the
+// evaluation of expressions (evaluate, setExpression, completions: the files eval*.go) and
+// the execution (continue, next, stepIn, stepOut, pause). Each request is a thin map of one
+// engine operation onto DAP, in the files of this group, whose comments have the rules of
+// each.
 //
 // The registration also has the group's part of the life of a client:
 //
 //   - a client that detaches cleanly (disconnect without terminateDebuggee) has every
 //     breakpoint removed before the program goes on, so that it does not stop at one
-//     with nobody to resume it (spec 5). A client that is lost has none of that done:
-//     the breakpoints stay, and the next client takes them over;
+//     with nobody to resume it (spec 5), the data breakpoints and the table of their dataIds
+//     with them. A client that is lost has none of that done: the breakpoints stay, and the
+//     next client takes them over;
 //   - the group keeps its own record of the coroutines, from the engine's events (see
 //     Server.OnEngineEvent), which is what threads answers from while the program
-//     runs, and the output event with the error that a coroutine ended with. Call
+//     runs, and the output event with the error that a coroutine ended with; and tells the
+//     client of a watchpoint that the engine removed, with a breakpoint event. Call
 //     RegisterExecution before the program runs, or the record misses the coroutines
 //     that started before.
 //
@@ -37,10 +40,8 @@ import (
 // Every request that waits on the engine returns when the context of the request is
 // done (engineCall): a disconnect waits for the handler that runs.
 //
-// Not here: the breakpoint event, which says that the binding of a breakpoint changed
-// or a watchpoint was removed (nothing binds late, and there are no watchpoints yet),
-// and the requests of the later tasks (the data breakpoints), which the server answers
-// with "unsupported request".
+// The breakpoint event is sent only to say that a watchpoint was removed: nothing binds
+// late, so the binding of no other breakpoint changes.
 //
 // It fails if a request it registers is registered already, or is one the server
 // handles itself.
@@ -67,6 +68,9 @@ type execution struct {
 	// record is the group's own record of the coroutines that are alive.
 	record *threadRecord
 
+	// data is the table of the dataIds that dataBreakpointInfo gave out.
+	data *dataTable
+
 	// inflight counts the calls of the engine that handlers have started and that are
 	// still running, which includes the ones that a handler gave up on (engineCall).
 	inflight sync.WaitGroup
@@ -80,6 +84,7 @@ func newExecution(srv *Server, eng *debugger.Engine) *execution {
 		sources: src,
 		cols:    newSourceLines(src.Text),
 		record:  newThreadRecord(),
+		data:    newDataTable(),
 	}
 }
 
@@ -93,6 +98,8 @@ func (g *execution) Register() error {
 		Register(s, "setInstructionBreakpoints", g.setInstructionBreakpoints),
 		Register(s, "setExceptionBreakpoints", g.setExceptionBreakpoints),
 		Register(s, "exceptionInfo", g.exceptionInfo),
+		Register(s, "dataBreakpointInfo", g.dataBreakpointInfo, DoNotHoldEvents()),
+		Register(s, "setDataBreakpoints", g.setDataBreakpoints),
 		Register(s, "threads", g.threads),
 		Register(s, "stackTrace", g.stackTrace),
 		Register(s, "scopes", g.scopes),

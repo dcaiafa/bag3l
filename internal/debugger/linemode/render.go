@@ -36,6 +36,9 @@ type renderer interface {
 	// coroutine renders the start (or the end) of the coroutine with the id.
 	coroutine(id int, started bool) string
 
+	// removed renders the removal of a watchpoint that the debuggee did by itself.
+	removed(w cmds.WatchpointRemoved) string
+
 	// disconnected renders the loss of the connection to the debuggee, whose cause is err.
 	disconnected(err error) string
 
@@ -117,6 +120,12 @@ func (r *textRenderer) notice(text string) string {
 // coroutine shows nothing: a person is told of the coroutines by the commands that list them.
 func (r *textRenderer) coroutine(id int, started bool) string { return "" }
 
+// removed tells that a watchpoint is gone, and why: "Watchpoint 2 (n) was removed: the frame of
+// the variable has exited".
+func (r *textRenderer) removed(w cmds.WatchpointRemoved) string {
+	return r.notice(fmt.Sprintf("Watchpoint %d (%s) was removed: %s", w.Breakpoint.ID, w.Breakpoint.Target.Expr, w.Reason))
+}
+
 func (r *textRenderer) disconnected(err error) string {
 	return r.notice("Lost the connection to the debuggee: " + err.Error())
 }
@@ -171,6 +180,8 @@ func (r *textRenderer) result(command string, res cmds.Result, at *place) string
 		writeStdinSent(&b, res)
 	case cmds.BreakpointAdded:
 		writeBreakpointAdded(&b, res)
+	case cmds.WatchpointAdded:
+		writeWatchpointAdded(&b, res)
 	case cmds.BreakpointList:
 		writeBreakpoints(&b, res)
 	case cmds.Deleted:
@@ -237,8 +248,8 @@ func question(c cmds.ConfirmationNeeded) string {
 }
 
 // writeStop writes the notice of a stop (spec 17): a line with the reason and where, then
-// the line of source (or the instruction), then $ret for finish, then the display
-// expressions.
+// the line of source (or the instruction), then what a watchpoint changed, then $ret for
+// finish, then the display expressions.
 func writeStop(b *strings.Builder, s cmds.Stop, at *place) {
 	label := stopLabel(s)
 	if at == nil {
@@ -247,12 +258,33 @@ func writeStop(b *strings.Builder, s cmds.Stop, at *place) {
 		b.WriteString(label + ", " + at.describe() + "\n")
 		at.writeLine(b)
 	}
+	for _, c := range s.Changes {
+		writeChange(b, c)
+	}
 	for _, v := range s.Ret {
 		fmt.Fprintf(b, "Value returned is %s = %s\n", Sanitize(v.Name), Sanitize(v.Value))
 	}
 	if at != nil {
 		writeDisplays(b, at.displays)
 	}
+}
+
+// writeChange writes what a watchpoint changed, as "Watchpoint 1: n changed from 0 to 4".
+func writeChange(b *strings.Builder, c cmds.StopChange) {
+	what := Sanitize(c.Expr) + " changed from " + valueText(c.Old) + " to " + valueText(c.New)
+	if c.Breakpoint > 0 {
+		what = fmt.Sprintf("Watchpoint %d: %s", c.Breakpoint, what)
+	}
+	b.WriteString(what + "\n")
+}
+
+// valueText is a value that a watched location had: the summary of the debuggee, or <absent>
+// for a location that had none (an entry that was deleted, an index past the end).
+func valueText(v cmds.DataValue) string {
+	if v.Absent {
+		return "<absent>"
+	}
+	return Sanitize(v.Value)
 }
 
 // stopLabel says why the program stopped.
@@ -358,6 +390,26 @@ func writeBreakpointAdded(b *strings.Builder, added cmds.BreakpointAdded) {
 	fmt.Fprintf(b, "Breakpoint %d (%s) is not bound%s\n", bp.ID, targetText(bp.Target), messageText(bp))
 }
 
+// writeWatchpointAdded writes the answer of watch: "Watchpoint 1: n (local of main)", or that
+// the debuggee did not bind it.
+func writeWatchpointAdded(b *strings.Builder, added cmds.WatchpointAdded) {
+	bp := added.Breakpoint
+	if bp.Verified {
+		fmt.Fprintf(b, "Watchpoint %d: %s\n", bp.ID, watchedText(bp))
+		return
+	}
+	fmt.Fprintf(b, "Watchpoint %d (%s) is not bound%s\n", bp.ID, Sanitize(bp.Target.Expr), messageText(bp))
+}
+
+// watchedText is what a watchpoint watches: the description that the debuggee gave of the
+// location, and what was written if it gave none.
+func watchedText(bp cmds.Breakpoint) string {
+	if bp.Description != "" {
+		return Sanitize(bp.Description)
+	}
+	return Sanitize(bp.Target.Expr)
+}
+
 // writeBreakpoints writes the breakpoint list as a table.
 func writeBreakpoints(b *strings.Builder, l cmds.BreakpointList) {
 	if len(l.Breakpoints) == 0 {
@@ -368,7 +420,10 @@ func writeBreakpoints(b *strings.Builder, l cmds.BreakpointList) {
 	for _, bp := range l.Breakpoints {
 		enabled := map[bool]string{true: "y", false: "n"}[bp.Enabled]
 		what := boundText(bp)
-		if !bp.Verified {
+		switch {
+		case bp.Target.Kind == cmds.TargetData && bp.Verified:
+			what = "watch " + watchedText(bp)
+		case !bp.Verified:
 			what = targetText(bp.Target) + " (not bound" + strings.TrimPrefix(messageText(bp), ":") + ")"
 		}
 		rows = append(rows, []string{strconv.Itoa(bp.ID), enabled, strconv.Itoa(bp.Hits), what})
@@ -404,6 +459,8 @@ func targetText(t cmds.Target) string {
 		return s
 	case cmds.TargetFunction:
 		return Sanitize(t.Function)
+	case cmds.TargetData:
+		return "watch " + Sanitize(t.Expr)
 	default:
 		return "*" + t.Address
 	}

@@ -71,6 +71,23 @@
 //     (or "Display N: expr" if the program is not stopped), and undisplay "Deleted display N".
 //   - catch writes the filters that it was about, a line for each, "NAME" and "on" or "off", as
 //     they are after the command.
+//   - watch writes "Watchpoint N: n (local of main)", with what the debuggee says that the
+//     watchpoint watches, or "Watchpoint N (n) is not bound: ..." if the debuggee did not bind it;
+//     a location that cannot be watched is an error with the reason. breakpoints lists a
+//     watchpoint as "watch n (local of main)" in the column of what is watched. A stop at
+//     watchpoints says "Watchpoint 3" or "Watchpoints 3 and 4" and where, then the line of
+//     source, and then a line for each change, "Watchpoint 3: n changed from 0 to 4"
+//     (<absent> for the value of a location that has none: an entry that was not there, an
+//     index past the end of a list). The debuggee removes a watchpoint by itself when the frame
+//     of its variable exits, and the front end says so when it happens, as a line of its own,
+//     "Watchpoint 3 (n) was removed: the frame of the variable has exited".
+//   - While a watchpoint is enabled the program runs several times slower (spec 9.5), and the
+//     front end says so once, in a line of its own after the answer of the command that made
+//     the first watchpoint active (watch, or enable): "While a watchpoint is enabled, the
+//     program runs several times slower." It is not said at the stops, nor for a watchpoint
+//     that is made while another is active. When the last active one is gone (deleted,
+//     disabled, removed by the debuggee, or not bound by the debuggee of a restart) the next
+//     one is the first again, and it is said again.
 //   - Columns are aligned, in the style of the example: backtrace, breakpoints, coroutines and
 //     the listings of info. The lines of list and disassemble are marked B where a breakpoint
 //     is and > where the selected frame is.
@@ -146,5 +163,9 @@
 // the object has already (Help.Command is "topic", and the type of a value is "typeName" in
 // the answer of whatis); the harness in tests/debugger requires that no member is there
 // twice. The display expressions of a stop are the member "displays" of its object, a list of
-// the cmds.Display of the stop, where spec 17.1 has no object for them.
+// the cmds.Display of the stop, where spec 17.1 has no object for them. The changes of a stop
+// at watchpoints are its member "changes"; the removal of a watchpoint by the debuggee is the
+// object of type "watchpoint", with the event "removed", the entry of the list as it was
+// (breakpoint) and the reason; and the notice that watchpoints slow the program down is a
+// notice, as for the text.
 package linemode
