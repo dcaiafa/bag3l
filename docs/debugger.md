@@ -1325,7 +1325,7 @@ For what DAP cannot express. All are optional for a client.
 | `bag3l/functions` | Functions matching a filter: name, package, kind, source range, base address, instruction count |
 | `bag3l/functionAt` | The function containing an address or a source position (lets a client disassemble a whole function without guessing bounds) |
 | `bag3l/packages` | Packages with their imports and global names |
-| `bag3l/status` | State (`waiting`, `running`, `stopped`, `exited`), stop reason, program path and arguments, working directory, VM version, protocol version |
+| `bag3l/status` | State (`waiting`, `running`, `stopped`, `exited`), stop reason, program path and arguments, working directory, VM version, protocol version; at a stop at data breakpoints, what changed |
 
 `bag3l/status` carries a protocol version integer; the built-in client
 refuses a debuggee with a different major version.
@@ -1351,6 +1351,46 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
   and `uncaught` on. A program that ends with an uncaught error therefore
   stops at the raise site first; `bag3l debug --exec continue` on such a
   program ends at that stop.
+- `dataBreakpointInfo` needs a stop. With a `variablesReference` it is about
+  the child of that value called `name` (a variable of a scope, an element of
+  a list, an entry of a map); without one, `name` is an lvalue, evaluated in
+  the scope of `frameId` (0 is the program's own scope) like an `evaluate`,
+  with its effects for the container and the index of an element. A location
+  that cannot be watched, and a name that the container has no child of, are
+  answered with `dataId: null` and a `description` that says why. A text that
+  does not compile, a stale reference, an evaluation that fails and a program
+  that is not stopped are errors, as for `evaluate`. A location that can be
+  watched has `accessTypes: ["write"]` and a `description` that names it and
+  says where it is (`n (local of main)`, `xs[2] (element of a list)`).
+- A `dataId` is an opaque string: a prefix that is random for each run of the
+  debuggee and a number, so that one of another run is not taken for one of
+  this. The server keeps the table from the strings it gave to the engine's
+  targets, and bounds it: it remembers the last 1,000 that no data breakpoint
+  uses, the oldest forgotten first, and every one that the last
+  `setDataBreakpoints` named (a request names at most 10,000, as for the other
+  breakpoints), because a client sends the whole set again on every change. A
+  clean detach clears the table with the breakpoints; a lost connection leaves
+  both.
+- `setDataBreakpoints` replaces the data breakpoints, works in every state of
+  the program, and answers an entry for each one of the request, in order. A
+  `condition`, a `hitCondition`, an `accessType` that is not `write` (none is
+  `write`) and a `dataId` that the table does not have are not set, and are
+  answered unverified with a message, as the other breakpoint requests do; so
+  is a variable of a frame that the program has run since it was found, which
+  the engine cannot bind (spec 9.5).
+- The `stopped` event of a stop at data breakpoints has the reason `data
+  breakpoint`, the thread that made the change and `hitBreakpointIds`. Its
+  `description` says what changed (`n changed`, and `(and N more)` if several
+  did) and its `text` has a line for each change, `n: 0 → 4` (`<absent>` for
+  the value of a location that has none), at most 20. DAP has no place for
+  the old and the new value, so `bag3l/status` has them while the program is
+  stopped there: `dataChanges`, a list in the order of `hitBreakpointIds`, of
+  `id`, `description`, `old` and `new` (`value` and `type`, or `absent`), at
+  most 1,000.
+- A watchpoint that the engine removes (the frame of its variable exited, or
+  its coroutine ended) is told with a `breakpoint` event of reason `removed`
+  whose breakpoint has the `id` of the watchpoint, `verified: false` and the
+  reason as its `message`. One that the client deletes or replaces is not.
 
 - A `sourceReference` is 1 + the position of the file among the program's
   source files, the same for the life of the debuggee. A source with no
@@ -1444,6 +1484,16 @@ Shared by the TUI and line mode (`internal/debugger/client`).
   arguments, re-apply breakpoints and watch expressions); `signal` to
   deliver SIGINT/SIGTERM to the debuggee. Ctrl-C never reaches the debuggee
   implicitly: it means *pause* (or cancel the running evaluation).
+- **Watchpoints.** A watchpoint (spec 9.5) is an entry of the breakpoint list,
+  with an id of the same sequence and the commands of the others, and its hits
+  are counted from `hitBreakpointIds`. It is tied to the run of the program that
+  it was set in. The debuggee removes one whose frame exited, and says so with a
+  `breakpoint` event: the entry leaves the list, and the client tells the user.
+  A reconnection to the same debuggee sends the entries with the rest of the list,
+  and a debuggee that still knows the locations keeps them. A restart is another
+  run, which does not: it answers each entry unverified, and the entries stay in
+  the list, not bound, until they are deleted. The client does not look for the
+  locations again.
 - **Persistence.** Command history in `$XDG_STATE_HOME/bag3l/debug_history`.
   Configuration in `$XDG_CONFIG_HOME/bag3l/debugger.yaml`: key bindings,
   colors, layout, default error filters, startup commands.
@@ -1524,6 +1574,19 @@ package documentation is the full reference):
 | `delete [ID…]` | `d` | Delete (all if no id, with confirmation) |
 | `enable ID…`, `disable ID…` | | Toggle |
 | `clear LOC` | | Delete breakpoints at a location |
+
+Details fixed by the implementation (`internal/debugger/cmds`):
+
+- `watch` needs a stop. The debuggee finds the location in the selected frame
+  (`dataBreakpointInfo`), and the command answers the new entry of the list, a
+  breakpoint whose target is of the kind `data`. A location that cannot be
+  watched fails the command and says why. Two `watch` commands for one location
+  are two watchpoints, with two ids. `breakpoints` lists the watchpoints with
+  the others; `delete`, `enable` and `disable` work on them by id, and `clear
+  LOC` does not touch them, since they have no place in the code.
+- A stop at watchpoints answers the command that waited for it with the ids
+  of the watchpoints that changed and, for each, the location and the values
+  before and after.
 
 ### Stack and coroutines
 
@@ -1871,6 +1934,13 @@ Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
   prompt, and with what asks for confirmation taken as agreed. `-x` takes
   the next argument as its value unless it starts with `-`: a command with
   the ignore-failure prefix is written `--exec=-CMD`.
+- A stop at watchpoints is shown as `Watchpoint 3, main () at wc.b3:15` (`Watchpoints 3
+  and 4` for several), the line of source, and a line for each change, `Watchpoint 3: n
+  changed from 0 to 4`. The removal of a watchpoint by the debuggee is shown when it
+  happens, `Watchpoint 3 (n) was removed: the frame of the variable has exited`. The
+  program runs several times slower while a watchpoint is enabled (spec 9.5), which is
+  said once, when the first one becomes active (`watch`, or `enable`), and again for the
+  first one after there were none, but not at the stops.
 - A command that fails is shown (`Error: script.cmds:7: ...`; `--exec:2` is
   the second `--exec`) and ends the scripts, unless it starts with `-`. The
   command then ends the program (launch) or detaches (attach), as it does
@@ -1931,11 +2001,12 @@ end, is an object of its own without one.
 | `type` | Written when | Members |
 | --- | --- | --- |
 | `result` | A command answered, other than by a stop or the exit | `command`, `kind`, and the members of the kind |
-| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `error` at an error stop (`filter`, `message`, `catchable`, `willBeCaught`), `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
+| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `error` at an error stop (`filter`, `message`, `catchable`, `willBeCaught`), `changes` at a stop at watchpoints (`breakpoint`, `expr`, `old` and `new`: `value` and `type`, or `absent` for a location that has no value), `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
 | `exited` | The program ended | `command` if a command waited for it, `exitCode` |
 | `error` | A command failed | `command` if it is known, `where` in a script (`FILE:LINE`), `message` |
 | `output` | The debuggee wrote | `stream` (`stdout`, `stderr`, or `console` for a notice of the debuggee), `text` |
 | `coroutine` | A coroutine of the program started or ended | `event` (`started` or `exited`), `id` |
+| `watchpoint` | The debuggee removed a watchpoint by itself | `event` (`removed`), `breakpoint` (as in the result of `watch`), `reason` |
 | `disconnected` | The connection to the debuggee was lost | `message` |
 | `notice` | The debugger says something | `text` |
 
@@ -1958,7 +2029,8 @@ The kinds of `result` (`Kind()` of the Go type; the type has the members):
 
 | `kind` | `command` | Members |
 | --- | --- | --- |
-| `breakpoint` | `break` | `breakpoint`: `id`, `target` (`kind`, then `file`, `line`, `column`, `function` or `address`), `enabled`, `verified`, `message` if any, `bound` (`file`, `line`, `column`, `address`), `inFunction` if known, `hits` |
+| `breakpoint` | `break` | `breakpoint`: `id`, `target` (`kind`, then `file`, `line`, `column`, `function`, `address` or `expr`), `enabled`, `verified`, `message` if any, `bound` (`file`, `line`, `column`, `address`), `inFunction` if known, `description` of a watchpoint, `hits` |
+| `watchpoint` | `watch` | `breakpoint`: as above, with the target of kind `data` and its `expr`; `bound` is empty |
 | `breakpoints` | `breakpoints` | `breakpoints`: a list of the above |
 | `deleted` | `delete`, `clear` | `ids` |
 | `toggled` | `enable`, `disable` | `enabled`, `ids` |
@@ -1991,6 +2063,7 @@ One example of each type (the long ones cut with `…`):
 {"type":"stopped","command":"finish","reason":"step","coroutine":1,"frame":{…},"ret":[{"name":"$ret[0]","value":"3","type":"Int"}],"function":"main","file":"wc.b3","line":21,"args":[],"source":"  var total = count(notes)"}
 {"type":"output","stream":"stdout","text":"3\n"}
 {"type":"coroutine","event":"exited","id":1}
+{"type":"watchpoint","event":"removed","breakpoint":{"id":2,"target":{"kind":"data","expr":"n"},"enabled":true,"verified":true,"bound":{},"description":"n (local of count)","hits":1},"reason":"the frame of the variable has exited"}
 {"type":"exited","command":"continue","exitCode":0}
 {"type":"error","where":"--exec:1","message":"unknown command \"frob\" (try \"help\")"}
 {"type":"error","command":"frame","message":"frame: no such frame: 9 (2 of the 2 frames are loaded)"}

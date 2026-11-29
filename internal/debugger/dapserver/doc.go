@@ -208,12 +208,14 @@
 //
 // The engine's events are forwarded to the attached client, and to it only (never
 // before authentication): Stopped as stopped (the reason's name, threadId the
-// coroutine, allThreadsStopped, hitBreakpointIds the breakpoints that caused it, and for
+// coroutine, allThreadsStopped, hitBreakpointIds the breakpoints that caused it, for
 // a stop at an error the description, which is the kind of the error, and the text,
-// which is its message: exec_exception.go), Continued as continued (allThreadsContinued),
+// which is its message: exec_exception.go, and for a stop at data breakpoints the description
+// and the text that say what changed: exec_data.go), Continued as continued (allThreadsContinued),
 // CoroutineStarted and CoroutineExited as thread (started, exited), Exited as exited and
 // Terminated as terminated. Handler groups send the others with Server.SendEvent or
-// Session.SendEvent. All events go through one ordered queue per client, which has
+// Session.SendEvent (the execution group sends the breakpoint event, for a watchpoint that
+// the engine removed). All events go through one ordered queue per client, which has
 // one rule: an event that comes while a request is being handled is written after
 // that request's response. A handler that resumes the program, or that starts it
 // (configurationDone), is not overtaken by the stop it causes. The rule delays every

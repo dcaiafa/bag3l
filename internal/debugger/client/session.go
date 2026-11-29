@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/filematch"
 	"github.com/google/go-dap"
 )
@@ -53,7 +54,8 @@ type Session struct {
 	selection  Selection
 	chosen     bool // The user selected in this stop: fetching the stop leaves the selection alone.
 	stack      Stack
-	stopIDs    []int // The ids that the debuggee gave the breakpoints that the stop hit (hitBreakpointIds).
+	stopIDs    []int                // The ids that the debuggee gave the breakpoints that the stop hit (hitBreakpointIds).
+	stopData   []dapwire.DataChange // What a stop at data breakpoints changed (bag3l/status), by the debuggee's ids.
 	sources    []dap.Source
 	files      *filematch.Set    // The paths of sources, to find the file that a name stands for.
 	texts      map[string]string // The text of the sources, by SHA-256.

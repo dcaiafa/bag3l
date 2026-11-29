@@ -11,12 +11,13 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the breakpoint list and the watch expressions. The list is the
+// This file is the breakpoint list and the watch expressions (the display command; they
+// are not the data breakpoints, which are watchpoints of the list). The list is the
 // session's own, and it is the truth about what the user asked for: what the debuggee
 // made of each request is kept beside it, and replaced whenever the request is sent
 // again. DAP sets breakpoints as whole sets, which is how they are sent: the source
-// breakpoints of one file at a time, and the function breakpoints and the instruction
-// breakpoints each as one set. A set has the enabled entries only (DAP cannot say that
+// breakpoints of one file at a time, and the function breakpoints, the instruction
+// breakpoints and the data breakpoints each as one set. A set has the enabled entries only (DAP cannot say that
 // one is disabled), so the debuggee knows a disabled breakpoint as it knows a deleted
 // one, and the ids that it gives come and go. The ids of the list are the session's,
 // and are never reused. Because the list says all of it, it can be sent to another
@@ -28,14 +29,18 @@ import (
 // they may be now: a breakpoint that the list does not have is not left on the debuggee.
 
 // BreakpointKind is the kind of a breakpoint. The error filters are not in the list, they
-// have a set of their own (SetErrorFilters), and the data breakpoints are not in it yet.
+// have a set of their own (SetErrorFilters).
 type BreakpointKind int
 
-// The kinds of breakpoint.
+// The kinds of breakpoint. A DataBreakpoint is a watchpoint (spec 9.5): it is in the list
+// with the others, with an id of the same sequence, and is sent, enabled, disabled and
+// deleted like them. What it watches belongs to the program that was running when it was
+// asked for: see AddDataBreakpoint.
 const (
 	SourceBreakpoint BreakpointKind = iota + 1
 	FunctionBreakpoint
 	InstructionBreakpoint
+	DataBreakpoint
 )
 
 // Location is where the debuggee bound a breakpoint.
@@ -57,14 +62,21 @@ type Breakpoint struct {
 	Enabled bool
 
 	// What was asked for: the File, Line and Column of a source breakpoint (Column 0 is
-	// none), the Function name of a function breakpoint, or the Address of an
-	// instruction breakpoint. File is the path that the compiler recorded, if the name
-	// that was given stands for one file of the program (see AddSourceBreakpoint).
+	// none), the Function name of a function breakpoint, the Address of an instruction
+	// breakpoint, or the Expr of a data breakpoint, the lvalue as the user wrote it. File
+	// is the path that the compiler recorded, if the name that was given stands for one
+	// file of the program (see AddSourceBreakpoint).
 	File     string
 	Line     int
 	Column   int
 	Function string
 	Address  string
+	Expr     string
+
+	// Description is what the debuggee said that a data breakpoint watches when it was asked
+	// for it: the location and where it is, such as "n (local of main)" or "xs[2] (element
+	// of a list)". It is text of the program, which a front end sanitizes.
+	Description string
 
 	// What the debuggee made of the request when it was last sent: whether it was bound,
 	// why not, and where. A disabled breakpoint has what it had when it was enabled.
@@ -76,6 +88,10 @@ type Breakpoint struct {
 	Hits int
 
 	serverID int // The debuggee's id, which its stopped event names. 0 if it has none.
+
+	// dataID is what the debuggee gave for the location of a data breakpoint (the dataId
+	// of dataBreakpointInfo), which is what it is sent by. It is for the debuggee that gave it.
+	dataID string
 }
 
 func (b *Breakpoint) answer(a dap.Breakpoint) {
@@ -89,7 +105,8 @@ func (b *Breakpoint) answer(a dap.Breakpoint) {
 	}
 }
 
-// forget drops what another debuggee said about the breakpoint.
+// forget drops what another debuggee said about the breakpoint. A data breakpoint keeps its
+// dataId, which the debuggee that it is sent to may or may not know (see AddDataBreakpoint).
 func (b *Breakpoint) forget() {
 	b.serverID, b.Verified, b.Message, b.Bound = 0, false, "", Location{}
 }
@@ -172,6 +189,42 @@ func (s *Session) AddFunctionBreakpoint(ctx context.Context, name string) (Break
 // address, in the form that disassemble and the stack give (spec 13.3).
 func (s *Session) AddInstructionBreakpoint(ctx context.Context, address string) (Breakpoint, error) {
 	return s.add(ctx, Breakpoint{Kind: InstructionBreakpoint, Address: address})
+}
+
+// DataBreakpointRequest is what AddDataBreakpoint is given: a location that the debuggee
+// said can be watched.
+type DataBreakpointRequest struct {
+	// Expr is the lvalue that the location was asked for with, as the user wrote it.
+	Expr string
+
+	// DataID is the dataId that dataBreakpointInfo answered (Conn.DataBreakpointInfo), and
+	// Description what it said of the location.
+	DataID      string
+	Description string
+}
+
+// AddDataBreakpoint adds an enabled data breakpoint, a watchpoint (spec 9.5), for a
+// location that Conn.DataBreakpointInfo found, and sends the set of them: the debuggee
+// stops the program when the value of the location changes, and the program runs several
+// times slower while one is enabled. The location of a variable of a frame is good for the
+// stop it was found in, so the call is made in it (see Query), with the program not run in
+// between.
+//
+// The data breakpoints are one set, as the function breakpoints are: the debuggee takes the
+// enabled ones, and what it made of each (verified or not, why not, its id) is kept with
+// the entry. A watchpoint is tied to the program that is running: its location is a
+// variable, an element or an entry of that run. The debuggee removes one whose variable is
+// gone with its frame, and says so (a WatchpointRemoved notification: the entry leaves
+// the list). A Reattach sends the entries with the rest of the list, and what comes of it
+// is the debuggee's to say: one that is the same, which the connection was lost to, still
+// knows the location and keeps the watchpoint, and one that is another run of the program,
+// which is what a restart makes, does not, and lists the entry unverified, with its
+// message. It stays in the list, not bound, until it is deleted. It is not set again by
+// itself.
+func (s *Session) AddDataBreakpoint(ctx context.Context, req DataBreakpointRequest) (Breakpoint, error) {
+	return s.add(ctx, Breakpoint{
+		Kind: DataBreakpoint, Expr: req.Expr, Description: req.Description, dataID: req.DataID,
+	})
 }
 
 func (s *Session) add(ctx context.Context, b Breakpoint) (Breakpoint, error) {
@@ -351,6 +404,12 @@ func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 			reqs[i] = dap.InstructionBreakpoint{InstructionReference: b.Address}
 		}
 		answers, err = conn.SetInstructionBreakpoints(ctx, reqs)
+	case DataBreakpoint:
+		reqs := make([]dap.DataBreakpoint, len(asked))
+		for i, b := range asked {
+			reqs[i] = dap.DataBreakpoint{DataId: b.dataID, AccessType: "write"}
+		}
+		answers, err = conn.SetDataBreakpoints(ctx, reqs)
 	}
 
 	s.sent = addGroup(s.sent, g)

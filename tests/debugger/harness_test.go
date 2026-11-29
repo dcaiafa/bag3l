@@ -262,7 +262,7 @@ func requireGolden(t *testing.T, path, text string) {
 // 17.1 has, and no member name twice: the grammar allows it, and a reader takes one of the two.
 func requireJSONLines(t *testing.T, text string) {
 	t.Helper()
-	known := []string{"result", "stopped", "exited", "error", "output", "coroutine", "disconnected", "notice"}
+	known := []string{"result", "stopped", "exited", "error", "output", "coroutine", "watchpoint", "disconnected", "notice"}
 	for line := range strings.Lines(text) {
 		var object map[string]any
 		err := json.Unmarshal([]byte(line), &object)

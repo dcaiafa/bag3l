@@ -97,6 +97,12 @@ type StatusBody struct {
 	// State is StateStopped. Ids are positive: zero is omitted.
 	ThreadID int `json:"threadId,omitempty"`
 
+	// DataChanges are the changes that a stop at data breakpoints is for, one for each
+	// breakpoint in hitBreakpointIds of the stopped event and in its order, when State
+	// is StateStopped and StopReason is "data breakpoint". At most the first 1,000 are
+	// given. It is how a client learns the old and new values, which DAP has no place for.
+	DataChanges []DataChange `json:"dataChanges,omitempty"`
+
 	// Program is the path of the program, as the debuggee was given it.
 	Program string `json:"program"`
 

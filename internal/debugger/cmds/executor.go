@@ -91,6 +91,8 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 		return e.breakpoints(ctx, cmd, confirmed)
 	case "catch":
 		return e.catch(ctx, cmd)
+	case "watch":
+		return e.watch(ctx, cmd)
 
 	// Stack and coroutines.
 	case "backtrace", "frame", "up", "down", "coroutines", "coroutine":
@@ -115,10 +117,6 @@ func (e *Executor) dispatch(ctx context.Context, cmd *cmdlang.Command, confirmed
 	// Client.
 	case "mode", "source", "layout", "focus", "help":
 		return e.ui(cmd)
-
-	// Waiting for data breakpoints (T6.2).
-	case "watch":
-		return nil, ErrNotAvailableYet
 
 	default:
 		return nil, fmt.Errorf("internal error: %q is not a command of the command table", cmd.Name)

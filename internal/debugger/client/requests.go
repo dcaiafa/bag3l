@@ -123,6 +123,50 @@ func (c *Conn) SetExceptionBreakpoints(ctx context.Context, filters []string) ([
 	return resp.Body.Breakpoints, nil
 }
 
+// DataBreakpointInfo asks whether a location can be watched (spec 9.5): the child of the
+// value that args.VariablesReference names, called args.Name, or, if there is no reference,
+// the lvalue that args.Name is, in the scope of the frame args.FrameId (0 leaves it out:
+// the scope is the program's own). The program has to be stopped. The answer has the
+// dataId to give SetDataBreakpoints, which is nil when the location cannot be watched, and
+// then the description says why; when it can, it says what the location is, and the access
+// types, which are only "write". The dataId of a variable of a frame is good for the stop it
+// was asked in.
+//
+// An lvalue that has an element or an entry in it is evaluated, and what it does is real:
+// it fails as Evaluate does (ErrEvalCompile, ErrEvalRuntime, ErrEvalTimeout and the others),
+// and a request about a reference that the program has run since is answered with an error
+// that says the reference is stale.
+func (c *Conn) DataBreakpointInfo(ctx context.Context, args dap.DataBreakpointInfoArguments) (dap.DataBreakpointInfoResponseBody, error) {
+	resp, err := callAs[*dap.DataBreakpointInfoResponse](ctx, c, &dap.DataBreakpointInfoRequest{
+		Request:   dapwire.RequestHeader("dataBreakpointInfo"),
+		Arguments: args,
+	})
+	if err != nil {
+		return dap.DataBreakpointInfoResponseBody{}, err
+	}
+	return resp.Body, nil
+}
+
+// SetDataBreakpoints makes breakpoints the data breakpoints, in place of the ones there
+// were (spec 9.5): each is a dataId that DataBreakpointInfo gave, and the access type
+// "write", which is also what none means. The result has an entry for each one asked, in
+// order: verified, or not, with the reason, and the id that the stopped event names. A
+// debuggee that does not know a dataId lists it not verified and does not set it. It works in
+// every state of the program.
+func (c *Conn) SetDataBreakpoints(ctx context.Context, breakpoints []dap.DataBreakpoint) ([]dap.Breakpoint, error) {
+	if breakpoints == nil {
+		breakpoints = []dap.DataBreakpoint{} // The array of the request is not optional.
+	}
+	resp, err := callAs[*dap.SetDataBreakpointsResponse](ctx, c, &dap.SetDataBreakpointsRequest{
+		Request:   dapwire.RequestHeader("setDataBreakpoints"),
+		Arguments: dap.SetDataBreakpointsArguments{Breakpoints: breakpoints},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body.Breakpoints, nil
+}
+
 // ExceptionInfo says what the error is that the program has stopped at, in the thread
 // that the stop is for (spec 13.3): the id of the filter that stopped it (ExceptionId),
 // the message, whether a try block of the program will catch it (BreakMode "always") or

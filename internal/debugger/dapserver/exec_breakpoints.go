@@ -282,11 +282,15 @@ func (g *execution) setInstructionBreakpoints(rc *RequestContext, req *dap.SetIn
 //
 // A call of the engine that a handler gave up when the session ended can still be
 // running (engineCall), and a breakpoint that it sets must not outlive this: the hook
-// waits for it first. A client that is lost does not detach: the breakpoints stay.
+// waits for it first. The data breakpoints are breakpoints of the engine's table, and go
+// with the rest; the table of their dataIds goes with them, since the locations it has
+// are of no use to a client that comes later. A client that is lost does not detach: the
+// breakpoints stay, and so does the table.
 func (g *execution) onDetach(*Session) {
 	g.inflight.Wait()
 	err := g.eng.ClearBreakpoints()
 	if err != nil {
 		g.srv.logf("dapserver: cannot remove the breakpoints for a client that detached: %v", err)
 	}
+	g.data.Clear()
 }

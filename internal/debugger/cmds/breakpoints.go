@@ -14,7 +14,9 @@ import (
 // This file is the commands of spec 15 "Breakpoints" that the session has the list
 // for: break, breakpoints, delete, enable, disable and clear. They work in every state
 // of the program, as spec 14 says, except that a location that is relative to the
-// selected frame needs a stop. catch is in catch.go, and watch is not here yet.
+// selected frame needs a stop. catch is in catch.go, and watch in watch.go: the entries that
+// it makes are in the list that these commands work on, and are Breakpoints of the kind
+// TargetData in what they answer.
 
 func (e *Executor) breakpoints(ctx context.Context, cmd *cmdlang.Command, confirmed bool) (Result, error) {
 	switch cmd.Name {
@@ -186,9 +188,12 @@ func (e *Executor) describe(ctx context.Context, b client.Breakpoint) Breakpoint
 		out.Target = Target{Kind: TargetFunction, Function: b.Function}
 	case client.InstructionBreakpoint:
 		out.Target = Target{Kind: TargetInstruction, Address: b.Address}
+	case client.DataBreakpoint:
+		out.Target = Target{Kind: TargetData, Expr: b.Expr}
+		out.Description = b.Description
 	}
-	if !b.Verified {
-		return out
+	if !b.Verified || b.Kind == client.DataBreakpoint {
+		return out // A watchpoint is bound to a location of the program, and not to the code.
 	}
 
 	out.Bound = Position{File: b.Bound.File, Line: b.Bound.Line, Column: b.Bound.Column, Address: b.Bound.Address}

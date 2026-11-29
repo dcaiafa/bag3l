@@ -1,0 +1,42 @@
+Entry, <init> () at prog.b3:1
+1	var total = 0
+Breakpoint 1 at prog.b3:11 (main)
+Breakpoint 1, main () at prog.b3:11
+11	  var xs = [3, 1, 2]
+Watchpoint 2: total (global of main)
+While a watchpoint is enabled, the program runs several times slower.
+Num  Enb  Hits  What
+1    y    1     prog.b3:11 (main)
+2    y    0     watch total (global of main)
+Error: script.cmds:10: watch: cannot watch 1 + 2: 1 + 2 is not a variable, an element of a list or an entry of a map
+Error: script.cmds:11: watch: cannot watch bump: bump is a function, which is not a variable
+Error: script.cmds:12: watch: compile error: 1:1: Symbol "nosuch" not found.
+Watchpoint 2, bump (n=1) at prog.b3:7
+7	  var seen = total
+Watchpoint 2: total changed from 0 to 2
+Num  Enb  Hits  What
+1    y    1     prog.b3:11 (main)
+2    y    1     watch total (global of main)
+Watchpoint 3: local (local of bump)
+#1  main () at prog.b3:12
+12	  bump(1)
+Watchpoint 4: xs[0] (element of a list)
+Num  Enb  Hits  What
+1    y    1     prog.b3:11 (main)
+2    y    1     watch total (global of main)
+3    y    0     watch local (local of bump)
+4    y    0     watch xs[0] (element of a list)
+Watchpoint 3 (local) was removed: the frame of the variable has exited
+Watchpoint 4, main () at prog.b3:14
+14	  bump(2)
+Watchpoint 4: xs[0] changed from 3 to 1
+Watchpoint 2, bump (n=2) at prog.b3:7
+7	  var seen = total
+Watchpoint 2: total changed from 2 to 5
+Deleted breakpoints 2 and 4
+Num  Enb  Hits  What
+1    y    1     prog.b3:11 (main)
+Watchpoint 5: total (global of main)
+While a watchpoint is enabled, the program runs several times slower.
+out|1 5
+Program exited with code 0

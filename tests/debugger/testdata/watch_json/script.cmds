@@ -1,0 +1,19 @@
+#! arg: --json
+#
+# The data breakpoints in JSON (spec 17.1): watch is answered with a watchpoint, an entry of
+# the breakpoint list whose target is of the kind data, and the first one that is active has a
+# notice that the program is slower; a location that cannot be watched is an error object. A
+# stop at a watchpoint is a stopped object with the changes, each the id of the watchpoint,
+# what it watches, and the value before and after (absent for a location that has none), and
+# the watchpoint that the debuggee removes by itself is a watchpoint object.
+break bump
+continue
+next
+watch local
+watch total
+watch ys[1]
+-watch 1 + 2
+breakpoints
+continue
+continue
+continue
