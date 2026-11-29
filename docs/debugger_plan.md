@@ -667,6 +667,26 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   executor its view again after the root clears it while the program
   runs; the stop at the start can be written twice if the app
   subscribes while a stop is being fetched.
+- **From T7.7b, for E5 and T8.** The TUI is the front end of
+  `bag3l debug` and `bag3l attach` when stdin and stdout are terminals
+  and none of `--no-tui`, `--exec` / `-x`, `--json` is given
+  (`tui.Selection.UseTUI`; `cmd/bag3l/tuisession.go` `runTUI`). New:
+  `client.Session.Reconnect`; the command `reconnect` (attach only,
+  `CommandSpec.AttachOnly`, `cmds.Config.Reconnect`, also wired in
+  line mode); key `R` (`ActRestart`) runs `restart` or `reconnect`
+  once the session has ended and is refused while the program is
+  alive; `tui.OutputSink` carries a launched debuggee's output to the
+  Output pane; only the bridge's own `NotificationMsg` re-arms
+  `listen`. Settled where the spec was silent, and written into spec
+  4, 14, 15, 16.3, 16.4, 17, 17.1: `q` asks one question per mode; a
+  SIGINT from outside is Ctrl-C; SIGTERM / SIGHUP exit 128+n with the
+  terminal restored; SIGQUIT restores it and is re-raised; `--init`
+  runs as `source FILE` after the first stop is fetched, and a failing
+  command does not end the TUI. Open: on quit in launch mode the last
+  frame flashes `EXITED 1  R restart`; after an exit Stack and
+  Variables say "exited" (the session clears the stop); the panic
+  path was checked by hand only; `source FILE` cannot take a path
+  with `;` or `#`. The pty tests are `cmd/bag3l/tui_linux_test.go`.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -2002,7 +2022,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** golden frame of the IL layout; step keys issue instruction
   granularity in IL mode and line granularity in source mode.
 
-### - [ ] T7.7 — Wiring, mouse, reconnect
+### - [x] T7.7 — Wiring, mouse, reconnect
 
 - **Deps:** T7.2–T7.6. **Parallel:** none.
 - **Spec:** 4 (`--no-tui`), 14 (launch extras, after exit), 16.3 (mouse),
