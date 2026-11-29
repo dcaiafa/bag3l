@@ -1,0 +1,57 @@
+Entry, main () at prog.b3:15
+15	  var seen = 0
+Breakpoint 1 at prog.b3:1 (squares)
+Breakpoint 2 at prog.b3:11 (empty)
+Breakpoint 1, squares (n=3) at prog.b3:1
+1	func squares(n) {
+#0  squares    prog.b3:1
+#1  main       prog.b3:16
+#2  <program>
+Step, main () at prog.b3:16
+16	  for v in squares(3) {
+Value returned is $ret[0] = iterator (not started)
+Step, squares (iterator) (n=3) at prog.b3:2
+2	  var total = 0
+#0  squares (iterator) prog.b3:2
+#1  next               (native)
+#2  main               prog.b3:16
+#3  <program>
+n = 3
+Step, squares (iterator) (n=3) at prog.b3:5
+5	    total = total + i
+n     = 3
+total = 0
+i     = 0
+No captures
+Step, main () at prog.b3:17
+17	    seen = seen + v
+Step, main () at prog.b3:18
+18	    print("v", v)
+out|v 0
+Step, main () at prog.b3:16
+16	  for v in squares(3) {
+Step, squares (iterator) (n=3) at prog.b3:4
+4	  for i in range(n) {
+Step, squares (iterator) (n=3) at prog.b3:6
+6	    yield i * i
+Step, main () at prog.b3:18
+18	    print("v", v)
+out|v 1
+Step, main () at prog.b3:16
+16	  for v in squares(3) {
+Step, main () at prog.b3:17
+17	    seen = seen + v
+Step, main () at prog.b3:18
+18	    print("v", v)
+out|v 4
+out|squares done 3
+Breakpoint 2, empty () at prog.b3:11
+11	func empty() {
+#0  empty      prog.b3:11
+#1  main       prog.b3:20
+#2  <program>
+Breakpoint 1, squares (n=2) at prog.b3:1
+1	func squares(n) {
+Num  Enb  Hits  What
+1    y    2     prog.b3:1 (squares)
+2    y    1     prog.b3:11 (empty)

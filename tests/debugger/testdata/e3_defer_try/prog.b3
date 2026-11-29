@@ -1,0 +1,22 @@
+func cleanup(x) {
+  print("cleanup", x)
+}
+
+func risky(x) {
+  defer cleanup(x)
+  if x > 1 {
+    throw "too big"
+  }
+  return x
+}
+
+func main() {
+  var r = 0
+  try {
+    r = risky(1)
+    r = risky(2)
+  } catch err {
+    r = -1
+  }
+  print(r)
+}

@@ -1,0 +1,26 @@
+# Spec 8 (a step belongs to one coroutine) and 12.1 on a program whose worker wakes up in 30 ms,
+# while main sleeps for 500 ms. The margin makes the order of these events the same every time.
+break 6
+# Step over co.start: the worker starts at once and runs until it blocks in sleep. The step
+# is main's, and does not stop in the worker.
+next
+next
+# Step over the sleep of main. The worker wakes up meanwhile and hits the breakpoint: the
+# step is cancelled, and that stop is the one reported (the output of the program is not
+# there yet: the worker has not printed).
+next
+coroutines
+# A step is asked for a coroutine that did not stop. Main is blocked in the native function
+# sleep: the starting depth counts the native frame, and the step ends after sleep has
+# returned, at the first statement start of the frame that called it. The worker, parked in
+# the stop, goes on first: it prints, and exits.
+coroutine 1
+next
+coroutines
+# After a restart, the breakpoint is set again before the program starts. Step over the last
+# statement of the worker: its frame was the last of the coroutine, so the step ends when the
+# coroutine exits, and the program goes on: it runs until the exit.
+restart
+continue
+next
+next

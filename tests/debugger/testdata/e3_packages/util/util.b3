@@ -1,0 +1,11 @@
+var prefix = "hello "
+var calls = 0
+
+func base() {
+  return 10
+}
+
+func hello(name) {
+  calls = calls + 1
+  return prefix + name
+}

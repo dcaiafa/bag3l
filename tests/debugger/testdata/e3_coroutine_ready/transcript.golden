@@ -1,0 +1,15 @@
+Entry, main () at prog.b3:10
+10	  co.start(worker)
+Breakpoint 1 at prog.b3:15 (main)
+Breakpoint 1, main () at prog.b3:15
+15	  var marker = 1
+* 1  main    running  main at prog.b3:15
+  2  worker  ready    worker at prog.b3:5
+Coroutine 2 (worker) is ready
+#1  worker () at prog.b3:5
+5	  sleep(time.MILLISECOND)
+#0  sleep      (native)
+#1  worker     prog.b3:5
+out|main resumed 1
+out|worker runs
+Program exited with code 0

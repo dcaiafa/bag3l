@@ -1,0 +1,53 @@
+Entry, main () at prog.b3:11
+11	  co.start(func() { napper("a") })
+Breakpoint 1 at prog.b3:5 (napper)
+Breakpoint 1, napper (name="a") at prog.b3:5
+5	  var shout = name + "!"
+  1  main      ready    main at prog.b3:11
+* 2  <lambda>  running  napper at prog.b3:5
+Coroutine 1 (main)
+#0  co.start   (native)
+#1  main       prog.b3:11
+#2  <program>
+
+Coroutine 2 (<lambda>)
+#0  napper     prog.b3:5
+#1  <lambda>   prog.b3:11
+Breakpoint 1, napper (name="b") at prog.b3:5
+5	  var shout = name + "!"
+  1  main      ready             main at prog.b3:12
+  2  <lambda>  blocked in sleep  napper at prog.b3:6
+* 3  <lambda>  running           napper at prog.b3:5
+Coroutine 2 (<lambda>) is blocked in sleep
+#1  napper (name="a") at prog.b3:6
+6	  sleep(3600 * time.SECOND)
+#1  napper (name="a") at prog.b3:6
+6	  sleep(3600 * time.SECOND)
+name  = "a"
+shout = "a!"
+#0  sleep (arg0=duration(1h0m0s))
+arg0 = duration(1h0m0s)
+Error: script.cmds:23: locals: the selected frame (sleep) is a native function: it has only arguments (args)
+Deleted breakpoint 1
+Breakpoint 2 at prog.b3:14 (main)
+Coroutine 1 (main) is ready
+#1  main () at prog.b3:12
+12	  co.start(func() { napper("b") })
+Breakpoint 2, main () at prog.b3:14
+14	  print("main", marker)
+* 1  main      running           main at prog.b3:14
+  2  <lambda>  blocked in sleep  napper at prog.b3:6
+  3  <lambda>  blocked in sleep  napper at prog.b3:6
+Coroutine 1 (main)
+#0  main       prog.b3:14
+#1  <program>
+
+Coroutine 2 (<lambda>)
+#0  sleep      (native)
+#1  napper     prog.b3:6
+#2  <lambda>   prog.b3:11
+
+Coroutine 3 (<lambda>)
+#0  sleep      (native)
+#1  napper     prog.b3:6
+#2  <lambda>   prog.b3:12

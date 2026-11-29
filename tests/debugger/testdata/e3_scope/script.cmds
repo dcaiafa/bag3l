@@ -1,0 +1,42 @@
+# Spec 8 (Entry) and 10.1, 10.2 (Locals), on a program with package-level variables.
+#
+# Entry: the first statement executed by the program is the first initializer of the main
+# package, in the frame that spec 10.2 names <init>. Until it runs, a global has no value.
+bt
+globals
+step
+globals
+# The step from the last initializer is the first statement of main.
+step
+bt
+globals
+# Locals: parameters in declaration order, then the named locals whose scope contains the ip,
+# and the arguments beyond the parameters as args[N]. A local whose initialization has not
+# run is not shown, and a name is shown once: an inner local hides the parameter of the same
+# name (the line of the stop then does not have it among the arguments), and is gone with its
+# block.
+break scope
+continue
+locals
+nexts
+locals
+nexts
+nexts
+locals
+nexts
+locals
+nexts
+locals
+nexts
+locals
+nexts
+locals
+args
+# An inner local hides an outer local of the same name as well: the stack has both slots, and
+# the variables only the inner one, until the block ends.
+break prog.b3:20
+continue
+locals
+stack
+nexts 2
+locals

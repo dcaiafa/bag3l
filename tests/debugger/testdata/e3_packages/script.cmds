@@ -1,0 +1,42 @@
+# Spec 8 (Entry), 9.1 (file matching), 9.2 (names of functions) and 10.1 (Globals), on a program
+# of two packages, each with package-level variables.
+#
+# Entry: the first statement executed by the program, which is the initializer of the
+# package that main imports: it runs before the initializer of main, which it is called from
+# (the frame under it, with no position: the call is the compiler's own). The initializers run
+# as ordinary code: they can be stepped, and a function they call is stepped into.
+bt
+globals
+step
+step
+bt
+step
+step
+# The frame names: <init> is the initializer of the main package, and <init main/util> that of
+# the package util, which has its full name. The step out of base lands in the initializer.
+globals
+finish
+# The first statement of main.
+step
+# A function of another package by its name with the package, which is a suffix of its full
+# name: both spellings bind the same site, and a source breakpoint of a file that is given by
+# the last part of its path binds to the same one too, as an exact name does.
+break util.hello
+break main/util.hello
+break util.b3:9
+break prog.b3:11
+# Names that cannot be bound are still breakpoints, with the reason: hello is not in the
+# main package, and up is the name that a file gave to str, not a package.
+break hello
+break up.to_upper
+breakpoints
+continue
+bt
+# Globals are those of the package of the selected frame: total for main, and the ones of
+# util where hello is, and main's again when the caller is selected.
+globals
+continue
+globals
+bt
+up
+globals

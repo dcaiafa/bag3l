@@ -1,0 +1,35 @@
+func gen() {
+  yield 1
+  yield 2
+}
+
+func add(a, b) {
+  return a + b
+}
+
+func main() {
+  var n = 42
+  var f = 1.5
+  var s = "tab\there\x01"
+  var long = str.repeat("0123456789", 30)
+  var xs = [1, "two", [3, 4], {a: 5}, nil, true, 7]
+  var m = {name: "bob", [7]: "seven", ["k k"]: [1, 2], b: 2, c: 3, d: 4}
+  var self = [1]
+  list.append(self, self)
+  var fn = add
+  var lam = func(x) { return x + n }
+  var it = gen()
+  var started = next(it)
+  var fresh = gen()
+  var re = regex("a+b")
+  var e
+  try {
+    throw [1, 2]
+  } catch err {
+    e = err
+  }
+  var dur = 1500 * time.MILLISECOND
+  var b = buf.new("hi")
+  var nothing = nil
+  print(n)
+}

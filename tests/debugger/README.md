@@ -59,3 +59,27 @@ command failed.
   `util/util.b3`.
 - `print` is not implemented yet: the case of the example of spec 17 uses `args`
   where the spec has `print path`, and goes back to `print` when it works.
+
+## Cases that depend on time
+
+The cases whose names start with `e3_` (the conformance evaluation of execution
+control and inspection, `docs/debugger_notes/E3.md`) keep their order of events the
+same on a loaded machine in one of three ways:
+
+- a margin of a factor of ten or more between sleeps: `e3_coroutine_step` has a worker
+  that wakes up in 30 ms and a main that sleeps for 500 ms;
+- sleeps of an hour, which a script never waits for: the program is ended by the end of the
+  script (`e3_coroutines`), and the script has no command that waits for its exit;
+- a coroutine that is made ready, and not blocked, by a main that is busy for longer than
+  the coroutine's sleep (`e3_coroutine_ready`).
+
+A new case that sleeps should do the same.
+
+## What a case cannot do
+
+- Run `-c` code: a case needs a `.b3` file.
+- Wait between two commands, or interrupt one: `pause`, an idle stop, a coroutine that
+  becomes ready during a stop, and a breakpoint set while the program runs are not
+  testable here (E3.md has them as probes).
+- Name the directory of the case in the script, so a breakpoint on an absolute path
+  (spec 9.1) is not testable.

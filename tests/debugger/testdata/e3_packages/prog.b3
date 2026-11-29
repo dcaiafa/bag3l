@@ -1,0 +1,17 @@
+import "//util"
+import up "str"
+
+var total = compute()
+
+func compute() {
+  return util.base() + 1
+}
+
+func shout(s) {
+  return up.to_upper(util.hello(s))
+}
+
+func main() {
+  var msg = shout("x")
+  print(msg, total)
+}

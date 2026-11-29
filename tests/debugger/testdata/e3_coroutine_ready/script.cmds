@@ -1,0 +1,14 @@
+# Spec 12.1 and 8 (all-stop). The worker sleeps for a millisecond, and main, which goes on
+# after it started the worker, loops for much longer: when main reaches its breakpoint the
+# sleep is over, and the worker waits to be dispatched, which main's loop did not allow. It is
+# ready, not blocked, and has no native function it is blocked in; its top location is where it
+# called sleep from.
+break 15
+continue
+coroutines
+# The stop holds every coroutine: the worker prints nothing while the program is stopped.
+# Selecting it changes the stack that is shown, and not which coroutine runs next: main, which
+# stopped, goes on first, and the worker runs when main has ended.
+coroutine 2
+bt
+continue

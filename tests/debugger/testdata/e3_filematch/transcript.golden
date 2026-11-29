@@ -1,0 +1,21 @@
+Entry, main () at main.b3:6
+6	  print(a.name(), b.name(), p.name())
+a/lib.b3   sha256:6af5ee7dd8f3
+b/lib.b3   sha256:2f24189e1608
+p/main.b3  sha256:1f3622b2b90b
+main.b3    sha256:13ff12ecee76
+Breakpoint 1 at main.b3:6 (main)
+Breakpoint 2 at p/main.b3:2 (name)
+Breakpoint 3 at main.b3:6 (main)
+Breakpoint 4 at a/lib.b3:2 (name)
+Breakpoint 5 at b/lib.b3:2 (name)
+Breakpoint 6 (lib.b3:2) is not bound: file name "lib.b3" is ambiguous: it matches a/lib.b3, b/lib.b3
+Breakpoint 7 (ib.b3:2) is not bound: file "ib.b3" is not part of the program
+Num  Enb  Hits  What
+1    y    0     main.b3:6 (main)
+2    y    0     p/main.b3:2 (name)
+3    y    0     main.b3:6 (main)
+4    y    0     a/lib.b3:2 (name)
+5    y    0     b/lib.b3:2 (name)
+6    y    0     lib.b3:2 (not bound file name "lib.b3" is ambiguous: it matches a/lib.b3, b/lib.b3)
+7    y    0     ib.b3:2 (not bound file "ib.b3" is not part of the program)
