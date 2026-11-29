@@ -1712,7 +1712,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** layout golden frames at 120×40, 80×24 and 70×18; focus
   movement; chord and count parsing; state transitions; status bar text for
   each run state.
-- **Split (seventh session)** into two tasks that run one after the
+- **Split (seventh session)** into three tasks that run one after the
   other, following the build order of S6.md section 10.2:
   - **T7.1a — Foundations** (steps 1, 2, 3 and 6): the module change
     (current releases, see the T7.1 note under "Notes for the remaining
@@ -1722,15 +1722,23 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
     `theme.go` (`Paint`, `NO_COLOR`), `sanitize.go`. Tests: chord and
     count parsing; `Validate` on the default map; the tiling property
     test; sanitizing.
-  - **T7.1b — Application** (steps 4, 5, 7 and 8; Deps: T7.1a):
-    `pane.go`, `env.go` (the pane interface, messages, the epoch,
-    `Env.Async`, `Outstanding()`), `app.go` (root model, focus, zoom,
-    tabs, Normal / Command, status bar, help overlay, mouse routing),
-    the bridge from `client.Session`, `tuitest/` with the fake session
-    and the `teatest` helper, placeholder panes. Tests: the golden
-    frames at the three sizes; focus movement; state transitions;
-    status bar text for each run state; stale-response dropping; the
-    key-decoding table through a real `tea.Program`.
+  - **T7.1b — Application** (steps 4, 5, 8 and the fake session of
+    step 7; Deps: T7.1a): `pane.go`, `env.go` (the pane interface,
+    messages, the epoch, `Env.Async`, `Outstanding()`), the bridge from
+    `client.Session` (behind an interface that a fake can implement),
+    `app.go` (root model, dispatch, focus, zoom, tabs, Normal / Command
+    and the one-shot prompts, status bar), `tuitest/` with the fake
+    session and the synchronous harness, placeholder panes. Tests: the
+    golden frames at the three sizes; focus movement; state
+    transitions; status bar text for each run state; stale-response
+    dropping.
+  - **T7.1c — Help, mouse, teatest** (Deps: T7.1b): the help overlay
+    generated from the key map (with the key-label formatter), mouse
+    routing (S6.md 4.11), the `teatest` helper with the barrier of
+    S6.md 8.4 and the program entry point it needs. Tests: help golden
+    frame; click to focus, tab click, wheel without focus; the
+    key-decoding table through a real `tea.Program`; one end-to-end
+    `teatest` run.
 
 ### - [ ] T7.2 — Source pane
 
