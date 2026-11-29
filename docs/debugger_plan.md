@@ -1431,6 +1431,26 @@ event channel/callback. All engine tests compile snippets with
 
 `T6.1`, `T6.3`, `T6.4` may run in parallel; `T6.2` runs after `T6.1`.
 
+Split for size (sixth session). Each part goes through the whole per-task
+loop:
+
+- [ ] **T6.1a** — the engine half of T6.1 (`internal/debugger` only): the
+  three filters, the stop at the raise site, `$error`, what the engine
+  exposes for `exceptionInfo`. Tests: the engine-level ones of T6.1.
+  Parallel: T6.3, T6.4.
+- [ ] **T6.1b** — the rest of T6.1, after T6.1a: `setExceptionBreakpoints`
+  and `exceptionInfo`, `stopped` reason `exception`, the client's requests
+  and session state, the `catch` command with its text and JSON rendering,
+  the built-in client's defaults. Tests: handler tests, and an end-to-end
+  transcript case under `tests/debugger`.
+- [ ] **T6.2a** — the engine half of T6.2, after T6.1b: targets, change
+  detection, lifetimes and auto-removal, the stop report. Tests: all of
+  T6.2's.
+- [ ] **T6.2b** — the rest of T6.2, after T6.2a: `dataBreakpointInfo`,
+  `setDataBreakpoints`, the `breakpoint` event, the client's list, the
+  `watch` command, the notice that execution is slowed. Tests: handler
+  tests, and an end-to-end transcript case.
+
 ### - [ ] T6.1 — Error breakpoints
 
 - **Deps:** T1.6, T5.4. **Parallel:** T6.3, T6.4.
