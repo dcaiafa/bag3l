@@ -144,7 +144,11 @@ func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, sto
 		tcfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
 	}
 	_, err = runTUI(ctx, tcfg)
-	if err != nil || ctx.Err() != nil {
+	var notStarted *startError
+	switch {
+	case errors.As(err, &notStarted):
+		return attachFailed(err) // As in line mode: the session could not be started.
+	case err != nil || ctx.Err() != nil:
 		return endedWith(ctx, 1, err)
 	}
 	return 0

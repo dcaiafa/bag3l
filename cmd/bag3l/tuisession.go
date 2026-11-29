@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -77,6 +76,15 @@ type tuiConfig struct {
 // once unless the debuggee could not be asked what it shows.
 const settleWait = 5 * time.Second
 
+// startError is the error of runTUI when the program could not be started, which is before the screen is
+// taken: for the status of attach, the session could not be started.
+type startError struct {
+	err error
+}
+
+func (e *startError) Error() string { return "starting the program: " + e.err.Error() }
+func (e *startError) Unwrap() error { return e.err }
+
 // ctrlC is the key that pauses the program, which the terminal does not send as a signal while the TUI has it
 // in raw mode, and which a SIGINT from outside is taken for.
 var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
@@ -107,7 +115,7 @@ func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
 	defer app.Close()
 	err = cfg.Session.Start(ctx)
 	if err != nil {
-		return cmds.Quit{}, fmt.Errorf("starting the program: %w", err)
+		return cmds.Quit{}, &startError{err}
 	}
 
 	// The theme of the app has no colors with NO_COLOR (tui.NoColor: any text that is not empty, as
