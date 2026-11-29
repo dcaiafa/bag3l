@@ -3,6 +3,7 @@ package debugger
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
@@ -21,7 +22,8 @@ import (
 //	                                       is not a keyword, parent["a b"]
 //	                                       otherwise, the string quoted as a
 //	                                       literal
-//	a map entry, an int or bool key        parent[5], parent[-5], parent[true]
+//	a map entry, an int, float, bool or    parent[5], parent[-5], parent[1.5],
+//	nil key                                parent[true], parent[nil]
 //	an error's thrown value                parent.error
 //	anything else                          "": an extra argument (the function
 //	                                       args() reads the arguments of the
@@ -31,8 +33,8 @@ import (
 //	                                       temporaries, an IL slot, a register, a
 //	                                       capture of a closure value, the frames of
 //	                                       an error's stack, a map entry with a key
-//	                                       that has no literal (a float, nil, a
-//	                                       list...)
+//	                                       that has no literal (a list, NaN, an
+//	                                       infinity...)
 //
 // A name is only built on a parent that has one: a child of something with no
 // evaluate name has none.
@@ -114,6 +116,32 @@ func evalKey(parent string, key vm.Value) string {
 		return parent + "[" + strconv.FormatInt(n, 10) + "]"
 	case vm.Bool:
 		return parent + "[" + strconv.FormatBool(k.Bool()) + "]"
+	case vm.Float:
+		lit, ok := floatLiteral(k.Float64())
+		if !ok {
+			return ""
+		}
+		return parent + "[" + lit + "]"
+	case nil:
+		return parent + "[nil]"
 	}
 	return ""
+}
+
+// floatLiteral returns the literal of a float: digits, a point and digits, which is the
+// only form that the language has (no exponent, and a whole number needs its ".0" to
+// be a float and not an int), with a minus sign for a negative one, as for an int. ok is
+// false for NaN and the infinities, which no literal makes.
+func floatLiteral(f float64) (lit string, ok bool) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", false
+	}
+	lit = strconv.FormatFloat(math.Abs(f), 'f', -1, 64)
+	if !strings.Contains(lit, ".") {
+		lit += ".0"
+	}
+	if math.Signbit(f) {
+		lit = "-" + lit
+	}
+	return lit, true
 }

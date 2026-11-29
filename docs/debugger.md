@@ -872,7 +872,8 @@ Details fixed by the implementation (`internal/debugger/values*.go`,
 - Each name appears once in Locals, innermost first: a local hides a
   parameter of the same name, and an inner local hides an outer one. A
   hidden variable has no `evaluateName`, and neither do extra arguments,
-  IL slots, registers, or map entries whose key has no literal form.
+  IL slots, registers, or map entries whose key has no literal form (a list,
+  NaN, an infinity: `nil` and the floats, ints, bools and strings have one).
 - Frame names: `<lambda>` for a function literal, `<init>` for a package
   initializer, `<program>` for the program's entry function, the exported
   name for a native function (`str.fields`, `print`).
