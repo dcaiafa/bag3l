@@ -621,6 +621,18 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   Variables pane leaves the IL Stack scope out (it is T7.5b's pane).
   Both the Variables pane (on `W`) and the Console can say the
   watchpoint slowdown notice: T7.7 keeps one.
+- **From T7.3b, for T7.7 and E5.** The Output pane is `pane_output.go`
+  and `output_log.go`: a ring of 10,000 rows, a line that has not ended
+  drawn live below the last row while the pane follows the tail,
+  stderr marked with `!` in the gutter, `i` sends `stdin TEXT` through
+  `Env.Exec`. `Scroller.DropHead(k)` drops rows at the head and keeps
+  the reader's view (the Console can use it in place of its own
+  re-seating). For T7.7: deliver the launcher's pipe text to the App as
+  `tui.NotificationMsg` holding `client.Output{Category: "stdout"}` or
+  `"stderr"`; the pane needs nothing else. Open: neither `Env` nor the
+  executor says whether the debugger launched the program, so `i` in
+  attach mode fails only after the line is typed; the live row ignores
+  the sideways scroll and the search.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1901,7 +1913,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** golden frames for markers; navigation keys on a 5,000-line
   file; toggling a breakpoint issues the right session call; search wraps.
 
-### - [ ] T7.3 — Console and Output panes
+### - [x] T7.3 — Console and Output panes
 
 - **Deps:** T7.1. **Parallel:** T7.2, T7.4–T7.6.
 - **Spec:** 16.2 (Output / Console), 15.
