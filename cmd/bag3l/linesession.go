@@ -109,6 +109,10 @@ type lineSessionConfig struct {
 	// did not launch the debuggee.
 	Launch cmds.Launch
 
+	// Reconnect is what the executor runs reconnect with: nil if the debugger launched the
+	// debuggee.
+	Reconnect func(ctx context.Context) error
+
 	// JSON makes the front end write JSON objects (--json).
 	JSON bool
 
@@ -121,7 +125,7 @@ type lineSessionConfig struct {
 // from the standard input, and writes to the standard output; Ctrl-C is for the debugger
 // from here on, and pauses the program (spec 14).
 func newLineSession(cfg lineSessionConfig) (*lineSession, error) {
-	ex, err := cmds.New(cmds.Config{Session: cfg.Session, Launch: cfg.Launch})
+	ex, err := cmds.New(cmds.Config{Session: cfg.Session, Launch: cfg.Launch, Reconnect: cfg.Reconnect})
 	if err != nil {
 		return nil, err
 	}

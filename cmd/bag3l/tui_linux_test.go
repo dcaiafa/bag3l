@@ -3,14 +3,11 @@
 package main_test
 
 import (
-	"io"
-	"net"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -174,7 +171,8 @@ func sgrCounts(text string) (colors, attributes int) {
 	for _, m := range sgrSequence.FindAllStringSubmatch(text, -1) {
 		params := strings.Split(m[1], ";")
 		for i := 0; i < len(params); i++ {
-			switch p := params[i]; p {
+			p := params[i]
+			switch p {
 			case "38", "48", "58":
 				colors++
 				if i+1 < len(params) && params[i+1] == "5" {
@@ -306,54 +304,6 @@ func TestDebugTUIRestartsTheProgramThatExited(t *testing.T) {
 	require.Equal(t, 0, p.wait())
 	require.Equal(t, before, p.mode(), "the terminal is as it was")
 	requireNoLeftovers(t, dir)
-}
-
-// cuttable is a proxy to an address that can cut the connections that it carries, as a network that fails
-// does, and goes on accepting new ones.
-type cuttable struct {
-	ln net.Listener
-
-	mu    sync.Mutex
-	conns []net.Conn
-}
-
-func newCuttable(t *testing.T, target string) *cuttable {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	c := &cuttable{ln: ln}
-	t.Cleanup(func() { _ = ln.Close(); c.cut() })
-	go func() {
-		for {
-			down, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			up, err := net.Dial("tcp", target)
-			if err != nil {
-				_ = down.Close()
-				continue
-			}
-			c.mu.Lock()
-			c.conns = append(c.conns, down, up)
-			c.mu.Unlock()
-			go func() { _, _ = io.Copy(up, down); _ = up.Close() }()
-			go func() { _, _ = io.Copy(down, up); _ = down.Close() }()
-		}
-	}()
-	return c
-}
-
-func (c *cuttable) addr() string { return c.ln.Addr().String() }
-
-// cut closes the connections that the proxy carries.
-func (c *cuttable) cut() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, nc := range c.conns {
-		_ = nc.Close()
-	}
-	c.conns = nil
 }
 
 // bag3l attach runs the TUI at a terminal too. The connection that is lost is on the status bar, with the key that

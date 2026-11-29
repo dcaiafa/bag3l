@@ -89,7 +89,7 @@ func runAttach(args []string) int {
 	if lineFlags.useTUI() {
 		return attachTUI(ctx, sess, connCfg, stopComing, scripts)
 	}
-	ls, err := newLineSession(lineSessionConfig{Session: sess, JSON: lineFlags.JSON()})
+	ls, err := newLineSession(lineSessionConfig{Session: sess, Reconnect: reconnector(sess, connCfg), JSON: lineFlags.JSON()})
 	if err != nil {
 		return attachFailed(err)
 	}
@@ -135,13 +135,7 @@ func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, sto
 	defer cancel(nil)
 	defer cancelOnTermination(cancel)()
 
-	ex, err := cmds.New(cmds.Config{Session: sess, Reconnect: func(ctx context.Context) error {
-		err := sess.Reconnect(ctx, cfg)
-		if err != nil {
-			return attachError(cfg.Addr, err)
-		}
-		return nil
-	}})
+	ex, err := cmds.New(cmds.Config{Session: sess, Reconnect: reconnector(sess, cfg)})
 	if err != nil {
 		return attachFailed(err)
 	}
@@ -154,6 +148,18 @@ func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, sto
 		return endedWith(ctx, 1, err)
 	}
 	return 0
+}
+
+// reconnector returns what the reconnect command does in attach mode: it connects again with the
+// configuration of the first connection, and attaches the session to the debuggee, which kept its state.
+func reconnector(sess *client.Session, cfg client.Config) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		err := sess.Reconnect(ctx, cfg)
+		if err != nil {
+			return attachError(cfg.Addr, err)
+		}
+		return nil
+	}
 }
 
 // attachError makes the error of Connect say what the user can do about it: the others
