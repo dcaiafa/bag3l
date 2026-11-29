@@ -94,8 +94,8 @@ type look struct {
 	bold, faint, italic, reverse, underline bool
 }
 
-// paint compiles l, with its color if colors is set.
-func (l look) paint(colors bool) Paint {
+// Compile makes the Paint of l, with its color if colors is set.
+func (l look) Compile(colors bool) Paint {
 	st := lipgloss.NewStyle().
 		Bold(l.bold).
 		Faint(l.faint).
@@ -112,7 +112,7 @@ func (l look) paint(colors bool) Paint {
 // color if it is not.
 func NewTheme(colors bool) *Theme {
 	p := func(l look) Paint {
-		return l.paint(colors)
+		return l.Compile(colors)
 	}
 	return &Theme{
 		Border:      p(look{faint: true}),

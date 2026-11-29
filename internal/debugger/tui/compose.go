@@ -166,7 +166,7 @@ type segment struct {
 // focus (an attribute, so that NO_COLOR does not take it away), and never over a corner or a
 // junction; the lines of the content are written between the borders.
 //
-// th is the theme; nil is DefaultTheme.
+// th is the theme, which the root model makes once: nil makes a DefaultTheme for the call.
 func Compose(w, h int, regions []Region, th *Theme) string {
 	if w <= 0 || h <= 0 {
 		return ""
@@ -311,7 +311,7 @@ func fitLine(line string, w int) string {
 
 // TooSmallFrame returns the frame of a terminal smaller than MinWidth by MinHeight (spec 16.1):
 // h lines of w cells, with "too small: need 30x8" in the middle of the screen, cut if the line
-// is shorter than the message. th is the theme; nil is DefaultTheme.
+// is shorter than the message. th is the theme, as for Compose.
 func TooSmallFrame(w, h int, th *Theme) string {
 	if w <= 0 || h <= 0 {
 		return ""

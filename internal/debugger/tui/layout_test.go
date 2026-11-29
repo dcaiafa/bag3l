@@ -73,7 +73,7 @@ func TestPanesTileTheScreen(t *testing.T) {
 					}
 				}
 				if w%9 != 0 || h%7 != 0 {
-					continue
+					continue // The zoomed screens are checked at some of the sizes, to keep the test short.
 				}
 				for i, slot := range scr.Slots() {
 					if !slot.Focusable() {
@@ -113,7 +113,7 @@ func TestPaneNumbers(t *testing.T) {
 			scr, err := tui.Arrange(tt.layout, 120, 40)
 			require.NoError(t, err)
 			require.Equal(t, tt.panes, scr.Panes())
-			require.Equal(t, scr.Number(tui.PaneConsole), len(tt.panes)-1)
+			require.Equal(t, len(tt.panes)-1, scr.Number(tui.PaneConsole))
 			p, ok := scr.PaneByNumber(2)
 			require.True(t, ok)
 			require.Equal(t, tt.panes[1], p)

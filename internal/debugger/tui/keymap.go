@@ -147,8 +147,8 @@ func (b Binding) ActiveIn(pane PaneID) bool {
 	return b.Group != GroupPane || slices.Contains(b.Panes, pane)
 }
 
-// clone returns a copy of b that shares no slice with it.
-func (b Binding) clone() Binding {
+// Clone returns a copy of b that shares no slice with it, which is what to change when remapping.
+func (b Binding) Clone() Binding {
 	b.Panes = slices.Clone(b.Panes)
 	b.Keys = slices.Clone(b.Keys)
 	return b
@@ -207,7 +207,7 @@ func NewKeyMap(bindings []Binding) (*KeyMap, error) {
 		if err != nil {
 			return nil, fmt.Errorf("key binding %d (%s): %w", i+1, b.Action, err)
 		}
-		km.bindings[i] = b.clone()
+		km.bindings[i] = b.Clone()
 		for _, key := range b.Keys {
 			seq := strings.Fields(key)
 			km.entries = append(km.entries, entry{Binding: i, Seq: seq, Key: strings.Join(seq, " ")})
@@ -309,7 +309,7 @@ func checkKeyName(name string) error {
 func (km *KeyMap) Bindings() []Binding {
 	out := make([]Binding, len(km.bindings))
 	for i, b := range km.bindings {
-		out[i] = b.clone()
+		out[i] = b.Clone()
 	}
 	return out
 }
@@ -428,7 +428,7 @@ func (km *KeyMap) Validate() []Conflict {
 		ab := km.bindings[a.Binding]
 		first := a.Seq[0]
 		if len(first) == 1 && '1' <= first[0] && first[0] <= '9' {
-			out = append(out, Conflict{Kind: ConflictCount, A: ab.clone(), Keys: a.Key})
+			out = append(out, Conflict{Kind: ConflictCount, A: ab.Clone(), Keys: a.Key})
 		}
 		for _, b := range km.entries[i+1:] {
 			bb := km.bindings[b.Binding]
@@ -438,12 +438,12 @@ func (km *KeyMap) Validate() []Conflict {
 			switch {
 			case a.Key == b.Key:
 				if (ab.Action != bb.Action || ab.Arg != bb.Arg) && !ab.MayDecline {
-					out = append(out, Conflict{Kind: ConflictShadow, A: ab.clone(), Keys: a.Key, B: bb.clone(), OtherKeys: b.Key})
+					out = append(out, Conflict{Kind: ConflictShadow, A: ab.Clone(), Keys: a.Key, B: bb.Clone(), OtherKeys: b.Key})
 				}
 			case len(a.Seq) < len(b.Seq) && slices.Equal(a.Seq, b.Seq[:len(a.Seq)]):
-				out = append(out, Conflict{Kind: ConflictPrefix, A: ab.clone(), Keys: a.Key, B: bb.clone(), OtherKeys: b.Key})
+				out = append(out, Conflict{Kind: ConflictPrefix, A: ab.Clone(), Keys: a.Key, B: bb.Clone(), OtherKeys: b.Key})
 			case len(b.Seq) < len(a.Seq) && slices.Equal(b.Seq, a.Seq[:len(b.Seq)]):
-				out = append(out, Conflict{Kind: ConflictPrefix, A: bb.clone(), Keys: b.Key, B: ab.clone(), OtherKeys: a.Key})
+				out = append(out, Conflict{Kind: ConflictPrefix, A: bb.Clone(), Keys: b.Key, B: ab.Clone(), OtherKeys: a.Key})
 			}
 		}
 	}
