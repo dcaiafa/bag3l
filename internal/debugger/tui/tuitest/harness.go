@@ -276,7 +276,8 @@ func (h *Harness) runSequence(cmds []tea.Cmd) []tea.Cmd {
 		if !ok {
 			h.TB.Fatalf("a command of a tea.Sequence waits at a gate: the harness does not hold the rest of a sequence")
 		}
-		if batch, isBatch := msg.(tea.BatchMsg); isBatch {
+		batch, isBatch := msg.(tea.BatchMsg)
+		if isBatch {
 			follow = append(follow, h.runSequence(batch)...)
 			continue
 		}

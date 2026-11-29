@@ -373,9 +373,8 @@ func TestPromptCallbacks(t *testing.T) {
 	require.Equal(t, []string{"second cancel", "first submit x"}, events)
 }
 
-// 9. The Console pane takes Up, Down, Ctrl-r and Tab of the console line, in the Command state, if it
-// implements LineHandler: it is given the line, and answers with the line that it wants, at once or
-// from a command; and none of them is offered in any other state.
+// lineConsole is a Console pane that takes the keys of the console line: it keeps what it was asked,
+// and answers as the test says.
 type lineConsole struct {
 	*recorder
 	got  []tui.Action
@@ -389,6 +388,9 @@ func (c *lineConsole) HandleLine(a tui.Action, line tui.LineState) (*tui.LineEdi
 	return c.do(a, line)
 }
 
+// 9. The Console pane takes Up, Down, Ctrl-r and Tab of the console line, in the Command state, if it
+// implements LineHandler: it is given the line, and answers with the line that it wants, at once or
+// from a command; and none of them is offered in any other state.
 func TestConsoleLineHooks(t *testing.T) {
 	console := &lineConsole{recorder: &recorder{id: tui.PaneConsole}}
 	makeConsole := func(env *tui.Env) tui.Pane { console.env = env; return console }

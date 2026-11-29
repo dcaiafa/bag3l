@@ -11,9 +11,9 @@ import (
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
 // to ask, the theme to draw with, the requests that cost time (Async, Call), and the requests to
-// the rest of the screen (Prompt, Flash, Echo, Exec, Goto, Focus), each of which is a command for
-// the pane to return. All of it is for the goroutine of the program, which is the one that runs
-// Update, Handle and View: the commands that Env returns are what runs elsewhere.
+// the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, Goto, Focus, EditLine), each of
+// which is a command for the pane to return. All of it is for the goroutine of the program, which is
+// the one that runs Update, Handle and View: the commands that Env returns are what runs elsewhere.
 type Env struct {
 	session  Session
 	executor Executor
@@ -60,9 +60,10 @@ func (e *Env) Epoch() uint64 { return e.epoch }
 // Outstanding returns the number of requests made with Async and Call whose answers the root has
 // not handled yet: in flight, or waiting for the program to take them. Zero means that the
 // interface is quiescent, which is what a test waits for. A request is counted when Async or Call
-// makes it, and not when its command runs, which is what lets a test see one that is on its way:
-// so return every command that they make (one that is made and not returned is never answered, and
-// the test that waits for it fails). It is safe to call from any goroutine.
+// makes it, and not when its command runs, so that a test sees one whose command has not started
+// yet (Bubble Tea starts it after Update returns): return every command that they make, since one
+// that is made and not returned is never answered, and the test that waits for it fails. It is
+// safe to call from any goroutine.
 func (e *Env) Outstanding() int64 { return e.outstanding.Load() }
 
 // StaleDropped returns how many answers the root has dropped because the state that they were about
