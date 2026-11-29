@@ -5,9 +5,12 @@ package tui
 //
 // The real pane receives:
 //   - Handle: the navigation (nav.*), tree.toggle and value.edit.
-//   - Update: client.StateChanged, client.Stopped and client.SelectionChanged (the operand stack
-//     of the selected frame is the "stack" scope: Session.Query, asked for with Env.Async),
-//     ResyncMsg, and the ResponseMsg of its requests. It is on the screen in the il layout.
+//   - Update: client.Stopped (the trigger to read a stop: the operand stack of the selected frame is
+//     the "stack" scope: Session.Query, asked for with Env.Async), client.SelectionChanged (another
+//     frame or coroutine: the epoch moved, ask again), client.StateChanged (the program ran),
+//     ResyncMsg, AreaMsg (it is on the screen only in the il layout, and asks only while it is
+//     visible and when it becomes visible, so that a stop in source mode costs it nothing), and the
+//     ResponseMsg of its requests.
 //   - SetSize with the size of the content area of its slot.
 type ILStackPane struct{ placeholder }
 
