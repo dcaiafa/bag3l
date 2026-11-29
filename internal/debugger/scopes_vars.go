@@ -80,6 +80,12 @@ type varDesc struct {
 	// read-only.
 	Get func() (vm.Value, error)
 	Set func(vm.Value) error
+
+	// Watch says where the variable is, for a watchpoint (databp_target.go). It is the
+	// zero value for a variable that is not a location of the program that can be
+	// watched: the extra arguments, the pseudo-variables, the arguments of a native
+	// function, the slots of the IL stack and the registers.
+	Watch watchSrc
 }
 
 // varSource is the variables of a scope.
@@ -250,6 +256,7 @@ func buildFrameVars(pseudo descList, df vm.DebugFrame, info vm.DebugFrameInfo) f
 			EvalName: eval,
 			Get:      func() (vm.Value, error) { return df.Capture(c.Index) },
 			Set:      func(v vm.Value) error { return df.SetCapture(c.Index, v) },
+			Watch:    watchSrc{Kind: srcCapture, Index: c.Index},
 		})
 	}
 
@@ -304,6 +311,7 @@ func varOfFrame(df vm.DebugFrame, name string, kind VariableKind, origin vm.VarO
 		EvalName: evalVarName(name),
 		Get:      func() (vm.Value, error) { return df.Var(origin) },
 		Set:      func(v vm.Value) error { return df.SetVar(origin, v) },
+		Watch:    watchSrc{Kind: srcVar, Origin: origin},
 	}
 }
 
@@ -328,6 +336,7 @@ func mergedDesc(df vm.DebugFrame, m mergedVar, kind VariableKind) varDesc {
 		EvalName: evalVarName(m.Capture.Name),
 		Get:      func() (vm.Value, error) { return df.Capture(index) },
 		Set:      func(v vm.Value) error { return df.SetCapture(index, v) },
+		Watch:    watchSrc{Kind: srcCapture, Index: index},
 	}
 }
 
@@ -362,6 +371,7 @@ func (e *Engine) globalsSource(info vm.DebugFrameInfo, shadow map[string]bool) d
 			EvalName: eval,
 			Get:      func() (vm.Value, error) { return pkg.DebugGlobal(index) },
 			Set:      func(v vm.Value) error { return pkg.DebugSetGlobal(index, v) },
+			Watch:    watchSrc{Kind: srcGlobal, Pkg: pkg, Index: index},
 		})
 	}
 	return list

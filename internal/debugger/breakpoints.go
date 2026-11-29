@@ -16,7 +16,11 @@ import (
 //   - breakpoints_resolve.go: how a request, a file and line, a function name or an
 //     address, is bound to the instructions of the program, through the index;
 //   - breakpoints_hit.go: what the engine does when the program reaches one (the hook
-//     itself, OnBreak, is in engine_hooks.go).
+//     itself, OnBreak, is in engine_hooks.go);
+//   - databp.go and the files of its prefix: the data breakpoints, the watchpoints, which
+//     are breakpoints of a kind of their own that watch a location, not an instruction.
+//     They are in this table, with the ids of the others, and the operations below that
+//     delete, enable and list breakpoints work on them.
 //
 // # Kinds
 //
@@ -108,7 +112,7 @@ import (
 type BreakpointID int
 
 // BreakpointKind is the kind of a breakpoint. The error filters are not breakpoints of the
-// table: they are a set of their own (errbp.go). A later task adds the data kind after these.
+// table: they are a set of their own (errbp.go).
 type BreakpointKind int
 
 const (
@@ -120,6 +124,11 @@ const (
 
 	// BreakpointInstruction is a breakpoint on an exact instruction.
 	BreakpointInstruction
+
+	// BreakpointData is a watchpoint: it stops the program when the value of a location
+	// changes (databp.go). It has no instruction, and its Breakpoint says what it
+	// watches in Watch.
+	BreakpointData
 )
 
 // String returns the lower case name of the kind: "source", "function" or
@@ -132,6 +141,8 @@ func (k BreakpointKind) String() string {
 		return "function"
 	case BreakpointInstruction:
 		return "instruction"
+	case BreakpointData:
+		return "data"
 	default:
 		return fmt.Sprintf("BreakpointKind(%d)", int(k))
 	}
@@ -144,6 +155,8 @@ func (k BreakpointKind) stopReason() StopReason {
 		return StopFunctionBreakpoint
 	case BreakpointInstruction:
 		return StopInstructionBreakpoint
+	case BreakpointData:
+		return StopDataBreakpoint
 	default:
 		return StopBreakpoint
 	}
@@ -232,6 +245,11 @@ type Breakpoint struct {
 	Addr uint64
 
 	Sites []BreakpointSite
+
+	// Watch says what a data breakpoint watches, and is nil for every other kind. It is
+	// set also while the breakpoint is not verified, if it was asked for a location. It is
+	// shared by every copy of the breakpoint, and must not be changed.
+	Watch *WatchInfo
 }
 
 // SourceBreakpointRequest is one breakpoint of a SetSourceBreakpoints call: a line,
@@ -330,7 +348,9 @@ func (e *Engine) DeleteBreakpoints(ids ...BreakpointID) error {
 // ClearBreakpoints deletes every breakpoint of every kind and puts back every
 // instruction: afterwards the bytecode of each function is what the compiler emitted.
 // The error filters (errbp.go) are breakpoints of a kind, and are turned off with the
-// rest. It is what a debugger that disconnects and leaves the program running calls.
+// rest, and so are the watchpoints (databp.go), which the program then stops paying the
+// debug trap for. It is what a debugger that disconnects and leaves the program running
+// calls.
 func (e *Engine) ClearBreakpoints() error {
 	return e.AtSafepoint(func() {
 		e.bps.Clear()
@@ -340,11 +360,13 @@ func (e *Engine) ClearBreakpoints() error {
 
 // SetBreakpointEnabled enables or disables a breakpoint. A disabled breakpoint stays
 // in the table, with its binding and its hit count, and costs the program nothing: an
-// instruction that no enabled breakpoint is bound to is not patched. It fails with an
-// error matching ErrNoSuchBreakpoint for an id that is not a breakpoint.
+// instruction that no enabled breakpoint is bound to is not patched, and a watchpoint that
+// is disabled does not hold the debug trap. It fails with an error matching
+// ErrNoSuchBreakpoint for an id that is not a breakpoint, and for a watchpoint that is
+// enabled when the frame of its variable has exited (databp_ops.go).
 func (e *Engine) SetBreakpointEnabled(id BreakpointID, enabled bool) error {
 	var setErr error
-	err := e.AtSafepoint(func() { setErr = e.bps.SetEnabled(id, enabled) })
+	err := e.AtSafepoint(func() { setErr = e.setEnabledInSafepoint(id, enabled) })
 	if err != nil {
 		return err
 	}

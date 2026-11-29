@@ -100,6 +100,10 @@ type stopRequest struct {
 	// err describes the error that the stop is at, which StopInfo.Error carries.
 	// OnError sets it.
 	err *ErrorInfo
+
+	// data has the changes that the stop is for, which StopInfo.Data carries. OnTrap sets
+	// it for a change of a watched location (databp_hook.go).
+	data []DataChange
 }
 
 // command is a function that waits for the stopped world: what AtSafepoint and
@@ -140,14 +144,35 @@ func (e *Engine) beginEpisodeLocked(pause bool) *stopRec {
 }
 
 // syncTrapLocked sets the debug trap to what the engine needs now: set while a
-// request waits for the world to stop, the entry stop is pending, or a step is in
-// progress, and clear otherwise, so that a program that runs freely costs nothing.
-// Every change to what it depends on calls this, with e.mu held, so that the writes
-// of the bit are in the order of the state changes and the last one reflects the
-// last state.
+// request waits for the world to stop, the entry stop is pending, a step is in
+// progress, or a watchpoint is enabled, and clear otherwise, so that a program that
+// runs freely costs nothing. The users of the trap, stepping and the watchpoints, do
+// not set or clear it: they change what this decides from, and call it. Every change
+// to what it depends on calls this, with e.mu held, so that the writes of the bit are
+// in the order of the state changes and the last one reflects the last state. A function
+// that runs in a stop calls it when it returns (execute), which is how the watchpoints
+// that it set, enabled, disabled and deleted are accounted for.
+//
+// The watchpoints do not hold the trap once the program is being terminated: nothing
+// is reported then, and the program has only to end.
 func (e *Engine) syncTrapLocked() {
-	want := e.entryPending || e.step.Active() || (e.cur != nil && !e.cur.established)
-	e.vm.SetDebugTrap(want)
+	other := e.entryPending || e.step.Active() || (e.cur != nil && !e.cur.established)
+	e.trapOther.Store(other)
+	e.setTrapLocked(other || (!e.terminating.Load() && e.bps.WatchesActive()))
+}
+
+// syncTrap is syncTrapLocked for a caller that does not hold e.mu.
+func (e *Engine) syncTrap() {
+	e.mu.Lock()
+	e.syncTrapLocked()
+	e.mu.Unlock()
+}
+
+// setTrapLocked is the one place that writes the VM's debug trap, and keeps what it wrote
+// for TrapForTest. e.mu must be held, so that the writes are in order.
+func (e *Engine) setTrapLocked(on bool) {
+	e.trapOn.Store(on)
+	e.vm.SetDebugTrap(on)
 }
 
 // watch waits for the world to go idle while rec waits for it to stop. If a hook
@@ -258,7 +283,7 @@ func (e *Engine) stopHere(m *vm.VM, req stopRequest) {
 	rec.gate = req.gate
 	rec.trap = req.trap
 	rec.owner = goid()
-	rec.info = StopInfo{CoroutineID: co.ID(), HitBreakpointIDs: req.hits, Error: req.err}
+	rec.info = StopInfo{CoroutineID: co.ID(), HitBreakpointIDs: req.hits, Error: req.err, Data: req.data}
 	rec.at = stopSite{coID: co.ID(), patchSite: patchSite{fn: fn, ip: ip}}
 	e.closeResolvedLocked(rec)
 
@@ -360,6 +385,7 @@ func (e *Engine) endLocked(rec *stopRec) {
 		e.emitLocked(eventRec{kind: evContinued, stop: rec.info})
 	}
 	e.markSkipOnceLocked(rec)
+	e.watchStopEndedLocked()
 	e.handles.Invalidate()
 	if rec.held {
 		e.vm.DebugRelease()
@@ -450,14 +476,17 @@ func (e *Engine) closeEndedLocked(rec *stopRec) {
 }
 
 // execute runs a queued function, and survives its panic: it becomes the error
-// the caller gets. It closes done last. It runs on the owner's goroutine, or, at
-// exit, on the one that ran Run.
+// the caller gets. It sets the debug trap to what is needed when the function has
+// run, which it may have changed (a watchpoint set, enabled, disabled or deleted), and
+// closes done last. It runs on the owner's goroutine, or, at exit, on the one that ran
+// Run.
 //
 // A function that calls runtime.Goexit (t.FailNow, in a test) is not survived:
 // Goexit cannot be recovered from, and it would end the goroutine of the fiber
 // that is parked in its hook. The functions of the engine do not call it.
 func (e *Engine) execute(cmd *command, info StopInfo) {
 	defer close(cmd.done)
+	defer e.syncTrap()
 	defer func() {
 		r := recover()
 		if r != nil {
