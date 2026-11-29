@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui/tuitest"
 	"github.com/google/go-dap"
@@ -478,6 +479,47 @@ func TestSourceGoto(t *testing.T) {
 	require.Contains(t, h.Line(0), "Source  "+sourcePath)
 	require.Equal(t, 8, sourceCursor(t, h))
 	require.Equal(t, " ▶ ", sourceGutter(t, h, 8))
+}
+
+// The pane tells the executor what it shows (the commands of the console that leave the file to "what is being
+// viewed" are about it): the file and the line of the cursor, at a stop and as the cursor moves, the file that
+// was gone to, and the frame again when the pane goes back to it. A pane that shows no file tells nothing.
+func TestSourceTellsTheExecutorWhatItShows(t *testing.T) {
+	h := tuitest.New(t, sourceConfig(), 100, 32)
+	view := func() cmds.View {
+		t.Helper()
+		v, err := h.Executor.Current()
+		require.NoError(t, err)
+		return v
+	}
+	_, err := h.Executor.Current()
+	require.Error(t, err, "nothing is shown yet")
+
+	h.Session.SetSource(sourcePath, sourceText)
+	h.Session.SetSource("lib/util.b3", "func twice(x) {\n  return x * 2\n}\n")
+	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	sourceStop(h, 8)
+	require.Equal(t, cmds.View{File: sourcePath, Line: 8}, view(), "the frame, which the pane follows")
+
+	h.Key("j", "j")
+	require.Equal(t, cmds.View{File: sourcePath, Line: 10}, view(), "the cursor moved away from the execution point")
+	h.Key("1", "5", "G")
+	require.Equal(t, cmds.View{File: sourcePath, Line: 15}, view())
+	content := sourceContent(t, 100, 32)
+	h.Click(content.X+20, content.Y+11) // The mouse puts the cursor on line 12.
+	require.Equal(t, cmds.View{File: sourcePath, Line: 12}, view())
+
+	h.Send(tui.GotoMsg{File: "util.b3", Line: 2})
+	require.Equal(t, cmds.View{File: "lib/util.b3", Line: 2}, view(), "another file, which break and list are about now")
+	h.Key(".")
+	require.Equal(t, cmds.View{File: sourcePath, Line: 8}, view(), "the frame again")
+
+	// The program runs: the executor goes back to the frame, and the pane tells it where it is at the next stop.
+	h.Key("n")
+	_, err = h.Executor.Current()
+	require.Error(t, err)
+	sourceStop(h, 9)
+	require.Equal(t, cmds.View{File: sourcePath, Line: 9}, view())
 }
 
 // The pane reads the session only while it is visible, and when it becomes visible: in IL mode on a small

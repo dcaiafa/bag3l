@@ -139,17 +139,29 @@ type sentArea struct {
 	w, h    int
 }
 
-// syncAreas tells each pane that became visible or hidden, or is visible and has another size, with
-// an AreaMsg, after the messages of the root have been handled: SetSize and SetFocused were called
-// already. A pane is visible if it is the front of a slot of the screen that is drawn (the zoomed
-// one, while the screen is zoomed). It returns the commands that the panes made of it.
-func (a *App) syncAreas() tea.Cmd {
-	fronts := make([]PaneID, 0, 8) // The panes that are drawn: the front of each slot.
+// fronts returns the panes that are drawn: the front of each slot of the screen that is drawn (the
+// zoomed one, while the screen is zoomed).
+func (a *App) fronts() []PaneID {
+	fronts := make([]PaneID, 0, 8)
 	for _, slot := range a.current().Slots() {
 		if slot.Focusable() {
 			fronts = append(fronts, a.frontOf(slot))
 		}
 	}
+	return fronts
+}
+
+// isVisible reports whether the pane is drawn now: Env.Visible.
+func (a *App) isVisible(id PaneID) bool {
+	return a.screen != nil && slices.Contains(a.fronts(), id)
+}
+
+// syncAreas tells each pane that became visible or hidden, or is visible and has another size, with
+// an AreaMsg, after the messages of the root have been handled: SetSize and SetFocused were called
+// already. A pane is visible if it is the front of a slot of the screen that is drawn (the zoomed
+// one, while the screen is zoomed). It returns the commands that the panes made of it.
+func (a *App) syncAreas() tea.Cmd {
+	fronts := a.fronts()
 	var cmds []tea.Cmd
 	for _, id := range focusablePanes {
 		size := a.sizes[id]

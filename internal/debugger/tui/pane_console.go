@@ -24,11 +24,15 @@ import (
 //   - every stop, once, as line mode shows a stop that nobody waited for: why the program stopped
 //     and where, with the arguments of the function, the line of source (the instruction, in IL
 //     mode), what a watchpoint changed, and then the display expressions. The notification is the
-//     one place that a stop is shown: the root passes no result for a command whose answer is a
-//     stop, so that a stop that is both is not written twice. The program that exits is shown in
-//     the same way. The arguments, the line and the displays are looked up in the debuggee, which
-//     takes time, so the stop is written when they are here, and what comes after it waits for it
-//     (consoleSlot), to keep the order;
+//     one place that a stop is shown, whoever caused it: the answer of a command that waited for
+//     it (a cmds.Stop, which the root passes on) is taken for what the notification has not, so
+//     that a stop that is both is not written twice: the values that finish returned, which follow
+//     the stop, and the stop that pause answers when the program was stopped already, which no
+//     notification tells again (console_answer.go). The program that exits is shown in the same
+//     way, and so is one that was stopped when the application subscribed, at the first ResyncMsg. The
+//     arguments, the line and the displays are looked up in the debuggee, which takes time, so the
+//     stop is written when they are here, and what comes after it waits for it (consoleSlot), to
+//     keep the order;
 //   - the notice that a watchpoint was removed by the debuggee, that the connection was lost, and,
 //     once, that the program runs slower while a watchpoint is enabled (the first one that is
 //     active after there were none; spec 9.5 and E4: ten times or more for a local variable);
@@ -53,11 +57,13 @@ import (
 //     in the scrollback, in columns, a hundred at most.
 //
 // The source command (the result cmds.RunScript) is carried out here: the file is read, and its
-// commands are run one at a time with Env.Exec, each when the one before has ended, and it ends
-// at the first command that fails, unless the command starts with "-" (consoleScript).
+// commands are run one at a time with Env.ExecConfirmed, each when the one before has ended, with
+// what asks for confirmation taken as agreed, as spec 17 says of line mode, and it ends at the
+// first command that fails, unless the command starts with "-" (consoleScript).
 //
 // Where spec 16 is silent: the text of an answer is line mode's, with no prefix on the lines of a
-// stop, and the command line is echoed after DefaultPrompt; a stop that is passed (a step with a
+// stop, and the command line is echoed after the prompt of the console line (Env.PromptText, which
+// is DefaultPrompt unless Config.Prompt says another); a stop that is passed (a step with a
 // count, or a program that ran again before its lookups were answered) is written with what the
 // lookups got, which may be only why it stopped.
 type ConsolePane struct {
@@ -77,6 +83,15 @@ type ConsolePane struct {
 
 	// The watchpoint notice has been said, and no watchpoint has been inactive since.
 	slowNoticed bool
+
+	// What the answers of the commands that wait for the program need (console_answer.go): how many
+	// stops have been told, the commands that began and have not ended, and the rows that wait for the
+	// stop that their command is the answer to.
+	stops int
+	runs  map[string]consoleRun
+	after []consoleRow
+
+	synced bool // A ResyncMsg has come: the next one is not the start of the application.
 
 	// The scripts that source runs, the innermost last.
 	scripts []*consoleScript
@@ -175,12 +190,10 @@ func (p *ConsolePane) Update(msg tea.Msg) tea.Cmd {
 	case ResponseMsg:
 		return p.onResponse(msg)
 	case ResyncMsg:
-		p.noticeSlowdown()
+		return p.resynced(msg)
 
 	case client.Stopped:
-		return p.lookup(consoleStopped, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
-			return linemode.StopText(ctx, ex, sess, msg)
-		})
+		return p.stopped(msg)
 	case client.StateChanged:
 		if msg.State.Kind == client.StateExited {
 			p.addText(linemode.ResultText(context.Background(), p.env.Executor(), p.env.Session(), cmds.Exited{ExitCode: msg.State.ExitCode}), consolePlain)
@@ -213,11 +226,14 @@ func (p *ConsolePane) onCommand(m CommandMsg) {
 			p.add(consoleRow{text: "source: ended by the command that was typed", kind: consoleNotice})
 		}
 	}
-	p.add(consoleRow{text: DefaultPrompt + m.Line, kind: consoleEcho, accent: len(DefaultPrompt)})
+	prompt := p.env.PromptText()
+	p.add(consoleRow{text: prompt + m.Line, kind: consoleEcho, accent: len(prompt)})
+	p.begin(m.Line)
 }
 
 // onResult writes what a command answered, and goes on with the script that waited for it.
 func (p *ConsolePane) onResult(m CommandResultMsg) tea.Cmd {
+	run, known := p.end(m.Line)
 	script := p.scriptOf(m.Line)
 	where := ""
 	if script != nil {
@@ -233,12 +249,14 @@ func (p *ConsolePane) onResult(m CommandResultMsg) tea.Cmd {
 
 	var cmd tea.Cmd
 	switch res := m.Result.(type) {
-	case nil, cmds.Stop, cmds.Exited:
-		// Nothing, or what a notification shows: a stop is written once, and so is the exit.
+	case nil, cmds.Exited:
+		// Nothing, or what a notification shows: the exit is written once, from it.
+	case cmds.Stop:
+		cmd = p.answeredStop(run, known, res) // The stop is written from its notification: see console_answer.go.
 	case cmds.RunScript:
 		return p.source(res.File, where) // The script that sourced it goes on when this one has ended.
 	default:
-		cmd = p.lookup(consolePlain, func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
+		cmd = p.lookup(consolePlain, p.env.Executor(), func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string {
 			return linemode.ResultText(ctx, ex, sess, res)
 		})
 	}
@@ -279,11 +297,11 @@ func (p *ConsolePane) onResponse(m ResponseMsg) tea.Cmd {
 const consoleLookupTimeout = 5 * time.Second
 
 // lookup reserves a place in the scrollback for the text that render makes, and returns the command
-// that makes it: it asks the executor and the session, so it is not for the goroutine of the
+// that makes it: it asks the executor ex and the session, so it is not for the goroutine of the
 // program. first is the kind of the first row of the text.
-func (p *ConsolePane) lookup(first consoleKind, render func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string) tea.Cmd {
+func (p *ConsolePane) lookup(first consoleKind, ex linemode.LookExecutor, render func(ctx context.Context, ex linemode.LookExecutor, sess linemode.LookSession) string) tea.Cmd {
 	slot := p.reserve(first)
-	ex, sess := p.env.Executor(), p.env.Session()
+	sess := p.env.Session()
 	return p.env.Call(PaneConsole, slot, func(ctx context.Context) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, consoleLookupTimeout)
 		defer cancel()

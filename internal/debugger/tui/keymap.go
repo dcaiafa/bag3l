@@ -544,6 +544,7 @@ func DefaultBindings() []Binding {
 		// Pane-specific keys (spec 16.3).
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource}, Keys: []string{"g f"}, Action: ActOpenFile, Help: "Open a file from the program (fuzzy picker)"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource}, Keys: []string{"g d"}, Action: ActGotoDefinition, Help: "Go to the definition of the function under the cursor"},
+		Binding{Group: GroupPane, Panes: []PaneID{PaneDisassembly}, Keys: []string{"g d"}, Action: DisasmActionBrowse, Help: "Show another function (asks for its name, or *ADDR)"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource, PaneVariables}, Keys: []string{"p"}, Action: ActPrint, Help: "Print the identifier / variable under the cursor in the console"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource, PaneVariables}, Keys: []string{"w"}, Action: ActWatchCursor, Help: "Add it to Watch"},
 		Binding{Group: GroupPane, Panes: trees, Keys: []string{"enter", "space"}, Action: ActTreeToggle, Help: "Expand / collapse"},

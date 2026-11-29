@@ -29,8 +29,9 @@ type commandDoneMsg struct {
 // root model's, and the others go to the executor, on a goroutine of their own, so that a command
 // that waits for the program does not hold the interface. An empty line repeats the last stepping
 // command or list (spec 15), which a key that steps sets as well (rememberStep). typed says that
-// the user typed the line at the prompt, and not that a pane asked for it (CommandMsg.Typed).
-func (a *App) runLine(line string, typed bool) tea.Cmd {
+// the user typed the line at the prompt, and not that a pane asked for it (CommandMsg.Typed), and
+// confirmed that what the command asks to be confirmed is agreed to already (ExecMsg.Confirmed).
+func (a *App) runLine(line string, typed, confirmed bool) tea.Cmd {
 	echo := a.broadcast(CommandMsg{Line: SanitizeText(line), Typed: typed})
 	cmd, err := cmdlang.ParseLine(line)
 	if err != nil {
@@ -56,7 +57,7 @@ func (a *App) runLine(line string, typed bool) tea.Cmd {
 	case cmdlang.FocusArgs:
 		return tea.Batch(echo, a.finish(line, nil, a.focusByName(args.Pane)))
 	}
-	return tea.Batch(echo, a.execute(line, cmd, false))
+	return tea.Batch(echo, a.execute(line, cmd, confirmed))
 }
 
 // execute returns the command that runs a command with the executor, with a context that Ctrl-C
@@ -80,7 +81,9 @@ func (a *App) execute(line string, cmd *cmdlang.Command, confirmed bool) tea.Cmd
 }
 
 // onCommandDone handles the end of a command: quit ends the program, a command that needs consent
-// asks for it, and the answer of the others is delivered to the panes.
+// asks for it, and the answer of the others is delivered to the panes, those that wait for the
+// program too (a cmds.Stop, a cmds.Exited): the stop and the exit are also told by the notifications,
+// and it is for a pane that writes them to write each once.
 func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	cancel, ok := a.running[m.id]
 	if ok {
@@ -101,8 +104,6 @@ func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	case cmds.ConfirmationNeeded:
 		a.askConfirm(confirmQuestion(res), func() tea.Cmd { return a.execute(m.line, m.cmd, true) })
 		return nil
-	case cmds.Stop, cmds.Exited:
-		return a.finish(m.line, nil, nil) // The notification shows a stop, once.
 	}
 	return a.finish(m.line, m.res, nil)
 }

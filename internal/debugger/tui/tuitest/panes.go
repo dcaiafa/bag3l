@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
-// titles are the titles of the panes, as the placeholders of package tui draw them.
+// titles are the titles of the panes, as the panes of package tui start them.
 var titles = map[tui.PaneID]string{
 	tui.PaneSource: "Source", tui.PaneDisassembly: "Disassembly", tui.PaneVariables: "Variables",
 	tui.PaneWatch: "Watch", tui.PaneILStack: "IL Stack", tui.PaneStack: "Stack",

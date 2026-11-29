@@ -2,12 +2,14 @@ package tui_test
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui/tuitest"
@@ -208,6 +210,48 @@ func TestWatchEvaluatesAndExpands(t *testing.T) {
 	require.Equal(t, [][2]int{{0, 100}, {0, 100}}, d.pagesOf(watchRefCfg))
 	require.Contains(t, h.Status(), "Ln 155/207")
 	require.Equal(t, before, watchShown(t, h))
+}
+
+// The display expressions are shown at every stop (spec 15): by the Watch pane while it is on the screen, and
+// then the stop that the console writes does not evaluate them again; by the console when the pane is not
+// drawn, as line mode shows them: behind a tab, for one, which has it in the layout and not on the screen.
+func TestConsoleDoesNotRepeatTheDisplaysThatTheWatchPaneShows(t *testing.T) {
+	d := watchNewDebuggee(t)
+	watchScript(d)
+	panes := tuitest.TitlePanes(tui.PaneWatch, tui.PaneConsole)
+	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
+	h := tuitest.New(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	h.Session.SetConn(d.conn)
+	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	consoleStopFixture(h.Executor, h.Session)
+	h.Executor.SetDisplays(cmds.Display{ID: 1, Expr: "n", Value: "0"})
+	h.Session.AddWatch("n")
+	step := func() {
+		h.Session.Run()
+		h.Settle()
+		h.Session.SetStack(watchFrames()...)
+		h.Session.Stop(client.StopInfo{Reason: "step"})
+		h.Settle()
+	}
+
+	step() // The pane is on the screen: it evaluates n, and the console does not.
+	require.Equal(t, []string{"n@1 watch"}, watchAsked(d))
+
+	h.Resize(85, 40) // The terminal is narrow: Watch is a tab behind Stack.
+	step()
+	require.Equal(t, []string{"n@1 watch"}, watchAsked(d), "the pane does not evaluate while it is not drawn")
+
+	h.Key("ctrl+w", "3", "tab") // The tab of Watch comes to the front, and the pane reads the stop that it missed.
+	require.Equal(t, tui.PaneWatch, h.App.Focus())
+	require.Len(t, watchAsked(d), 2)
+	step()
+	require.Len(t, watchAsked(d), 3, "and it evaluates at the stops again")
+
+	h.Send(tui.FocusMsg{Pane: tui.PaneConsole})
+	h.Key("ctrl+w", "z")
+	stop := consoleStopLines("Step")
+	require.Equal(t, slices.Concat(stop, stop, []string{"1: n = 0"}, stop), consoleLines(h),
+		"the displays are in the stop that the pane does not show them for, and only there")
 }
 
 // An expression that fails shows why on its own row, the first line of what the debuggee said, and does not fail the

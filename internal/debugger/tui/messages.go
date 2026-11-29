@@ -14,7 +14,14 @@ import (
 // again: at the start, and after the notifications were missed, which is what a subscription
 // that lagged did (the state of the session is what it is now, whatever the panes were told).
 // The epoch has moved, so no answer to an earlier request is delivered after it.
-type ResyncMsg struct{}
+type ResyncMsg struct {
+	// Stopped is for the first one, at the start of the application: the program was stopped when the
+	// application subscribed to the session, so that no notification tells of that stop, which the
+	// panes that write the stops write from the state of the session. A program that stops after the
+	// application subscribed (it is started, as the application runs) has its notifications, which
+	// the subscription holds until the application listens, and the stop is not told twice.
+	Stopped bool
+}
 
 // ResponseMsg is the answer to a request that a pane made with Env.Async or Env.Call, and is
 // delivered to that pane alone. Tag is what the pane gave, and says which request it answers.
@@ -51,9 +58,13 @@ type CommandMsg struct {
 // command in Line. The text in the Result is the debuggee's: sanitize what is drawn.
 //
 // Result is nil when there is nothing to show: a command that is carried out by the root itself
-// (layout, focus), and the commands whose answer is a stop or the exit of the program (cmds.Stop,
-// cmds.Exited), which the console is told of by the notification, so that each stop is shown once,
-// whoever caused it. A ConfirmationNeeded is not delivered: the root asks the user, and the
+// (layout, focus). The commands that wait for the program answer with the stop that it is in or its
+// exit (cmds.Stop, cmds.Exited), which is delivered like the others, and which the notifications
+// tell of too (client.Stopped, a client.StateChanged to the exit), whoever caused them: the two
+// come from different goroutines, in any order, so a pane that writes a stop or an exit writes it
+// once, from the notification, and takes from the answer what the notification has not (the values
+// that finish returned, the stop that pause answers for a program that was stopped already: the
+// Console pane has both). A ConfirmationNeeded is not delivered: the root asks the user, and the
 // answer of the command that follows is. Err has its text sanitized, and still wraps the
 // original error (errors.Is finds context.Canceled for a command that Ctrl-C ended).
 type CommandResultMsg struct {
@@ -113,6 +124,11 @@ type FlashMsg struct {
 // state: it is echoed and its answer is delivered (CommandMsg, CommandResultMsg).
 type ExecMsg struct {
 	Line string
+
+	// Confirmed says that the user's consent to what the command asks to be confirmed is given: the
+	// command is run with Executor.ExecuteConfirmed, and no question is asked. It is for the commands of
+	// a script (spec 17: they run with what asks for confirmation taken as agreed).
+	Confirmed bool
 }
 
 // FocusMsg asks the root to give the focus to a pane, which brings its tab to the front and

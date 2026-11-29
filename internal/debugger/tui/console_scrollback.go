@@ -92,10 +92,10 @@ func (p *ConsolePane) fill(s *consoleSlot, rows []consoleRow) {
 }
 
 // put appends rows to the scrollback, and drops the oldest ones if there are more than consoleLimit.
-// The Scroller keeps its window and its cursor by row number, and has no way to drop the rows at its
-// head, so what is dropped moves what they show up the screen: the pane puts the window and the
-// cursor back by the number of rows that were dropped, and the cursor that is on the last row is
-// still on it, which is what following the end is.
+// The Scroller is told how many rows came (Grow) and then how many went from the head (DropHead), in
+// this order: it keeps the view of a reader who has scrolled up over the same rows, as long as they
+// are there, and a cursor that is on the last row is still on it, which is what following the end
+// is. What the search found is not looked for again: it forgets the rows that are gone.
 func (p *ConsolePane) put(rows []consoleRow) {
 	if len(rows) == 0 {
 		return
@@ -106,12 +106,8 @@ func (p *ConsolePane) put(rows []consoleRow) {
 	if over <= 0 {
 		return
 	}
-	cursor := p.sc.Cursor()
-	top, _ := p.sc.Visible()
 	n := copy(p.rows, p.rows[over:])
 	clear(p.rows[n:])
 	p.rows = p.rows[:n]
-	p.sc.SetRows(n)
-	p.sc.ScrollBy(-min(over, top))
-	p.sc.SetCursor(max(cursor-over, 0))
+	p.sc.DropHead(over)
 }

@@ -40,14 +40,21 @@ type Config struct {
 	// is that of the mode of the session: LayoutIL in IL mode, LayoutDefault otherwise.
 	Layout string
 
-	// Prompt is the label of the console line in the Command state: "(b3db) " if empty.
+	// Prompt is the label of the console line in the Command state: "(b3db) " if empty. The console
+	// writes it before the commands that it echoes (Env.PromptText).
 	Prompt string
 
 	// Addr is the text for the connection in the status bar: the address of the debuggee.
 	Addr string
 
-	// Panes replaces the pane of a PaneID with the one that its factory makes: the placeholders
-	// of DefaultPanes are the rest.
+	// Launched says that the debugger started the debuggee (bag3l debug) and did not attach to it
+	// (bag3l attach): only then has the program a standard input that the debugger writes to (spec
+	// 14, the launch-mode extras), and the Output pane asks for a line for it only if this is set
+	// (Env.Launched). It is false by default, which is the attach mode.
+	Launched bool
+
+	// Panes replaces the pane of a PaneID with the one that its factory makes: the panes of
+	// DefaultPanes are the rest.
 	Panes map[PaneID]PaneFactory
 
 	// NoMouse turns the mouse off (spec 16.3 has it on by default): the terminal is not asked to
@@ -120,6 +127,10 @@ type App struct {
 	lastMode  client.Mode
 	fetching  bool // The program stopped, and the Stopped that says that its stack is fetched has not come.
 	closed    bool
+
+	// stopped says that the program was stopped when the application subscribed to the session: no
+	// notification tells of that stop (ResyncMsg.Stopped).
+	stopped bool
 }
 
 // NewApp returns an application for the session of cfg. It subscribes to the session at once, so
@@ -164,11 +175,13 @@ func NewApp(cfg Config) (*App, error) {
 	}
 	a.parser = NewKeyParser(a.km)
 	a.helpHint = helpHintOf(a.km)
-	a.env = newEnv(a.session, a.executor, a.theme)
+	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
+	a.env.visible = a.isVisible
 
 	// Subscribe first, and then read the session: a change in between is delivered too.
 	a.sub = a.subscribe()
 	a.lastKind, a.lastMode = a.session.State().Kind, a.session.Mode()
+	a.stopped = a.lastKind == client.StateStopped
 	err := a.start(cfg)
 	if err != nil {
 		a.Close()
@@ -214,9 +227,11 @@ func layoutOf(m client.Mode) string {
 	return LayoutDefault
 }
 
-// Init starts listening to the session, and has the panes read its state.
+// Init starts listening to the session, and has the panes read its state. The notifications that the
+// session made since NewApp subscribed (the program was started, and stopped at its entry) are in the
+// subscription, and come after it.
 func (a *App) Init() tea.Cmd {
-	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{}))
+	return tea.Batch(listen(a.sub, a.subGen), a.broadcast(ResyncMsg{Stopped: a.stopped}))
 }
 
 // Update handles a message: see the files of the package for each part of it.
@@ -269,7 +284,7 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		a.flash = FlashMsg{Text: SanitizeText(msg.Text), Error: msg.Error}
 		return nil
 	case ExecMsg:
-		return a.runLine(msg.Line, false)
+		return a.runLine(msg.Line, false, msg.Confirmed)
 	case FocusMsg:
 		if !a.focusPane(msg.Pane) {
 			a.flash = FlashMsg{Text: fmt.Sprintf("the %s pane is not on the screen at this size", msg.Pane)}

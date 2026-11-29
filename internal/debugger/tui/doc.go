@@ -41,25 +41,33 @@
 //
 // # The application
 //
-// NewApp makes an App, a tea.Model, from a Config: the session and the executor, behind the
-// interfaces Session and Executor that a *client.Session and a *cmds.Executor satisfy, the key map,
-// the theme, the layout, and the pane factories. It subscribes to the session at once. The App owns
-// everything that is not the content of a pane: it places the layout, draws the borders, the titles
-// and the status bar with Compose, keeps the focus, the tab that is in front in each slot and the
-// zoom, and has three input states (InputState). In Normal, the keys go to the KeyParser, and the
-// App carries out the global actions (continue and step, by the granularity of the mode; pause;
-// the mode, which also changes the layout; the frame and the coroutine; the focus and the zoom;
-// redraw; quit, after a question) and offers the others to the focused pane. In Command, which ":"
-// enters and Esc leaves, the keys edit the console line: Enter runs it with the executor and stays,
-// an empty Enter repeats the last stepping command (a step that a key made is one), and layout and
-// focus are carried out by the App itself (the executor answers ErrTUIOnly for them). The function
-// keys keep their global meaning in Command, and so does Ctrl-C, which pauses: spec 16.3 has no
-// other pause while the user types, and Esc is what leaves. Up, Down, Ctrl-r and Tab of the line are
-// the Console pane's, if it implements LineHandler (the history and the completion). A one-shot
-// prompt, which a pane asks for with Env.Prompt, uses the same line, and ends with Enter, which calls
-// back its Submit, or with Esc, Ctrl-C or a click outside the console, which call Cancel; the
-// function keys do nothing in it, since spec 16.3 gives them their meaning in Command only. The
-// terminal's cursor is on the line in both, and hidden in Normal.
+// NewApp makes an App, a tea.Model, from a Config: the session and the executor, behind the interfaces
+// Session and Executor that a *client.Session and a *cmds.Executor satisfy, the key map, the theme, the
+// layout, the prompt of the console line, whether the debugger launched the program (Launched: only then
+// has it a stdin to write to), and the pane factories. It subscribes to the session at once. The App owns
+// everything that is not the content of a pane: it places the layout, draws the borders, the titles and
+// the status bar with Compose, keeps the focus, the tab that is in front in each slot and the zoom, and
+// has three input states (InputState). In Normal, the keys go to the KeyParser, and the App carries out
+// the global actions (continue and step, by the granularity of the mode; pause; the mode, which also
+// changes the layout; the frame and the coroutine; the focus and the zoom; redraw; quit, after a
+// question) and offers the others to the focused pane. In Command, which ":" enters and Esc leaves, the
+// keys edit the console line: Enter runs it with the executor and stays, an empty Enter repeats the last
+// stepping command (a step that a key made is one), and layout and focus are carried out by the App
+// itself (the executor answers ErrTUIOnly for them). The function keys keep their global meaning in
+// Command, and so does Ctrl-C, which pauses: spec 16.3 has no other pause while the user types, and Esc
+// is what leaves. Up, Down, Ctrl-r and Tab of the line are the Console pane's, if it implements
+// LineHandler (the history and the completion). A one-shot prompt, which a pane asks for with Env.Prompt,
+// uses the same line, and ends with Enter, which calls back its Submit, or with Esc, Ctrl-C or a click
+// outside the console, which call Cancel; the function keys do nothing in it, since spec 16.3 gives them
+// their meaning in Command only. The terminal's cursor is on the line in both, and hidden in Normal.
+//
+// The end of a command reaches the panes as a CommandResultMsg with the executor's answer: that of a
+// command that waited for the program is the stop that it is in (cmds.Stop), or its exit, which the
+// notifications tell of as well, in any order with the answer, since the two come from different
+// goroutines: a pane that writes a stop writes it once, from its notification (the Console pane does, and
+// takes from the answer what the notification does not have: the values that finish returned, and the
+// stop that pause answers for a program that was stopped already). A command that is run as a script runs
+// with what asks for confirmation taken as agreed (Env.ExecConfirmed), as line mode does it (spec 17).
 //
 // The notifications of the session reach the panes as messages: the values of package client, in
 // the order that they happened, with the text of the debuggee in them made safe (sanitizeNotification
@@ -75,22 +83,30 @@
 //
 // # Panes
 //
-// A Pane (pane.go) draws only its content, in the size SetSize gave it, and gets an Action from
-// Handle and every other message from Update; it never sees a key and never calls the network on
-// the goroutine of the program. Env (env.go) is what it has of the application: the session and the
-// executor, the theme, Async and Call for what takes time, and Prompt, PromptWith, Flash, Echo, Exec,
-// Goto, Focus and EditLine for what is the rest of the screen's. A pane may also implement
-// StatusHinter, to say something at the right of the status bar while it has the focus, and
-// MouseHandler, to get the clicks on its content and the wheel; the Console pane may implement
-// LineHandler, to supply the history and the completion of the console line. The root tells each pane
-// when it becomes visible or hidden (AreaMsg), so that a pane does its work only while it is seen;
-// the documentation of Pane has the order of the first messages, the sizes that a pane may be given,
-// and which message is the one that a stop is read at.
+// A Pane (pane.go) draws only its content, in the size SetSize gave it, and gets an Action from Handle
+// and every other message from Update; it never sees a key and never calls the network on the goroutine
+// of the program. Env (env.go) is what it has of the application: the session and the executor, the
+// theme, what the application was made with (PromptText, Launched), which panes are on the screen
+// (Visible), Async and Call for what takes time, and Prompt, PromptWith, Flash, Echo, Exec,
+// ExecConfirmed, Goto, Focus and EditLine for what is the rest of the screen's. A pane may also implement
+// StatusHinter, to say something at the right of the status bar while it has the focus, and MouseHandler,
+// to get the clicks on its content and the wheel; the Console pane may implement LineHandler, to supply
+// the history and the completion of the console line. The root tells each pane when it becomes visible or
+// hidden (AreaMsg), so that a pane does its work only while it is seen; the documentation of Pane has the
+// order of the first messages, the sizes that a pane may be given, and which message is the one that a
+// stop is read at.
 //
-// Every PaneID has a placeholder (pane_source.go and the files like it) that draws its title, and
-// whose documentation says what the real pane gets. A task fills one in by writing the pane in its
-// file under the same constructor name, NewSourcePane(env *Env) and so on: DefaultPanes calls it, and
-// nothing else changes.
+// The ten panes are written, each in the files that start with its name, and the documentation of its
+// type is the reference for what it shows, which actions and messages it takes, and what it does where
+// spec 16 is silent: SourcePane (pane_source.go, source_*.go), DisassemblyPane (pane_disasm.go,
+// disasm_*.go), VariablesPane, WatchPane and ILStackPane (pane_variables.go, pane_watch.go,
+// pane_ilstack.go, and variables_*.go, watch_*.go and ilstack_*.go), which are each a Tree (tree.go,
+// tree_*.go), StackPane, CoroutinesPane and BreakpointsPane (pane_stack.go, pane_coroutines.go and
+// pane_breakpoints.go, which share stack_list.go), OutputPane (pane_output.go, output_log.go) and
+// ConsolePane (pane_console.go, console_*.go). Each has a constructor, NewSourcePane(env *Env) and so on,
+// which DefaultPanes calls; Config.Panes replaces the pane of a PaneID, and tuitest.TitlePanes makes the
+// factories of panes that only draw their title, which is how a test leaves out the panes that it does
+// not test.
 //
 // # Rows
 //
@@ -100,7 +116,10 @@
 // their counts, the wheel and the search ("/", "n", "N", Esc, "/pattern [2/10]" on the status bar), and
 // draws the rows in view with the cursor and the matches painted. A pane embeds it or holds it; the
 // documentation of Scroller says how it is used, and which actions it declines (search.next and cancel
-// while there is no search, and left and right if the pane keeps them for itself).
+// while there is no search, and left and right if the pane keeps them for itself). A log that keeps its
+// last rows only (the Output pane, the Console) gives up the oldest with DropHead, which keeps the view of
+// a reader who has scrolled up and what the search found. The three panes that are trees share a Tree,
+// which keeps a Scroller over nodes that are fetched when they are opened, a page at a time.
 //
 // # Help
 //
@@ -120,8 +139,9 @@
 // brings the tab to the front and focuses it; a click on the content of a pane focuses it, and
 // offers the click to the pane, in the coordinates of its content area; the wheel is offered to the
 // pane under the pointer, and the focus does not move. A pane that wants them implements
-// MouseHandler (the placeholders do not): that is where a gutter click toggles a breakpoint, a click
-// on a line places the cursor and a click on the arrow of a tree node expands it. The mouse is ignored
+// MouseHandler: that is where a gutter click toggles a breakpoint, a click on a line places the cursor
+// and a click on the arrow of a tree node expands it, and a pane that does not still has the focus
+// when it is clicked. The mouse is ignored
 // while the help overlay or a question is open, and on a screen that is too small to show the panes.
 //
 // # Running it

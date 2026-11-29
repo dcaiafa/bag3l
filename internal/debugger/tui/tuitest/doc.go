@@ -5,18 +5,20 @@
 //
 // # The harness
 //
-// New makes an application on fakes, and sends it the size of the screen. Key sends key presses by
-// the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Click, WheelUp and
-// WheelDown use the mouse at a cell of the screen, Send any other message, Resize a new size. Each
-// of them runs the commands that the application returns, the commands that their messages return,
-// and the notifications that the fake session made, until nothing is left, so that when it returns
-// the screen is what a user would see, and there is nothing to wait for: no sleeps, and no polling.
-// Frame is the screen as plain text (Styled has the escape sequences),
-// Line and Status are rows of it (Status leaves out the hint of the help, "F1 help", which the
-// bar has at its right), Cursor is where the terminal's cursor is. A pane is tested through
-// the whole application and not alone, since the keys, the focus, the sizes and the chrome are the
-// root's: press the keys of the pane, read the frame, read the calls that the fake session got.
-// Config.Panes puts a pane of the test in the place of one that is not under test.
+// New makes an application on fakes, and sends it the size of the screen (Prepare makes it and leaves
+// it, and Start starts it, for a test of what the session does in between: a launched program stops at
+// its entry after the application has subscribed, and before the program runs it). Key sends key
+// presses by the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Click, WheelUp
+// and WheelDown use the mouse at a cell of the screen, Send any other message, Resize a new size. Each
+// of them runs the commands that the application returns, the commands that their messages return, and
+// the notifications that the fake session made, until nothing is left, so that when it returns the
+// screen is what a user would see, and there is nothing to wait for: no sleeps, and no polling. Frame
+// is the screen as plain text (Styled has the escape sequences), Line and Status are rows of it
+// (Status leaves out the hint of the help, "F1 help", which the bar has at its right), Cursor is where
+// the terminal's cursor is. A pane is tested through the whole application and not alone, since the
+// keys, the focus, the sizes and the chrome are the root's: press the keys of the pane, read the
+// frame, read the calls that the fake session got. Config.Panes puts a pane of the test in the place
+// of one that is not under test.
 //
 // A step fails the test if a request is left outstanding (App.Outstanding), since an answer that
 // the test did not see is a mistake in it; a test that keeps a request in flight on purpose sets
@@ -38,12 +40,18 @@
 // A Session is the session of a program that has not started. A test moves it: Stop, Run, Exit and
 // Disconnect change the run state and make the notifications that the real session makes, and the
 // harness delivers them (call Harness.Settle after them); SetStack, SetCoroutines and SetSource give
-// it the data of a stop; SetMode changes the mode, as the key does. What the application calls is
-// recorded (Calls, CallsOf), so a test says that a key made the right call with the right
-// arguments. The calls that need a stop fail without one, as the real ones do (*client.StateError),
-// and Fail makes a method return an error. Query runs its function with the connection that
-// SetConn gave, nil by default: a test that needs the requests of the debuggee makes its own
-// client.Conn over an in-memory transport.
+// it the data of a stop (SetStackTotal says that the stack has more frames than it was given);
+// SetMode changes the mode, as the key does. What the application calls is recorded (Calls,
+// CallsOf), so a test says that a key made the right call with the right arguments. The calls that
+// need a stop fail without one, as the real ones do (*client.StateError), and Fail makes a method
+// return an error. Query runs its function with the connection that SetConn gave, nil by default: a
+// test that needs the requests of the debuggee makes its own client.Conn over an in-memory transport.
+//
+// The breakpoints that the application adds are bound where it asked for them, and each is a hit
+// for a Stop that names its id (StopInfo.Breakpoints), as the real session counts them; Unbind
+// makes one that the debuggee could not bind. A test that needs more than that of the list (a
+// breakpoint that was moved to another line, an entry that the real session would not make) wraps
+// the Session and gives its own Breakpoints.
 //
 // Gate holds the calls of a method until it is opened, which is how a test keeps a request in
 // flight: a pane asks for what it shows with Env.Async, the call waits at the gate, the test makes

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -24,12 +25,19 @@ import (
 // has not started. factory, if there is one, makes the pane in place of NewConsolePane.
 func consoleNew(t *testing.T, factory tui.PaneFactory) *tuitest.Harness {
 	t.Helper()
+	return consoleNewWith(t, tui.Config{}, factory)
+}
+
+// consoleNewWith is consoleNew for the config that the test needs (the address and the panes are set here).
+func consoleNewWith(t *testing.T, cfg tui.Config, factory tui.PaneFactory) *tuitest.Harness {
+	t.Helper()
 	panes := tuitest.TitlePanes(tui.PaneConsole)
 	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
 	if factory != nil {
 		panes[tui.PaneConsole] = factory
 	}
-	h := tuitest.New(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	cfg.Addr, cfg.Panes = "127.0.0.1:4711", panes
+	h := tuitest.New(t, cfg, 120, 40)
 	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
 	h.Session.SetStack(stack()...)
 	h.Key("ctrl+w", "7", "ctrl+w", "z")
@@ -152,6 +160,183 @@ func TestConsoleWritesAStopOnce(t *testing.T) {
 	h.Session.Exit(3)
 	h.Settle()
 	require.Equal(t, "Program exited with code 3", consoleLines(h)[len(consoleLines(h))-1])
+}
+
+// consoleStopFixture gives the debuggee what a stop at line 12 of wc.b3 shows, which the console looks up:
+// the function and its arguments (the executor) and the line of source (the session).
+func consoleStopFixture(ex *tuitest.Executor, sess *tuitest.Session) {
+	sess.SetSource("examples/wc.b3", strings.Repeat("\n", 11)+"  for line in file.lines(path) {\n")
+	ex.On("frame", cmds.SelectedFrame{Frame: cmds.Frame{Index: 0, Function: "count", Position: cmds.Position{File: "examples/wc.b3", Line: 12}}}, nil)
+	ex.On("args", cmds.VariableList{Scope: "Locals", Variables: []cmds.Variable{{Name: "path", Value: `"notes.txt"`}}}, nil)
+}
+
+// consoleStopLines are the rows of a stop at line 12 (consoleStopFixture) that the label says the reason of.
+func consoleStopLines(label string) []string {
+	return []string{
+		label + `, count (path="notes.txt") at examples/wc.b3:12`,
+		"12      for line in file.lines(path) {",
+	}
+}
+
+// finish answers the values that the function returned, which are written after the stop, as line mode
+// does, whether the answer of the command comes before the notification of the stop or after it: the stop
+// is written once, and the values follow it.
+func TestConsoleWritesTheValuesThatFinishReturnedAfterTheStop(t *testing.T) {
+	finished := cmds.Stop{Reason: "step", Ret: []cmds.Value{{Name: "$ret[0]", Value: "3"}, {Name: "$ret[1]", Value: `"a b"`}}}
+	want := slices.Concat(
+		consoleStopLines("Paused"),
+		[]string{"(b3db) finish"},
+		consoleStopLines("Step"),
+		[]string{"Value returned is $ret[0] = 3", `Value returned is $ret[1] = "a b"`},
+	)
+	stopped := func(t *testing.T) *tuitest.Harness {
+		h := consoleNew(t, nil)
+		consoleStopFixture(h.Executor, h.Session)
+		h.Session.Stop(client.StopInfo{Reason: "pause"})
+		h.Settle()
+		return h
+	}
+
+	t.Run("the answer comes first", func(t *testing.T) {
+		h := stopped(t)
+		h.Executor.OnFunc("finish", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+			h.Session.Run()
+			h.Session.Stop(client.StopInfo{Reason: "step"})
+			return finished, nil // The harness hands the notifications to the application after the answer.
+		})
+		h.Key(":")
+		consoleRun(h, "finish")
+		require.Equal(t, want, consoleLines(h))
+	})
+
+	t.Run("the notification comes first", func(t *testing.T) {
+		h := stopped(t)
+		h.Key(":")
+		h.Send(tui.CommandMsg{Line: "finish", Typed: true})
+		h.Session.Run()
+		h.Session.Stop(client.StopInfo{Reason: "step"})
+		h.Settle()
+		require.Equal(t, consoleStopLines("Step"), consoleLines(h)[3:], "the stop is written when it comes, and the command waits")
+		h.Send(tui.CommandResultMsg{Line: "finish", Result: finished})
+		require.Equal(t, want, consoleLines(h))
+	})
+
+	t.Run("a finish that returns nothing, and the other commands that wait", func(t *testing.T) {
+		h := stopped(t)
+		h.Executor.OnFunc("finish", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+			h.Session.Run()
+			h.Session.Stop(client.StopInfo{Reason: "step"})
+			return cmds.Stop{Reason: "step"}, nil
+		})
+		h.Key(":")
+		consoleRun(h, "finish")
+		require.Equal(t, slices.Concat(consoleStopLines("Paused"), []string{"(b3db) finish"}, consoleStopLines("Step")), consoleLines(h))
+	})
+}
+
+// In a real program the answer of finish and the notification of its stop come from different goroutines,
+// in any order: the stop is written once, and the values are after it.
+func TestConsoleWritesTheValuesThatFinishReturnedInARealProgram(t *testing.T) {
+	panes := tuitest.TitlePanes(tui.PaneConsole)
+	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
+	p := tuitest.NewProgram(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	consoleStopFixture(p.Executor, p.Session)
+	p.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	p.Session.SetStack(stack()...)
+	p.Executor.OnFunc("finish", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+		p.Session.Run()
+		p.Session.Stop(client.StopInfo{Reason: "step"})
+		return cmds.Stop{Reason: "step", Ret: []cmds.Value{{Name: "$ret[0]", Value: "3"}}}, nil
+	})
+
+	p.Session.Stop(client.StopInfo{Reason: "pause"})
+	p.Key("ctrl+w", "7", "ctrl+w", "z")
+	p.Key(":")
+	p.Settle()
+	p.Type("finish")
+	p.Key("enter")
+	p.WaitForText("Value returned is $ret[0] = 3")
+	p.Settle()
+
+	frame := p.Frame()
+	require.Equal(t, 1, strings.Count(frame, "Step, count"))
+	require.Equal(t, 1, strings.Count(frame, "Value returned is"))
+	require.Less(t, strings.Index(frame, "Step, count"), strings.Index(frame, "Value returned is"))
+}
+
+// pause of a program that is stopped answers the stop that it is in, which no notification tells again: the
+// console writes it, as line mode does. A pause that stops a program that runs is the stop that the
+// notification tells of, and it is written once.
+func TestConsolePauseWritesTheStopOfAProgramThatIsStopped(t *testing.T) {
+	h := consoleNew(t, nil)
+	consoleStopFixture(h.Executor, h.Session)
+	frame := &cmds.Frame{Function: "count", Position: cmds.Position{File: "examples/wc.b3", Line: 12}}
+
+	h.Session.Stop(client.StopInfo{Reason: "step"})
+	h.Settle()
+	h.Executor.On("pause", cmds.Stop{Reason: "step", Frame: frame}, nil)
+	h.Key(":")
+	consoleRun(h, "pause")
+	require.Equal(t, slices.Concat(consoleStopLines("Step"), []string{"(b3db) pause"}, consoleStopLines("Step")), consoleLines(h))
+
+	h.Session.Run()
+	h.Settle()
+	h.Executor.OnFunc("pause", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+		h.Session.Stop(client.StopInfo{Reason: "pause"})
+		return cmds.Stop{Reason: "pause", Frame: frame}, nil
+	})
+	consoleRun(h, "pause")
+	require.Equal(t, 1, consoleCount(h, "Paused, count"))
+	require.Equal(t, 2, consoleCount(h, "Step, count"), "and the stops that were written are not written again")
+}
+
+// A program that is stopped when the application starts is written to the console when it starts, once: the
+// notification of that stop was made before the application subscribed to the session. A stop that is told
+// later by its notification is written as always, and a resync does not write the stop again.
+func TestConsoleWritesTheStopThatTheProgramIsInWhenTheApplicationStarts(t *testing.T) {
+	sess := tuitest.NewSession()
+	ex := tuitest.NewExecutor()
+	consoleStopFixture(ex, sess)
+	sess.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	sess.SetStack(stack()...)
+	sess.Stop(client.StopInfo{Reason: "breakpoint", Breakpoints: []int{1}}) // Before the application is made.
+
+	panes := tuitest.TitlePanes(tui.PaneConsole)
+	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
+	h := tuitest.New(t, tui.Config{Session: sess, Executor: ex, Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	h.Key("ctrl+w", "7", "ctrl+w", "z")
+	require.Equal(t, consoleStopLines("Breakpoint 1"), consoleLines(h))
+
+	h.Send(tui.ResyncMsg{})
+	require.Equal(t, consoleStopLines("Breakpoint 1"), consoleLines(h), "a later resync is not the start")
+
+	sess.Run()
+	sess.SetStack(stack()...)
+	sess.Stop(client.StopInfo{Reason: "step"})
+	h.Settle()
+	require.Equal(t, slices.Concat(consoleStopLines("Breakpoint 1"), consoleStopLines("Step")), consoleLines(h))
+}
+
+// A launched program is started, and stops at its entry, after the application was made and before the
+// program runs it: the subscription holds the notifications of that stop for the application, so the stop is
+// written once, from them, and not again from the state that the first ResyncMsg finds.
+func TestConsoleWritesTheStopOfAProgramThatStartedAfterTheApplicationWasMade(t *testing.T) {
+	panes := tuitest.TitlePanes(tui.PaneConsole)
+	panes[tui.PaneConsole] = tui.DefaultPanes()[tui.PaneConsole]
+	h := tuitest.Prepare(t, tui.Config{Addr: "127.0.0.1:4711", Panes: panes}, 120, 40)
+	consoleStopFixture(h.Executor, h.Session)
+	h.Session.SetCoroutines(client.Coroutine{ID: 1, Name: "main"})
+	h.Session.SetStack(stack()...)
+	h.Session.Stop(client.StopInfo{Reason: "entry"}) // Session.Start, before the program runs the application.
+	h.Start()
+	h.Key("ctrl+w", "7", "ctrl+w", "z")
+	require.Equal(t, consoleStopLines("Entry"), consoleLines(h))
+}
+
+// A program that has not stopped when the application starts writes nothing at the start.
+func TestConsoleWritesNothingAtTheStartOfAProgramThatIsNotStopped(t *testing.T) {
+	h := consoleNew(t, nil)
+	require.Empty(t, consoleLines(h))
 }
 
 // In a real program the stops, which come from the subscription to the session, and the ends of the
@@ -389,6 +574,53 @@ func TestConsoleSourceRunsTheCommandsUntilOneFails(t *testing.T) {
 	require.Contains(t, strings.Join(consoleLines(h), "\n"), "source: ended by the command that was typed")
 }
 
+// A script takes what asks for confirmation as agreed (spec 17), as the source command of line mode does:
+// its commands run with the consent of the user given, and nothing is asked on the status bar, while the
+// same command typed at the prompt asks.
+func TestConsoleSourceTakesWhatNeedsConsentAsAgreed(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "clean.cmds")
+	require.NoError(t, os.WriteFile(script, []byte("delete\nprint after\n"), 0o644))
+
+	h := consoleNew(t, nil)
+	h.Executor.OnFunc("delete", func(_ context.Context, _ *cmdlang.Command, confirmed bool) (cmds.Result, error) {
+		if !confirmed {
+			return cmds.ConfirmationNeeded{Command: "delete", Action: cmds.ConfirmDeleteAll, Count: 3}, nil
+		}
+		return cmds.Deleted{IDs: []int{1, 2, 3}}, nil
+	})
+	h.Executor.On("print", cmds.Printed{Value: cmds.ValueNode{Value: "1"}}, nil)
+	h.Executor.OnFunc("source", func(_ context.Context, cmd *cmdlang.Command, _ bool) (cmds.Result, error) {
+		return cmds.RunScript{File: cmd.Args.(cmdlang.SourceArgs).File}, nil
+	})
+
+	h.Key(":")
+	consoleRun(h, "source "+script)
+	require.Equal(t, []tuitest.Executed{
+		{Name: "source", Raw: "source " + script},
+		{Name: "delete", Raw: "delete", Confirmed: true},
+		{Name: "print", Raw: "print after", Confirmed: true},
+	}, h.Executor.Executed(), "the commands of the script were run with the consent given")
+	require.NotContains(t, h.Frame(), "(y/n)", "nothing was asked")
+	require.Equal(t, 1, consoleCount(h, "print after"), "and the script went on after the command that needs it")
+
+	consoleRun(h, "delete")
+	require.Contains(t, h.Status(), "Delete all 3 breakpoints? (y/n)", "a command that is typed asks")
+	require.Len(t, h.Executor.Executed(), 4)
+	h.Key("y")
+	require.Equal(t, tuitest.Executed{Name: "delete", Raw: "delete", Confirmed: true}, h.Executor.Executed()[4])
+}
+
+// The command is echoed after the prompt of the console line, which is the one that the config gave.
+func TestConsoleEchoesCommandsAfterThePromptOfTheConfig(t *testing.T) {
+	h := consoleNewWith(t, tui.Config{Prompt: "dbg> "}, nil)
+	h.Executor.On("print", cmds.Printed{Expr: "n", Value: cmds.ValueNode{Value: "3"}}, nil)
+
+	h.Key(":")
+	consoleRun(h, "print n")
+	require.Equal(t, []string{"dbg> print n", "3"}, consoleLines(h))
+	require.Equal(t, "dbg>", consoleLine(h), "the line of the Command state has it too")
+}
+
 // The notice that the program runs slower is said when the first watchpoint is active, and again
 // for the first one after there were none, and not for the others, nor at the stops.
 func TestConsoleSaysOnceThatAWatchpointSlowsTheProgram(t *testing.T) {
@@ -466,6 +698,49 @@ func TestConsoleKeepsTenThousandRowsAndFollowsItsEnd(t *testing.T) {
 	require.Equal(t, "again", lines[len(lines)-1])
 	h.Key("esc")
 	require.Contains(t, h.Status(), "Ln 10000/10000")
+}
+
+// The rows that are dropped at the head take the matches of the search that are in them, and move the
+// others up with their rows: the search goes on from the rows that are left, which are not looked at again.
+func TestConsoleKeepsWhatItsSearchFoundWhenRowsAreDropped(t *testing.T) {
+	h := consoleNew(t, nil)
+	var first, second strings.Builder
+	for i := 1; i <= 10000; i++ {
+		mark := ""
+		if i%2500 == 0 {
+			mark = " needle"
+		}
+		fmt.Fprintf(&first, "line %05d%s\n", i, mark)
+	}
+	for i := 1; i <= 3000; i++ {
+		fmt.Fprintf(&second, "more %05d\n", i)
+	}
+	texts := []string{first.String(), second.String()}
+	h.Executor.OnFunc("help", func(context.Context, *cmdlang.Command, bool) (cmds.Result, error) {
+		text := texts[0]
+		texts = texts[1:]
+		return cmds.Help{Text: text}, nil
+	})
+
+	h.Key(":")
+	consoleRun(h, "help")
+	h.Key("esc", "/")
+	h.Type("needle")
+	h.Key("enter", "ctrl+l") // Ctrl-l takes away the message that the search wrapped.
+	require.Contains(t, h.Status(), "/needle [1/4]", "the needles of the lines 2500, 5000, 7500 and 10000")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 02500 needle")
+
+	// 3,001 rows come, and the oldest go: the line 2500 is one of them, and the cursor was on it.
+	h.Key(":")
+	consoleRun(h, "help")
+	h.Key("esc")
+	require.Contains(t, h.Status(), "/needle [0/3]", "the first needle is gone, and the cursor is at the first row")
+	h.Key("n")
+	require.Contains(t, h.Status(), "/needle [1/3]")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 05000 needle", "the match moved up with its row")
+	h.Key("n", "n")
+	require.Contains(t, h.Status(), "/needle [3/3]")
+	require.Contains(t, strings.Join(consoleLines(h), "\n"), "line 10000 needle")
 }
 
 // The wheel scrolls the scrollback without the focus, and a console that is scrolled up does not

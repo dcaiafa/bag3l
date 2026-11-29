@@ -12,14 +12,13 @@ import (
 // This file is the source command of the Console pane: it reads the file that cmds.RunScript names
 // and runs its commands, as line mode's RunScript does (spec 15, 17).
 //
-// The commands are run with Env.Exec, one at a time: the root echoes each one, runs it with the
-// executor, and tells the panes how it ended (CommandResultMsg), which is when the next one is run.
-// A command that fails ends the script, and the command of the script that sourced it fails too,
-// unless it starts with "-". What differs from line mode, which runs the commands of a script as
-// agreed to, is that the commands are the root's: a command that asks for consent (delete without
-// ids) asks, on the status bar, and a script that is not answered waits until the user types a
-// command, which ends it. The user takes over in the same way from a command that waits for the
-// program (a continue).
+// The commands are run with Env.ExecConfirmed, one at a time: the root echoes each one, runs it with
+// the executor, and tells the panes how it ended (CommandResultMsg), which is when the next one is
+// run. A command that fails ends the script, and the command of the script that sourced it fails too,
+// unless it starts with "-". As in line mode (spec 17) the commands run with what asks for
+// confirmation (delete without ids, quit of a program that is stopped) taken as agreed, so that
+// nothing is asked of the user in the middle of a script. The user takes over from a command that
+// waits for the program (a continue) by typing a command, which ends the script.
 
 // consoleMaxScriptDepth is how deep source commands nest: a file that sources itself ends. It is
 // the depth of line mode.
@@ -97,7 +96,7 @@ func (p *ConsolePane) scriptAdvance() tea.Cmd {
 		s.cur = &sc
 		if sc.Err == nil {
 			p.waiting = SanitizeText(sc.Raw)
-			return p.env.Exec(sc.Raw)
+			return p.env.ExecConfirmed(sc.Raw)
 		}
 		// A command that does not parse fails as one that is run does.
 		p.addFailure(s.where(), sc.Err)

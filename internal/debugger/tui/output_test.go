@@ -61,10 +61,11 @@ func (r *outputRig) focusOutput(t testing.TB, w, h int, zoomed bool) {
 	}
 }
 
-// outputFocused makes the application at 120x40, with the Output pane focused and zoomed.
+// outputFocused makes the application at 120x40, for a program that the debugger launched, with the
+// Output pane focused and zoomed.
 func outputFocused(t testing.TB) *outputRig {
 	t.Helper()
-	r := newOutputRig(t, tui.Config{}, 120, 40)
+	r := newOutputRig(t, tui.Config{Launched: true}, 120, 40)
 	r.focusOutput(t, 120, 40, true)
 	return r
 }
@@ -556,9 +557,31 @@ func TestOutputStdinSendsALine(t *testing.T) {
 	require.Len(t, h.Executor.Executed(), 3)
 }
 
-// Attached to a program that the debugger did not start there is no stdin to send to: the status bar
-// says so, in words, since the console that shows the result of a command is behind this pane. Any other
-// failure is said as well, and a stdin that was typed at the console is the console's to report.
+// Attached to a program that the debugger did not start there is no stdin to send to: "i" says so on the
+// status bar, in words, and does not open the prompt, so that nobody types a line that cannot go anywhere.
+// The commands that the console runs are the executor's, which has its own answer for them.
+func TestOutputStdinIsRefusedInTheAttachMode(t *testing.T) {
+	h := newOutputRig(t, tui.Config{}, 120, 40)
+	h.focusOutput(t, 120, 40, true)
+
+	h.Key("i")
+	require.Equal(t, tui.InputNormal, h.App.Input(), "no prompt was opened")
+	require.Contains(t, h.Status(), "stdin: only in launch mode (the debugger did not start this program)")
+	require.Empty(t, h.Executor.Executed(), "and nothing was asked of the executor")
+	h.Key("j")
+	require.NotContains(t, h.Status(), "launch mode", "the message goes with the next key")
+
+	// The program that the debugger launched has it, in the same layout and with the same keys.
+	h = newOutputRig(t, tui.Config{Launched: true}, 120, 40)
+	h.focusOutput(t, 120, 40, true)
+	h.Key("i")
+	require.Equal(t, tui.InputPrompt, h.App.Input())
+}
+
+// The executor says why a stdin failed, when the debugger was told that it launched the program and the
+// executor knows it did not: the status bar says so, in words, since the console that shows the result of a
+// command is behind this pane. Any other failure is said as well, and a stdin that was typed at the console
+// is the console's to report.
 func TestOutputStdinSaysWhyItFailed(t *testing.T) {
 	h := outputFocused(t)
 	h.Executor.On("stdin", nil, &cmds.Error{Command: "stdin", Err: cmds.ErrLaunchOnly})
