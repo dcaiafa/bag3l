@@ -64,12 +64,13 @@ type Session struct {
 	latency  time.Duration
 	parked   chan *Gate // A token for each call that reaches a gate that is closed.
 
-	subs       []*subscription
-	bufSize    int
-	subscribes int
-	emitted    int
-	manual     bool
-	queue      []client.Notification
+	subs         []*subscription
+	bufSize      int
+	subscribes   int
+	unsubscribes int
+	emitted      int
+	manual       bool
+	queue        []client.Notification
 }
 
 var _ tui.Session = (*Session)(nil)
@@ -276,6 +277,14 @@ func (s *Session) Subscribes() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.subscribes
+}
+
+// Unsubscribes returns how many times a subscription was ended with Unsubscribe: what the
+// application does when it ends (App.Close).
+func (s *Session) Unsubscribes() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unsubscribes
 }
 
 // call records a call, and does what it takes to make the request: it is refused if it needs a
@@ -614,6 +623,7 @@ func (sub *subscription) Err() error {
 func (sub *subscription) Unsubscribe() {
 	sub.s.mu.Lock()
 	defer sub.s.mu.Unlock()
+	sub.s.unsubscribes++
 	sub.s.drop(sub, nil)
 }
 

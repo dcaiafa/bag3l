@@ -117,6 +117,8 @@ type App struct {
 	subGen    int
 	lastKind  client.StateKind
 	lastMode  client.Mode
+	fetching  bool // The program stopped, and the Stopped that says that its stack is fetched has not come.
+	closed    bool
 }
 
 // NewApp returns an application for the session of cfg. It subscribes to the session at once, so
@@ -167,9 +169,7 @@ func NewApp(cfg Config) (*App, error) {
 	a.lastKind, a.lastMode = a.session.State().Kind, a.session.Mode()
 	err := a.start(cfg)
 	if err != nil {
-		if a.sub != nil {
-			a.sub.Unsubscribe()
-		}
+		a.Close()
 		return nil, err
 	}
 	return a, nil
@@ -243,12 +243,15 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return nil
 
 	case NotificationMsg:
-		return tea.Batch(a.onNotification(msg.N), listen(a.sub, a.subGen))
+		return tea.Batch(a.onNotifications(msg.Notifications), listen(a.sub, a.subGen))
 	case SubscriptionEndedMsg:
 		return a.onSubscriptionEnded(msg)
 	case ResponseMsg:
+		if msg.from != a.env {
+			return nil // Only Env makes an answer: this one answers nothing, and is not counted.
+		}
 		// Counted after the pane had its chance to ask for more, so that the count is never zero in between.
-		defer a.env.outstanding.Add(-1)
+		defer a.env.answered(msg)
 		pane, ok := a.panes[msg.Pane]
 		if !ok || !a.env.accept(msg) {
 			return nil
@@ -268,6 +271,13 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 			a.flash = FlashMsg{Text: fmt.Sprintf("the %s pane is not on the screen at this size", msg.Pane)}
 		}
 		return nil
+	case EchoMsg:
+		// Env.Echo makes the text safe, and so does the root, as it does for a flash: a pane that
+		// makes the message itself must not be able to get text of the debuggee past it.
+		return a.broadcast(EchoMsg{Text: SanitizeText(msg.Text)})
+	case GotoMsg:
+		msg.File, msg.Address = SanitizeText(msg.File), SanitizeText(msg.Address)
+		return a.broadcast(msg)
 	case commandDoneMsg:
 		return a.onCommandDone(msg)
 	}
@@ -283,18 +293,40 @@ func (a *App) broadcast(msg tea.Msg) tea.Cmd {
 	return tea.Batch(batch...)
 }
 
-// onNotification moves the epoch when the program ran, stopped or ended, follows the mode, and
+// onNotifications delivers the notifications that the bridge brought, one at a time, in the order
+// that the session made them, and returns the commands that the panes made of them.
+func (a *App) onNotifications(list []client.Notification) tea.Cmd {
+	cmds := make([]tea.Cmd, 0, len(list))
+	for _, n := range list {
+		cmds = append(cmds, a.onNotification(n))
+	}
+	return tea.Batch(cmds...)
+}
+
+// onNotification moves the epoch when what the panes show is not what it was, follows the mode, and
 // delivers the notification, with its text sanitized, to the panes. The epoch moves first, so
-// that what the panes ask for in answer to it is about the new state.
+// that what the panes ask for in answer to it is about the new state. It moves when the program
+// resumes, stops, exits or loses the connection, and when the user selects another coroutine or frame.
+// A stop moves it once, at the StateChanged that says that the program stopped: the SelectionChanged
+// that publishes the stack of the stop, and the Stopped that says that it is all fetched, do not, so
+// that what a pane asks for at them is answered.
 func (a *App) onNotification(n client.Notification) tea.Cmd {
 	n = sanitizeNotification(n)
 	switch n := n.(type) {
 	case client.StateChanged:
 		if n.State.Kind != a.lastKind {
 			a.lastKind = n.State.Kind
+			a.fetching = n.State.Kind == client.StateStopped
 			a.env.bump()
 		}
-	case client.Stopped, client.Disconnected:
+	case client.Stopped:
+		a.fetching = false
+	case client.SelectionChanged:
+		if !a.fetching {
+			a.env.bump()
+		}
+	case client.Disconnected:
+		a.fetching = false
 		a.env.bump()
 	case client.ModeChanged:
 		a.onMode(n.Mode)
@@ -322,7 +354,7 @@ func (a *App) onMode(m client.Mode) {
 // notifications that it missed are gone. Any other end is the session's: there is nothing to
 // listen to.
 func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
-	if msg.gen != a.subGen {
+	if a.closed || msg.gen != a.subGen {
 		return nil
 	}
 	if !errors.Is(msg.Err, client.ErrLagged) {
@@ -332,6 +364,7 @@ func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
 	a.subGen++
 	a.sub = a.subscribe() // Before the state is read.
 	a.lastKind = a.session.State().Kind
+	a.fetching = false
 	a.env.bump()
 	a.onMode(a.session.Mode())
 	a.flash = FlashMsg{Text: "the debugger missed some events, and read the state again"}
@@ -452,6 +485,27 @@ func (a *App) Outstanding() int64 { return a.env.Outstanding() }
 
 // StaleDropped is Env.StaleDropped.
 func (a *App) StaleDropped() int64 { return a.env.StaleDropped() }
+
+// Close ends the life of the application: it ends the subscription to the session, and cancels the
+// context of the requests that panes have in flight (Env.Async and Env.Call) and of the commands
+// that wait for the program. It does not close the session or the executor, which are its owner's.
+// The quit command does it when the program ends that way, and the owner of a program that ended in
+// another (the program was killed, a signal ended it) calls it when Run returns; it may be called
+// more than once.
+func (a *App) Close() {
+	if a.closed {
+		return
+	}
+	a.closed = true
+	if a.sub != nil {
+		a.sub.Unsubscribe()
+		a.sub = nil
+	}
+	for _, cancel := range a.running {
+		cancel()
+	}
+	a.env.end()
+}
 
 // QuitResult returns what the quit command did to the debuggee, once the program ended: Killed if
 // it was alive and was told to end, Detached if it was left running. Launch mode needs it for its

@@ -9,15 +9,25 @@ import (
 )
 
 // This file is the bridge from the subscription to the notifications of the session to the
-// messages of the program. The standard Bubble Tea way is used: a command that waits for one
-// notification, which the root starts again each time it gets one. A subscription that the session
-// drops because the program did not keep up (client.ErrLagged) ends the wait, and the root
-// subscribes again and has the panes read the state of the session, since what they missed is gone.
+// messages of the program. The standard Bubble Tea way is used: a command that waits for the
+// notifications, which the root starts again each time it gets some. A turn of the message loop
+// costs a goroutine, an Update and a View, and a program that prints as fast as it can makes
+// notifications far faster than that: so a command takes what the session has made meanwhile too,
+// up to maxBatch, and the root hands them to the panes one at a time, in order. A subscription
+// that the session drops because the program did not keep up (client.ErrLagged) ends the wait, and
+// the root subscribes again and has the panes read the state of the session, since what they missed
+// is gone.
 
-// NotificationMsg carries a notification of the session from the bridge to the root model, which
-// delivers it to the panes. A test that has no subscription to wait on sends it itself.
+// maxBatch is the most notifications that one message of the bridge carries: what a burst leaves
+// in the buffer of the subscription, which is cut here so that the interface answers the keys
+// between the pieces of a long one.
+const maxBatch = 256
+
+// NotificationMsg carries notifications of the session from the bridge to the root model, which
+// delivers them to the panes, each one by itself, in the order that the session made them: one, or
+// the several that were waiting. A test that has no subscription to wait on sends it itself.
 type NotificationMsg struct {
-	N client.Notification
+	Notifications []client.Notification
 }
 
 // SubscriptionEndedMsg tells the root that the subscription ended: Err is client.ErrLagged if the
@@ -28,8 +38,10 @@ type SubscriptionEndedMsg struct {
 	gen int // Which subscription of the root it is: an answer for an old one is ignored.
 }
 
-// listen returns the command that waits for the next notification of the subscription, or nil if
-// the subscription cannot be waited on (it is nil, or it has no channel).
+// listen returns the command that waits for the next notifications of the subscription, or nil if
+// the subscription cannot be waited on (it is nil, or it has no channel). It waits for one, takes
+// the ones that are in the buffer then, and returns them all; when the subscription has ended it
+// returns that.
 func listen(sub Subscription, gen int) tea.Cmd {
 	if sub == nil {
 		return nil
@@ -43,7 +55,21 @@ func listen(sub Subscription, gen int) tea.Cmd {
 		if !ok {
 			return SubscriptionEndedMsg{Err: sub.Err(), gen: gen}
 		}
-		return NotificationMsg{N: n}
+		batch := []client.Notification{n}
+		for len(batch) < maxBatch {
+			select {
+			case n, ok = <-ch:
+				if !ok {
+					// What came before the end is delivered first: the next wait finds the
+					// channel closed, and says so.
+					return NotificationMsg{Notifications: batch}
+				}
+				batch = append(batch, n)
+			default:
+				return NotificationMsg{Notifications: batch}
+			}
+		}
+		return NotificationMsg{Notifications: batch}
 	}
 }
 

@@ -19,22 +19,29 @@ type Env struct {
 	executor Executor
 	theme    *Theme
 
-	// The epoch is the generation of the stop that the panes show: it moves when the program
-	// resumes, stops, exits, or the connection ends, and when the panes have to read it all
-	// again. A request is tagged with the epoch it was made in, and its answer is dropped if the
-	// epoch has moved. ctx is cancelled when it does, so that the work for a stop that is gone
-	// can end.
+	// life is the context of the life of the application: App.Close cancels it, and every request
+	// is made under it, so that nothing that a pane asked for outlives the program.
+	life    context.Context
+	endLife context.CancelFunc
+
+	// The epoch is the generation of the state that the panes show: it moves when the program
+	// resumes, stops, exits, or the connection ends, when another coroutine or frame is selected,
+	// and when the panes have to read it all again. A request is tagged with the epoch it was made
+	// in, and its answer is dropped if the epoch has moved. ctx, which is under life, is cancelled
+	// when it does, so that the work for a state that is gone can end.
 	epoch  uint64
 	ctx    context.Context
 	cancel context.CancelFunc
 
 	outstanding atomic.Int64
+	asyncs      atomic.Int64 // Of outstanding, the ones that were made with Async.
 	dropped     atomic.Int64
 }
 
 func newEnv(s Session, e Executor, th *Theme) *Env {
 	env := &Env{session: s, executor: e, theme: th}
-	env.ctx, env.cancel = context.WithCancel(context.Background())
+	env.life, env.endLife = context.WithCancel(context.Background())
+	env.ctx, env.cancel = context.WithCancel(env.life)
 	return env
 }
 
@@ -52,43 +59,77 @@ func (e *Env) Epoch() uint64 { return e.epoch }
 
 // Outstanding returns the number of requests made with Async and Call whose answers the root has
 // not handled yet: in flight, or waiting for the program to take them. Zero means that the
-// interface is quiescent, which is what a test waits for. It is safe to call from any goroutine.
+// interface is quiescent, which is what a test waits for. A request is counted when Async or Call
+// makes it, and not when its command runs, which is what lets a test see one that is on its way:
+// so return every command that they make (one that is made and not returned is never answered, and
+// the test that waits for it fails). It is safe to call from any goroutine.
 func (e *Env) Outstanding() int64 { return e.outstanding.Load() }
 
-// StaleDropped returns how many answers the root has dropped because the program ran meanwhile.
+// StaleDropped returns how many answers the root has dropped because the state that they were about
+// is gone (the epoch moved).
 func (e *Env) StaleDropped() int64 { return e.dropped.Load() }
 
 // bump starts a new epoch, and cancels the context of the requests of the one before.
 func (e *Env) bump() {
 	e.cancel()
 	e.epoch++
-	e.ctx, e.cancel = context.WithCancel(context.Background())
+	e.ctx, e.cancel = context.WithCancel(e.life)
 }
 
+// cancelAsync ends the requests made with Async that are in flight, which is what Ctrl-C does at a
+// stop: their contexts are cancelled, and the epoch stays, so that their answers, which have the
+// cancellation as their error, are delivered, and so are those of the requests that come after.
+// It reports whether there were any.
+func (e *Env) cancelAsync() bool {
+	pending := e.asyncs.Load() > 0
+	e.cancel()
+	e.ctx, e.cancel = context.WithCancel(e.life)
+	return pending
+}
+
+// end ends the life of the application: every request that is in flight is cancelled.
+func (e *Env) end() { e.endLife() }
+
 // Async returns a command that runs fn and delivers its result to the pane, as a ResponseMsg with
-// the tag, unless the program ran in the meantime: the epoch is that of the moment of the call, so
-// call Async from Update or Handle, on the goroutine of the program, and the answer is about the
-// state that the user was looking at. fn runs on another goroutine; its context is cancelled when
-// the epoch moves, and it should return when it is: the answer is dropped anyway, and an error
-// that is the cancellation never shows. A pane that counts its requests, to show that it waits,
-// counts each answer that it gets, and starts again at a new stop (StateChanged, Stopped,
-// ResyncMsg): the answers of the epochs before are not delivered.
+// the tag, unless the state that it was about is gone: the epoch is that of the moment of the call,
+// so call Async from Update or Handle, on the goroutine of the program, and the answer is about the
+// state that the user was looking at. fn runs on another goroutine, and its context is cancelled when
+// the epoch moves (the program ran, the selection changed, the panes resynchronized), and it should
+// return when it is: the answer is dropped anyway, and an error that is the cancellation never
+// shows. It is cancelled by Ctrl-C too, at a stop (the user ends an evaluation that takes too
+// long): then the epoch stays, and the answer is delivered with an error that wraps
+// context.Canceled, which the pane shows as "cancelled". A pane that counts its requests, to show
+// that it waits, counts each answer that it gets, and starts again when the epoch moves (see Epoch,
+// and the messages that move it in the documentation of Pane): the answers of the epochs before are
+// not delivered.
 func (e *Env) Async(pane PaneID, tag any, fn func(ctx context.Context) (any, error)) tea.Cmd {
 	epoch, ctx := e.epoch, e.ctx
 	return e.request(pane, tag, epoch, ctx, false, fn)
 }
 
 // Call is Async for what is not about a stop: the breakpoints, the watch expressions, a stdin
-// line. Its answer is never stale, and its context is not cancelled by the program running.
+// line. Its answer is never stale, and its context is not cancelled by the program running, nor by
+// Ctrl-C: only by the end of the application (App.Close).
 func (e *Env) Call(pane PaneID, tag any, fn func(ctx context.Context) (any, error)) tea.Cmd {
-	return e.request(pane, tag, e.epoch, context.Background(), true, fn)
+	return e.request(pane, tag, e.epoch, e.life, true, fn)
 }
 
 func (e *Env) request(pane PaneID, tag any, epoch uint64, ctx context.Context, sticky bool, fn func(ctx context.Context) (any, error)) tea.Cmd {
 	e.outstanding.Add(1)
+	if !sticky {
+		e.asyncs.Add(1)
+	}
 	return func() tea.Msg {
 		v, err := fn(ctx)
-		return ResponseMsg{Pane: pane, Tag: tag, Epoch: epoch, Value: v, Err: err, sticky: sticky}
+		return ResponseMsg{Pane: pane, Tag: tag, Epoch: epoch, Value: v, Err: err, sticky: sticky, from: e}
+	}
+}
+
+// answered takes an answer off the count of the requests that wait.
+func (e *Env) answered(m ResponseMsg) {
+	e.outstanding.Add(-1)
+	if !m.sticky {
+		e.asyncs.Add(-1)
 	}
 }
 

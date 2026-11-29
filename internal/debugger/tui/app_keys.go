@@ -167,7 +167,8 @@ func (a *App) resume(op string, call func(ctx context.Context) error) tea.Cmd {
 		return nil
 	}
 	a.executor.ClearView()
-	return flashOnError(func() error { return call(context.Background()) })
+	ctx := a.env.life
+	return flashOnError(func() error { return call(ctx) })
 }
 
 // flashOnError returns a command that runs f, and shows its error on the status bar.
@@ -181,17 +182,30 @@ func flashOnError(f func() error) tea.Cmd {
 	}
 }
 
-// pause ends the commands that wait for the program, and pauses the program if it runs: Ctrl-C
-// never reaches the debuggee (spec 14).
+// pause is Ctrl-C, which never reaches the debuggee (spec 14): it ends the commands that wait for the
+// program, and pauses the program if it runs. At a stop it ends the evaluations that panes have in
+// flight (Env.Async): their contexts are cancelled, and the debuggee is asked to end the one that
+// is running, with the pause that it takes for that, as the executor does for print; the program
+// stays stopped.
 func (a *App) pause() tea.Cmd {
 	for _, cancel := range a.running {
 		cancel()
 	}
-	if a.session.State().Kind != client.StateRunning {
-		return nil
+	switch a.session.State().Kind {
+	case client.StateRunning:
+		return a.sendPause()
+	case client.StateStopped:
+		if a.env.cancelAsync() {
+			return a.sendPause()
+		}
 	}
-	s := a.session
-	return flashOnError(func() error { return s.Pause(context.Background()) })
+	return nil
+}
+
+// sendPause returns the command that sends the pause, which the failure of is shown on the status bar.
+func (a *App) sendPause() tea.Cmd {
+	s, ctx := a.session, a.env.life
+	return flashOnError(func() error { return s.Pause(ctx) })
 }
 
 // moveFrame selects the frame above (the caller) or below (the callee), as many as the count says.
@@ -259,9 +273,9 @@ func (a *App) moveCoroutine(act Action) tea.Cmd {
 		a.flash = FlashMsg{Text: "there is no other coroutine"}
 		return nil
 	}
-	s := a.session
+	s, ctx := a.session, a.env.life
 	a.executor.ClearView()
-	return flashOnError(func() error { return s.SelectCoroutine(context.Background(), next) })
+	return flashOnError(func() error { return s.SelectCoroutine(ctx, next) })
 }
 
 // enterCommand moves to the Command state: the console is on the screen, in front of the Output

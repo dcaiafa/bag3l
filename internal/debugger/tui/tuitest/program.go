@@ -104,7 +104,7 @@ func (p *Program) filter(m tea.Model, msg tea.Msg) tea.Msg {
 		close(msg.done)
 		return nil
 	case tui.NotificationMsg:
-		p.received.Add(1)
+		p.received.Add(int64(len(msg.Notifications)))
 	case tea.QuitMsg:
 		p.endOnce.Do(func() { close(p.ended) })
 	}

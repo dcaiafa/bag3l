@@ -204,18 +204,18 @@ func (h *Harness) deliver(msg tea.Msg) []tea.Cmd {
 	return []tea.Cmd{cmd}
 }
 
-// notifications delivers what the fake session made since the last time, and returns the commands
-// that the application returned.
+// notifications delivers what the fake session made since the last time, in one message as the
+// bridge of a program does, and returns the commands that the application returned.
 func (h *Harness) notifications() []tea.Cmd {
 	if h.Session == nil {
 		return nil
 	}
-	var cmds []tea.Cmd
-	for _, n := range h.Session.TakeNotifications() {
-		_, cmd := h.App.Update(tui.NotificationMsg{N: n})
-		cmds = append(cmds, cmd)
+	list := h.Session.TakeNotifications()
+	if len(list) == 0 {
+		return nil
 	}
-	return cmds
+	_, cmd := h.App.Update(tui.NotificationMsg{Notifications: list})
+	return []tea.Cmd{cmd}
 }
 
 // Release opens the gate, and finishes the commands that waited at it: their answers are handled,

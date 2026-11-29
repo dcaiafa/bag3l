@@ -19,8 +19,11 @@ type ResyncMsg struct{}
 // ResponseMsg is the answer to a request that a pane made with Env.Async or Env.Call, and is
 // delivered to that pane alone. Tag is what the pane gave, and says which request it answers.
 //
-// An answer to Env.Async that comes after the program ran is dropped by the root, and so is one
-// that has client.ErrStale as its error: the pane never sees an answer about a stop that is gone.
+// An answer to Env.Async that comes after the state that it is about is gone (the program ran, or
+// the selection changed: the epoch moved) is dropped by the root, and so is one that has
+// client.ErrStale as its error: the pane never sees an answer about a stop that is gone. Only Env
+// makes a ResponseMsg: the root counts the answers of the requests that it made (Env.Outstanding)
+// and ignores one that something else made, since nothing was asked.
 type ResponseMsg struct {
 	Pane  PaneID
 	Tag   any
@@ -29,6 +32,7 @@ type ResponseMsg struct {
 	Err   error
 
 	sticky bool // From Env.Call: never stale.
+	from   *Env // The Env that made the request: no other can make an answer that counts.
 }
 
 // CommandMsg is delivered to every pane when a command line is run, from the prompt of the Command

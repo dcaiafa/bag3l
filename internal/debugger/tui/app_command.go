@@ -94,10 +94,8 @@ func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	}
 	switch res := m.res.(type) {
 	case cmds.Quit:
-		for _, cancel := range a.running {
-			cancel()
-		}
 		a.quit = res
+		a.Close()
 		return tea.Quit
 	case cmds.ConfirmationNeeded:
 		a.askConfirm(confirmQuestion(res), func() tea.Cmd { return a.execute(m.line, m.cmd, true) })
