@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
 	"golang.org/x/term"
@@ -28,6 +29,10 @@ import (
 // of --init or --exec failed, and did not start with -, which detaches too (spec 17); 2 if
 // the session could not be started (a flag, the token, the connection, the version of the
 // protocol), 1 if it ended in an error.
+//
+// The front end is the TUI when the standard input and output are terminals and none of
+// --no-tui, --exec and --json is given (spec 4): attachTUI has the statuses above but 3, and
+// also 128 plus the number of the signal if SIGTERM or SIGHUP ended the debugger.
 func runAttach(args []string) int {
 	flags := NewFlags()
 	flagToken := flags.AddFlag(&Flag{Name: "token", Desc: "Session token of the debuggee", Value: new(string)})
@@ -60,7 +65,8 @@ func runAttach(args []string) int {
 
 	ctx := context.Background()
 	noStop := lineFlags.NoStop()
-	conn, err := client.Connect(ctx, client.Config{Addr: addr, Token: token, StopOnEntry: !noStop, ForwardOutput: true})
+	connCfg := client.Config{Addr: addr, Token: token, StopOnEntry: !noStop, ForwardOutput: true}
+	conn, err := client.Connect(ctx, connCfg)
 	if err != nil {
 		return attachFailed(attachError(addr, err))
 	}
@@ -75,6 +81,14 @@ func runAttach(args []string) int {
 		return attachFailed(err)
 	}
 	defer sess.Close()
+	// A program that waited for this client stops at its entry, and one that had stopped
+	// or ended tells so: the commands that need a stop fail until that has been shown.
+	// One that runs says nothing.
+	entry := status.State == dapwire.StateWaiting && !noStop
+	stopComing := entry || status.State == dapwire.StateStopped || status.State == dapwire.StateExited
+	if lineFlags.useTUI() {
+		return attachTUI(ctx, sess, connCfg, stopComing, scripts)
+	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, JSON: lineFlags.JSON()})
 	if err != nil {
 		return attachFailed(err)
@@ -86,11 +100,7 @@ func runAttach(args []string) int {
 	if err != nil {
 		return attachFailed(fmt.Errorf("starting the program: %w", err))
 	}
-	// A program that waited for this client stops at its entry, and one that had stopped
-	// or ended tells so: the commands that need a stop fail until that has been shown.
-	// One that runs says nothing.
-	entry := status.State == dapwire.StateWaiting && !noStop
-	if entry || status.State == dapwire.StateStopped || status.State == dapwire.StateExited {
+	if stopComing {
 		err = fe.AwaitStop(ctx)
 		if err != nil {
 			return attachFailed(err)
@@ -109,6 +119,39 @@ func runAttach(args []string) int {
 	}
 	if end == linemode.EndInput {
 		_ = sess.Detach(ctx) // Nobody is there to type: leave the program as it was found, running.
+	}
+	return 0
+}
+
+// attachTUI debugs the debuggee that the session is attached to in the TUI, and returns the exit status
+// of the command, which is that of runAttach: 0 when the user quits, which detaches and leaves the program as
+// it was, 128 plus the number of the signal if one ended the debugger, and 1 if the TUI failed. There is no 3: a
+// command of --init that fails is shown in the console, and the user goes on. The connection that is lost
+// does not end it: the status bar says so, and reconnect (the R key) connects again, with what the first
+// connection was made with (cfg).
+func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, stopComing bool, scripts []script) int {
+	// SIGTERM and SIGHUP end the debugger, with the terminal given back first.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer cancelOnTermination(cancel)()
+
+	ex, err := cmds.New(cmds.Config{Session: sess, Reconnect: func(ctx context.Context) error {
+		err := sess.Reconnect(ctx, cfg)
+		if err != nil {
+			return attachError(cfg.Addr, err)
+		}
+		return nil
+	}})
+	if err != nil {
+		return attachFailed(err)
+	}
+	tcfg := tuiConfig{Session: sess, Executor: ex, Addr: cfg.Addr, AwaitStop: stopComing}
+	if len(scripts) > 0 {
+		tcfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
+	}
+	_, err = runTUI(ctx, tcfg)
+	if err != nil || ctx.Err() != nil {
+		return endedWith(ctx, 1, err)
 	}
 	return 0
 }

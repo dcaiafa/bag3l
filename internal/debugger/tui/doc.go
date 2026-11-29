@@ -165,4 +165,19 @@
 // (App.Close: the subscription to the session ends, and the requests that panes have in flight are
 // cancelled); the owner of a program that ended in another way calls Close when Run returns.
 // tuitest.Program runs one in memory for the tests.
+//
+// bag3l debug and bag3l attach (cmd/bag3l, tuisession.go) run it when Selection.UseTUI says so: both
+// standard streams are terminals, and none of --no-tui, --exec and --json is given. The application is made
+// before the session is started, so that it misses nothing. The program has the context of the command
+// (tea.WithContext): SIGTERM and SIGHUP, which end the debugger, end it, and the program is killed, which
+// gives the terminal back before the debuggee is ended and its directory is removed. The program has no
+// handler of signals of Bubble Tea's, since the commands take them as the debugger takes them anywhere: a
+// SIGINT is the key Ctrl-C, which is how the terminal sends it while it is raw, and does not end the
+// debugger; a SIGQUIT gives the terminal back and is then taken as the process takes it, with the dump of
+// its goroutines; and a panic of the application is caught by Bubble Tea, which restores the terminal. NO_COLOR
+// is honored by the theme (DefaultTheme, NoColor) and by the color profile of the program, which is
+// colorprofile.Ascii then: nothing that the commands add has a color. The text that a launched debuggee
+// writes comes on the pipes of its process, and goes to the Output pane through an OutputSink; the
+// commands of --init are run in the console with an ExecMsg (source FILE), once the stop that they need
+// has been fetched.
 package tui
