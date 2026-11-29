@@ -1,30 +1,196 @@
 package tui
 
-// SourcePane is the placeholder of the Source pane (T7.2, spec 16.2 "Source"): it draws its title.
+import (
+	"fmt"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/dcaiafa/bag3l/internal/debugger/client"
+)
+
+// SourcePane is the Source pane (spec 16.2): a file of the program with line numbers, colored by the
+// lexer of the language, and a gutter that says where the breakpoints are and where the program is.
 //
-// The real pane receives:
-//   - Handle: the navigation (nav.*), search.start, search.next and search.prev (declined while
-//     no search is active, so that "n" steps over), cancel (clears the search; may decline),
-//     source.open_file, source.goto_definition, value.print and watch.add_cursor. It is also the
-//     code pane of the source mode, so the root offers it breakpoint.toggle (Count is the
-//     column), breakpoint.enable and view.exec_point when the focused pane declines them. It asks
-//     for the search prompt with Env.PromptWith (Change shows the match while the user types,
-//     Cancel puts the cursor back, Submit makes the search active), runs a command line for
-//     "print" with Env.Exec, and changes the breakpoints with Env.Call and
-//     Session.AddSourceBreakpoint, DeleteBreakpoints.
-//   - Update: client.Stopped (the trigger to read a stop: Session.SelectedFrame says which file
-//     and line; the text of the file is Session.SourceText, asked for with Env.Async),
-//     client.SelectionChanged (the user selected another frame or coroutine: the epoch moved, so
-//     follow it and ask again), client.StateChanged (the program ran: the execution mark is gone),
-//     client.BreakpointsChanged (the gutter marks), client.ModeChanged, GotoMsg, ResyncMsg
-//     (nothing is known until the pane is visible), AreaMsg (it fetches only while it is visible,
-//     and when it becomes visible: it is not on the screen in IL mode on a small terminal), and the
-//     ResponseMsg of its requests. It may implement StatusHinter to show the search, and
-//     MouseHandler for the gutter and the lines.
-//   - SetSize with the size of the content area of its slot.
-type SourcePane struct{ placeholder }
+// What it shows. The text of the file is the debuggee's (Session.SourceText, asked for with Env.Call,
+// since a file is not about a stop). Each line is made safe to show (a tab is four spaces), and the text
+// is lexed once, off the goroutine of the program; a text that does not lex has no colors. The gutter of
+// a line is a space, its mark, a space, the number and two spaces. The marks are ● for a breakpoint, ○ for
+// one that is disabled, ◌ for one that the debuggee could not bind, ▶ for the execution point (the
+// innermost frame of Bag3l code of the selected coroutine) and ▷ for the line of the selected frame
+// when that is another frame. A line that has a breakpoint and is also where the program is shows both,
+// the breakpoint to the left of the arrow. A breakpoint is on the line that it is bound to (a source
+// breakpoint that is not bound is on the line that was asked for, and a function or an instruction
+// breakpoint is where it was bound, if that is in the file), and one that was set at a column is marked
+// inside the line too, before the character that it stops at.
+//
+// What it follows. At a stop, and when another frame or coroutine is selected, the pane shows the file
+// of the selected frame and puts the cursor on its line. Moving the cursor and scrolling do not change
+// the frame, and "." (view.exec_point) goes back to it. A frame that has no source (a native function)
+// leaves the file that was shown, and says so on the first row. A GotoMsg shows another place: the file,
+// found as a breakpoint finds one, and the line (the cursor is a line, so the column is not used). The
+// pane reads the session only while it is visible, and when it becomes visible, if something came
+// meanwhile.
+//
+// The keys. The navigation and the search are the Scroller's. breakpoint.toggle ("b") removes the
+// breakpoints that are on the cursor line, or adds one if there is none. With a count, the count is a
+// column, as the debuggee counts them (from 1, in UTF-16 units of the line as the file has it, in which a
+// tab is one), and only the breakpoints at that column are removed, or one is added there.
+// breakpoint.enable ("B") disables the breakpoints that are enabled, or enables them if none is.
+// value.print ("p") and watch.add_cursor ("w") run print and display on a name of the cursor line: the
+// first identifier of it, or with a count the one at that column, or the first after it, taken with the
+// identifiers that are joined to it by dots before it (str.fields), as a person would read the
+// expression. source.open_file and source.goto_definition only say that they are not implemented.
+//
+// The mouse. A click in the gutter toggles the breakpoints of the line, as "b" does, a click on the text
+// puts the cursor on its line, and the wheel scrolls.
+type SourcePane struct {
+	env *Env
+	sc  *Scroller
+
+	w, h    int
+	visible bool // The pane is drawn (AreaMsg).
+	stale   bool // The session moved, or the panes resynchronized, while the pane did not read it: follow when it is visible.
+
+	file    *sourceFile  // The file that is shown, nil if none is.
+	marks   *sourceMarks // What the breakpoints say of it: never nil.
+	want    sourceWant   // The place that the pane was last asked to show.
+	loading map[string]bool
+	failed  string // Why the file in want could not be read, if it could not.
+
+	top, sel  sourceSpot // The execution point, and the selected frame when that is another; zero if none.
+	noSource  bool       // The selected frame has no source: the first row says so.
+	frameName string     // Its name.
+	native    bool       // It is a native function.
+}
+
+var (
+	_ Pane         = (*SourcePane)(nil)
+	_ StatusHinter = (*SourcePane)(nil)
+	_ MouseHandler = (*SourcePane)(nil)
+)
 
 // NewSourcePane makes the pane. env is what it has of the root: keep it.
 func NewSourcePane(env *Env) *SourcePane {
-	return &SourcePane{newPlaceholder(PaneSource, "Source")}
+	p := &SourcePane{env: env, loading: make(map[string]bool)}
+	p.marks = newSourceMarks(nil, nil)
+	p.sc = NewScroller(ScrollerConfig{Env: env, Row: p.row, Text: p.text})
+	return p
+}
+
+// ID returns PaneSource.
+func (p *SourcePane) ID() PaneID { return PaneSource }
+
+// Title returns "Source" and the path of the file that is shown.
+func (p *SourcePane) Title() string {
+	if p.file == nil {
+		return "Source"
+	}
+	return "Source  " + p.file.Title()
+}
+
+// SetSize gives the size of the content area.
+func (p *SourcePane) SetSize(w, h int) {
+	p.w, p.h = max(w, 0), max(h, 0)
+	p.layout()
+}
+
+// SetFocused says whether the pane has the focus: the cursor line is in reverse video if it has.
+func (p *SourcePane) SetFocused(focused bool) { p.sc.SetFocused(focused) }
+
+// StatusHint returns the position of the cursor, or the search that is active (StatusHinter). There is
+// nothing to say while no file is shown.
+func (p *SourcePane) StatusHint() string {
+	if p.file == nil {
+		return ""
+	}
+	return p.sc.StatusHint()
+}
+
+// Handle carries out an action of the focused pane, or of the code pane of the source mode.
+func (p *SourcePane) Handle(a Action) (bool, tea.Cmd) {
+	defer p.layout()
+	switch a.ID {
+	case ActBreakpointToggle:
+		return p.toggleKey(a.Count)
+	case ActBreakpointEnable:
+		return p.enableKey(a.Count)
+	case ActExecPoint:
+		return p.execPoint()
+	case ActPrint:
+		return p.identKey("print", a.Count)
+	case ActWatchCursor:
+		return p.identKey("display", a.Count)
+	case ActOpenFile:
+		return true, p.env.Flash("open a file: not implemented yet")
+	case ActGotoDefinition:
+		return true, p.env.Flash("go to definition: not implemented yet")
+	}
+	return p.sc.Handle(a)
+}
+
+// HandleMouse handles a click or a step of the wheel on the content of the pane (MouseHandler).
+func (p *SourcePane) HandleMouse(ev PaneMouse) tea.Cmd {
+	if ev.Delta != 0 {
+		p.sc.ScrollBy(ev.Delta)
+		return nil
+	}
+	row, ok := p.rowAt(ev.Y)
+	if ev.Button != tea.MouseLeft || !ok {
+		return nil
+	}
+	if ev.X < p.gutterWidth() {
+		return p.toggleAt(row+1, 0)
+	}
+	p.sc.SetCursor(row)
+	return nil
+}
+
+// Update handles the messages that are not actions: the notifications of the session, which say when
+// to read it, and the answers to the pane's own requests.
+func (p *SourcePane) Update(msg tea.Msg) tea.Cmd {
+	defer p.layout()
+	switch m := msg.(type) {
+	case ResyncMsg:
+		p.stale = true
+		p.noFrame()
+		p.refreshMarks()
+		return p.moved()
+	case AreaMsg:
+		p.visible = m.Visible
+		if p.visible && p.stale {
+			return p.follow()
+		}
+	case client.StateChanged:
+		if m.State.Kind != client.StateStopped {
+			p.noFrame() // The program ran, or is gone: nobody is at a line.
+		}
+	case client.Disconnected:
+		p.noFrame()
+	case client.Stopped, client.SelectionChanged:
+		return p.moved()
+	case client.BreakpointsChanged:
+		p.refreshMarks()
+	case GotoMsg:
+		return p.goTo(m)
+	case ResponseMsg:
+		switch tag := m.Tag.(type) {
+		case sourceLoad:
+			return p.loaded(tag, m)
+		case sourceEdit:
+			return p.edited(m)
+		}
+	}
+	return nil
+}
+
+// identKey runs the command on the name that the cursor line has, with the count as a column.
+func (p *SourcePane) identKey(command string, col int) (bool, tea.Cmd) {
+	if p.file == nil {
+		return false, nil
+	}
+	line := p.sc.Cursor()
+	name, ok := p.file.Ident(line, col)
+	if !ok {
+		return true, p.env.Flash(fmt.Sprintf("no identifier on line %d", line+1))
+	}
+	return true, p.env.Exec(command + " " + name)
 }
