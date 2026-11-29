@@ -86,10 +86,20 @@ import (
 //   - An element or an entry holds on to its list or map, which stays alive as long as the
 //     watchpoint does.
 //
-// A watchpoint that is disabled is not looked at: it costs nothing, and its frame can
-// exit with nobody noticing. When it is enabled again the engine reads the location afresh,
-// and if the frame is gone the watchpoint is removed then (SetBreakpointEnabled returns an
-// error that matches ErrNoSuchBreakpoint).
+// A watchpoint that is disabled is not looked at: it costs nothing, and the frame of a
+// variable it watches can exit with nobody noticing. A later call of the same function at the
+// same depth has a frame that cannot be told from it, which is the VM's doing: it gives a
+// frame no id. So the engine does not follow a disabled watchpoint on a variable in a
+// frame, and notes the stop that disabled it. It can be enabled again in that stop, when the
+// engine reads the location afresh. After the program has run it cannot: the engine takes the
+// frame as gone, whether it is or not, and removes the watchpoint then, with the event of any
+// other that goes (SetBreakpointEnabled returns an error that matches ErrNoSuchBreakpoint).
+// A client that wants the variable asks for it again, in the stop it is in: a replacement
+// (SetDataBreakpoints) that has a target for the same variable gives the watchpoint the
+// target, keeping its id, its enabled flag and its hit count, and it is a disabled one of
+// this stop. The same goes for a watchpoint that was not verified because it was asked for
+// with the target of a stop that was over. Any other watchpoint is enabled by reading its
+// location afresh, which a box, a global, a list and a map do not lose with the frame.
 //
 // A local of a generator that is suspended is not a location of the program that a
 // watchpoint can have: it is refused.

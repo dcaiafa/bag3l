@@ -362,8 +362,9 @@ func (e *Engine) ClearBreakpoints() error {
 // in the table, with its binding and its hit count, and costs the program nothing: an
 // instruction that no enabled breakpoint is bound to is not patched, and a watchpoint that
 // is disabled does not hold the debug trap. It fails with an error matching
-// ErrNoSuchBreakpoint for an id that is not a breakpoint, and for a watchpoint that is
-// enabled when the frame of its variable has exited (databp_ops.go).
+// ErrNoSuchBreakpoint for an id that is not a breakpoint, and for a watchpoint on a variable
+// in a frame that is enabled after the program has run since it was disabled, which removes
+// it: its frame cannot be told from another then (databp_ops.go).
 func (e *Engine) SetBreakpointEnabled(id BreakpointID, enabled bool) error {
 	var setErr error
 	err := e.AtSafepoint(func() { setErr = e.setEnabledInSafepoint(id, enabled) })

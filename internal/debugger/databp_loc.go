@@ -130,8 +130,13 @@ var (
 )
 
 // errFrameGone is why a location in a frame cannot be read: the frame is not on the
-// call stack any more, or is not the one that the location was made for.
-var errFrameGone = errors.New(reasonFrameExited)
+// call stack any more, or is not the one that the location was made for. errFrameUnknown
+// is why a watchpoint that was disabled in an earlier stop is not read: whether its
+// frame is the one the location was made for cannot be told (Engine.readForEnable).
+var (
+	errFrameGone    = errors.New(reasonFrameExited)
+	errFrameUnknown = errors.New(reasonFrameUnknown)
+)
 
 // readFrameLoc reads a location in a frame, from a function that runs in a stop. It
 // finds the frame by the coroutine and the depth, and checks that it is the frame the
