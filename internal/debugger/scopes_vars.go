@@ -128,10 +128,10 @@ type mergedVar struct {
 
 // pseudoVars returns the debugger's own variables that go at the top of the Locals
 // scope of a frame: $ret, the values a step out returned (step_ret.go), and $error,
-// the error a stop at a raise site is about (spec 8 and 9.4). No task produces
-// $error yet.
+// the error a stop at a raise site is about (errbp_vars.go; spec 8 and 9.4). A stop
+// has one or the other.
 func (e *Engine) pseudoVars(ref frameRef) descList {
-	return e.stepPseudoVars(ref)
+	return slices.Concat(e.stepPseudoVars(ref), e.errorPseudoVars(ref))
 }
 
 // frameVarSets builds the Locals and Captures scopes of a Bag3l frame, which share

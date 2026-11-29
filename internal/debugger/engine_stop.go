@@ -96,6 +96,10 @@ type stopRequest struct {
 	// hits are the breakpoints that the stop is for, in ascending order: what the
 	// Stopped event carries. OnBreak sets it.
 	hits []BreakpointID
+
+	// err describes the error that the stop is at, which StopInfo.Error carries.
+	// OnError sets it.
+	err *ErrorInfo
 }
 
 // command is a function that waits for the stopped world: what AtSafepoint and
@@ -254,7 +258,7 @@ func (e *Engine) stopHere(m *vm.VM, req stopRequest) {
 	rec.gate = req.gate
 	rec.trap = req.trap
 	rec.owner = goid()
-	rec.info = StopInfo{CoroutineID: co.ID(), HitBreakpointIDs: req.hits}
+	rec.info = StopInfo{CoroutineID: co.ID(), HitBreakpointIDs: req.hits, Error: req.err}
 	rec.at = stopSite{coID: co.ID(), patchSite: patchSite{fn: fn, ip: ip}}
 	e.closeResolvedLocked(rec)
 

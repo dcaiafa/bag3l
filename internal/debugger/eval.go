@@ -28,8 +28,8 @@ import (
 //  1. the frame is found (evalTarget, eval_bind.go) and the text is compiled in its
 //     scope by compiler.CompileEval, which resolves the names from the debug tables.
 //     The pseudo-variables in scope are those that the Locals scope shows at the top
-//     ($ret after a step out; the error of an error stop, once a task makes them:
-//     pseudoVars), so each is evaluable as soon as it is listed;
+//     ($ret after a step out, $error at an error stop: pseudoVars), so each is
+//     evaluable as soon as it is listed;
 //  2. the variables that the text names are bound to the closure that it compiled to
 //     (evalTarget.bind): a variable that is lifted, and a capture of the frame, by the
 //     box it has, so that it is shared with the program; any other variable by copy in
@@ -295,7 +295,8 @@ func (e *Engine) inEvalStop(ctx context.Context, fn func(ctx context.Context) er
 // frame is a frame id that Frames or Coroutines gave in this stop, and an expression
 // sees the variables of that frame at its instruction, its package, the imports of its
 // file, and the pseudo-variables of the stop that the frame has: $ret, in the innermost
-// frame of the coroutine that a step out stopped (spec 11.1). A frame id of 0 is no
+// frame of the coroutine that a step out stopped, and $error, in the frames of the
+// failing call at an error stop (spec 11.1; errbp_vars.go). A frame id of 0 is no
 // frame: the scope is the main package alone, as it is for the frame of a native
 // function, which has no variables.
 //

@@ -197,10 +197,12 @@ func describeFn(fn *vm.Fn) string {
 	return fn.DebugInfo().Name
 }
 
-// OnError is called the first time an error is raised. It does nothing yet: the
-// error stops are a later task. They must ignore the errors that the engine's own
-// termination raises while Terminate is in effect, which Engine.terminating says.
-func (e *Engine) OnError(m *vm.VM, err *vm.RuntimeError) {}
+// OnError is called the first time an error is raised, at the raise site. It stops the
+// world if one of the error filters is on for the error (errbp.go), and ignores the errors
+// that the engine's own termination raises, which Engine.terminating says.
+func (e *Engine) OnError(m *vm.VM, err *vm.RuntimeError) {
+	e.stopAtError(m, err)
+}
 
 // OnNativeCall is called before a native function runs, when the engine has asked
 // for it (VM.SetNativeCallHook), which it does while a breakpoint on a native

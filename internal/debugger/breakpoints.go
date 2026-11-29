@@ -329,9 +329,13 @@ func (e *Engine) DeleteBreakpoints(ids ...BreakpointID) error {
 
 // ClearBreakpoints deletes every breakpoint of every kind and puts back every
 // instruction: afterwards the bytecode of each function is what the compiler emitted.
-// It is what a debugger that disconnects and leaves the program running calls.
+// The error filters (errbp.go) are breakpoints of a kind, and are turned off with the
+// rest. It is what a debugger that disconnects and leaves the program running calls.
 func (e *Engine) ClearBreakpoints() error {
-	return e.AtSafepoint(func() { e.bps.Clear() })
+	return e.AtSafepoint(func() {
+		e.bps.Clear()
+		e.errbp.Clear()
+	})
 }
 
 // SetBreakpointEnabled enables or disables a breakpoint. A disabled breakpoint stays
