@@ -714,7 +714,11 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   no race and no trap-bit bug. Its two confirmed bugs were fixed before
   T6.2b started: a re-enabled frame watchpoint attaching to a later
   invocation's variable, and a stale unverified request pinning its
-  location against a fresh target. Left as they are: after an evaluation
+  location against a fresh target (a disabled watchpoint on a frame
+  variable can be enabled only in the stop that disabled it; later it is
+  removed with the event, reason "the program has run since the
+  watchpoint was disabled"; a fresh target for the same variable takes
+  over its id, flag and hits). Left as they are: after an evaluation
   or a set at a stop taken in the middle of an instruction (an error
   stop, an idle pause), a change that a native made before it failed or
   blocked is not reported; a change made by a native that drives a
