@@ -85,6 +85,12 @@ type stepper struct {
 	// Reported is what the stop of the last step out reports as $ret, if it
 	// reports anything: see step_ret.go.
 	Reported *stepReport
+
+	// Requests is the number of steps that have been asked for and have not armed the
+	// resume of their stop or been refused (startStep): from the call to the end of
+	// armStep, which may wait in the queue of the stop meanwhile. No evaluation can begin
+	// while there is one (beginEval).
+	Requests int
 }
 
 // Active reports whether a step is in progress.

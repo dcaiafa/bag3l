@@ -631,6 +631,7 @@ func (m *VM) resumeILIterator(iter *ILIterator, nret int) (bool, error) {
 	m.co.sp = iter.sp
 
 	iter.running = true
+	iter.resumes++
 	err := m.runFrame(f)
 	iter.running = false
 	if err != nil {

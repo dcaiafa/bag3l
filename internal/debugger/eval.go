@@ -35,7 +35,11 @@ import (
 //     box it has, so that it is shared with the program; any other variable by copy in
 //     and copy out (spec 11.2 step 2), because nothing may point into an operand
 //     stack: it is read into a box of its own, and the box is written back to the
-//     variable, found again, after the evaluation, whether it failed or not;
+//     variable, found again, after the evaluation, whether it failed or not. A
+//     pseudo-variable that is a list ($ret) is read-only, its elements too, and is bound
+//     to a copy of the list that is made for the evaluation: what the expression assigns
+//     to an element is lost with the copy. A value of the expression that is that copy is
+//     shown as the list itself (evalListCopies.shown);
 //  3. the closure runs with vm.DebugEval, on a scratch coroutine, under a context that
 //     the engine can cancel (below) and that has a time limit in some EvalContexts. The
 //     engine holds the scheduler for the whole stop, which is what DebugEval needs;
@@ -66,7 +70,9 @@ import (
 //   - Pause: ErrEvalCancelled. The stop does not end;
 //   - a resume, which is Continue or a step: ErrEvalCancelled. The resume waits for the
 //     evaluation to end first, since the evaluation holds the stop. A step that is
-//     refused cancels it all the same;
+//     refused cancels it all the same, but for one that is refused with ErrReentrant,
+//     because it was called from a function that runs in the stop: that one cancels
+//     nothing;
 //   - Terminate, which is a resume: ErrTerminated. It also injects that error into the
 //     program, and the expression can get it before it gets the abort: the error then
 //     satisfies errors.Is(err, ErrTerminated), and is not an abort;
@@ -74,6 +80,22 @@ import (
 //
 // The abort reaches an expression that is blocked (sleep, I/O) and one that is running
 // code of Bag3l. It is not recoverable: a try in the expression does not swallow it.
+//
+// # A resume that is on its way
+//
+// A resume cancels the evaluation that exists when it commits, so an evaluation that
+// began after it would be cancelled by nobody. None begins. Continue and Terminate cancel
+// and commit in one critical section, and a call that comes after finds a stop that is
+// being resumed. A step commits only when its function runs, which is behind the other
+// functions that wait for the stop, so it cancels when it is asked for, and from then
+// until it has armed the resume or been refused a call that would begin an evaluation
+// fails at once, with an error that satisfies errors.Is(err, ErrNotStopped), and nothing
+// runs (beginEval).
+//
+// An evaluation whose function gets to run in a stop that has a resume committed fails
+// with ErrNotStopped as well, and does not run: the owner of the stop was busy with
+// another function when the resume came, and the stop is about to end. That is not an
+// abort, though the resume cancelled the evaluation: the program is not stopped.
 //
 // # What it leaves behind
 //
@@ -180,12 +202,19 @@ type evalRun struct {
 }
 
 // beginEval registers a new evaluation, which fails with ErrEvalInProgress if another
-// exists, and returns the context it runs under: ctx, which the engine can cancel.
+// exists, and returns the context it runs under: ctx, which the engine can cancel. It
+// also fails, with an error that satisfies errors.Is(err, ErrNotStopped), while a step
+// has been asked for and has not armed the resume or been refused (Requests): the step
+// has cancelled the evaluation that existed when it was asked for, and this one would
+// have nobody to cancel it.
 func (e *Engine) beginEval(ctx context.Context) (context.Context, *evalRun, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.eval != nil {
 		return nil, nil, ErrEvalInProgress
+	}
+	if e.step.Requests > 0 {
+		return nil, nil, fmt.Errorf("%w: a step has been asked for", ErrNotStopped)
 	}
 	runCtx, cancel := context.WithCancelCause(ctx)
 	run := &evalRun{cancel: cancel}
@@ -212,11 +241,14 @@ func (e *Engine) cancelEvalLocked(cause error) {
 	}
 }
 
-// cancelEval is cancelEvalLocked for a caller that does not hold e.mu.
-func (e *Engine) cancelEval(cause error) {
+// resumeCommitted reports whether the stop that the calling function runs in has a
+// resume committed: Continue, a step or Terminate has asked for the program to go on,
+// which it does as soon as the functions that were queued before have run, this one
+// among them. e.mu must not be held.
+func (e *Engine) resumeCommitted() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.cancelEvalLocked(cause)
+	return e.cur == nil || e.cur.resume
 }
 
 // inEvalStop runs fn, which evaluates, in the stop: it registers the evaluation, so
@@ -224,6 +256,12 @@ func (e *Engine) cancelEval(cause error) {
 // of WhileStopped, and forgets the evaluation when fn has returned. fn gets the context
 // to run under. The error is why the program was not stopped, as inStop gives it, or the
 // error of fn.
+//
+// A function that gets to run in a stop that has a resume committed does not run fn: the
+// stop ends when the functions that are queued have run, and an expression must not
+// hold it up. The evaluation fails with an error that satisfies
+// errors.Is(err, ErrNotStopped). It was queued before the resume, and the owner of the
+// stop was busy, so the resume could not end the stop yet.
 func (e *Engine) inEvalStop(ctx context.Context, fn func(ctx context.Context) error) error {
 	runCtx, run, err := e.beginEval(ctx)
 	if err != nil {
@@ -233,6 +271,10 @@ func (e *Engine) inEvalStop(ctx context.Context, fn func(ctx context.Context) er
 
 	var ferr error
 	err = e.inStop(func() {
+		if e.resumeCommitted() {
+			ferr = fmt.Errorf("%w: the program is about to resume", ErrNotStopped)
+			return
+		}
 		ferr = fn(runCtx)
 	})
 	if err != nil {
@@ -269,8 +311,9 @@ func (e *Engine) inEvalStop(ctx context.Context, fn func(ctx context.Context) er
 // text), the expression raises an error (*vm.RuntimeError, which Message and Stack
 // describe, a stack overflow included), the evaluation is aborted (vm.ErrEvalAborted
 // with ErrEvalTimeout, ErrEvalCancelled, or what ctx says), another one is running
-// (ErrEvalInProgress), the program is not stopped (ErrNotStopped), the frame id is
-// stale or invalid (ErrStaleHandle, ErrInvalidHandle) or the context is not one
+// (ErrEvalInProgress), the program is not stopped, or is about to resume because a step
+// was asked for or a resume was committed (ErrNotStopped), the frame id is stale or
+// invalid (ErrStaleHandle, ErrInvalidHandle) or the context is not one
 // (ErrInvalidEvalContext). The program is stopped as it was whatever the failure, apart
 // from what the expression did before it failed.
 func (e *Engine) Evaluate(
@@ -292,11 +335,11 @@ func (e *Engine) Evaluate(
 		if err != nil {
 			return err
 		}
-		value, err := e.evalInStop(runCtx, ref, text, evalExpression, limit)
+		value, lists, err := e.evalInStop(runCtx, ref, text, evalExpression, limit)
 		if err != nil {
 			return err
 		}
-		result = e.resultVariable(ref, text, value, o.format)
+		result = e.resultVariable(ref, text, lists.shown(value), o.format)
 		return nil
 	})
 	if err != nil {
@@ -327,7 +370,7 @@ func (e *Engine) Assign(ctx context.Context, frame FrameID, lvalue, expr string)
 		if err != nil {
 			return err
 		}
-		_, err = e.evalInStop(runCtx, ref, text, evalAssignment, 0)
+		_, _, err = e.evalInStop(runCtx, ref, text, evalAssignment, 0)
 		return err
 	})
 }
@@ -363,7 +406,7 @@ func (e *Engine) SetChildExpr(
 		if entry.Kind == hkFrame {
 			return fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 		}
-		value, err := e.evalInStop(runCtx, entry.Frame, expr, evalExpression, 0)
+		value, _, err := e.evalInStop(runCtx, entry.Frame, expr, evalExpression, 0)
 		if err != nil {
 			return err
 		}
@@ -401,8 +444,10 @@ func (e *Engine) evalFrameRef(frame FrameID) (frameRef, error) {
 }
 
 // evalInStop compiles text in the scope of the frame and runs it, in a stop: the body of
-// the three methods. It returns the value of an expression, and nil for an assignment.
-// ctx is the context to run under, which a limit above 0 bounds in time, from now.
+// the three methods. It returns the value of an expression, and nil for an assignment,
+// and the copies of the lists of pseudo-variables that the expression got (bind), by
+// which the value is shown to a client (evalListCopies.shown). ctx is the context to run
+// under, which a limit above 0 bounds in time, from now.
 //
 // Nothing runs if the text does not compile, is not of the kind that want says, or a
 // variable that it names cannot be bound. The variables that were copied in are written
@@ -413,10 +458,10 @@ func (e *Engine) evalInStop(
 	text string,
 	want evalWant,
 	limit time.Duration,
-) (vm.Value, error) {
+) (vm.Value, evalListCopies, error) {
 	target, err := e.evalTargetInStop(ref)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return e.evalIn(ctx, target, text, want, limit)
 }
@@ -429,22 +474,22 @@ func (e *Engine) evalIn(
 	text string,
 	want evalWant,
 	limit time.Duration,
-) (vm.Value, error) {
+) (vm.Value, evalListCopies, error) {
 	prog, err := compiler.CompileEval(target.scope(), text)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	isAssignment := prog.NRet == 0
 	switch {
 	case want == evalExpression && isAssignment:
-		return nil, ErrNotAnExpression
+		return nil, nil, ErrNotAnExpression
 	case want == evalAssignment && !isAssignment:
-		return nil, errNotAnAssignment
+		return nil, nil, errNotAnAssignment
 	}
 
 	closure, copies, err := target.bind(prog)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if limit > 0 {
@@ -463,15 +508,15 @@ func (e *Engine) evalIn(
 	}
 	switch {
 	case evalErr != nil && backErr != nil:
-		return nil, errors.Join(evalErr, backErr)
+		return nil, nil, errors.Join(evalErr, backErr)
 	case evalErr != nil:
-		return nil, evalErr
+		return nil, nil, evalErr
 	case backErr != nil:
-		return nil, backErr
+		return nil, nil, backErr
 	case isAssignment:
-		return nil, nil
+		return nil, nil, nil
 	}
-	return rets[0], nil
+	return rets[0], copies.lists, nil
 }
 
 // resultVariable describes the value of an evaluation as a Variable: what newVariable

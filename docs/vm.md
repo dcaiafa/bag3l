@@ -520,6 +520,7 @@ type ILIterator struct {
     bp         int                 // base pointer, carried across yields
     closed     bool
     running    bool                // body is executing; see below
+    resumes    uint64              // times the body has been resumed; see below
 }
 ```
 
@@ -544,6 +545,11 @@ whether the body yielded. They differ only in how they report the end:
 `iterNext` returns `false`, while `call` pushes `False` plus nils for the
 remaining slots, whether the iterator was already finished or finished
 during that call. Arguments passed to a direct call are ignored.
+
+`resumeILIterator` adds one to `resumes` each time it starts the body, the first
+time included, and nothing in the VM reads it. It is for the debugger
+(`ILIteratorInfo.Resumes`): the saved ip does not say whether a generator ran, since
+one that yields in a loop is suspended at the same yield after every resume.
 
 The saved `bp` is in practice always 0: the compiler wraps every yielding
 function so that the iterator body itself takes no parameters (see
@@ -1284,10 +1290,12 @@ package (a frame's is `Fn.Pkg()`), by the index of `GlobalInfo.Index`, and until
 every index is out of range.
 
 **Generators.** `(*ILIterator).DebugInfo()` gives an `ILIteratorInfo`: the state, `Fn`
-(the `iterBody`; the function the user wrote is its `Parent`), `NRet`, `Closed`, a copy of
-the captures, and, for a suspended generator, the saved ip (where it continues, so the
-yield is the instruction before) and the pending defers. The state is told from the
-fields the iterator has:
+(the `iterBody`; the function the user wrote is its `Parent`), `NRet`, `Closed`,
+`Resumes` (how many times the body has been resumed, in every state: a generator that
+has the same count in two infos was not resumed in between), a copy of the captures, and,
+for a suspended generator, the saved ip (where it continues, so the yield is the
+instruction before) and the pending defers. The state is told from the fields the
+iterator has:
 
 | State | When |
 | --- | --- |

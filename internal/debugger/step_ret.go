@@ -17,6 +17,9 @@ import (
 // stop is the instruction after its call, also when the step out began before the
 // instruction that returns; it is read-only; and it is a copy, which shares the values
 // the function returned with the program, so a collection it holds is the program's own.
+// An expression that names $ret is given a copy of the list for that evaluation, so what
+// it assigns to $ret[0] is lost, and the list that this file makes is not written
+// (evalTarget.bind).
 
 // stepReport is what a stop of a step out reports as $ret.
 type stepReport struct {
