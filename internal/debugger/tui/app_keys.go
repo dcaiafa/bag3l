@@ -33,12 +33,18 @@ func (a *App) onKey(msg tea.KeyPressMsg) tea.Cmd {
 // carried out or offered to the focused pane.
 func (a *App) normalKey(name string) tea.Cmd {
 	hadPending := !a.parser.Idle()
+	if hadPending && name == "esc" {
+		// Esc is how the keys typed so far, a count or the start of a chord, are given up: it is
+		// not a cancel with a count, which would clear the search of the pane as well.
+		a.parser.Reset()
+		return nil
+	}
 	m := a.parser.Feed(name, a.focus)
 	switch m.Kind {
 	case MatchPending:
 		return nil
 	case MatchNone:
-		if hadPending && name != "esc" { // Esc is how the keys typed so far are given up.
+		if hadPending {
 			a.flash = FlashMsg{Text: "no binding for " + m.Keys}
 		}
 		return nil
@@ -258,15 +264,11 @@ func (a *App) moveCoroutine(act Action) tea.Cmd {
 	return flashOnError(func() error { return s.SelectCoroutine(context.Background(), next) })
 }
 
-// enterCommand moves to the Command state: the console is brought to the front, and the line
-// starts empty, with the prompt.
+// enterCommand moves to the Command state: the console is on the screen, in front of the Output
+// pane (frontOf does that while the state lasts), and the line starts empty, with the prompt.
 func (a *App) enterCommand() {
 	a.input = InputCommand
 	a.showSlotOf(PaneConsole)
-	i, ok := a.screen.SlotOf(PaneConsole)
-	if ok {
-		a.front[a.screen.Slots()[i].Panes[0]] = PaneConsole
-	}
 	a.line.reset(a.prompt, "", nil)
 	a.fitLine()
 }
@@ -325,6 +327,7 @@ func (a *App) submitLine() tea.Cmd {
 		return submit(text)
 	}
 	a.line.reset(a.prompt, "", nil) // The Command state stays, with a line to type the next command in.
+	a.fitLine()
 	return a.runLine(text)
 }
 

@@ -322,7 +322,7 @@ func (a *App) onMode(m client.Mode) {
 // notifications that it missed are gone. Any other end is the session's: there is nothing to
 // listen to.
 func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
-	if msg.gen != 0 && msg.gen != a.subGen {
+	if msg.gen != a.subGen {
 		return nil
 	}
 	if !errors.Is(msg.Err, client.ErrLagged) {
@@ -403,7 +403,7 @@ func (a *App) consoleLine() string {
 	if a.input == InputNormal {
 		return " " + a.theme.Dim.Apply(a.prompt)
 	}
-	return " " + a.theme.Accent.Apply(a.line.label) + a.line.view()
+	return " " + a.theme.Accent.Apply(a.line.shown) + a.line.view()
 }
 
 // cursor returns the real cursor, on the console line, or nil if it is not to be shown.
@@ -416,7 +416,7 @@ func (a *App) cursor(scr *Screen) *tea.Cursor {
 		return nil
 	}
 	c := scr.Slots()[i].Content()
-	return tea.NewCursor(c.X+1+ansi.StringWidth(a.line.label)+a.line.cursorX(), c.Y+c.H-1)
+	return tea.NewCursor(c.X+1+ansi.StringWidth(a.line.shown)+a.line.cursorX(), c.Y+c.H-1)
 }
 
 // The state of the application, for the code that tests or diagnoses it.

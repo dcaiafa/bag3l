@@ -3,6 +3,7 @@ package tui
 import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // InputState is what the keys do (spec 16.3).
@@ -40,7 +41,8 @@ func (s InputState) String() string {
 // App.View).
 type promptLine struct {
 	in     textinput.Model
-	label  string
+	label  string                    // As the prompt asked for it.
+	shown  string                    // As it is drawn: the label, cut if it is too long for the line (fit).
 	submit func(text string) tea.Cmd // Of a one-shot prompt; nil for the Command state.
 }
 
@@ -55,9 +57,21 @@ func newPromptLine() *promptLine {
 
 // reset starts a line with the label and the text, which the cursor is at the end of.
 func (l *promptLine) reset(label, text string, submit func(string) tea.Cmd) {
-	l.label, l.submit = label, submit
+	l.label, l.shown, l.submit = label, label, submit
 	l.in.SetValue(text)
 	l.in.CursorEnd()
+}
+
+// fit gives the line the w cells that it has after the space that comes before the label: the label
+// is cut, with an ellipsis, to at most half of them, and the text has what is left. A line that has
+// no room (w is not positive: the console is not on the screen) keeps its label whole.
+func (l *promptLine) fit(w int) {
+	l.shown = l.label
+	if w <= 0 {
+		return
+	}
+	l.shown = ansi.Truncate(l.label, max(w/2, 1), "…")
+	l.setWidth(w - ansi.StringWidth(l.shown))
 }
 
 // setWidth gives the width that is left for the text, after the label.
