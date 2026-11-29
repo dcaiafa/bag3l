@@ -1025,6 +1025,25 @@ Rules during an evaluation:
 - Evaluation requires the world to be stopped. `evaluate` while running is
   an error.
 
+Details fixed by the implementation (`internal/debugger/eval.go`):
+
+- The engine evaluates only at a stop. Before the program has started
+  (the start gate) an evaluation fails as "not stopped"; the scope
+  "without a frame" of 11.1 is what frame id 0 and a native frame give
+  at a stop.
+- The `clipboard` and `variables` contexts have the 1 s limit of `watch`
+  and `hover`. An assignment (`set`, `setExpression`, an
+  expression-valued `setVariable`) has none.
+- An assignment is not an expression: `evaluate` of `x = 1` is refused
+  without running, and `set` is the way to assign.
+- Any resume (continue, a step, terminate) cancels a running evaluation
+  and waits for it to end, as `pause` cancels it without ending the stop.
+- An expression-valued assignment to a variable or a child evaluates the
+  expression first, so its side effects remain when the assignment is
+  then refused.
+- A pseudo-variable is bound to a copy: an assignment into `$ret` from
+  an expression does not change what `$ret` shows.
+
 ## 12. Coroutines and iterators
 
 ### 12.1 Coroutines
