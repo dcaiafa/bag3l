@@ -514,6 +514,26 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   output is not coalesced under a flood; the watchpoint slowdown
   notice is the console pane's; `Query` on the fake gives a nil
   `*client.Conn` unless `SetConn` is used.
+- **From T7.1c, for T7.2-T7.7 and E5.** `help.go` (overlay generated
+  from the key map, `KeyLabel`), `mouse.go`, `tuitest/program.go`. A
+  pane that wants the mouse implements `MouseHandler`
+  (`HandleMouse(PaneMouse) tea.Cmd`, content-relative cells, left click
+  or wheel with `Delta` of `WheelLines`; see `pane.go`); the root does
+  the hit test, the focus and the tabs. `Config.NoMouse` turns it off.
+  `tuitest.NewProgram` runs the App in a real `tea.Program` (`Settle`,
+  `WaitFor`, `WaitForText`, never sleeps); `Harness.Click` / `WheelUp` /
+  `WheelDown`. No program entry point was needed: `App` is a
+  `tea.Model` and alt screen and mouse mode are fields of its `View`,
+  so T7.7 runs `tea.NewProgram(app).Run()` and reads
+  `app.QuitResult()`. `teatest/v2` is a pseudo-version; `-update` is
+  one flag shared with Bubble Tea's golden package. `Harness.Status()`
+  cuts the "F1 help" hint. Open: the help does not follow a focus
+  change while it is open; nothing was run in a real terminal (E5).
+- **From the review of the TUI shell (seventh session).** One fresh
+  agent read T7.1a and T7.1b line by line:
+  `docs/debugger_notes/T7.1-review.md` has the findings and the
+  decision on each. Task **T7.1d** carries the decisions out before the
+  pane tasks start.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1767,6 +1787,9 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
     frame; click to focus, tab click, wheel without focus; the
     key-decoding table through a real `tea.Program`; one end-to-end
     `teatest` run.
+  - **T7.1d — Review fixes** (Deps: T7.1c): carry out the decisions of
+    `docs/debugger_notes/T7.1-review.md`. Tests: one regression test
+    for each confirmed defect and for decisions 7, 8, 13 and 15.
 
 ### - [ ] T7.2 — Source pane
 
