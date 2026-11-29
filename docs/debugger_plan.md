@@ -633,6 +633,18 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   executor says whether the debugger launched the program, so `i` in
   attach mode fails only after the line is typed; the live row ignores
   the sideways scroll and the search.
+- **From T7.5b, for T7.7 and E5.** Watch (`pane_watch.go`,
+  `watch_*.go`) shows `Session.Watches`, which `display`, `undisplay`
+  and `w` all change, and evaluates each with `Conn.Evaluate` in the
+  watch context, one at a time, only while visible; while the program
+  runs the rows stay, dim, under the title "Watch (stale)"; `e` on a
+  root removes and adds the watch (it moves to the end). IL Stack
+  (`pane_ilstack.go`, `ilstack_*.go`) reads the "IL Stack" scope:
+  `idx role name value`, top first. Open: the Console also evaluates
+  the displays at every stop, so with the Watch pane visible each
+  expression runs twice per stop (T7.7 settles it); the tree has no
+  `SetCursor` and no stale marker of its own; an evaluation cancelled
+  by the client keeps running in the debuggee.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1940,7 +1952,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** selection propagates; native frames rendered dimmed without a
   location; breakpoint list reflects session changes.
 
-### - [ ] T7.5 — Variables, Watch and IL Stack panes
+### - [x] T7.5 — Variables, Watch and IL Stack panes
 
 - **Deps:** T7.1, T5.4. **Parallel:** T7.2–T7.4, T7.6.
 - **Spec:** 16.2 (Variables / Watch / IL Stack), 16.3 (`e`, `W`, `y`, `a`,
