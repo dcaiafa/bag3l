@@ -55,6 +55,6 @@ func TestInterrupt(t *testing.T) {
 INT1
 INT2
 `
-	expected = strings.Trim(output, "\r\n\t ")
+	expected = strings.Trim(expected, "\r\n\t ")
 	require.Equal(t, expected, output)
 }
