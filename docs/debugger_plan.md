@@ -459,6 +459,33 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   (S6.md sections 3.5 and 3.6). S6.md section 9.2 lists additions to
   T7.1–T7.6, T8.1 and E5; apply them. All debuggee text is sanitized
   before display (spec 16.4).
+- **From T7.1a, for T7.1b and every TUI task.** Package
+  `internal/debugger/tui`; its `doc.go` and doc comments are the
+  reference. Modules: `bubbletea/v2` v2.2.0, `lipgloss/v2` v2.1.1,
+  `bubbles/v2` v2.2.2 (in `go.mod` but not imported yet: `go mod tidy`
+  drops it until something imports it), `x/ansi` v0.12.0; `go 1.26.0`.
+  Keys: `Binding`, `KeyMap` (`DefaultKeyMap`, `DefaultBindings`,
+  `NewKeyMap`, `Validate() []Conflict`), `KeyName(tea.Key)`,
+  `KeyParser.Feed(key, pane) Match`, `Action` (`ID`, `Arg`, `Count`,
+  `Group`, `MayDecline`), the `Act*` ids. Panes never see a key, only
+  an `Action`; a pane declines one that `MayDecline` (that is how `n`
+  is next match or step over). `Esc` is `ActCancel` in the map.
+  Layout: `Arrange(name, w, h) *Screen` is stateless (focus, front tab
+  and zoom are the root's); `Screen.Slots`, `Panes`, `Number`,
+  `Cycle`, `Neighbor`, `Zoom`, `Tabs`; `PaneID` and the `Pane*` ids;
+  `Compose(w, h, []Region, *Theme)` draws borders and titles, panes
+  draw only content in `Slot.Content`. `Theme` has every role paint
+  already (chrome, dim, match, error, stderr, keyword, string, ...), so
+  pane tasks do not edit `theme.go`. `SanitizeText` is for one line
+  (it removes newlines; a tab is four spaces); the shared code is
+  `internal/debugger/sanitize.Text`, which `linemode.Sanitize` calls.
+  Decided where the spec is silent: the `data` layout and the stacked
+  forms of `il` and `data`; `il` on a minimal terminal shows
+  Disassembly; inactive tabs shrink to a cut title, then the number.
+  Open: no key-label formatter for the help overlay; no mouse
+  hit-test helper (use `Slot.Rect` / `Content`, `Tab.X` / `W`);
+  `Compose`, `Tabs`, `Neighbor`, `Zoom` geometry and `Paint` have no
+  committed tests (T7.1b's golden frames cover them).
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
