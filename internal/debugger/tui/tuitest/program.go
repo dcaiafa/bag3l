@@ -182,7 +182,7 @@ func (p *Program) Settle() {
 			return p.received.Load() >= want
 		})
 		p.Observe(nil)
-		p.spin("the requests of the panes to be answered", func() bool {
+		p.spin("the requests of the panes to be answered (one that a pane made with Env.Async or Env.Call, and whose command it did not return, never is)", func() bool {
 			return p.app.Outstanding() == 0
 		})
 		if p.notified() == want {

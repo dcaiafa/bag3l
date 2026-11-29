@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -531,4 +532,72 @@ func TestPanesAreToldWhenTheyAreVisible(t *testing.T) {
 	h.Resize(120, 40)
 	require.Equal(t, shown(tui.PaneOutput), told(tui.PaneOutput))
 	require.Equal(t, shown(tui.PaneCoroutines), told(tui.PaneCoroutines))
+}
+
+// failRecorder is the testing.TB of a harness that is expected to fail the test: it keeps the message
+// that the harness failed with, and ends the goroutine that it was on, as Fatalf does.
+type failRecorder struct {
+	testing.TB
+	failure string
+}
+
+func (f *failRecorder) Fatalf(format string, args ...any) {
+	f.failure = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// 5. The harness runs the commands of a tea.Sequence, in order, and does not drop them; and it fails
+// the test, instead of handing the application, a message that only the runtime of Bubble Tea handles.
+func TestHarnessRunsASequenceInOrder(t *testing.T) {
+	type stepMsg int
+	atStop := func(cmd tea.Cmd) (tui.PaneFactory, *recorder) {
+		factory, rec := record(tui.PaneVariables)
+		rec.update = func(msg tea.Msg) tea.Cmd {
+			_, ok := msg.(client.Stopped)
+			if !ok {
+				return nil
+			}
+			return cmd
+		}
+		return factory, rec
+	}
+	step := func(n int) tea.Cmd { return func() tea.Msg { return stepMsg(n) } }
+
+	t.Run("in order", func(t *testing.T) {
+		makeVariables, variables := atStop(tea.Sequence(step(1), step(2), tea.Batch(step(3), step(4)), step(5)))
+		h := newStopped(t, tui.Config{Panes: map[tui.PaneID]tui.PaneFactory{tui.PaneVariables: makeVariables}}, 120, 40)
+		var got []stepMsg
+		for _, m := range variables.msgs {
+			s, ok := m.(stepMsg)
+			if ok {
+				got = append(got, s)
+			}
+		}
+		require.Len(t, got, 5, "no command of the sequence was dropped")
+		require.Equal(t, []stepMsg{1, 2}, got[:2])
+		require.ElementsMatch(t, []stepMsg{3, 4}, got[2:4], "the batch ends before the command after it starts")
+		require.Equal(t, stepMsg(5), got[4])
+		require.Zero(t, h.App.Outstanding())
+	})
+
+	t.Run("the messages of the runtime that the harness knows", func(t *testing.T) {
+		makeVariables, _ := atStop(tea.Sequence(tea.SetClipboard("one"), tea.ClearScreen, tea.SetClipboard("two")))
+		h := newStopped(t, tui.Config{Panes: map[tui.PaneID]tui.PaneFactory{tui.PaneVariables: makeVariables}}, 120, 40)
+		require.Equal(t, []string{"one", "two"}, h.Clipboard)
+	})
+
+	t.Run("a message that it does not know fails the test", func(t *testing.T) {
+		makeVariables, _ := atStop(tea.RequestWindowSize)
+		fail := &failRecorder{TB: t}
+		done := make(chan struct{})
+		go func() { // The failure ends the goroutine.
+			defer close(done)
+			h := tuitest.New(fail, tui.Config{Panes: withTitlePanes(map[tui.PaneID]tui.PaneFactory{tui.PaneVariables: makeVariables})}, 120, 40)
+			h.Session.SetStack(stack()...)
+			h.Session.Stop(client.StopInfo{Reason: "step"})
+			h.Settle()
+		}()
+		<-done
+		require.Contains(t, fail.failure, "message of Bubble Tea that the harness does not know")
+	})
 }

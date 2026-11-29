@@ -20,8 +20,18 @@
 //
 // A step fails the test if a request is left outstanding (App.Outstanding), since an answer that
 // the test did not see is a mistake in it; a test that keeps a request in flight on purpose sets
-// Harness.AllowInFlight. A command that does not end within five seconds fails the test, with a
+// Harness.AllowInFlight. It fails, and says so, for a request that a pane made with Env.Async or
+// Env.Call and whose command it did not return (the root counts a request when it is made, so it
+// would never be answered). A command that does not end within five seconds fails the test, with a
 // message that says what it waited for, so that a hang is never silent.
+//
+// The harness plays the part of the runtime for the commands of Bubble Tea: tea.Batch, tea.Sequence
+// (in order), tea.Quit, tea.ClearScreen, and tea.SetClipboard (Harness.Clipboard has the text, which
+// is how a test sees a copy). A command that returns another message that only the runtime handles
+// fails the test. A pane that sleeps, with tea.Tick or tea.Every, makes a command that the harness
+// waits for in real time, up to the five seconds: test such a pane in a testing/synctest bubble, as
+// for SetLatency below, and not with a sleep. The notifications of the fake session reach the
+// application in one message, as the bridge of a program brings a burst of them.
 //
 // # The fake session
 //
