@@ -36,7 +36,9 @@ const (
 	// StopDataBreakpoint is a hit of a watchpoint. Nothing produces it yet.
 	StopDataBreakpoint
 
-	// StopException is a stop at an error. Nothing produces it yet.
+	// StopException is a stop at an error that one of the error filters is on for
+	// (errbp.go): at the raise site, before the error unwinds anything. StopInfo.Error
+	// describes the error.
 	StopException
 )
 
@@ -92,6 +94,11 @@ type StopInfo struct {
 	// caused (and is the hitBreakpointIds of the DAP stopped event). The slice is
 	// shared by every copy of the stop and of its event, and must not be changed.
 	HitBreakpointIDs []BreakpointID
+
+	// Error describes the error that the program stopped at, for a stop with the reason
+	// StopException, and is nil for every other. It is shared by every copy of the stop
+	// and of its event, and must not be changed.
+	Error *ErrorInfo
 }
 
 // Event is something the engine reports: the events of the debuggee's life, in
@@ -106,13 +113,14 @@ type Event interface {
 // Stopped is sent when the world stops for a reason the user sees: a pause, the
 // entry, a breakpoint, and later steps. All coroutines are stopped (spec 8:
 // all-stop). A stop that only makes room for a safepoint (AtSafepoint) is not
-// reported. HitBreakpointIDs is set for the stops that breakpoints cause, as for
-// StopInfo.
+// reported. HitBreakpointIDs is set for the stops that breakpoints cause, and Error for
+// a stop at an error, as for StopInfo.
 type Stopped struct {
 	Reason           StopReason
 	CoroutineID      uint32
 	Idle             bool
 	HitBreakpointIDs []BreakpointID
+	Error            *ErrorInfo
 }
 
 // Info returns the stop as a StopInfo.

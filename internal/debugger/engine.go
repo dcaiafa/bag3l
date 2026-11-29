@@ -96,8 +96,8 @@
 // record, and sends Continued if it sent Stopped.
 //
 // A stop begins in one of two ways. A hook starts it: OnTrap at the first
-// statement (entry) or where a step ends, OnBreak at a breakpoint, and, in a later
-// task, OnError. Or a request starts an episode: Pause, or AtSafepoint on a running
+// statement (entry) or where a step ends, OnBreak at a breakpoint, OnError at an error
+// (errbp.go). Or a request starts an episode: Pause, or AtSafepoint on a running
 // program, takes the hold, sets the debug trap, and waits for the world to stop,
 // which it does in one of two ways:
 //
@@ -383,6 +383,10 @@ type Engine struct {
 	// what makes a second one fail, and it is how Pause and a resume cancel it
 	// (eval.go).
 	eval *evalRun
+
+	// errbp is the state of the error breakpoints: the filters that are on (errbp.go).
+	// It is atomic, so the hook reads it without the lock.
+	errbp errorBreakpoints
 
 	// dispatching is true once the event goroutine has been started.
 	dispatching bool
