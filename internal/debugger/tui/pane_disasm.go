@@ -10,9 +10,9 @@ import (
 )
 
 // DisasmActionBrowse is the action that asks which function the Disassembly pane shows, with a one-shot
-// prompt on the console line. The default key map has no key for it, since spec 16.3 gives the pane
-// none: a key map that has a binding of it for the pane has the prompt (DefaultBindings returns what to
-// add one to).
+// prompt on the console line. Spec 16.3 gives the pane no key for it: the default key map binds "g d" in
+// the Disassembly pane, which goes to the definition of a function in the Source pane (ActGotoDefinition)
+// and shows a function here, and DefaultBindings returns what to remap it in.
 const DisasmActionBrowse ActionID = "disasm.browse"
 
 // DisassemblyPane is the Disassembly pane (spec 16.2 "Disassembly", and the IL mode of 16.1): the
@@ -60,8 +60,8 @@ const DisasmActionBrowse ActionID = "disasm.browse"
 //     if one is off, and disables them if all are on. The requests go to the session with Env.Call, and a
 //     failure is shown on the status bar.
 //   - view.exec_point (.) goes back to the selected frame: its function, and the cursor on its instruction.
-//   - DisasmActionBrowse asks for a location as disassemble takes it (a function name, or "*0x..." for the
-//     function that has an address) and shows that function, with "(browsing)" in the title if it is not
+//   - DisasmActionBrowse (g d) asks for a location as disassemble takes it (a function name, or "*0x..." for
+//     the function that has an address) and shows that function, with "(browsing)" in the title if it is not
 //     the one of the selected frame. A location that is not a function of the program is told on the status
 //     bar, and the pane stays as it was. What the user asked for stays until the program stops or another
 //     frame is selected, and then the pane follows the frame again.

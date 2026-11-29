@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
+	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 )
 
 // SourcePane is the Source pane (spec 16.2): a file of the program with line numbers, colored by the
@@ -40,6 +41,15 @@ import (
 // identifiers that are joined to it by dots before it (str.fields), as a person would read the
 // expression. source.open_file and source.goto_definition only say that they are not implemented.
 //
+// What the console is told. The pane says to the executor which file it shows and which line the cursor is
+// on (Executor.SetView), when either changes, so that what the commands of the console leave to "the file that
+// is being viewed" is about it: "break 12" and "list 12" are the lines of that file, "+3" and "-3" and a break
+// or a list with no location are relative to the line of the cursor. It is the frame's file and line while the
+// pane follows the frame, so nothing changes for the commands then; it is what changes when another file is
+// gone to (a breakpoint of the Breakpoints pane), or the cursor moves away from the execution point. The root
+// and the executor go back to the selected frame when the program runs or a frame or a coroutine is selected,
+// and the pane tells again when it follows the new frame to another place.
+//
 // The mouse. A click in the gutter toggles the breakpoints of the line, as "b" does, a click on the text
 // puts the cursor on its line, and the wheel scrolls.
 type SourcePane struct {
@@ -60,6 +70,8 @@ type SourcePane struct {
 	noSource  bool       // The selected frame has no source: the first row says so.
 	frameName string     // Its name.
 	native    bool       // It is a native function.
+
+	told cmds.View // What the executor was last told that the pane shows (tell).
 }
 
 var (
@@ -107,6 +119,7 @@ func (p *SourcePane) StatusHint() string {
 
 // Handle carries out an action of the focused pane, or of the code pane of the source mode.
 func (p *SourcePane) Handle(a Action) (bool, tea.Cmd) {
+	defer p.tell()
 	defer p.layout()
 	switch a.ID {
 	case ActBreakpointToggle:
@@ -129,6 +142,7 @@ func (p *SourcePane) Handle(a Action) (bool, tea.Cmd) {
 
 // HandleMouse handles a click or a step of the wheel on the content of the pane (MouseHandler).
 func (p *SourcePane) HandleMouse(ev PaneMouse) tea.Cmd {
+	defer p.tell()
 	if ev.Delta != 0 {
 		p.sc.ScrollBy(ev.Delta)
 		return nil
@@ -147,6 +161,7 @@ func (p *SourcePane) HandleMouse(ev PaneMouse) tea.Cmd {
 // Update handles the messages that are not actions: the notifications of the session, which say when
 // to read it, and the answers to the pane's own requests.
 func (p *SourcePane) Update(msg tea.Msg) tea.Cmd {
+	defer p.tell()
 	defer p.layout()
 	switch m := msg.(type) {
 	case ResyncMsg:
@@ -180,6 +195,20 @@ func (p *SourcePane) Update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// tell tells the executor what the pane shows, if that is not what it was told last: the file, and the line
+// that the cursor is on. A pane that shows no file tells nothing.
+func (p *SourcePane) tell() {
+	if p.file == nil {
+		return
+	}
+	v := cmds.View{File: p.file.Path(), Line: p.sc.Cursor() + 1}
+	if v == p.told {
+		return
+	}
+	p.told = v
+	p.env.Executor().SetView(v)
 }
 
 // identKey runs the command on the name that the cursor line has, with the count as a column.

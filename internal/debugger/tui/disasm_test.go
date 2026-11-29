@@ -515,15 +515,15 @@ func TestDisasmGotoAndTheExecutionPoint(t *testing.T) {
 // told, and the pane is as it was. A disassemble that was run at the console is shown too, and so is one
 // that the pane was told of while it was hidden, when it becomes visible.
 func TestDisasmBrowse(t *testing.T) {
-	bindings := append(tui.DefaultBindings(), tui.Binding{Group: tui.GroupPane, Panes: []tui.PaneID{tui.PaneDisassembly}, Keys: []string{"g d"}, Action: tui.DisasmActionBrowse, Help: "Show another function"})
-	km, err := tui.NewKeyMap(bindings)
-	require.NoError(t, err)
-	require.Empty(t, km.Validate(), "the key does not clash with another")
-	cfg := disasmConfig()
-	cfg.KeyMap = km
-	h := disasmNew(t, cfg)
+	require.Empty(t, tui.DefaultKeyMap().Validate(), "the default key for it does not clash with another")
+	h := disasmNew(t, disasmConfig())
 	disasmStop(h, 0x17)
 	h.Key("m", "ctrl+w", "3")
+
+	h.Key("?") // The help lists the key of the pane, which the Source pane does not have for this.
+	require.Contains(t, h.Frame(), "Show another function")
+	require.Contains(t, h.Frame(), "g d")
+	h.Key("esc")
 
 	h.Key("g", "d")
 	require.Contains(t, h.Frame(), "disassemble ", "the prompt is on the console line")
