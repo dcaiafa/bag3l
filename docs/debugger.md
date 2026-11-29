@@ -1833,6 +1833,7 @@ Pane-specific:
 | --- | --- | --- |
 | Source | `gf` | Open a file from the program (fuzzy picker) |
 | Source | `gd` | Go to the definition of the function under the cursor |
+| Disassembly | `gd` | Show another function (prompt for its name) |
 | Source, Variables | `p` | Print the identifier / variable under the cursor in the console |
 | Source, Variables | `w` | Add it to Watch |
 | Variables, Watch, IL Stack | `Enter`, `Space` | Expand / collapse |
