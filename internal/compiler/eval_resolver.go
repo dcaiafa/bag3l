@@ -133,6 +133,11 @@ type evalResolver struct {
 	selfSlot int
 	fn       *evalFunc
 
+	// global is the package of the builtins, which the compiler looks in when the
+	// resolver has nothing of the name. Nil if the frame's package does not depend on
+	// it, which checkEvalScope refuses.
+	global *vm.CompiledPackage
+
 	pseudo map[string]bool
 
 	// hasFrame says the variables of the function are visible, and then fn, info and
@@ -164,6 +169,12 @@ func newEvalResolver(sc EvalScope, selfSlot int, fn *evalFunc) *evalResolver {
 	}
 	for _, name := range sc.Pseudo {
 		r.pseudo[name] = true
+	}
+	for _, dep := range sc.Pkg.Deps[1:] {
+		if dep.Name == globalPackageName {
+			r.global = dep
+			break
+		}
 	}
 
 	if sc.Fn != nil {
@@ -217,19 +228,35 @@ func (r *evalResolver) PutSymbol(l errlogger.ErrLogger, sym symbol.Symbol) bool 
 	return false
 }
 
-// GetSymbol finds what name stands for outside of the function of the expression,
-// or returns nil if it is not there, and the compiler looks in the builtins next.
-func (r *evalResolver) GetSymbol(name string) symbol.Symbol {
+// evalHit is what lookup finds for a name: the step of the resolution order that has
+// it, and what the symbol of the name is made from.
+type evalHit struct {
+	kind EvalNameKind
+
+	// capture is the variable of the frame that the name stands for, for the kinds
+	// that are one: a pseudo-variable, a local, a parameter and a capture.
+	capture EvalCapture
+
+	// index is, for an import, the index of its package in the dependencies of the
+	// frame's package; for a global, its slot; for a function, its literal.
+	index int
+}
+
+// lookup finds what name stands for, in the order of the language, innermost first
+// (the order that CompileEval documents), and says false if nothing in the scope has
+// it. It is the one place of that order: GetSymbol makes the symbol from what it
+// finds, and EvalNames lists the names that it finds.
+func (r *evalResolver) lookup(name string) (evalHit, bool) {
 	// The pseudo-variables are not names a program can have, so nothing could be
 	// shadowed by them. They are first all the same.
 	if r.pseudo[name] {
-		return r.newCapture(EvalCapture{Name: name, Kind: EvalVarPseudo}, true)
+		return evalHit{kind: EvalNamePseudo, capture: EvalCapture{Name: name, Kind: EvalVarPseudo}}, true
 	}
 
 	// What the frame has declared, the innermost first.
 	capture, ok := r.frameVar(name)
 	if ok {
-		return r.newCapture(capture, false)
+		return evalHit{kind: nameKindOf(capture.Kind), capture: capture}, true
 	}
 
 	// The imports of the file come before what the package declares, because the
@@ -237,32 +264,84 @@ func (r *evalResolver) GetSymbol(name string) symbol.Symbol {
 	// the language: an import shadows a global or a function of the same name.
 	index, ok := r.fileImports[name]
 	if ok {
-		return r.importSymbol(name, index)
+		return evalHit{kind: EvalNameFileImport, index: index}, true
 	}
 
 	for _, g := range r.pkgInfo.Globals {
 		if g.Name == name {
-			sym := &symbol.GlobalVarSymbol{GlobalNdx: g.Index}
-			sym.SetName(name)
-			return sym
+			return evalHit{kind: EvalNameGlobal, index: g.Index}, true
 		}
 	}
 
-	// The functions of the package are in the frame's package, which is the last
-	// of the dependencies of the eval package.
 	index, ok = r.pkgInfo.Functions[name]
 	if ok {
-		sym := &symbol.LiteralSymbol{PackageIdx: r.selfSlot, LiteralIdx: index}
+		return evalHit{kind: EvalNameFunction, index: index}, true
+	}
+
+	index, ok = r.pkgInfo.PkgImports[name]
+	if ok {
+		return evalHit{kind: EvalNamePackageImport, index: index}, true
+	}
+
+	// The builtins are the last: the resolver does not make a symbol for them (see
+	// GetSymbol), the compiler finds them.
+	if r.global != nil {
+		_, ok = r.global.Symbols[name]
+		if ok {
+			return evalHit{kind: EvalNameBuiltin}, true
+		}
+	}
+
+	return evalHit{}, false
+}
+
+// nameKindOf returns the kind of name that a variable of the frame of kind k is.
+func nameKindOf(k EvalVarKind) EvalNameKind {
+	switch k {
+	case EvalVarPseudo:
+		return EvalNamePseudo
+	case EvalVarParam:
+		return EvalNameParam
+	case EvalVarCapture:
+		return EvalNameCapture
+	default:
+		return EvalNameLocal
+	}
+}
+
+// GetSymbol finds what name stands for outside of the function of the expression,
+// or returns nil if it is not there, and the compiler looks in the builtins next.
+func (r *evalResolver) GetSymbol(name string) symbol.Symbol {
+	hit, ok := r.lookup(name)
+	if !ok {
+		return nil
+	}
+
+	switch hit.kind {
+	case EvalNamePseudo:
+		return r.newCapture(hit.capture, true)
+
+	case EvalNameLocal, EvalNameParam, EvalNameCapture:
+		return r.newCapture(hit.capture, false)
+
+	case EvalNameFileImport, EvalNamePackageImport:
+		return r.importSymbol(name, hit.index)
+
+	case EvalNameGlobal:
+		sym := &symbol.GlobalVarSymbol{GlobalNdx: hit.index}
+		sym.SetName(name)
+		return sym
+
+	case EvalNameFunction:
+		// The functions of the package are in the frame's package, which is the last
+		// of the dependencies of the eval package.
+		sym := &symbol.LiteralSymbol{PackageIdx: r.selfSlot, LiteralIdx: hit.index}
 		sym.SetName(name)
 		sym.SetReadOnly(true)
 		return sym
 	}
 
-	index, ok = r.pkgInfo.PkgImports[name]
-	if ok {
-		return r.importSymbol(name, index)
-	}
-
+	// A builtin: the compiler looks in the builtins next.
 	return nil
 }
 

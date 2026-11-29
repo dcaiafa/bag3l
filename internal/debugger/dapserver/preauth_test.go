@@ -32,7 +32,7 @@ const goldenCapabilities = `{"supportsConfigurationDoneRequest":true,"supportsFu
 	`"supportsDelayedStackTraceLoading":true,"supportsLoadedSourcesRequest":true,` +
 	`"supportsSetExpression":true,"supportsTerminateRequest":true,"supportsDataBreakpoints":true,` +
 	`"supportsDisassembleRequest":true,"supportsBreakpointLocationsRequest":true,` +
-	`"supportsSteppingGranularity":true,"supportsInstructionBreakpoints":true}`
+	`"supportsClipboardContext":true,"supportsSteppingGranularity":true,"supportsInstructionBreakpoints":true}`
 
 func TestInitializeCapabilitiesGolden(t *testing.T) {
 	h := startServer(t)

@@ -213,7 +213,8 @@ func (e *EvalError) Error() string {
 //   - the builtins (package `$global`).
 //
 // That is the order of the language itself, which gives a file's imports
-// precedence over the package's own names. A local variable, a parameter and a
+// precedence over the package's own names (EvalNames lists the names that it
+// finds, for completion). A local variable, a parameter and a
 // capture of the same name as an import or a function shadows it, as it would in
 // the code of the frame. A closure only captures the variables its body mentions,
 // so a variable of an enclosing function that sc.Fn does not use is not found.

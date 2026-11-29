@@ -100,8 +100,9 @@ func main() {
 	}, vars[0])
 	require.Equal(t, "b", vars[1].Name)
 
-	// setVariable: a literal replaces the value, and the response is the variable.
-	resp := callSetVariable(t, c, locals.VariablesReference, "a", "10")
+	// setVariable: the value of the expression replaces the value, and the response is
+	// the variable. A literal is the simplest expression.
+	resp := callSetVariable(t, c, locals.VariablesReference, "a", "5 * 2")
 	require.Equal(t, dap.SetVariableResponseBody{Value: "10", Type: "Int"}, resp.(*dap.SetVariableResponse).Body)
 	require.Equal(t, "10", variablesNamed(callVariables(t, c, locals.VariablesReference))["a"].Value)
 	resp = callSetVariable(t, c, locals.VariablesReference, "b", `"x\ty\x41"`)
@@ -116,15 +117,15 @@ func main() {
 	resp = callSetVariable(t, c, locals.VariablesReference, "b", "2")
 	require.Equal(t, "2", resp.(*dap.SetVariableResponse).Body.Value)
 
-	// What it cannot do is an error that the user is told of: an expression, a name that
-	// is not there, a register.
+	// What it cannot do is an error that the user is told of: an expression that does not
+	// compile, a name that is not there, a register.
 	for _, bad := range []struct {
 		ref         int
 		name, value string
 		message     string
 	}{
-		{locals.VariablesReference, "a", "1 + 2", "unsupported value"},
-		{locals.VariablesReference, "a", `"open`, ""},
+		{locals.VariablesReference, "a", "1 +", "compile error"},
+		{locals.VariablesReference, "a", `"open`, "compile error"},
 		{locals.VariablesReference, "nosuch", "1", `no such child: "nosuch" in the Locals scope`},
 		{registers.VariablesReference, "ip", "1", "the variable is read-only: ip"},
 	} {

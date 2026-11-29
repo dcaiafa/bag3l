@@ -9,7 +9,7 @@ import (
 
 // This file is the inspection requests (docs/debugger.md sections 10 and 13.3):
 // stackTrace, scopes, variables and setVariable. They map the engine's data view
-// (Frames, Scopes, Children, SetChild) onto DAP, and are valid only while the program
+// (Frames, Scopes, Children, SetChildExpr) onto DAP, and are valid only while the program
 // is stopped: otherwise the engine says so, and the error response is the
 // "notStopped" of spec 13.3. The ids that they give out, the frameId of a frame and the
 // variablesReference of a scope or a value, are the engine's handles, which are
@@ -184,27 +184,28 @@ func variableOf(v debugger.Variable) dap.Variable {
 }
 
 // setVariable answers setVariable: the child of a scope or a value, by the name that
-// variables gave it, becomes the value in the request. Until expressions can be
-// evaluated, the value must be a literal (parseLiteral). The engine says what cannot
-// be assigned: a variable that is read-only, a name the container has no child
-// of, a value the container refuses (a list index out of range).
+// variables gave it, becomes the value of the expression in the request, which is
+// evaluated in the scope of the frame that the reference is of (Engine.SetChildExpr), and
+// so is anything that evaluate takes: a literal is the simplest. The engine says what
+// cannot be assigned: a variable that is read-only, a name the container has no child
+// of, a value the container refuses (a list index out of range). The expression is
+// evaluated before any of that is known, so its side effects are there when the
+// assignment is refused (spec 11.2). Like evaluate, it can run user code for as long as
+// it takes, and it is answered as eval_errors.go says.
 //
 // The response is the variable as it is after the assignment, with a reference of its
 // own if the new value has children.
 func (g *execution) setVariable(rc *RequestContext, req *dap.SetVariableRequest) (*dap.SetVariableResponse, error) {
 	args := req.Arguments
-	value, err := parseLiteral(args.Value)
+	err := checkTextSize("value", args.Value)
 	if err != nil {
 		return nil, err
 	}
 
 	ref := debugger.Handle(args.VariablesReference)
-	opts := viewOptions(args.Format)
-	v, err := engineCall(g, rc, func() (debugger.Variable, error) {
-		return g.eng.SetChild(ref, args.Name, value, opts...)
-	})
+	v, err := g.eng.SetChildExpr(rc.Context(), ref, args.Name, args.Value, viewOptions(args.Format)...)
 	if err != nil {
-		return nil, variableError(err)
+		return nil, variableError(evalFailure(rc, err, args.Value, true))
 	}
 	return &dap.SetVariableResponse{Body: dap.SetVariableResponseBody{
 		Value:              v.Value,

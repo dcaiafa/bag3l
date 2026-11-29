@@ -39,6 +39,12 @@
 //
 // A request that the debuggee answers with an error fails with a *RequestError,
 // which wraps the class of the error that has one (ErrNotStopped, ErrBusy and so on).
+// The requests that evaluate an expression (Evaluate, SetExpression, Completions, and
+// SetVariable, whose value is one) need the program to be stopped, and fail with the
+// classes of an evaluation as well: ErrEvalCompile, whose RequestError has the problems with
+// their positions, and the position of the first in Variables, ErrEvalRuntime,
+// ErrEvalTimeout, ErrEvalInProgress and ErrCancelled, which is what a Pause makes of an
+// evaluation that it cut short.
 //
 // # Events
 //

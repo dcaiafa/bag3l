@@ -10,7 +10,8 @@ import (
 // RegisterExecution registers the requests that run the program and look into it
 // (docs/debugger.md section 13.3), and what goes with them: the breakpoints
 // (setBreakpoints, setFunctionBreakpoints, setInstructionBreakpoints), the coroutines
-// (threads), the stack and the variables (stackTrace, scopes, variables, setVariable)
+// (threads), the stack and the variables (stackTrace, scopes, variables, setVariable),
+// the evaluation of expressions (evaluate, setExpression, completions: the files eval*.go)
 // and the execution (continue, next, stepIn, stepOut, pause). Each request is a thin
 // map of one engine operation onto DAP, in the files of this group, whose comments
 // have the rules of each.
@@ -37,8 +38,8 @@ import (
 //
 // Not here: the breakpoint event, which says that the binding of a breakpoint changed
 // or a watchpoint was removed (nothing binds late, and there are no watchpoints yet),
-// and the requests of the later tasks (evaluate, the error and data breakpoints,
-// source and disassembly), which the server answers with "unsupported request".
+// and the requests of the later tasks (the error and data breakpoints), which the
+// server answers with "unsupported request".
 //
 // It fails if a request it registers is registered already, or is one the server
 // handles itself.
@@ -93,7 +94,10 @@ func (g *execution) Register() error {
 		Register(s, "stackTrace", g.stackTrace),
 		Register(s, "scopes", g.scopes),
 		Register(s, "variables", g.variables),
-		Register(s, "setVariable", g.setVariable),
+		Register(s, "setVariable", g.setVariable, DoNotHoldEvents()),
+		Register(s, "evaluate", g.evaluate, DoNotHoldEvents()),
+		Register(s, "setExpression", g.setExpression, DoNotHoldEvents()),
+		Register(s, "completions", g.completions, DoNotHoldEvents()),
 		Register(s, "continue", g.resume),
 		Register(s, "next", g.next),
 		Register(s, "stepIn", g.stepIn),

@@ -175,6 +175,35 @@
 // attach options (forwardOutput, sourceReferences, stopOnEntry) and the
 // arguments of initialize (how it counts lines and columns).
 //
+// # Evaluation
+//
+// evaluate, setExpression, completions and setVariable, whose value is an expression, run
+// the user's code in the stopped program (the handlers are in eval*.go and exec_stack.go,
+// and RegisterExecution registers them). They call the engine with the context of the
+// request, so that the end of the session ends the evaluation, and are registered
+// DoNotHoldEvents: the events of the program go out while one runs. pause, terminate and
+// disconnect are run by the goroutine that reads the connection, and reach the engine while
+// one runs. A pause cancels the evaluation and the stop stays: the response of the
+// evaluation is the error "cancelled". terminate, and disconnect with terminateDebuggee, end
+// the program, and Engine.Terminate cancels the evaluation first and waits for it to end. A
+// disconnect that detaches cancels it with the context of the session, and the request is not
+// answered. The response of an evaluation that the end of the program cut short is written
+// as soon as it is ready, which can be after the connection has been closed (it is closed
+// when terminated has been sent): a client that ended the program does not wait for it.
+//
+// What a client controls is bounded. An expression, a value and the text of completions are
+// at most 64 KiB, and a longer one is answered "invalid request" without being read. A result
+// is described in a bounded number of characters, and its children are read in the pages that
+// variables caps. The text of a compile error has at most 20 of its problems, and
+// completions at most MaxCompletions items. The time that an evaluation takes is the
+// engine's: none in the context repl, which a pause ends, and a second in the others.
+//
+// The failures are answered as eval_errors.go says: notStopped (the program is not stopped:
+// it runs, has not started or has exited), "compile error" (the position of the problem is in
+// the text, and in body.error.variables), "runtime error" (what the expression raised, with
+// its stack), "timeout", "cancelled", "evaluation in progress", and "not an expression" for
+// an assignment given to evaluate. dapwire has their messages and ids.
+//
 // # Events
 //
 // The engine's events are forwarded to the attached client, and to it only (never

@@ -27,6 +27,9 @@ type RequestError struct {
 
 	// ShowUser asks the client to show the error to the user.
 	ShowUser bool
+
+	// Variables are the body.error.variables of the response (dapwire.ErrVarLine).
+	Variables map[string]string
 }
 
 func (e *RequestError) Error() string {
@@ -42,7 +45,9 @@ func (e *RequestError) Error() string {
 //   - a *RequestError says it itself;
 //   - the engine's typed errors have classes of their own: debugger.ErrNotStopped
 //     is the predefined message "notStopped" (spec 13.3), ErrNotStarted is
-//     "notStarted", ErrExited is "exited" and ErrTerminating is "terminating";
+//     "notStarted", ErrExited is "exited" and ErrTerminating, and ErrTerminated,
+//     which is what an evaluation that Terminate cut short ends with, are
+//     "terminating";
 //   - context.Canceled, which is what a handler returns when the session ended
 //     under it, is the predefined message "cancelled";
 //   - anything else is a generic error whose short message is the first line
@@ -52,10 +57,11 @@ func errorDetail(err error) dapwire.ErrorDetail {
 	switch {
 	case errors.As(err, &reqErr):
 		return dapwire.ErrorDetail{
-			Message:  reqErr.Message,
-			ID:       reqErr.ID,
-			Format:   reqErr.Format,
-			ShowUser: reqErr.ShowUser,
+			Message:   reqErr.Message,
+			ID:        reqErr.ID,
+			Format:    reqErr.Format,
+			ShowUser:  reqErr.ShowUser,
+			Variables: reqErr.Variables,
 		}
 	case errors.Is(err, debugger.ErrNotStopped):
 		return dapwire.ErrorDetail{
@@ -76,7 +82,7 @@ func errorDetail(err error) dapwire.ErrorDetail {
 			Format:   "the program has exited",
 			ShowUser: true,
 		}
-	case errors.Is(err, debugger.ErrTerminating):
+	case errors.Is(err, debugger.ErrTerminating), errors.Is(err, debugger.ErrTerminated):
 		return dapwire.ErrorDetail{
 			Message: "terminating",
 			ID:      dapwire.ErrIDExited,

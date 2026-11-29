@@ -2,7 +2,9 @@ package debugger_test
 
 import (
 	"errors"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -53,6 +55,50 @@ func TestSummaryOfScalars(t *testing.T) {
 	require.Equal(t, "3", varsSummary(vm.NewFloat(3)))
 	require.Equal(t, "1e+06", varsSummary(vm.NewFloat(1000000)))
 	require.Equal(t, "float", debugger.TypeName(vm.NewFloat(3)))
+}
+
+// The hexadecimal format applies to every int that a summary shows, with the sign of the
+// value in front, and to nothing that is not the value of an int.
+func TestSummaryOfIntsInHex(t *testing.T) {
+	hex := debugger.ValueFormat{Hex: true}
+	for _, c := range []struct {
+		n    int64
+		want string
+	}{
+		{0, "0x0"},
+		{10, "0xa"},
+		{255, "0xff"},
+		{-255, "-0xff"},
+		{math.MaxInt64, "0x7fffffffffffffff"},
+		{math.MinInt64, "-0x8000000000000000"},
+	} {
+		require.Equal(t, c.want, debugger.Summary(vm.NewInt(c.n), hex), "%d", c.n)
+		require.Equal(t, strconv.FormatInt(c.n, 10), varsSummary(vm.NewInt(c.n)), "the default is decimal")
+	}
+
+	// The elements in the preview of a list, the values of the entries of a map, the
+	// content of a box, and what an error was thrown with.
+	require.Equal(t, "list(2) [0x1, list(1)]", debugger.Summary(varsList(varsInt(1), varsList(varsInt(10))), hex))
+	require.Equal(t, "list(3) [0x1, 0xa, 0xff]", debugger.Summary(varsList(varsInt(1), varsInt(10), varsInt(255)), hex))
+	require.Equal(t, "map(1) {a: 0xff}", debugger.Summary(varsMap(varsStr("a"), varsInt(255)), hex))
+	content := varsInt(31)
+	require.Equal(t, "box(0x1f)", debugger.Summary(vm.NewValueRef(&content), hex))
+	require.Equal(t, "0xff", debugger.Summary(&vm.RuntimeError{ErrValue: varsInt(255)}, hex))
+	require.Equal(t, "255", varsSummary(&vm.RuntimeError{ErrValue: varsInt(255)}))
+
+	// What is not the value of an int: a count, the name that a key makes, a float, a
+	// string that looks like a number, and a bool.
+	long := make([]vm.Value, 11)
+	for i := range long {
+		long[i] = varsInt(int64(i))
+	}
+	require.True(t, strings.HasPrefix(debugger.Summary(varsList(long...), hex), "list(11) [0x0, 0x1, "))
+	require.Equal(t, "map(1) {[255]: 0x1}", debugger.Summary(varsMap(varsInt(255), varsInt(1)), hex))
+	require.Equal(t, "2.5", debugger.Summary(vm.NewFloat(2.5), hex))
+	require.Equal(t, "3", debugger.Summary(vm.NewFloat(3), hex))
+	require.Equal(t, `"255"`, debugger.Summary(varsStr("255"), hex))
+	require.Equal(t, "true", debugger.Summary(vm.NewBool(true), hex))
+	require.Equal(t, "nil", debugger.Summary(nil, hex))
 }
 
 func TestTypeNames(t *testing.T) {
