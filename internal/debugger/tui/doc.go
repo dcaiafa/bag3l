@@ -92,6 +92,16 @@
 // file under the same constructor name, NewSourcePane(env *Env) and so on: DefaultPanes calls it, and
 // nothing else changes.
 //
+// # Rows
+//
+// The panes that show rows (a listing, the log, a list, a tree) share a Scroller (scroller.go), so that
+// the navigation of spec 16.3 is written once: the pane says how many rows it has and draws the one that
+// it is asked for, and the Scroller keeps the cursor and the window, carries out the nav.* actions with
+// their counts, the wheel and the search ("/", "n", "N", Esc, "/pattern [2/10]" on the status bar), and
+// draws the rows in view with the cursor and the matches painted. A pane embeds it or holds it; the
+// documentation of Scroller says how it is used, and which actions it declines (search.next and cancel
+// while there is no search, and left and right if the pane keeps them for itself).
+//
 // # Help
 //
 // The keys that open the help overlay (F1 and ?, in the default map) put a box over the screen that
