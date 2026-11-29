@@ -46,8 +46,24 @@ type Config struct {
 
 	// Interrupts delivers Ctrl-C (os/signal.Notify gives such a channel; a test sends on
 	// one). It is Ctrl-C while a command waits for the program, or while the program
-	// runs: the wait ends and the program is paused (spec 14). Nil: no Ctrl-C.
+	// runs: the wait ends and the program is paused (spec 14). Nil: no Ctrl-C. At the
+	// prompt of the line editor (see TTY) Ctrl-C is a key and not a signal, and means the
+	// same.
 	Interrupts <-chan os.Signal
+
+	// TTY is the terminal that In and Out are, when the line editor reads the commands,
+	// which it does if the input and the output are terminals (InputIsTerminal and
+	// OutputIsTerminal) and there is a Prompt: Tab completes, the arrow keys edit the line
+	// and go through the lines typed before, and the text that the debuggee writes does not
+	// disturb the line. The editor puts the terminal in raw mode through TTY while it reads
+	// a line, and only then. Nil is for an input that is not a real terminal, as in a test:
+	// the editor reads the keys from In as they are, and changes nothing.
+	TTY TTY
+
+	// Completer completes the arguments of the commands that only the session knows (the
+	// editor's Tab): the locations, the expressions, the files. Nil is the completer that
+	// asks the session, cmds.NewCompleter(Executor, 0). It is only for the editor.
+	Completer cmdlang.ArgCompleter
 
 	// JSON makes the front end write what it shows as JSON objects, one on each line, and
 	// nothing else (spec 17.1): no prompt, and no question to answer, whatever the input is.
@@ -86,6 +102,10 @@ type Frontend struct {
 	inTerm     bool
 	interrupts <-chan os.Signal
 	settleOut  func(ctx context.Context)
+
+	// ed reads the commands, in place of the reader of the input, when a person types them
+	// at a terminal: nil otherwise. It writes, too (out is it).
+	ed *editor
 
 	// The fields below are the ones of the goroutine that runs the commands (Run, AwaitStop
 	// and RunScript, which are not used at the same time).
@@ -141,6 +161,14 @@ func New(cfg Config) (*Frontend, error) {
 	if cfg.JSON {
 		f.prompt, f.inTerm, f.rend = "", false, &jsonRenderer{}
 	}
+	if f.inTerm && cfg.OutputIsTerminal && f.prompt != "" {
+		completer := cfg.Completer
+		if completer == nil {
+			completer = cmds.NewCompleter(cfg.Executor, 0)
+		}
+		f.ed = newEditor(in, cfg.Out, cfg.TTY, completer)
+		f.out = f.ed
+	}
 	return f, nil
 }
 
@@ -185,16 +213,24 @@ func (f *Frontend) DebuggeeOutput(category, text string) {
 
 // emit writes what render makes of the renderer. A line that has the prompt on it is
 // left first, and the prompt is written again after the text, as a front end that
-// shows what happens while the user is asked for a command must.
+// shows what happens while the user is asked for a command must. The editor does that
+// itself, for the line that it has too, and needs the text to end its line.
 func (f *Frontend) emit(render func(r renderer) string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.ed != nil {
+		defer f.ed.putBackOnPanic() // The goroutines of the debuggee's output come here.
+	}
 	text := render(f.rend)
 	if text == "" {
 		return
 	}
 	if f.prompting {
-		text = "\n" + text + f.rend.endLine() + f.promptText
+		if f.ed != nil {
+			text += f.rend.endLine()
+		} else {
+			text = "\n" + text + f.rend.endLine() + f.promptText
+		}
 	}
 	_, _ = io.WriteString(f.out, text)
 }
@@ -214,10 +250,12 @@ func (f *Frontend) setPrompt(prompt string) {
 	}
 }
 
-// inputLine is a line of the input, without its end, or the error that ended it.
+// inputLine is a line of the input, without its end, or the error that ended it, or the
+// Ctrl-C that was typed to the editor, which ended the line that was being edited.
 type inputLine struct {
-	text string
-	err  error
+	text        string
+	err         error
+	interrupted bool
 }
 
 // readInput reads the lines of the input and hands them over, until the input ends or Run
@@ -246,6 +284,49 @@ func (f *Frontend) deliver(l inputLine) bool {
 	}
 }
 
+// showPrompt shows the prompt and starts the read of a line, which arrives on f.lines.
+// With the editor the terminal is made raw, and a goroutine reads the one line, and
+// hidePrompt puts the terminal back; without, the goroutine that Run started reads them all.
+func (f *Frontend) showPrompt(prompt string, answer bool) error {
+	if f.ed == nil {
+		f.setPrompt(prompt)
+		return nil
+	}
+	f.mu.Lock()
+	f.prompting, f.promptText = true, prompt
+	end := f.rend.endLine() // The line that the debuggee left unended, which the prompt starts after.
+	if end != "" {
+		_, _ = io.WriteString(f.out, end)
+	}
+	f.mu.Unlock()
+
+	err := f.ed.enter(prompt, answer)
+	if err != nil {
+		f.hidePrompt()
+		return err
+	}
+	go f.readEdited()
+	return nil
+}
+
+// hidePrompt is the end of showPrompt: nothing waits for a line.
+func (f *Frontend) hidePrompt() {
+	if f.ed == nil {
+		f.setPrompt("")
+		return
+	}
+	f.mu.Lock()
+	f.prompting = false
+	f.mu.Unlock()
+	f.ed.leave()
+}
+
+// readEdited reads one line with the editor, and hands it over.
+func (f *Frontend) readEdited() {
+	defer f.ed.putBackOnPanic()
+	f.deliver(f.ed.read())
+}
+
 // Run reads commands and runs them, until the user quits (EndQuit) or the input ends
 // (EndInput), and returns the error if the context ends first or the input fails. What
 // happens meanwhile is shown as it happens, without waiting for a command. Run is called
@@ -253,9 +334,11 @@ func (f *Frontend) deliver(l inputLine) bool {
 // that cannot wait for that closes In.
 func (f *Frontend) Run(ctx context.Context) (End, error) {
 	defer close(f.stop)
-	go f.readInput()
+	if f.ed == nil {
+		go f.readInput()
+	}
 	for !f.quit {
-		line, err := f.nextLine(ctx, f.prompt)
+		line, err := f.nextLine(ctx, f.prompt, false)
 		if errors.Is(err, io.EOF) {
 			if f.prompt != "" { // The end of the input is not echoed: the prompt is left on its line.
 				f.emit(func(renderer) string { return "\n" })
@@ -271,16 +354,31 @@ func (f *Frontend) Run(ctx context.Context) (End, error) {
 }
 
 // nextLine shows the prompt and waits for a line of the input, showing what happens
-// meanwhile.
-func (f *Frontend) nextLine(ctx context.Context, prompt string) (string, error) {
+// meanwhile. answer says that the line answers a question, which the editor does not
+// complete or keep.
+func (f *Frontend) nextLine(ctx context.Context, prompt string, answer bool) (string, error) {
 	if f.inputErr != nil {
 		return "", f.inputErr
 	}
-	f.setPrompt(prompt)
-	defer f.setPrompt("")
+	err := f.showPrompt(prompt, answer)
+	if err != nil {
+		return "", err
+	}
+	defer f.hidePrompt()
 	for {
 		select {
 		case l := <-f.lines:
+			if l.interrupted {
+				// Ctrl-C was typed to the editor, which ended the line. It means what the
+				// signal means, with the terminal as it is when a command runs.
+				f.hidePrompt()
+				f.interrupted(ctx)
+				err = f.showPrompt(prompt, answer)
+				if err != nil {
+					return "", err
+				}
+				continue
+			}
 			f.inputErr = l.err
 			return l.text, l.err
 		case n, ok := <-f.notes():

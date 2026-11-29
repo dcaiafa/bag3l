@@ -123,19 +123,25 @@ func newLineSession(cfg lineSessionConfig) (*lineSession, error) {
 	signal.Notify(interrupts, os.Interrupt)
 
 	inTerm := term.IsTerminal(int(os.Stdin.Fd()))
+	outTerm := term.IsTerminal(int(os.Stdout.Fd()))
 	feCfg := linemode.Config{
 		Session:          cfg.Session,
 		Executor:         ex,
 		In:               os.Stdin,
 		Out:              os.Stdout,
 		InputIsTerminal:  inTerm,
-		OutputIsTerminal: term.IsTerminal(int(os.Stdout.Fd())),
+		OutputIsTerminal: outTerm,
 		Interrupts:       interrupts,
 		JSON:             cfg.JSON,
 		Settle:           cfg.Settle,
 	}
 	if inTerm {
 		feCfg.Prompt = linePrompt // A prompt is for a person: a script has no use for it.
+	}
+	if inTerm && outTerm {
+		// The front end reads the commands with its line editor, which needs the terminal
+		// in raw mode while it does.
+		feCfg.TTY = stdTTY{in: int(os.Stdin.Fd()), out: int(os.Stdout.Fd())}
 	}
 	fe, err := linemode.New(feCfg)
 	if err != nil {

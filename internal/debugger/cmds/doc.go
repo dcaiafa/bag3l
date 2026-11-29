@@ -114,6 +114,16 @@
 // it, running its commands, what a failing one does to the rest and how scripts nest are
 // the front end's, which owns the loop. help answers Help with the text of cmdlang.
 //
+// # Completing
+//
+// Completer, which NewCompleter makes for an executor, is the cmdlang.ArgCompleter of the front
+// ends: it completes the arguments that only the session knows (spec 15, "Tab completes"),
+// which are expressions, locations and the file of source. It asks the debuggee through
+// Session.Query (the completions request, at a stop), and bag3l/functions, and the session for
+// the files that it listed. Every call has a deadline, and any failure is no candidates:
+// the prompt that asks is never held for long. Its documentation says what each kind of
+// argument is completed with.
+//
 // # Where spec 15 is silent
 //
 // These are choices, not requirements; a test covers each, except the number of
@@ -211,6 +221,11 @@
 //     there is none; a number that no display has is ErrNoSuchDisplay.
 //   - Display numbers are the session's watch numbers, from 1, and are not used again once
 //     the display is removed.
+//   - Tab completes what spec 15 lists: expressions (at a stop only), locations (the files, as
+//     "FILE:", and the functions: plain in the main package, "pkg.f" in the others) and the file
+//     of source (the debugger's own file system, which is what that argument is). It does not
+//     complete the ids of breakpoints, coroutines and displays, the package of globals, the
+//     names of layouts and panes: the spec does not list them.
 //
 // # Adding a command
 //
