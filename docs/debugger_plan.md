@@ -172,6 +172,11 @@ every spike and task; the task texts were not).
   Two were fixed on this branch because the debugger needed them: the
   `SignalError` data race (T1.4) and a lexer hang on a lone backquote
   (T5.1, commit `016df4a`).
+  Filed after the sixth session: #44 (a defer's error lost while another
+  unwinds), #45 (`str.repeat` with a negative count panics), and three
+  in the debugger itself: #46 (`Terminate` at an error stop), #47 (a
+  watchpoint stop shown at the declaration line), #48
+  (`TestDebugEvalStress` flaky).
 - Commits follow the user's `git-commit` skill: plain ASCII, no
   `Co-Authored-By` line. Juniors must be told to commit and never push.
 - After E3 (fourth session): a step into at line granularity enters a
