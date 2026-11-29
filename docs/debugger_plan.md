@@ -727,6 +727,25 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   when the declaration runs again and keeps the trap set (spec 9.5 says
   so now; a UI could say it); `Duration(0)` to `Int(0)` is "same" while
   the reverse is a change.
+- **From T6.2b, for E4, T7 and E6.** The junior wrote the spec text
+  itself (13.5, 14, 15, 17, 17.1). `dapserver/exec_data.go` has the two
+  handlers and the `dataId` table (ids carry a per-run prefix; the last
+  1,000 unused ids and every id of the last set are kept; a clean detach
+  clears it). Old and new values travel in `bag3l/status.dataChanges`
+  (`dapwire.DataChange`), since DAP's `stopped` has only text. Client:
+  `Conn.DataBreakpointInfo`, `Conn.SetDataBreakpoints`, kind
+  `DataBreakpoint`, `Session.AddDataBreakpoint`, `StopInfo.Changes`, the
+  `WatchpointRemoved` notification. `cmds`: `watch` (`watch.go`), results
+  `WatchpointAdded` (kind `watchpoint`), `Stop.Changes`,
+  `WatchpointRemovedOf`, `ErrNotWatchable`. On `restart` and on a
+  reattach to a new process watchpoints stay listed, unbound, until
+  deleted. Line mode says once that the program is slowed when the first
+  watchpoint becomes active (`linemode/notify.go`): the TUI needs its own
+  notice. End-to-end cases `tests/debugger/testdata/watch` and
+  `watch_json`. Open: a watchpoint stop after the last statement of a
+  function shows the function's declaration line (the return instruction
+  maps there); `breakpoints` prints an unbound entry as
+  "(not bound MESSAGE)" without a colon.
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1540,7 +1559,7 @@ loop:
 - [x] **T6.2a** — the engine half of T6.2, after T6.1b: targets, change
   detection, lifetimes and auto-removal, the stop report. Tests: all of
   T6.2's.
-- [ ] **T6.2b** — the rest of T6.2, after T6.2a: `dataBreakpointInfo`,
+- [x] **T6.2b** — the rest of T6.2, after T6.2a: `dataBreakpointInfo`,
   `setDataBreakpoints`, the `breakpoint` event, the client's list, the
   `watch` command, the notice that execution is slowed. Tests: handler
   tests, and an end-to-end transcript case.
@@ -1559,7 +1578,7 @@ loop:
   blocks and defers run as without the debugger; errors in evaluations do
   not stop.
 
-### - [ ] T6.2 — Data breakpoints
+### - [x] T6.2 — Data breakpoints
 
 - **Deps:** T6.1. **Parallel:** none.
 - **Spec:** 9.5, 13.3 (`dataBreakpointInfo`, `setDataBreakpoints`), 15
