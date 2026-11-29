@@ -691,6 +691,38 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   load, so no golden transcript ends with a fatal error. The comment at
   `scopes_vars.go:18` is stale. `str.repeat("x", -1)` crashes the
   debuggee with a Go panic (pre-existing, not filed).
+- **From T6.2a, for T6.2b.** `databp.go`'s header comment is the
+  reference; spec 9.5, "Details fixed by the implementation", has the
+  decisions. `Engine.WatchTargetOfChild(h, name)` and
+  `WatchTargetOfExpr(ctx, frame, text)` resolve a `WatchTarget` at a stop
+  (`Kind`, `Description`, `Scope`, `IsZero`); a refusal is
+  `*NotWatchableError{Reason}` (`errors.Is` `ErrNotWatchable`), which is
+  the `dataId: null` case; a compile error stays `*compiler.EvalError`.
+  The server must keep its own table from `dataId` strings to targets.
+  `SetDataBreakpoints([]WatchTarget)` replaces under the spec 9 rules (a
+  stale or zero target is listed unverified with a message);
+  `AddDataBreakpoint`; delete, enable and clear are the existing calls.
+  `BreakpointData` kind, `Breakpoint.Watch *WatchInfo`. A stop has reason
+  `StopDataBreakpoint` and `Stopped.Data []DataChange{ID, Description,
+  Old, New DataValue{Absent, Value, Type}}`. The event
+  `WatchpointRemoved{Breakpoint, Reason}` is what the `breakpoint` event
+  (reason `removed`) is sent for. `TrapForTest()`,
+  `WatchComparisonsForTest()`. The engine has one writer of the trap bit
+  (`setTrapLocked`, decided in `syncTrapLocked`).
+- **From the review of data breakpoints (sixth session).** One fresh
+  agent read `databp*.go` and the hunks of T6.2a line by line, and found
+  no race and no trap-bit bug. Its two confirmed bugs were fixed before
+  T6.2b started: a re-enabled frame watchpoint attaching to a later
+  invocation's variable, and a stale unverified request pinning its
+  location against a fresh target. Left as they are: after an evaluation
+  or a set at a stop taken in the middle of an instruction (an error
+  stop, an idle pause), a change that a native made before it failed or
+  blocked is not reported; a change made by a native that drives a
+  generator is reported some instructions late (at the next store or
+  call in the body); a watchpoint on a lifted local goes dead silently
+  when the declaration runs again and keeps the trap set (spec 9.5 says
+  so now; a UI could say it); `Duration(0)` to `Int(0)` is "same" while
+  the reverse is a change.
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1501,7 +1533,7 @@ loop:
   and session state, the `catch` command with its text and JSON rendering,
   the built-in client's defaults. Tests: handler tests, and an end-to-end
   transcript case under `tests/debugger`.
-- [ ] **T6.2a** — the engine half of T6.2, after T6.1b: targets, change
+- [x] **T6.2a** — the engine half of T6.2, after T6.1b: targets, change
   detection, lifetimes and auto-removal, the stop report. Tests: all of
   T6.2's.
 - [ ] **T6.2b** — the rest of T6.2, after T6.2a: `dataBreakpointInfo`,
