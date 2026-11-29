@@ -1,17 +1,19 @@
 // Package tuitest is the test support of package tui: a fake debugging session and executor, a
 // harness that drives the application on the goroutine of the test, with no terminal and no
-// Bubble Tea program, and golden frames. Every pane task tests its pane through it; the test in
-// example_test.go shows the whole of it.
+// Bubble Tea program, golden frames, and a real program for the few tests that need one. Every
+// pane task tests its pane through the harness; the test in example_test.go shows the whole of it.
 //
 // # The harness
 //
 // New makes an application on fakes, and sends it the size of the screen. Key sends key presses by
-// the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Send any other message,
-// Resize a new size. Each of them runs the commands that the application returns, the commands that
-// their messages return, and the notifications that the fake session made, until nothing is left,
-// so that when it returns the screen is what a user would see, and there is nothing to wait for:
-// no sleeps, and no polling. Frame is the screen as plain text (Styled has the escape sequences),
-// Line and Status are rows of it, Cursor is where the terminal's cursor is. A pane is tested through
+// the names of the key map ("j", "ctrl+w", "f10", "esc"), Type sends text, Click, WheelUp and
+// WheelDown use the mouse at a cell of the screen, Send any other message, Resize a new size. Each
+// of them runs the commands that the application returns, the commands that their messages return,
+// and the notifications that the fake session made, until nothing is left, so that when it returns
+// the screen is what a user would see, and there is nothing to wait for: no sleeps, and no polling.
+// Frame is the screen as plain text (Styled has the escape sequences),
+// Line and Status are rows of it (Status leaves out the hint of the help, "F1 help", which the
+// bar has at its right), Cursor is where the terminal's cursor is. A pane is tested through
 // the whole application and not alone, since the keys, the focus, the sizes and the chrome are the
 // root's: press the keys of the pane, read the frame, read the calls that the fake session got.
 // Config.Panes puts a pane of the test in the place of one that is not under test.
@@ -41,6 +43,22 @@
 //
 // An Executor answers each command with what the test scripted for its name (On, OnFunc), fails
 // the others, and records what ran (Executed).
+//
+// # A real program
+//
+// A test that has to go from the keys to the end of the program (the message queue, the renderer, the
+// goroutines of the commands, the bridge from the session) makes a Program with NewProgram: the
+// application runs in a real tea.Program, through teatest, with a terminal of the size that the test
+// gives and no sleep anywhere. The test is on one goroutine and the application on another, so it
+// never reads the application directly. Key, Type and Send put messages in the queue; Settle
+// brings the program to rest (the barrier of the S6 spike: the program has received every
+// notification that the fake session made, has handled everything that was sent before a message
+// that the application ignores, and App.Outstanding is zero); WaitFor and WaitForText wait for what
+// the program does on its own, such as the call that a step key makes on a goroutine; and Observe,
+// Frame and WaitFor run what the test asks on the goroutine of the program, which is the one way to
+// look at the application, or at a pane that the test made, while it runs. Finish waits for the
+// end and gives the application back. Use it for a few end to end tests, and the harness for the
+// rest: run them under -race, which is where the mistakes of a test of this kind show.
 //
 // # Golden frames
 //

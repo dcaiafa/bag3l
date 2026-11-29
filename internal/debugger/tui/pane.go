@@ -21,6 +21,8 @@ import (
 //     goroutine. It asks for data with Env.Async, whose answer is dropped if the program ran
 //     meanwhile, and for the effects on the rest of the screen (a prompt, a message, a command, a
 //     location) by returning the commands of Env.
+//   - The mouse is the root's as well: it focuses the pane that is clicked, and a pane that wants
+//     the click on its content, or the wheel, implements MouseHandler.
 //
 // All the methods are called on the goroutine of the Bubble Tea program.
 type Pane interface {
@@ -62,6 +64,54 @@ type Pane interface {
 // ("/pattern [2/10]").
 type StatusHinter interface {
 	StatusHint() string
+}
+
+// WheelLines is how many lines a step of the mouse wheel scrolls: the Delta of a wheel PaneMouse
+// is plus or minus this.
+const WheelLines = 3
+
+// PaneMouse is a mouse event that the root model offers to a pane that has a HandleMouse (see
+// MouseHandler). The root has done the hit test: the event is on the content area of the pane,
+// which is the area that SetSize gave the size of, and a click on the title of the pane, on the
+// label of a tab, on a border, or while an overlay is open is never offered.
+type PaneMouse struct {
+	// X and Y are the column and the row of the cell of the event, counted from the top-left
+	// cell of the content area: 0 <= X < w and 0 <= Y < h of the last SetSize, whichever the pane
+	// draws there (a gutter, a line of text, the arrow of a tree node, a row of a list).
+	X, Y int
+
+	// Button is what happened. It is tea.MouseLeft for a click (the press of the left button; its
+	// release is not offered), and tea.MouseWheelUp or tea.MouseWheelDown for a step of the wheel.
+	// Every other button, the release, the drag and the horizontal wheel are dropped by the root.
+	Button tea.MouseButton
+
+	// Delta is how many lines the wheel scrolls: WheelLines down (positive) or up (negative) for a
+	// wheel event, and 0 for a click.
+	Delta int
+}
+
+// MouseHandler is implemented by a pane that wants the mouse (spec 16.3): the placeholders do not,
+// and a pane that does not still gets the focus when it is clicked. The root model makes the hit
+// test, since it knows the layout, the tab that is in front in each slot and the zoom, so the
+// pane only gets what is on its content area, in the coordinates of the area, and reacts:
+//
+//   - A click is offered after the root has given the pane the focus (and has left the Command
+//     state, if the click is outside the console). It is what a pane makes of the cell that
+//     decides: the Source and Disassembly panes toggle the breakpoint of the line when the
+//     click is in the gutter (a request, with Env.Call) and put the cursor on the line when it is
+//     in the text; a tree puts its cursor on the row, and expands or collapses the node when the
+//     click is on its arrow; a list selects the row.
+//   - A wheel event scrolls the pane by Delta lines, without moving the cursor. The root does not
+//     give the pane the focus for it: the wheel scrolls the pane that is under the pointer, and
+//     the focus stays where it was.
+//
+// HandleMouse is called on the goroutine of the program, like the rest of Pane, and returns a
+// command, as Handle does. It is not offered an event while the screen is too small, nor while
+// the help overlay or a question (the quit confirmation) is open, nor when Config.NoMouse is set.
+// The console line, the last row of the content area of the slot of the console, is the root's:
+// it is not on the area of the Console and Output panes.
+type MouseHandler interface {
+	HandleMouse(ev PaneMouse) tea.Cmd
 }
 
 // PaneFactory makes a pane. env is what the pane has of the root: keep it. The default factories

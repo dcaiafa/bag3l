@@ -122,6 +122,7 @@ type confirmation struct {
 // askConfirm asks a question, which the status bar shows until a key answers it: "y" or Enter
 // is yes, and any other key is no.
 func (a *App) askConfirm(question string, yes func() tea.Cmd) {
+	a.closeHelp() // The question is to be seen.
 	a.confirm = &confirmation{question: question, yes: yes}
 	a.parser.Reset()
 }

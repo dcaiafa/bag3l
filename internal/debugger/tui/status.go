@@ -13,8 +13,8 @@ import (
 
 // This file is the status bar (spec 16.2): at the left the run state and the reason of the stop,
 // the selected coroutine, the location, the mode and the connection; at the right the keys typed
-// so far, or a message, or the hint of the focused pane. It reads the session when it is drawn, so
-// it is right whatever notifications were missed.
+// so far, or a message, or the hint of the focused pane, and then how to get help ("F1 help"). It
+// reads the session when it is drawn, so it is right whatever notifications were missed.
 
 // statusLine returns the status bar for a content area w cells wide: the question that is asked,
 // if one is, or the state of the session.
@@ -35,10 +35,20 @@ func (a *App) statusLine(w int) string {
 	segments = append(segments, a.session.Mode().String(), a.connectionText())
 	left := " " + strings.Join(segments, a.theme.Dim.Apply(" │ "))
 
+	// What is at the right: the keys typed so far, or a message, or the hint of the pane; and at
+	// the far right how to get help. The hint of the help is the first to go when the row is short.
+	fits := func(right string) bool { return w-ansi.StringWidth(left)-ansi.StringWidth(right) >= 1 }
 	text, paint := a.statusRight()
+	hint := a.theme.Dim.Apply(a.helpHint)
 	right := ""
-	if text != "" {
+	switch {
+	case text != "":
 		right = paint.Apply(text) + " "
+		if a.helpHint != "" && fits(paint.Apply(text)+"  "+hint+" ") {
+			right = paint.Apply(text) + "  " + hint + " "
+		}
+	case a.helpHint != "" && fits(hint+" "):
+		right = hint + " "
 	}
 	gap := w - ansi.StringWidth(left) - ansi.StringWidth(right)
 	if gap < 1 {

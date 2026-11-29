@@ -116,6 +116,24 @@ func (h *Harness) Type(text string) {
 	}
 }
 
+// Click presses the left button of the mouse on the cell (x, y) of the screen.
+func (h *Harness) Click(x, y int) {
+	h.TB.Helper()
+	h.Send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+// WheelUp turns the wheel of the mouse one step up, on the cell (x, y) of the screen.
+func (h *Harness) WheelUp(x, y int) {
+	h.TB.Helper()
+	h.Send(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelUp})
+}
+
+// WheelDown turns the wheel of the mouse one step down, on the cell (x, y) of the screen.
+func (h *Harness) WheelDown(x, y int) {
+	h.TB.Helper()
+	h.Send(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
+}
+
 // Resize changes the size of the terminal.
 func (h *Harness) Resize(w, hh int) {
 	h.TB.Helper()
@@ -241,10 +259,13 @@ func (h *Harness) Line(y int) string {
 	return lines[y]
 }
 
-// Status returns the text of the status bar, without the border and the spaces around it.
+// Status returns the text of the status bar, without the border and the spaces around it, and
+// without the hint of the help at its right (App.HelpHint: "F1 help"), which a bar that has the
+// room for it always has, so that what a test compares is what the bar says. Line has all of it.
 func (h *Harness) Status() string {
 	h.TB.Helper()
-	return strings.TrimSpace(strings.Trim(h.Line(h.h-2), "│"))
+	text := strings.TrimSpace(strings.Trim(h.Line(h.h-2), "│"))
+	return strings.TrimSpace(strings.TrimSuffix(text, h.App.HelpHint()))
 }
 
 // Cursor returns where the application puts the cursor of the terminal, and whether it shows it.

@@ -9,7 +9,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var update = flag.Bool("update", false, "rewrite the golden frames of the TUI tests")
+// The flag -update is shared with the golden package of Bubble Tea, which teatest uses and which
+// defines it too: a flag cannot be defined twice, so it is defined here only if nothing has.
+func init() {
+	if flag.Lookup("update") == nil {
+		flag.Bool("update", false, "rewrite the golden frames of the TUI tests")
+	}
+}
+
+// updating reports whether the flag -update was given.
+func updating() bool {
+	f := flag.Lookup("update")
+	return f != nil && f.Value.String() == "true"
+}
 
 // RequireGolden requires the text, which is a frame (Harness.Frame), to be the content of the
 // file testdata/<name of the test>.golden of the package that is tested, and with the flag
@@ -19,7 +31,7 @@ var update = flag.Bool("update", false, "rewrite the golden frames of the TUI te
 func RequireGolden(tb testing.TB, text string) {
 	tb.Helper()
 	path := filepath.Join("testdata", tb.Name()+".golden")
-	if *update {
+	if updating() {
 		require.NoError(tb, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(tb, os.WriteFile(path, []byte(text), 0o644))
 		return

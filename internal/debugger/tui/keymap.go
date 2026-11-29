@@ -119,7 +119,8 @@ type Binding struct {
 
 	// Keys are the key sequences that trigger the action. A sequence is a list of key names,
 	// as KeyName spells them, separated by spaces: "j", "ctrl+w h", "g g", "f10", "shift+f11",
-	// "space". The order is the one in which the help overlay lists them.
+	// "space". The help overlay lists them in this order, but for the ones that are characters
+	// ("c", "ctrl+f"), which it lists before the others ("f5", "pgdown").
 	Keys []string
 
 	// Action is what the keys do.
