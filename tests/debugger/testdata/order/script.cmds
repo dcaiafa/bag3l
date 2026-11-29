@@ -1,0 +1,10 @@
+#! arg: --exec=break 10; continue
+#! arg: -x
+#! arg: breakpoints; continue; bt; continue
+#
+# The commands run in the order that spec 17 gives: this script, which --init runs, then
+# each --exec in the order that it was given. The ids of the breakpoints and the hits that
+# the list shows say it: breakpoint 1 is the one of this script, and was hit by the
+# continue of the first --exec, whose own breakpoint is 2. The program's output comes before
+# the stop or the exit that follows it.
+break 8

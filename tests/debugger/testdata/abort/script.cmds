@@ -1,0 +1,12 @@
+#! status: 3
+#
+# A command of a script that fails ends the script, and the debugger with the status 3
+# (spec 17), unless the command starts with -. The program is ended as it is at the end of
+# the input, and what the commands after the failure would write is not written.
+-frob          # Fails, and goes on.
+-frame 9       # The same.
+- source nosuchfile.cmds
+break twice
+continue
+frame 9        # Fails: this is the end.
+bt             # Is not run.

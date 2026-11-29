@@ -1,0 +1,22 @@
+{"type":"stopped","reason":"entry","coroutine":1,"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":13,"column":3,"address":"<address>"},"function":"main","file":"prog.b3","line":13,"args":[],"source":"  print(\"starting\")"}
+{"type":"error","where":"script.cmds:11","message":"unknown command \"frob\" (try \"help\")"}
+{"type":"result","command":"help","kind":"help","topic":"mode","text":"usage: mode source|il\n\nSwitch mode.\n\nSwitches between source mode and IL mode. The mode decides what the\nunqualified stepping keys do and which views are shown; \"step\" and\n\"stepi\" work in either mode.\n\nExamples:\n  mode il\n  mode source\n"}
+{"type":"result","command":"break","kind":"breakpoint","breakpoint":{"id":1,"target":{"kind":"function","function":"twice"},"enabled":true,"verified":true,"bound":{"file":"prog.b3","line":8,"column":3,"address":"<address>"},"inFunction":"twice","hits":0}}
+{"type":"output","stream":"stdout","text":"starting\n"}
+{"type":"coroutine","event":"started","id":2}
+{"type":"coroutine","event":"exited","id":2}
+{"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":<id>,"function":"twice","selected":true,"file":"prog.b3","line":8,"column":3,"address":"<address>"},"function":"twice","file":"prog.b3","line":8,"args":[{"name":"x","value":"3","type":"Int"}],"source":"  var y = x + x"}
+{"type":"result","command":"backtrace","kind":"backtrace","all":false,"stacks":[{"coroutine":1,"name":"main","frames":[{"index":0,"id":<id>,"function":"twice","selected":true,"file":"prog.b3","line":8,"column":3,"address":"<address>"},{"index":1,"id":<id>,"function":"main","file":"prog.b3","line":15,"column":1,"address":"<address>"},{"index":2,"id":<id>,"function":"<program>","address":"<address>"}],"total":3}]}
+{"type":"result","command":"locals","kind":"variables","scope":"Locals","frame":{"index":0,"id":<id>,"function":"twice","selected":true,"file":"prog.b3","line":8,"column":3,"address":"<address>"},"variables":[{"name":"x","value":"3","type":"Int"}],"total":1}
+{"type":"result","command":"up","kind":"frame","frame":{"index":1,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":15,"column":1,"address":"<address>"},"total":3,"args":[],"source":"  var a = twice(3)"}
+{"type":"result","command":"down","kind":"frame","frame":{"index":0,"id":<id>,"function":"twice","selected":true,"file":"prog.b3","line":8,"column":3,"address":"<address>"},"total":3,"args":[{"name":"x","value":"3","type":"Int"}],"source":"  var y = x + x"}
+{"type":"result","command":"list","kind":"listing","file":"prog.b3","lines":[{"number":3,"text":"func worker() {"},{"number":4,"text":"  var n = 1"},{"number":5,"text":"}"},{"number":6,"text":""},{"number":7,"text":"func twice(x) {"},{"number":8,"text":"  var y = x + x","current":true,"breakpoints":[1]},{"number":9,"text":"  return y"},{"number":10,"text":"}"},{"number":11,"text":""},{"number":12,"text":"func main() {"}],"total":19}
+{"type":"stopped","command":"finish","reason":"step","coroutine":1,"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":15,"column":1,"address":"<address>"},"ret":[{"name":"$ret[0]","value":"6","type":"Int"}],"function":"main","file":"prog.b3","line":15,"args":[],"source":"  var a = twice(3)"}
+{"type":"result","command":"mode","kind":"mode","mode":"il"}
+{"type":"result","command":"frame","kind":"frame","frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":15,"column":1,"address":"<address>"},"total":2,"args":[],"instruction":{"ip":10,"text":"StoreLocal 0 ; a"}}
+{"type":"result","command":"mode","kind":"mode","mode":"source"}
+{"type":"output","stream":"stdout","text":"6\n"}
+{"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":<id>,"function":"twice","selected":true,"file":"prog.b3","line":8,"column":3,"address":"<address>"},"function":"twice","file":"prog.b3","line":8,"args":[{"name":"x","value":"6","type":"Int"}],"source":"  var y = x + x"}
+{"type":"output","stream":"stdout","text":"12\n"}
+{"type":"coroutine","event":"exited","id":1}
+{"type":"exited","command":"continue","exitCode":0}

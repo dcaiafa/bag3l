@@ -61,10 +61,10 @@ func exitOf(ps *os.ProcessState) Exit {
 // startProcess.
 type process struct {
 	pid       int
-	stdin     *os.File // Our end of the pipe to its standard input. Nil if that is a file.
-	stdinFile string   // That file.
-	pipes     []*os.File
-	readers   sync.WaitGroup // The goroutines that read its output.
+	stdin     *os.File       // Our end of the pipe to its standard input. Nil if that is a file.
+	stdinFile string         // That file.
+	streams   []*stream      // Its standard output and its standard error.
+	readers   sync.WaitGroup // The goroutines that read them.
 	done      chan struct{}  // Closed once it has ended and been waited for.
 
 	mu     sync.Mutex // Guards killed, and exit as it is set.
@@ -121,16 +121,23 @@ func startProcess(cfg procConfig) (*process, error) {
 		theirs = append(theirs, r)
 		ours = append(ours, w)
 	}
-	var outputs [2]*os.File // The ends that we read: standard output and standard error.
-	for i := range outputs {
+	// The ends that we read, which are standard output and standard error. The line that
+	// the debuggee writes when it begins to listen is on the second.
+	names, skips := [2]string{Stdout, Stderr}, [2]string{"", cfg.StartupLine}
+	for i := range names {
 		r, w, err := os.Pipe()
 		if err != nil {
 			closeAll(theirs, ours)
 			return nil, err
 		}
-		outputs[i] = r
 		theirs = append(theirs, w)
 		ours = append(ours, r)
+		s, err := newStream(names[i], r, skips[i], cfg.Out)
+		if err != nil {
+			closeAll(theirs, ours)
+			return nil, err
+		}
+		p.streams = append(p.streams, s)
 		if i == 0 {
 			cmd.Stdout = w
 		} else {
@@ -147,9 +154,9 @@ func startProcess(cfg procConfig) (*process, error) {
 		return nil, err
 	}
 
-	p.pipes = outputs[:]
-	p.readers.Go(func() { pump(outputs[0], Stdout, cfg.Out, newChunker("")) })
-	p.readers.Go(func() { pump(outputs[1], Stderr, cfg.Out, newChunker(cfg.StartupLine)) })
+	for _, s := range p.streams {
+		p.readers.Go(s.pump)
+	}
 	return p, nil
 }
 
@@ -284,32 +291,23 @@ func (p *process) Drain() {
 	select {
 	case <-finished:
 	case <-t.C:
-		for _, f := range p.pipes {
-			_ = f.Close()
+		for _, s := range p.streams {
+			_ = s.file.Close()
 		}
 		<-finished
 	}
 }
 
-// pump reads a pipe of the process to its end, and calls out with what it reads, in order.
-func pump(r *os.File, stream string, out func(stream, text string), c *chunker) {
-	defer r.Close()
-	buf := make([]byte, 32<<10)
-	for {
-		n, err := r.Read(buf)
-		if n > 0 {
-			text := c.Feed(buf[:n])
-			if text != "" {
-				out(stream, text)
-			}
-		}
-		if err != nil {
-			text := c.Flush()
-			if text != "" {
-				out(stream, text)
-			}
-			return
-		}
+// Settle has what the process has written so far passed on to Config.Output before it
+// returns, which the goroutines that read the output would do in a moment. It is how the
+// output of a program comes before the stop or the exit that follows it, which the session
+// tells by another path: a program that writes, and stops, has written it to the pipes
+// before the debuggee says that it stopped. It does not wait for the process to write more,
+// and does not give a process that never stops writing more than settleWait.
+func (p *process) Settle(ctx context.Context) {
+	deadline := time.Now().Add(settleWait)
+	for _, s := range p.streams {
+		s.settle(ctx, deadline)
 	}
 }
 

@@ -41,8 +41,15 @@ func (f *Frontend) notesEnded() error {
 // it answers is shown (as a stop that is shown twice would be wrong); so they are held
 // until the command is done, which shows them if they turn out not to be its answer.
 // The stops of a step with a count that are not the last are the ones that it passes.
-// Otherwise a stop is news that nobody asked for, and is shown as it comes.
+// Otherwise a stop is news that nobody asked for, and is shown as it comes. The end of the
+// program that quit asked for is not news, whether it comes before the command has ended
+// or not: nothing is shown of it but its output, which makes what quit writes the same
+// every time.
 func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled bool) {
+	_, isOutput := n.(client.Output)
+	if f.quitting && !isOutput {
+		return false
+	}
 	switch n := n.(type) {
 	case client.Output:
 		f.DebuggeeOutput(n.Category, n.Text)
@@ -53,6 +60,10 @@ func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled b
 		}
 		f.showStop(ctx, n)
 		return true
+	case client.CoroutineStarted:
+		f.show(ctx, func(r renderer) string { return r.coroutine(n.ID, true) })
+	case client.CoroutineExited:
+		f.show(ctx, func(r renderer) string { return r.coroutine(n.ID, false) })
 	case client.StateChanged:
 		switch n.State.Kind {
 		case client.StateExited:
@@ -61,12 +72,12 @@ func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled b
 				return false
 			}
 			exited := cmds.Exited{ExitCode: n.State.ExitCode}
-			f.emit(func(r renderer) string { return r.result(exited, nil) })
+			f.show(ctx, func(r renderer) string { return r.result("", exited, nil) })
 			return true
 		case client.StateDisconnected:
 			// Closed is the end that was asked for. A command that waits reports the loss itself.
 			if !f.waiting && !errors.Is(n.State.Err, client.ErrClosed) {
-				f.say("Lost the connection to the debuggee: " + n.State.Err.Error())
+				f.show(ctx, func(r renderer) string { return r.disconnected(n.State.Err) })
 			}
 			return true
 		}
@@ -92,7 +103,7 @@ func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
 		}
 	}
 	at := f.placeFor(ctx, stop)
-	f.emit(func(r renderer) string { return r.result(stop, at) })
+	f.show(ctx, func(r renderer) string { return r.result("", stop, at) })
 	if n.Err != nil {
 		f.say("What the stop shows could not be fetched: " + n.Err.Error())
 	}

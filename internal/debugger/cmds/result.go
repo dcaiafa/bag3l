@@ -476,8 +476,9 @@ type RunScript struct {
 // Help is the answer of help.
 type Help struct {
 	// Command is the canonical name of the command that Text is about, or empty for the
-	// help of the whole language.
-	Command string `json:"command,omitempty"`
+	// help of the whole language. It is "topic" in JSON, since "command" is the member of
+	// --json that says which command was answered.
+	Command string `json:"topic,omitempty"`
 
 	// Text is the help text of cmdlang, in lines that fit in 80 columns.
 	Text string `json:"text"`

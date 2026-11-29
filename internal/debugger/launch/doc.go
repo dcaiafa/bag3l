@@ -33,11 +33,19 @@
 // # Output
 //
 // Config.Output is called with what the debuggee writes on each stream, in order within a
-// stream. A goroutine reads each, and the stops and the exit of the program arrive on the
-// session, which is another path: what the caller shows has the order of arrival, not the
-// order in which the debuggee did them. The line that the debuggee writes when it begins
-// to listen is the launcher's, and is dropped. A character that two reads split is passed
-// on whole.
+// stream; the order between the two streams is the order in which they were read. A
+// goroutine reads each, and the stops and the exit of the program arrive on the session,
+// which is another path: what the caller shows has the order of arrival, not the order in
+// which the debuggee did them, unless it has Settle called before it shows what the
+// session tells. The line that the debuggee writes when it begins to listen is the
+// launcher's, and is dropped. A character that two reads split is passed on whole.
+//
+// Settle reads what the pipes have already, which is everything that the program wrote
+// before a stop or an exit that the session has told of, and passes it on before it
+// returns. The reads of the goroutine that waits for the pipes and of Settle exclude one
+// another, so that nothing is passed on out of order. The pipes do not have to end for
+// that, which they do not until the debuggee has gone: a debuggee whose program has ended
+// waits for its debugger to leave.
 //
 // # The debuggee and the debugger
 //

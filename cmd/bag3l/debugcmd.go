@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
@@ -20,22 +21,26 @@ import (
 
 // This file is the debug subcommand (docs/debugger.md sections 4, 14 and 17):
 //
-//	bag3l debug [--no-tui] [--no-stop] [--stdin=FILE] program.b3 [program-args...]
-//	bag3l debug [--no-tui] [--no-stop] [--stdin=FILE] -c CODE [program-args...]
+//	bag3l debug [flags] program.b3 [program-args...]
+//	bag3l debug [flags] -c CODE [program-args...]
 //
 // It starts the program as a debuggee that listens (internal/debugger/launch), and
 // debugs it in line mode the way attach does, with what sets a session up in
-// linesession.go. What launch mode adds is the output of the debuggee, which is on pipes
-// and not in the session, and restart, signal and stdin, which the Launcher does. main
-// calls it when debug is the first argument.
+// linesession.go, which is also where --init, --exec and --json are. What launch mode
+// adds is the output of the debuggee, which is on pipes and not in the session, and
+// restart, signal and stdin, which the Launcher does. main calls it when debug is the
+// first argument.
 
 // runDebugCommand runs the debug subcommand with its arguments, which are the ones after
 // the word debug, and returns the exit status of the command:
 //
+//   - 3, if a command of --init or --exec failed, and did not start with - (spec 17). The
+//     program is ended, as it is at the end of the input.
 //   - The exit code of the program, if it ended: 0, or 1 if it ended in an error or was
 //     ended by kill (the debuggee reports 1 for both, spec 5).
-//   - 0, if the debugger ended a program that was alive: quit, or the end of the input.
-//     It has no exit code then, and ending it was asked for.
+//   - 0, if the debugger ended a program that was alive: quit, or the end of the input,
+//     which is also where --init and --exec leave a debugger whose input is not a
+//     terminal. It has no exit code then, and ending it was asked for.
 //   - If the process of the debuggee ended otherwise (it crashed, or was killed from
 //     outside), its status: 128 plus the number of the signal that ended it, if one did.
 //   - 128 plus the number of the signal, if the debugger was told to end by SIGTERM or
@@ -81,6 +86,10 @@ func runDebugCommand(args []string) int {
 	case len(rest) == 0:
 		return endedWith(ctx, 2, errors.New("debug needs a program to run: bag3l debug [flags] program.b3 [program-args...]"))
 	}
+	scripts, err := lineFlags.Scripts()
+	if err != nil {
+		return endedWith(ctx, 2, err)
+	}
 
 	var front atomic.Pointer[linemode.Frontend]
 	l, err := launch.Start(startCtx, launch.Config{
@@ -101,7 +110,7 @@ func runDebugCommand(args []string) int {
 	defer l.Close()
 	sess := l.Session()
 
-	ls, err := newLineSession(sess, l)
+	ls, err := newLineSession(lineSessionConfig{Session: sess, Launch: l, JSON: lineFlags.JSON(), Settle: l.Settle})
 	if err != nil {
 		return endedWith(ctx, 2, err)
 	}
@@ -121,25 +130,60 @@ func runDebugCommand(args []string) int {
 			return endedWith(ctx, 1, err)
 		}
 	}
-	end, err := fe.Run(ctx)
-	if err != nil {
+	end, err := ls.Run(ctx, scripts)
+	var failed *linemode.ScriptError
+	aborted := errors.As(err, &failed) && ctx.Err() == nil // A failure has been shown. A signal is not one.
+	if err != nil && !aborted {
 		return endedWith(ctx, 1, err)
 	}
 
 	// What the program was when the client ended, before it is ended, and then its process,
-	// with everything it wrote shown.
+	// with everything it wrote shown. A program that quit ended is given a moment to end,
+	// so that what it writes as it does (its deferred calls) is shown whatever the timing.
 	state, quit := sess.State(), fe.QuitResult()
+	if end == linemode.EndQuit && quit.Killed {
+		awaitExit(sess)
+	}
 	_ = l.Close()
 	exit, _ := l.Exit()
-	return debugStatus(end, quit, state, exit)
+	return debugStatus(end, quit, state, exit, aborted)
+}
+
+// quitWait is how long a debugger that quit waits for the program to end, which it does
+// at once unless a deferred call of it does not return: it is ended then anyway.
+const quitWait = 3 * time.Second
+
+// awaitExit waits until the program of the session has exited, or the connection to it has
+// ended, or quitWait has passed.
+func awaitExit(sess *client.Session) {
+	sub := sess.Subscribe() // First: a change after it is delivered, and State is read next.
+	defer sub.Unsubscribe()
+	timeout := time.NewTimer(quitWait)
+	defer timeout.Stop()
+	for {
+		kind := sess.State().Kind
+		if kind == client.StateExited || kind == client.StateDisconnected {
+			return
+		}
+		select {
+		case _, ok := <-sub.C():
+			if !ok {
+				return
+			}
+		case <-timeout.C:
+			return
+		}
+	}
 }
 
 // debugStatus is the exit status of the command, after the client ended (see
 // runDebugCommand): end is how line mode ended, quit what the quit command did if it
-// did, state the state of the program when it ended, and exit the process of the
-// debuggee, which has ended by now.
-func debugStatus(end linemode.End, quit cmds.Quit, state client.RunState, exit launch.Exit) int {
+// did, state the state of the program when it ended, exit the process of the debuggee,
+// which has ended by now, and aborted says that a command of a script failed.
+func debugStatus(end linemode.End, quit cmds.Quit, state client.RunState, exit launch.Exit, aborted bool) int {
 	switch {
+	case aborted:
+		return statusScriptFailed
 	case end == linemode.EndQuit && quit.Killed:
 		return 0 // Alive: the end of it, which the exit event says is 1, was asked for.
 	case state.Kind == client.StateExited:

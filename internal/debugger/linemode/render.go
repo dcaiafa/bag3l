@@ -10,14 +10,16 @@ import (
 )
 
 // renderer turns what the front end has to show into text, and keeps no other state than
-// what it needs for that. The text renderer is the one there is; --json is another one,
-// to come. The front end calls it with its lock held, so it is not safe for concurrent
-// use, and does not need to be.
+// what it needs for that. The text renderer is the one for a person (and for a tool that
+// reads a transcript), and the JSON renderer (render_json.go) is the one for --json. The
+// front end calls it with its lock held, so it is not safe for concurrent use, and does
+// not need to be.
 type renderer interface {
-	// result renders the answer of a command. at is what the front end looked up for the
-	// frame that the result shows (the one of a Stop, of frame, up and down, and of
-	// coroutine), and is nil for the other results.
-	result(res cmds.Result, at *place) string
+	// result renders the answer of a command. command is the canonical name of the command
+	// that it answers, and is empty for a stop or the exit that no command waited for. at
+	// is what the front end looked up for the frame that the result shows (the one of a
+	// Stop, of frame, up and down, and of coroutine), and is nil for the other results.
+	result(command string, res cmds.Result, at *place) string
 
 	// failure renders the error of a command. where says where in a script it was, and is
 	// empty for a command that was typed.
@@ -29,6 +31,12 @@ type renderer interface {
 
 	// notice renders a message of the front end.
 	notice(text string) string
+
+	// coroutine renders the start (or the end) of the coroutine with the id.
+	coroutine(id int, started bool) string
+
+	// disconnected renders the loss of the connection to the debuggee, whose cause is err.
+	disconnected(err error) string
 
 	// endLine ends the line of the output of the debuggee that has no end yet, if there is
 	// one: what the front end writes next starts a line.
@@ -100,6 +108,13 @@ func (r *textRenderer) notice(text string) string {
 	return r.endLine() + Sanitize(text) + "\n"
 }
 
+// coroutine shows nothing: a person is told of the coroutines by the commands that list them.
+func (r *textRenderer) coroutine(id int, started bool) string { return "" }
+
+func (r *textRenderer) disconnected(err error) string {
+	return r.notice("Lost the connection to the debuggee: " + err.Error())
+}
+
 func (r *textRenderer) failure(where string, err error) string {
 	return r.endLine() + "Error: " + Sanitize(where+err.Error()) + "\n"
 }
@@ -130,7 +145,11 @@ func (r *textRenderer) output(category, text string) string {
 }
 
 // result renders an answer with the function of its type below.
-func (r *textRenderer) result(res cmds.Result, at *place) string {
+func (r *textRenderer) result(command string, res cmds.Result, at *place) string {
+	switch res.(type) {
+	case cmds.Quit, cmds.RunScript, cmds.ConfirmationNeeded:
+		return "" // The front end acts on these, and has nothing to show.
+	}
 	var b strings.Builder
 	b.WriteString(r.endLine())
 	switch res := res.(type) {
@@ -178,8 +197,6 @@ func (r *textRenderer) result(res cmds.Result, at *place) string {
 		fmt.Fprintf(&b, "Mode: %s\n", res.Mode)
 	case cmds.Help:
 		b.WriteString(strings.TrimRight(res.Text, "\n") + "\n")
-	case cmds.Quit, cmds.RunScript, cmds.ConfirmationNeeded:
-		// The front end acts on these, and has nothing to show.
 	default:
 		fmt.Fprintf(&b, "(an answer of kind %q, which line mode cannot show)\n", res.Kind())
 	}

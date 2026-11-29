@@ -221,11 +221,22 @@ func runDebugged(cfg debugConfig) error {
 // writes where it did, and the client that asked for the output is sent a copy
 // while it is attached (dapserver.OutputForwarder). It is done once, before the VM
 // runs.
+//
+// The termination that the debugger asked for (a client ending the program, or a signal,
+// which the command turns into the same) is not reported: the error and its stack tell
+// nothing that the one who asked for it does not know, and they would be the last thing
+// that a debugger that ended the program of its own debuggee shows. The process still
+// ends with the status of an error, which is what the exited event says.
 func forwardOutput(m *vm.VM, srv *dapserver.Server) {
 	fwd := dapserver.NewOutputForwarder(srv)
 	libio.SetStdout(m, fwd.WrapStdout(libio.Stdout(m)))
 	libio.SetStderr(m, fwd.WrapStderr(libio.Stderr(m)))
-	m.SetErrLogger(func(err error) { fmt.Fprintln(libio.Stderr(m), err) })
+	m.SetErrLogger(func(err error) {
+		if errors.Is(err, debugger.ErrTerminated) {
+			return
+		}
+		fmt.Fprintln(libio.Stderr(m), err)
+	})
 }
 
 // terminateOnSignal makes SIGINT and SIGTERM end the program through the

@@ -156,6 +156,17 @@ func (l *Launcher) Exit() (Exit, bool) {
 	return p.Exit(), true
 }
 
+// Settle returns when what the debuggee has written so far has been passed on to
+// Config.Output, so that a front end shows it before the stop or the exit that the session
+// tells next: the output is read from pipes, apart from the events of the session, and
+// it can be behind them. What the debuggee writes is in its pipes when it says that it
+// has stopped, or has exited, and Settle reads what is there. It does not wait for more,
+// takes at most a quarter of a second of a process that never stops writing, and ends
+// when ctx does.
+func (l *Launcher) Settle(ctx context.Context) {
+	l.current().Settle(ctx)
+}
+
 // Close ends the session, ends the debuggee if it is still there, and removes the
 // private directory. A debuggee whose program has ended is given a moment to end by
 // itself, which it does once the session is closed, and its exit code is its own; any

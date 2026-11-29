@@ -55,6 +55,15 @@
 //     is and > where the selected frame is.
 //   - At the end of the input a newline ends the line of the prompt, which a terminal does
 //     not echo, if there is a prompt. Nothing else is written for it.
+//   - What quit asks for is not news: while it runs, nothing is shown of the end of the
+//     program or of the session, and nothing is after it. The program's own output is.
+//   - A wait that the end of the debugger cuts short (the context of the command is done)
+//     is not shown as an error of the command: whoever ends the debugger says why.
+//   - The output of the debuggee is read apart from the notifications of the session, and
+//     can be behind them. Config.Settle, which the code that captures the output gives, is
+//     called before a stop, the exit or an event of a coroutine is shown, so that the
+//     output written before it is shown first. What the program writes after an event that
+//     does not stop it (a coroutine that starts) can still come before the event.
 //
 // # Text of the debuggee
 //
@@ -62,5 +71,20 @@
 // is shown (spec 16.4), whatever it is: source, names, values, messages, output. A new
 // result is rendered by one function of render.go, and sanitizes each string of it that
 // the debuggee gave. The rendering is separate from the loop: the loop gives a renderer
-// what it has to show, and writes what it returns. --json is a renderer to come.
+// what it has to show, and writes what it returns.
+//
+// # JSON
+//
+// Config.JSON swaps the text renderer for the one of render_json.go, which writes one JSON
+// object per line and nothing else (spec 17.1): the answers of the commands, made of the
+// result types of internal/debugger/cmds, which are the schema, the events, and the errors.
+// There is no prompt and no question: a command that needs consent is taken as agreed, and a
+// notice says so. The strings of the debuggee are not passed through Sanitize but are
+// JSON-encoded, which escapes the control characters, DEL and the C1 controls: the stream is
+// data, and cannot drive a terminal that shows it. The output of the debuggee is made into
+// one object for each line, which it takes to complete it; a line that has no end when
+// something else is written is made into an object without one. A new result type needs no
+// code: it is marshaled, unless its fields are named "type", "command" or "kind", which
+// the object has already (Help.Command is "topic"); the harness in tests/debugger requires
+// that no member is there twice.
 package linemode

@@ -16,14 +16,17 @@ import (
 
 // This file is the attach subcommand (docs/debugger.md sections 4 and 17):
 //
-//	bag3l attach [--token=T | --token-file=PATH] [--no-tui] [--no-stop] ADDR
+//	bag3l attach [--token=T | --token-file=PATH] [flags] ADDR
 //
 // It connects to a debuggee that listens (bag3l --debug-listen=ADDR), and debugs it in
 // line mode. main calls it when attach is the first argument.
 
 // runAttach runs the attach subcommand with its arguments, which are the ones after the
-// word attach, and returns the exit status of the command: 0 for a normal end, 2 if the
-// session could not be started (a flag, the token, the connection, the version of the
+// word attach, and returns the exit status of the command: 0 for a normal end, which for
+// an input that is not a terminal is the end of the input, and of the commands of --init
+// and --exec, where the debugger detaches and leaves the program running; 3 if a command
+// of --init or --exec failed, and did not start with -, which detaches too (spec 17); 2 if
+// the session could not be started (a flag, the token, the connection, the version of the
 // protocol), 1 if it ended in an error.
 func runAttach(args []string) int {
 	flags := NewFlags()
@@ -50,6 +53,10 @@ func runAttach(args []string) int {
 	if err != nil {
 		return attachFailed(err)
 	}
+	scripts, err := lineFlags.Scripts()
+	if err != nil {
+		return attachFailed(err)
+	}
 
 	ctx := context.Background()
 	noStop := lineFlags.NoStop()
@@ -68,7 +75,7 @@ func runAttach(args []string) int {
 		return attachFailed(err)
 	}
 	defer sess.Close()
-	ls, err := newLineSession(sess, nil)
+	ls, err := newLineSession(lineSessionConfig{Session: sess, JSON: lineFlags.JSON()})
 	if err != nil {
 		return attachFailed(err)
 	}
@@ -90,8 +97,13 @@ func runAttach(args []string) int {
 		}
 	}
 
-	end, err := fe.Run(ctx)
-	if err != nil {
+	end, err := ls.Run(ctx, scripts)
+	var failed *linemode.ScriptError
+	switch {
+	case errors.As(err, &failed):
+		_ = sess.Detach(ctx) // As at the end of the input: the failure has been shown.
+		return statusScriptFailed
+	case err != nil:
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 1
 	}

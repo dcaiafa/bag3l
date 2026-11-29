@@ -1,0 +1,9 @@
+func twice(x) {
+  var y = x + x
+  return y
+}
+
+func main() {
+  var a = twice(3)
+  print(a)
+}
