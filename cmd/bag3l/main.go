@@ -172,7 +172,7 @@ func main() {
 	libio.SetStdout(m, os.Stdout)
 	libruntime.SetScriptDir(m, scriptDir)
 
-	signalCh := make(chan os.Signal)
+	signalCh := make(chan os.Signal, 1)
 	stopCh := make(chan struct{})
 	defer close(stopCh)
 
