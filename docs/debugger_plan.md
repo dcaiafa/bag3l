@@ -180,6 +180,7 @@ The reference for every API below is its doc comments, not this plan.
 | `bag3l attach` | `cmd/bag3l/attach.go`, `attach_test.go` | The subcommand, dispatched at the top of `main()`. Exit status 2 for a start-up failure, 1 for an error of the run. |
 | Launch | `internal/debugger/launch` | `Start(ctx, Config{Args, Executable, StdinFile, StopOnEntry, Output})` gives a `*Launcher`: `Session()`, `Exit()`, `Close()`, and `cmds.Launch` (`Restart`, `Signal`, `Stdin`); `Exit{Code, Signal, Killed}`, `*ExitError`. `doc.go` is the reference. |
 | `bag3l debug` | `cmd/bag3l/debugcmd.go`, `linesession.go`, `debugcmd_test.go` | The subcommand. `linesession.go` holds what `attach` and `debug` share: `addLineModeFlags`, `newLineSession`. `debugStatus` is the one place of the exit status (documented on `runDebugCommand`). |
+| End-to-end harness | `tests/debugger` | `TestTranscripts` runs every case under `testdata/` through the built binary (`bag3l debug --no-tui --init script.cmds PROGRAM`) against `transcript.golden`; `-update` rewrites. `README.md` says how to add a case (header lines `#! program:`, `#! arg:`, `#! status:`). `attach_test.go` has the attach case. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
 
@@ -466,6 +467,18 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   waiting command. A compile error is printed twice by `bag3l` itself.
   E7's grep will find `os.Getenv("XDG_RUNTIME_DIR")` in
   `launch/privatedir.go`.
+- **From T4.5.** `--exec` / `-x`, `--init` and `--json` are on both
+  subcommands (`cmd/bag3l/linesession.go`). The JSON schema is spec
+  17.1; the renderer is `linemode/render_json.go`. Status 3 for a
+  failing script command, 2 for an unreadable `--init`. The debuggee no
+  longer reports `debugger.ErrTerminated` (no stack after `quit` /
+  `kill`). `Launcher.Settle` reads what the pipes hold before a stop,
+  an exit or a coroutine event is shown, so output comes before the
+  notice that follows it. Not ordered: stdout against stderr between
+  two stops. The harness drops the racy "coroutine 1 started" line. The
+  spec 17 example runs with `args` in place of `print path`
+  (`testdata/wc`): **T5.4 restores `print path` there.** The JSON tag of
+  `cmds.Help.Command` is `topic`.
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1172,7 +1185,7 @@ event channel/callback. All engine tests compile snippets with
   the debugger kills the child; the directory is removed; compile error in
   the program is shown and the client exits non-zero.
 
-### - [ ] T4.5 — Scripting: `--exec`, `--init`, `--json`
+### - [x] T4.5 — Scripting: `--exec`, `--init`, `--json`
 
 - **Deps:** T4.4. **Parallel:** none.
 - **Spec:** 17 (remaining bullets and the example).
