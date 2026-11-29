@@ -144,16 +144,16 @@ type sentArea struct {
 // already. A pane is visible if it is the front of a slot of the screen that is drawn (the zoomed
 // one, while the screen is zoomed). It returns the commands that the panes made of it.
 func (a *App) syncAreas() tea.Cmd {
-	shown := make(map[PaneID]bool)
+	fronts := make([]PaneID, 0, 8) // The panes that are drawn: the front of each slot.
 	for _, slot := range a.current().Slots() {
 		if slot.Focusable() {
-			shown[a.frontOf(slot)] = true
+			fronts = append(fronts, a.frontOf(slot))
 		}
 	}
 	var cmds []tea.Cmd
 	for _, id := range focusablePanes {
 		size := a.sizes[id]
-		now, last := sentArea{visible: shown[id], w: size[0], h: size[1]}, a.areas[id]
+		now, last := sentArea{visible: slices.Contains(fronts, id), w: size[0], h: size[1]}, a.areas[id]
 		if now.visible == last.visible && (!now.visible || now == last) {
 			continue // Nothing that the pane cares about changed: a hidden pane is not told of its size.
 		}
