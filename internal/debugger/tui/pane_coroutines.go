@@ -6,9 +6,10 @@ package tui
 // The real pane receives:
 //   - Handle: the navigation (nav.*) and item.select (Session.SelectCoroutine, which asks the
 //     debuggee for the stack: Env.Call, and the answer is a ResponseMsg).
-//   - Update: client.StateChanged and client.Stopped (Session.Coroutines), client.SelectionChanged,
-//     client.CoroutineStarted and client.CoroutineExited, ResyncMsg, and the ResponseMsg of its
-//     requests.
+//   - Update: client.Stopped (the trigger to read a stop: Session.Coroutines, in memory),
+//     client.StateChanged (the program ran), client.SelectionChanged, client.CoroutineStarted and
+//     client.CoroutineExited, ResyncMsg, AreaMsg (the size, while it is the tab in front), and the
+//     ResponseMsg of its requests.
 //   - SetSize with the size of the content area of its slot. It is a tab with Stack and
 //     Breakpoints.
 type CoroutinesPane struct{ placeholder }

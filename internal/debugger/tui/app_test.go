@@ -257,7 +257,7 @@ func TestInputStates(t *testing.T) {
 	require.Equal(t, []tuitest.Executed{{Name: "next", Raw: "next"}}, h.Executor.Executed())
 	require.Contains(t, h.Line(line), "(b3db) ", "the line is empty again")
 	require.NotContains(t, h.Line(line), "next")
-	require.Contains(t, console.msgs, tui.CommandMsg{Line: "next"})
+	require.Contains(t, console.msgs, tui.CommandMsg{Line: "next", Typed: true})
 	require.Contains(t, console.msgs, tui.CommandResultMsg{Line: "next"}, "a stop is shown by its notification, once")
 	h.Key("enter")
 	require.Len(t, h.Executor.Executed(), 2, "an empty line repeats the last stepping command")
@@ -502,15 +502,15 @@ func TestLaggedSubscriptionIsRebuilt(t *testing.T) {
 	// the third lost; and the mode changes after it, with nobody to tell.
 	sess.Stop(client.StopInfo{Reason: "breakpoint", Breakpoints: []int{2}})
 	sess.SetMode(client.ModeIL)
-	for range 2 {
-		msg := listen()
-		require.IsType(t, tui.NotificationMsg{}, msg)
-		_, listen = app.Update(msg)
-	}
+	msg := listen()
+	batch, ok := msg.(tui.NotificationMsg)
+	require.True(t, ok)
+	require.Len(t, batch.Notifications, 2, "what the buffer held came in one message")
+	_, listen = app.Update(msg)
 	require.Equal(t, tui.LayoutDefault, app.LayoutName(), "the app was not told")
 	require.Zero(t, variables.count(client.Stopped{}), "and it did not get the stop")
 
-	msg := listen()
+	msg = listen()
 	ended, ok := msg.(tui.SubscriptionEndedMsg)
 	require.True(t, ok)
 	require.ErrorIs(t, ended.Err, client.ErrLagged)

@@ -19,8 +19,11 @@ type ResyncMsg struct{}
 // ResponseMsg is the answer to a request that a pane made with Env.Async or Env.Call, and is
 // delivered to that pane alone. Tag is what the pane gave, and says which request it answers.
 //
-// An answer to Env.Async that comes after the program ran is dropped by the root, and so is one
-// that has client.ErrStale as its error: the pane never sees an answer about a stop that is gone.
+// An answer to Env.Async that comes after the state that it is about is gone (the program ran, or
+// the selection changed: the epoch moved) is dropped by the root, and so is one that has
+// client.ErrStale as its error: the pane never sees an answer about a stop that is gone. Only Env
+// makes a ResponseMsg: the root counts the answers of the requests that it made (Env.Outstanding)
+// and ignores one that something else made, since nothing was asked.
 type ResponseMsg struct {
 	Pane  PaneID
 	Tag   any
@@ -29,12 +32,19 @@ type ResponseMsg struct {
 	Err   error
 
 	sticky bool // From Env.Call: never stale.
+	from   *Env // The Env that made the request: no other can make an answer that counts.
 }
 
 // CommandMsg is delivered to every pane when a command line is run, from the prompt of the Command
 // state or with Env.Exec: the console echoes it, and CommandResultMsg follows when it ends.
 type CommandMsg struct {
 	Line string // As typed, sanitized.
+
+	// Typed says that the user typed the line at the console prompt (Enter in the Command state),
+	// which is what a history is made of; it is false for a line that a pane asked to run with
+	// Env.Exec ("print n" for a key, "stdin hello"). Line is empty when an empty line repeats the
+	// last stepping command: the command that runs is that one.
+	Typed bool
 }
 
 // CommandResultMsg is delivered to every pane when a command ends: the executor's answer to the
@@ -73,13 +83,24 @@ type GotoMsg struct {
 
 // PromptMsg asks for a one-shot prompt on the console line: a search, the edit of a value, a new
 // watch expression, a line for the stdin of the debuggee. The root shows Label and the text in
-// Initial, and the user types over it. Enter calls Submit with the text, whatever it is, and
-// carries out the command that it returns; Enter and Esc both end the prompt and return to the
-// Normal input state. A request that comes while a prompt is open is refused.
+// Initial, and the user types over it. Every prompt ends in one of two ways, and the root carries
+// out the command that the callback returns:
+//
+//   - Enter calls Submit with the text, whatever it is (empty too).
+//   - Esc, Ctrl-C and a click outside the console call Cancel, and Submit is not called. A request
+//     that comes while a prompt is open, or a question is asked, is refused, and calls Cancel at
+//     once (the status bar says that a prompt is open already), so that a pane that asked can drop
+//     what it was waiting for.
+//
+// Both return to the Normal input state. Change is called with the text after each key, or paste,
+// that changed it (an incremental search), and not for the text that the prompt starts with. Any
+// of the three may be nil. The function keys do nothing while a prompt is open.
 type PromptMsg struct {
 	Label   string
 	Initial string
 	Submit  func(text string) tea.Cmd
+	Cancel  func() tea.Cmd
+	Change  func(text string) tea.Cmd
 }
 
 // FlashMsg asks for a short text on the status bar, which stays until the next key.
@@ -98,4 +119,31 @@ type ExecMsg struct {
 // leaves the zoom if the pane is not in the zoomed area.
 type FocusMsg struct {
 	Pane PaneID
+}
+
+// AreaMsg is delivered to a pane, and to it alone, when what the screen shows of it changed: the
+// pane became visible or hidden, or its content area changed size while it is visible. Visible says
+// that the pane is drawn: it is in a slot of the layout at this size of the terminal (the
+// layout leaves some out), it is the tab in front of its slot (the Command state puts the console in
+// front of the Output pane), the zoom has not covered its slot, and the terminal is big enough to
+// show the panes. W and H are the size that SetSize gave, which is called first; a hidden pane gets
+// the last size it had.
+//
+// It is how a pane that costs something to keep up to date does only what is seen: it fetches
+// while it is visible, and when it becomes visible, and not for a stop that came while it was
+// hidden (the Disassembly and IL Stack panes are never on the screen in source mode). A pane that
+// shows what fits in its area (a window of a long listing) fetches more when H grows. A pane that is
+// made, and has had no AreaMsg, is hidden and has no size.
+type AreaMsg struct {
+	Visible bool
+	W, H    int
+}
+
+// LineEditMsg asks the root to replace the text of the console line, from a command that took time:
+// the completion of a word that needs the debuggee. The edit is made only if the line is in the
+// Command state and still has the text it was made for, Base, which is LineState.Text of the
+// request that started it: the user may have typed on while it was running. See Env.EditLine.
+type LineEditMsg struct {
+	Base string
+	LineEdit
 }

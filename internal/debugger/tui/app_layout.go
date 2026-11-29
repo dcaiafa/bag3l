@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
+	tea "charm.land/bubbletea/v2"
 )
 
 // This file is the part of the root model that is about where things are: the layout placed on the
@@ -20,26 +20,30 @@ func (a *App) current() *Screen {
 	return a.screen
 }
 
-// relayout places the layout on the terminal again, after a resize, a change of layout or a
-// change of zoom, keeps the focus and the zoom on what is still on the screen, and gives the
-// panes their sizes.
+// relayout places the layout on the terminal again, after a resize or a change of layout, keeps
+// the focus and the zoom on what is still on the screen, and gives the panes their sizes. A size
+// class groups the panes in other slots (Watch is a slot of its own at full size, and a tab of the
+// Stack slot when the layout is stacked), so what the user had of the earlier grouping is checked
+// against the new one: the focus is on a pane that the layout has, which is in front of its slot,
+// and a zoom is kept only if its slot holds the focus.
 func (a *App) relayout() {
 	scr, err := Arrange(a.layout, a.w, a.h)
 	if err != nil {
 		return // The name of the layout was checked when it was set.
 	}
 	a.screen = scr
+	if scr.Class() != SizeTooSmall && scr.Number(a.focus) == 0 {
+		a.focus = scr.Panes()[0]
+	}
 	if a.zoomed {
 		i, ok := scr.SlotOf(a.zoomPane)
-		if ok && scr.Slots()[i].Focusable() {
+		if ok && scr.Slots()[i].Focusable() && slices.Contains(scr.Slots()[i].Panes, a.focus) {
 			a.zscreen = scr.Zoom(i)
 		} else {
 			a.zoomed = false
 		}
 	}
-	if scr.Class() != SizeTooSmall && scr.Number(a.focus) == 0 {
-		a.focus = scr.Panes()[0]
-	}
+	a.showFocus()
 	a.pushSizes()
 }
 
@@ -71,9 +75,10 @@ func (a *App) pushSizes() {
 }
 
 // fitLine gives the console line the width that is left for the text, after the space before the
-// label and the label.
+// label and the label, which is cut if it takes more than half of the line: a long label (a
+// prompt that a pane asked for) must not push the text, and the cursor with it, out of the slot.
 func (a *App) fitLine() {
-	a.line.setWidth(a.consoleW - 1 - ansi.StringWidth(a.line.label))
+	a.line.fit(a.consoleW - 1)
 }
 
 // setLayout changes the layout to the one called name, which must be one of LayoutNames.
@@ -93,8 +98,12 @@ func (a *App) useLayout(name string) {
 }
 
 // frontOf returns the pane that is in front in the slot: the one that was last given the focus,
-// or the first.
+// or the first. The Command state shows the console, and what it shows is not kept: the slot of the
+// console goes back to the pane that was in front when the state ends.
 func (a *App) frontOf(slot Slot) PaneID {
+	if a.input == InputCommand && slices.Contains(slot.Panes, PaneConsole) {
+		return PaneConsole
+	}
 	front, ok := a.front[slot.Panes[0]]
 	if ok && slices.Contains(slot.Panes, front) {
 		return front
@@ -124,6 +133,36 @@ func (a *App) syncFocus() {
 	a.pushed = focus
 }
 
+// sentArea is where a pane is on the screen, as the root last told it with an AreaMsg.
+type sentArea struct {
+	visible bool
+	w, h    int
+}
+
+// syncAreas tells each pane that became visible or hidden, or is visible and has another size, with
+// an AreaMsg, after the messages of the root have been handled: SetSize and SetFocused were called
+// already. A pane is visible if it is the front of a slot of the screen that is drawn (the zoomed
+// one, while the screen is zoomed). It returns the commands that the panes made of it.
+func (a *App) syncAreas() tea.Cmd {
+	fronts := make([]PaneID, 0, 8) // The panes that are drawn: the front of each slot.
+	for _, slot := range a.current().Slots() {
+		if slot.Focusable() {
+			fronts = append(fronts, a.frontOf(slot))
+		}
+	}
+	var cmds []tea.Cmd
+	for _, id := range focusablePanes {
+		size := a.sizes[id]
+		now, last := sentArea{visible: slices.Contains(fronts, id), w: size[0], h: size[1]}, a.areas[id]
+		if now.visible == last.visible && (!now.visible || now == last) {
+			continue // Nothing that the pane cares about changed: a hidden pane is not told of its size.
+		}
+		a.areas[id] = now
+		cmds = append(cmds, a.panes[id].Update(AreaMsg{Visible: now.visible, W: now.w, H: now.h}))
+	}
+	return tea.Batch(cmds...)
+}
+
 // focusPane gives the focus to a pane, and brings its tab to the front. It leaves the zoom if the
 // pane is not in the zoomed slot. It reports false, and does nothing, if the pane is not on the
 // screen: the layout leaves it out at this size of the terminal.
@@ -133,9 +172,18 @@ func (a *App) focusPane(id PaneID) bool {
 		return false
 	}
 	a.showSlotOf(id)
-	a.front[a.screen.Slots()[i].Panes[0]] = id
 	a.focus = id
+	a.showFocus()
 	return true
+}
+
+// showFocus brings the focused pane to the front of its slot, so that the pane that has the keys is
+// always the one that is drawn.
+func (a *App) showFocus() {
+	i, ok := a.screen.SlotOf(a.focus)
+	if ok && a.screen.Slots()[i].Focusable() {
+		a.front[a.screen.Slots()[i].Panes[0]] = a.focus
+	}
 }
 
 // showSlotOf makes the slot of the pane visible: it leaves the zoom unless the slot is the

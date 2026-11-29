@@ -53,16 +53,15 @@ func (a *App) click(scr *Screen, x, y int) tea.Cmd {
 		}
 		switch {
 		case y == slot.Rect.Y && x > slot.Rect.X && x < slot.Rect.X+slot.Rect.W-1:
-			a.clicked(slot, a.titleAt(scr, i, x))
-			return nil
+			return a.clicked(slot, a.titleAt(scr, i, x))
 		case slot.Content().Contains(x, y):
 			pane := a.frontOf(slot)
-			a.clicked(slot, pane)
+			cancelled := a.clicked(slot, pane)
 			area := paneArea(slot)
 			if !area.Contains(x, y) {
-				return nil // The console line is the root's: the focus is all that the click was for.
+				return cancelled // The console line is the root's: the focus is all that the click was for.
 			}
-			return a.offer(pane, PaneMouse{X: x - area.X, Y: y - area.Y, Button: tea.MouseLeft})
+			return tea.Batch(cancelled, a.offer(pane, PaneMouse{X: x - area.X, Y: y - area.Y, Button: tea.MouseLeft}))
 		}
 	}
 	return nil
@@ -82,16 +81,18 @@ func (a *App) titleAt(scr *Screen, i, x int) PaneID {
 }
 
 // clicked gives the focus to the pane that a click was on, in the slot, and brings its tab to the
-// front. A click outside the console ends the Command state and the one-shot prompt, as Esc does,
-// and the part of a key sequence that was typed is given up: the focus moves by other means than
-// keys.
-func (a *App) clicked(slot Slot, pane PaneID) {
+// front. A click outside the console ends the Command state and the one-shot prompt, as Esc does
+// (and the pane that asked for the prompt is told: it returns the command that does), and the part
+// of a key sequence that was typed is given up: the focus moves by other means than keys.
+func (a *App) clicked(slot Slot, pane PaneID) tea.Cmd {
+	var cancelled tea.Cmd
 	if a.input != InputNormal && !slices.Contains(slot.Panes, PaneConsole) {
-		a.leaveLine()
+		cancelled = a.cancelLine()
 	}
 	a.parser.Reset()
 	a.focusPane(pane)
 	a.syncFocus() // The pane knows that it has the focus when it gets the click.
+	return cancelled
 }
 
 // wheel handles a step of the wheel on the cell (x, y) of the screen scr: the pane that is under

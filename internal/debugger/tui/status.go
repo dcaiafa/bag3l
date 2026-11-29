@@ -14,13 +14,20 @@ import (
 // This file is the status bar (spec 16.2): at the left the run state and the reason of the stop,
 // the selected coroutine, the location, the mode and the connection; at the right the keys typed
 // so far, or a message, or the hint of the focused pane, and then how to get help ("F1 help"). It
-// reads the session when it is drawn, so it is right whatever notifications were missed.
+// reads the session when it is drawn, so it is right whatever notifications were missed. When the
+// row is short the left is cut to make room for the right, which is what the user has just asked
+// for or been told: the text of the debuggee that makes the left long (the message of an error)
+// must not hide it.
+
+// minStatusLeft is how many cells of the left of the status bar (the run state, to begin with)
+// are kept when the right side needs the room.
+const minStatusLeft = 16
 
 // statusLine returns the status bar for a content area w cells wide: the question that is asked,
 // if one is, or the state of the session.
 func (a *App) statusLine(w int) string {
 	if a.confirm != nil {
-		return ansi.Truncate(a.theme.Reverse.Apply(" "+SanitizeText(a.confirm.question)+" (y/n) "), w, "")
+		return a.confirmLine(w)
 	}
 	state, paint := a.runState()
 	segments := []string{paint.Apply(state)}
@@ -36,8 +43,11 @@ func (a *App) statusLine(w int) string {
 	left := " " + strings.Join(segments, a.theme.Dim.Apply(" │ "))
 
 	// What is at the right: the keys typed so far, or a message, or the hint of the pane; and at
-	// the far right how to get help. The hint of the help is the first to go when the row is short.
-	fits := func(right string) bool { return w-ansi.StringWidth(left)-ansi.StringWidth(right) >= 1 }
+	// the far right how to get help. The hint of the help is the first to go when the row is short,
+	// and then the left is cut, down to minStatusLeft cells, for the message; a message that is
+	// longer than what that leaves is cut too.
+	leftW := ansi.StringWidth(left)
+	fits := func(right string) bool { return leftW+ansi.StringWidth(right) < w }
 	text, paint := a.statusRight()
 	hint := a.theme.Dim.Apply(a.helpHint)
 	right := ""
@@ -47,14 +57,33 @@ func (a *App) statusLine(w int) string {
 		if a.helpHint != "" && fits(paint.Apply(text)+"  "+hint+" ") {
 			right = paint.Apply(text) + "  " + hint + " "
 		}
+		if !fits(right) {
+			room := w - min(leftW, minStatusLeft) - 2 // For the text, after a space and before another.
+			right = ""
+			if room > 0 {
+				right = paint.Apply(ansi.Truncate(text, room, "…")) + " "
+			}
+		}
 	case a.helpHint != "" && fits(hint+" "):
 		right = hint + " "
 	}
-	gap := w - ansi.StringWidth(left) - ansi.StringWidth(right)
-	if gap < 1 {
-		return ansi.Truncate(left, w, "…")
+	rightW := ansi.StringWidth(right)
+	switch {
+	case rightW == 0:
+		left = ansi.Truncate(left, w, "…")
+	case !fits(right):
+		left = ansi.Truncate(left, max(w-rightW-1, 0), "…")
 	}
+	gap := max(w-ansi.StringWidth(left)-rightW, 0)
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// confirmLine returns the status bar while a question is asked: the question, cut if it is long,
+// and what answers it, which is never the part that is cut.
+func (a *App) confirmLine(w int) string {
+	const answer = " (y/n) "
+	question := ansi.Truncate(" "+SanitizeText(a.confirm.question), max(w-ansi.StringWidth(answer), 0), "…")
+	return ansi.Truncate(a.theme.Reverse.Apply(question+answer), w, "")
 }
 
 // runState returns the run state and the reason of the stop in words, with the paint that it is

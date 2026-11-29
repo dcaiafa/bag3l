@@ -18,7 +18,10 @@ import (
 // of two or three bytes), the other control characters (C0, DEL and C1) and the carriage
 // return; turns a tab into four spaces; replaces each byte that is not valid UTF-8 with U+FFFD;
 // and removes the newline too: the text is one line, so callers split lines first. An
-// unterminated string sequence (an OSC with no end) is cut at its line.
+// unterminated string sequence (an OSC with no end) is cut at its line. It removes the
+// characters that change the direction of the text around them (U+202A to U+202E and U+2066 to
+// U+2069) and the line and paragraph separators (U+2028, U+2029) as well, and leaves the
+// zero-width characters, the joiner of emoji among them.
 //
 // Text of the debuggee must go through it before it is shown. The root model should call it where
 // a session event becomes a message, once, so that no pane can forget to; Screen.Tabs does it for

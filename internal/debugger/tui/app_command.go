@@ -28,9 +28,10 @@ type commandDoneMsg struct {
 // runLine runs a command line, which is echoed to the console first: layout and focus are the
 // root model's, and the others go to the executor, on a goroutine of their own, so that a command
 // that waits for the program does not hold the interface. An empty line repeats the last stepping
-// command or list (spec 15).
-func (a *App) runLine(line string) tea.Cmd {
-	echo := a.broadcast(CommandMsg{Line: SanitizeText(line)})
+// command or list (spec 15), which a key that steps sets as well (rememberStep). typed says that
+// the user typed the line at the prompt, and not that a pane asked for it (CommandMsg.Typed).
+func (a *App) runLine(line string, typed bool) tea.Cmd {
+	echo := a.broadcast(CommandMsg{Line: SanitizeText(line), Typed: typed})
 	cmd, err := cmdlang.ParseLine(line)
 	if err != nil {
 		return tea.Batch(echo, a.finish(line, nil, err))
@@ -94,10 +95,8 @@ func (a *App) onCommandDone(m commandDoneMsg) tea.Cmd {
 	}
 	switch res := m.res.(type) {
 	case cmds.Quit:
-		for _, cancel := range a.running {
-			cancel()
-		}
 		a.quit = res
+		a.Close()
 		return tea.Quit
 	case cmds.ConfirmationNeeded:
 		a.askConfirm(confirmQuestion(res), func() tea.Cmd { return a.execute(m.line, m.cmd, true) })

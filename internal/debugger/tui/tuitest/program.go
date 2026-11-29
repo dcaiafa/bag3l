@@ -104,7 +104,7 @@ func (p *Program) filter(m tea.Model, msg tea.Msg) tea.Msg {
 		close(msg.done)
 		return nil
 	case tui.NotificationMsg:
-		p.received.Add(1)
+		p.received.Add(int64(len(msg.Notifications)))
 	case tea.QuitMsg:
 		p.endOnce.Do(func() { close(p.ended) })
 	}
@@ -182,7 +182,7 @@ func (p *Program) Settle() {
 			return p.received.Load() >= want
 		})
 		p.Observe(nil)
-		p.spin("the requests of the panes to be answered", func() bool {
+		p.spin("the requests of the panes to be answered (one that a pane made with Env.Async or Env.Call, and whose command it did not return, never is)", func() bool {
 			return p.app.Outstanding() == 0
 		})
 		if p.notified() == want {

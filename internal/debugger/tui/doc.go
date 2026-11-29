@@ -51,28 +51,41 @@
 // the mode, which also changes the layout; the frame and the coroutine; the focus and the zoom;
 // redraw; quit, after a question) and offers the others to the focused pane. In Command, which ":"
 // enters and Esc leaves, the keys edit the console line: Enter runs it with the executor and stays,
-// an empty Enter repeats the last stepping command, and layout and focus are carried out by the App
-// itself (the executor answers ErrTUIOnly for them). A one-shot prompt, which a pane asks for with
-// Env.Prompt, uses the same line, and ends with Enter or Esc. The terminal's cursor is on the line
-// in both, and hidden in Normal.
+// an empty Enter repeats the last stepping command (a step that a key made is one), and layout and
+// focus are carried out by the App itself (the executor answers ErrTUIOnly for them). The function
+// keys keep their global meaning in Command, and so does Ctrl-C, which pauses: spec 16.3 has no
+// other pause while the user types, and Esc is what leaves. Up, Down, Ctrl-r and Tab of the line are
+// the Console pane's, if it implements LineHandler (the history and the completion). A one-shot
+// prompt, which a pane asks for with Env.Prompt, uses the same line, and ends with Enter, which calls
+// back its Submit, or with Esc, Ctrl-C or a click outside the console, which call Cancel; the
+// function keys do nothing in it, since spec 16.3 gives them their meaning in Command only. The
+// terminal's cursor is on the line in both, and hidden in Normal.
 //
 // The notifications of the session reach the panes as messages: the values of package client, in
 // the order that they happened, with the text of the debuggee in them made safe (sanitizeNotification
-// is where it is done, once). When the program resumes, stops, exits or loses the connection, the
-// stop epoch moves; the answers to the requests that a pane made in an earlier epoch (Env.Async)
-// are dropped before the pane sees them. A subscription that the session drops for being slow
-// (client.ErrLagged) is made again, the epoch moves, and every pane gets a ResyncMsg: read it all
-// again from the session.
+// is where it is done, once). The bridge takes what the session made while the program was busy, up
+// to a few hundred, into one message (NotificationMsg), and the root hands the panes each one by
+// itself, so a program that prints as fast as it can does not cost a turn of the message loop for
+// each write. The stop epoch moves when the program resumes, stops (once, at the StateChanged),
+// exits or loses the connection, and when the user selects another coroutine or frame; the answers
+// to the requests that a pane made in an earlier epoch (Env.Async) are dropped before the pane sees
+// them. Ctrl-C at a stop cancels the Async requests that are in flight, and sends the pause that ends
+// an evaluation. A subscription that the session drops for being slow (client.ErrLagged) is made
+// again, the epoch moves, and every pane gets a ResyncMsg: read it all again from the session.
 //
 // # Panes
 //
 // A Pane (pane.go) draws only its content, in the size SetSize gave it, and gets an Action from
 // Handle and every other message from Update; it never sees a key and never calls the network on
 // the goroutine of the program. Env (env.go) is what it has of the application: the session and the
-// executor, the theme, Async and Call for what takes time, and Prompt, Flash, Echo, Exec, Goto and
-// Focus for what is the rest of the screen's. A pane may also implement StatusHinter, to say
-// something at the right of the status bar while it has the focus, and MouseHandler, to get the
-// clicks on its content and the wheel.
+// executor, the theme, Async and Call for what takes time, and Prompt, PromptWith, Flash, Echo, Exec,
+// Goto, Focus and EditLine for what is the rest of the screen's. A pane may also implement
+// StatusHinter, to say something at the right of the status bar while it has the focus, and
+// MouseHandler, to get the clicks on its content and the wheel; the Console pane may implement
+// LineHandler, to supply the history and the completion of the console line. The root tells each pane
+// when it becomes visible or hidden (AreaMsg), so that a pane does its work only while it is seen;
+// the documentation of Pane has the order of the first messages, the sizes that a pane may be given,
+// and which message is the one that a stop is read at.
 //
 // Every PaneID has a placeholder (pane_source.go and the files like it) that draws its title, and
 // whose documentation says what the real pane gets. A task fills one in by writing the pane in its
@@ -106,5 +119,8 @@
 // An App is a tea.Model, and needs nothing else to run: tea.NewProgram(app).Run(), with a size
 // from the terminal. The view asks for the alternate screen and for the mouse, which are fields of
 // the view in Bubble Tea v2 and not options of the program. App.QuitResult says what quitting did
-// to the debuggee, once the program has ended. tuitest.Program runs one in memory for the tests.
+// to the debuggee, once the program has ended. The quit command ends the life of the application
+// (App.Close: the subscription to the session ends, and the requests that panes have in flight are
+// cancelled); the owner of a program that ended in another way calls Close when Run returns.
+// tuitest.Program runs one in memory for the tests.
 package tui

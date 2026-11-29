@@ -1,6 +1,8 @@
 package tuitest
 
 import (
+	"go/ast"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +26,14 @@ const guard = 5 * time.Second
 // is waited for with a sleep: a command either returns, or waits at a Gate that the test opened
 // itself, and the harness does not wait for it (see Release). The result is the same on every run.
 //
+// It knows the messages that the runtime makes of the commands of Bubble Tea: tea.Batch (the commands
+// run), tea.Sequence (they run in order, each to its end, and the application has the message of one
+// before the next starts), tea.Quit (Quit is set), tea.ClearScreen (there is no terminal to clear)
+// and tea.SetClipboard (Clipboard has the text). A command that returns any other message of the
+// runtime (tea.RequestWindowSize, tea.Println, tea.Exec and the like) fails the test: the harness
+// has no terminal to do what it asks, and the application must not be given a message that only the
+// runtime handles. A test of that, if there ever is one, uses Program.
+//
 // A harness is for one test, on the goroutine of the test.
 type Harness struct {
 	TB testing.TB
@@ -43,6 +53,10 @@ type Harness struct {
 
 	// Quit is set when a command ended the program (tea.Quit).
 	Quit bool
+
+	// Clipboard is the text that commands asked the terminal to copy (tea.SetClipboard, which is
+	// how a pane copies a value), in the order that they asked.
+	Clipboard []string
 
 	w, h     int
 	inflight []flight // Commands that wait at a gate.
@@ -87,6 +101,9 @@ func (h *Harness) Send(msg tea.Msg) {
 	_, cmd := h.App.Update(msg)
 	h.Run(cmd)
 	n := h.App.Outstanding()
+	if n > int64(len(h.inflight)) {
+		h.TB.Fatalf("%d requests were made with Env.Async or Env.Call whose commands were never run: a pane made one and did not return it", n-int64(len(h.inflight)))
+	}
 	if n != 0 && !h.AllowInFlight {
 		h.TB.Fatalf("%d requests are still outstanding after the message: a pane asked for what the test did not answer", n)
 	}
@@ -189,6 +206,31 @@ func (h *Harness) await(done chan tea.Msg) (tea.Msg, bool) {
 	return nil, false
 }
 
+// The messages that the runtime of Bubble Tea makes of the commands that it runs, which the harness
+// plays the part of. They are values of unexported types, so they are told by their type.
+var (
+	cmdsType         = reflect.TypeFor[[]tea.Cmd]()
+	sequenceType     = reflect.TypeOf(tea.Sequence(tea.Quit, tea.Quit)())
+	clearScreenType  = reflect.TypeOf(tea.ClearScreen())
+	setClipboardType = reflect.TypeOf(tea.SetClipboard("")())
+)
+
+// forTheRuntime reports whether the message is one that only the runtime of Bubble Tea handles, and
+// that the harness does not know: a message of unexported type of the package, or one of the exported
+// ones that ask the runtime to act (tea.Interrupt, tea.Suspend, tea.Raw). The input events, and the
+// rest of the messages that the package exports, are the application's.
+func forTheRuntime(msg tea.Msg) bool {
+	t := reflect.TypeOf(msg)
+	if t.PkgPath() != reflect.TypeFor[tea.BatchMsg]().PkgPath() {
+		return false
+	}
+	switch msg.(type) {
+	case tea.InterruptMsg, tea.SuspendMsg, tea.RawMsg:
+		return true
+	}
+	return !ast.IsExported(t.Name())
+}
+
 // deliver handles the message that a command returned, and returns the commands that follow.
 func (h *Harness) deliver(msg tea.Msg) []tea.Cmd {
 	switch m := msg.(type) {
@@ -200,22 +242,62 @@ func (h *Harness) deliver(msg tea.Msg) []tea.Cmd {
 		h.Quit = true
 		return nil
 	}
+	t := reflect.TypeOf(msg)
+	switch {
+	case t == sequenceType:
+		return h.runSequence(reflect.ValueOf(msg).Convert(cmdsType).Interface().([]tea.Cmd))
+	case t == clearScreenType:
+		return nil // There is no terminal to clear.
+	case t == setClipboardType:
+		h.Clipboard = append(h.Clipboard, reflect.ValueOf(msg).String())
+		return nil
+	case forTheRuntime(msg):
+		h.TB.Helper()
+		h.TB.Fatalf("a command returned a message of Bubble Tea that the harness does not know (%T): only its runtime handles it, and the harness has none", msg)
+		return nil
+	}
 	_, cmd := h.App.Update(msg)
 	return []tea.Cmd{cmd}
 }
 
-// notifications delivers what the fake session made since the last time, and returns the commands
-// that the application returned.
+// runSequence runs the commands of a tea.Sequence in order, as the runtime does: each one ends, and the
+// application has its message, before the next one starts. A batch in it ends before the next command
+// starts, too. It returns the commands that the application returned for the messages, which run
+// after the sequence. A command that waits at a gate cannot be in a sequence, since the harness
+// does not hold the rest of it: that fails the test.
+func (h *Harness) runSequence(cmds []tea.Cmd) []tea.Cmd {
+	h.TB.Helper()
+	var follow []tea.Cmd
+	for _, c := range cmds {
+		if c == nil {
+			continue
+		}
+		msg, ok := h.runOne(c)
+		if !ok {
+			h.TB.Fatalf("a command of a tea.Sequence waits at a gate: the harness does not hold the rest of a sequence")
+		}
+		batch, isBatch := msg.(tea.BatchMsg)
+		if isBatch {
+			follow = append(follow, h.runSequence(batch)...)
+			continue
+		}
+		follow = append(follow, h.deliver(msg)...)
+	}
+	return follow
+}
+
+// notifications delivers what the fake session made since the last time, in one message as the
+// bridge of a program does, and returns the commands that the application returned.
 func (h *Harness) notifications() []tea.Cmd {
 	if h.Session == nil {
 		return nil
 	}
-	var cmds []tea.Cmd
-	for _, n := range h.Session.TakeNotifications() {
-		_, cmd := h.App.Update(tui.NotificationMsg{N: n})
-		cmds = append(cmds, cmd)
+	list := h.Session.TakeNotifications()
+	if len(list) == 0 {
+		return nil
 	}
-	return cmds
+	_, cmd := h.App.Update(tui.NotificationMsg{Notifications: list})
+	return []tea.Cmd{cmd}
 }
 
 // Release opens the gate, and finishes the commands that waited at it: their answers are handled,
