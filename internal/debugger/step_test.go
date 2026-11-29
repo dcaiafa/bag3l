@@ -5,6 +5,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
+	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -413,4 +414,67 @@ func main() {
 	bpContinue(t, s)
 	require.NoError(t, s.WaitExit())
 	require.Equal(t, "42 a 7\n", s.Output())
+}
+
+// A step out that begins before the instruction that returns reports $ret as well: the
+// hook is not asked for that instruction again once the program has stopped before it,
+// so the values are read when the step is armed. The stop is before the return by an
+// instruction breakpoint, a patched site, and by steps of one instruction, a trap.
+func TestStepOutFromTheReturnInstructionReportsTheReturnedValues(t *testing.T) {
+	tests := []struct {
+		name string
+		stop func(t *testing.T, s *dbgtest.Session, ret int)
+	}{
+		{"instruction breakpoint", func(t *testing.T, s *dbgtest.Session, ret int) {
+			e := s.Engine()
+			addr, err := e.Index().Addr(s.FnNamed("add"), ret)
+			require.NoError(t, err)
+			set, err := e.SetInstructionBreakpoints([]uint64{addr})
+			require.NoError(t, err)
+			require.True(t, set[0].Verified, set[0].Message)
+			bpRun(t, s)
+			bpExpectStopped(t, s, debugger.StopInstructionBreakpoint, 1, set[0].ID)
+		}},
+		{"step instruction", func(t *testing.T, s *dbgtest.Session, ret int) {
+			e := s.Engine()
+			bp := bpSetAt(t, e, stepProgram, "return sum")
+			bpRun(t, s)
+			bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID)
+			require.NoError(t, e.DeleteBreakpoints(bp.ID))
+			for {
+				f, _ := stepFrame(t, e, 1)
+				if f.IP == ret {
+					return
+				}
+				stepInto(t, s, stepProgram, debugger.GranularityInstruction)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := bpStart(t, stepProgram)
+			ret := -1
+			for ip, in := range s.FnNamed("add").Instrs() { // Before a breakpoint patches it.
+				if in.Op() == vm.OpRet {
+					ret = ip
+					break
+				}
+			}
+			require.NotEqual(t, -1, ret, "add has a return instruction")
+
+			tt.stop(t, s, ret)
+			f, _ := stepFrame(t, s.Engine(), 1)
+			require.Equal(t, ret, f.IP, "the stop is before the return")
+
+			require.Equal(t, stepAt{Name: "main", Text: "var x = add(1, 2)", Depth: 2, Mid: true},
+				stepOut(t, s, stepProgram))
+			locals := stepLocals(t, s.Engine(), 1)
+			require.Equal(t, []string{"$ret"}, varsNames(locals), "main has no variable of its own yet")
+			require.Equal(t, "list(1) [3]", locals[0].Value)
+
+			bpContinue(t, s)
+			require.NoError(t, s.WaitExit())
+			require.Equal(t, "x 3\nend\n", s.Output())
+		})
+	}
 }

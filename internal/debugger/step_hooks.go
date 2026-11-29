@@ -147,7 +147,9 @@ func (e *Engine) stepDueLocked(m *vm.VM, fn *vm.Fn, ip int) bool {
 // starting depth the instruction that returns (OpRet) is where the values are read,
 // and any other instruction there starts the reading over: when a native function
 // calls its callback again, a new frame is at that depth, and the values that were
-// read are no longer its. The step has $ret if the frame returned to its caller: the
+// read are no longer its. A step that begins before the instruction that returns has
+// them read when it is armed (pendingReturn), since that instruction is not asked about
+// again. The step has $ret if the frame returned to its caller: the
 // stop is at depth - 1 and right after a call. Otherwise the frame left by an error,
 // and the stop is where it is caught, or the caller is a native function, and the stop
 // is in a frame further down once that returns.

@@ -208,7 +208,9 @@ func (e *Engine) armStep(coroutineID uint32, kind stepKind, g StepGranularity) (
 		return nil, err
 	}
 	st := stepState{Kind: kind, CoID: coroutineID, Depth: co.NumFrames()}
-	if kind != stepOut {
+	if kind == stepOut {
+		st.Ret = e.pendingReturn(co)
+	} else {
 		st.Gran = g
 		st.File, st.Line = e.stepStart(co)
 	}
