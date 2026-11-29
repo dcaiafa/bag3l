@@ -1298,6 +1298,26 @@ refuses a debuggee with a different major version.
 
 Details fixed by the implementation (`internal/debugger/dapserver`):
 
+- `setExceptionBreakpoints` replaces the whole filter set and works in
+  every state. An unknown filter id fails the request and changes
+  nothing. A `filterOptions` entry with a condition, and every
+  `exceptionOptions` entry, is answered unverified and not set. The
+  entries of the response have no ids.
+- The `stopped` event of an error stop has `description` (`runtime error`,
+  `uncaught error` or `caught error`: the kind of the error, not the
+  filter) and `text` (the message, cut at 4,096 characters).
+- `exceptionInfo`: `exceptionId` is the filter that stopped the program
+  (only `runtime` is an error no `try` can catch); `breakMode` is `always`
+  if a `try` will catch the error and `unhandled` if not; `description`
+  and `details.message` are the message; `details.typeName` is
+  `runtime error` or `error`; `details.evaluateName` is `$error`;
+  `details.stackTrace` is the innermost 50 frames, one to a line.
+- The built-in client keeps the filter set like its breakpoints (sent at
+  start and on reattach, so `restart` keeps it) and starts with `runtime`
+  and `uncaught` on. A program that ends with an uncaught error therefore
+  stops at the raise site first; `bag3l debug --exec continue` on such a
+  program ends at that stop.
+
 - A `sourceReference` is 1 + the position of the file among the program's
   source files, the same for the life of the debuggee. A source with no
   file to read (`<inline>`) always has one. `Source.path` is the path the
@@ -1877,7 +1897,7 @@ end, is an object of its own without one.
 | `type` | Written when | Members |
 | --- | --- | --- |
 | `result` | A command answered, other than by a stop or the exit | `command`, `kind`, and the members of the kind |
-| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
+| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `error` at an error stop (`filter`, `message`, `catchable`, `willBeCaught`), `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
 | `exited` | The program ended | `command` if a command waited for it, `exitCode` |
 | `error` | A command failed | `command` if it is known, `where` in a script (`FILE:LINE`), `message` |
 | `output` | The debuggee wrote | `stream` (`stdout`, `stderr`, or `console` for a notice of the debuggee), `text` |
@@ -1921,6 +1941,7 @@ The kinds of `result` (`Kind()` of the Go type; the type has the members):
 | `status` | `status` | `state`, `stop`, `exited`, `error`, `selected`, `mode`, `debuggee`, `debuggeeError` |
 | `mode` | `mode` | `mode` |
 | `help` | `help` | `topic` if the help is of a command, `text` |
+| `filters` | `catch` | `filters`: `name`, `on` (the filters the command was about, as they are after it) |
 | `detached` | `detach` | none |
 | `signaled` | `signal` | `signal` |
 | `stdin` | `stdin` | `bytes` |
