@@ -3,6 +3,7 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,16 +130,19 @@ func TestOutputJoinsThePiecesOfLines(t *testing.T) {
 	require.Empty(t, outputShown(h, area), "no output yet")
 
 	outputWrite(h, "stdout", "hel")
-	require.Empty(t, outputShown(h, area), "a line that has not ended is not a row")
+	require.Equal(t, []string{"  hel"}, outputShown(h, area), "a line that has not ended is shown as it grows")
 	outputWrite(h, "stdout", "lo\nwor")
-	require.Equal(t, []string{"  hello"}, outputShown(h, area))
+	require.Equal(t, []string{"  hello", "  wor"}, outputShown(h, area))
 	outputWrite(h, "stdout", "ld\n")
 	require.Equal(t, []string{"  hello", "  world"}, outputShown(h, area))
 
-	// Two streams write at the same time: the rows are in the order that the lines end.
+	// Two streams write at the same time: the lines that have not ended are below the rows, in the order
+	// of the streams, and a row is made when its line ends: the rows are in the order that the lines end.
 	outputWrite(h, "stdout", "ab")
 	outputWrite(h, "stderr", "XY")
+	require.Equal(t, []string{"  hello", "  world", "  ab", "! XY"}, outputShown(h, area))
 	outputWrite(h, "stderr", "Z\n")
+	require.Equal(t, []string{"  hello", "  world", "! XYZ", "  ab"}, outputShown(h, area))
 	outputWrite(h, "stdout", "cd\n")
 	require.Equal(t, []string{"  hello", "  world", "! XYZ", "  abcd"}, outputShown(h, area))
 
@@ -190,7 +194,8 @@ func TestOutputSanitizesTheWholeLine(t *testing.T) {
 }
 
 // A line that has not ended when the program exits, or the connection ends, is a row: its newline will
-// not come. A program that is only stopped, or runs, has not ended its line.
+// not come. It is shown before, and is not a row until then (the position of the cursor has no more rows
+// than there are). A program that is only stopped, or runs, has not ended its line.
 func TestOutputEndsTheLinesWhenTheOutputEnds(t *testing.T) {
 	for name, end := range map[string]func(h *outputRig){
 		"exit":       func(h *outputRig) { h.Session.Exit(0) },
@@ -201,11 +206,14 @@ func TestOutputEndsTheLinesWhenTheOutputEnds(t *testing.T) {
 			area := outputArea(t, true)
 			outputWrite(h, "stdout", "done\nno newline")
 			outputWrite(h, "stderr", "no newline either")
-			h.Send(client.Output{Category: "console", Text: "\x1b[0m"}) // Nothing once it is sanitized: not a row.
-			require.Equal(t, []string{"  done"}, outputShown(h, area))
+			h.Send(client.Output{Category: "console", Text: "\x1b[0m"}) // Nothing once it is sanitized: not shown.
+			want := []string{"  done", "  no newline", "! no newline either"}
+			require.Equal(t, want, outputShown(h, area))
+			require.Equal(t, "Ln 1/1", h.Hint(), "only the first line is a row")
 			end(h)
 			h.Settle()
-			require.Equal(t, []string{"  done", "  no newline", "! no newline either"}, outputShown(h, area))
+			require.Equal(t, want, outputShown(h, area))
+			require.Equal(t, "Ln 3/3", h.Hint(), "and now they all are")
 		})
 	}
 
@@ -214,6 +222,7 @@ func TestOutputEndsTheLinesWhenTheOutputEnds(t *testing.T) {
 	outputWrite(h, "stdout", "Name: ")
 	h.Session.Stop(client.StopInfo{Reason: "step"})
 	h.Settle()
+	require.Equal(t, []string{"  Name:"}, outputShown(h, area), "the prompt is on the screen when the program stops")
 	h.Session.Run()
 	h.Settle()
 	outputWrite(h, "stdout", "Bob\n")
@@ -228,10 +237,124 @@ func TestOutputMarksWhereOutputWasMissed(t *testing.T) {
 	require.Empty(t, outputShown(h, area), "the resync of the start says nothing")
 
 	outputWrite(h, "stdout", "before\nhalf a li")
+	require.Equal(t, []string{"  before", "  half a li"}, outputShown(h, area))
+	require.Equal(t, "Ln 1/1", h.Hint())
 	h.Send(tui.ResyncMsg{})
 	require.Equal(t, []string{"  before", "  half a li", "  -- some output was missed --"}, outputShown(h, area))
+	require.Equal(t, "Ln 3/3", h.Hint(), "the line is a row, and so is the mark")
 	outputWrite(h, "stdout", "ne\n")
 	require.Equal(t, "  ne", outputShown(h, area)[3], "and what follows is a line of its own")
+}
+
+// A line that has not ended is on the screen as it grows, below the last row, with the gutter and the
+// paint of its stream: a prompt that the program writes with no newline, and then waits for its stdin.
+// It is no row (the position of the cursor does not count it), and when its newline comes it is the row,
+// where the line was, and not a second one.
+func TestOutputShowsALineThatHasNotEnded(t *testing.T) {
+	h := outputFocused(t)
+	area := outputArea(t, true)
+
+	outputWrite(h, "stdout", "Counting words\nin notes.txt\n")
+	outputWrite(h, "stdout", "Name: ")
+	require.Equal(t, []string{"  Counting words", "  in notes.txt", "  Name:"}, outputShown(h, area),
+		"the prompt is shown at once, right below the rows")
+	require.Equal(t, "Ln 2/2", h.Hint(), "and it is no row yet")
+
+	outputWrite(h, "stdout", "Bo")
+	require.Equal(t, []string{"  Counting words", "  in notes.txt", "  Name: Bo"}, outputShown(h, area), "it grows")
+	outputWrite(h, "stdout", "b\n")
+	require.Equal(t, []string{"  Counting words", "  in notes.txt", "  Name: Bob"}, outputShown(h, area),
+		"and its newline makes it a row, which is not shown twice")
+	require.Equal(t, "Ln 3/3", h.Hint())
+	outputWrite(h, "stdout", "next\n")
+	require.Equal(t, []string{"  Counting words", "  in notes.txt", "  Name: Bob", "  next"}, outputShown(h, area))
+
+	// The same for stderr, which has its mark and its paint, and for both streams at once: the lines that
+	// have not ended are in the order of the streams, and the row that is made first is above the other.
+	theme := tui.NewTheme(true)
+	outputWrite(h, "stderr", "warning: ")
+	require.Equal(t, "! warning:", outputShown(h, area)[4])
+	require.Contains(t, h.Styled(), theme.Stderr.Apply("warning: "))
+	outputWrite(h, "stdout", "Age: ")
+	require.Equal(t, []string{"  next", "  Age:", "! warning:"}, outputShown(h, area)[3:])
+	outputWrite(h, "stderr", "low disk\n")
+	require.Equal(t, []string{"  next", "! warning: low disk", "  Age:"}, outputShown(h, area)[3:])
+	outputWrite(h, "stdout", "42\n")
+	require.Equal(t, []string{"  next", "! warning: low disk", "  Age: 42"}, outputShown(h, area)[3:])
+	require.Equal(t, "Ln 6/6", h.Hint())
+
+	// A line that is nothing once it is sanitized has nothing to show.
+	h.Send(client.Output{Category: "stdout", Text: "\x1b[0m"})
+	require.Len(t, outputShown(h, area), 6)
+	h.Send(client.Output{Category: "stdout", Text: "x\n"})
+	require.Equal(t, "  x", outputShown(h, area)[6])
+}
+
+// With a line that has not ended the pane goes on following the tail, which is above it, and stops when the
+// user scrolls up, where the line is not shown and the view does not move; the scrollback keeps its 10,000
+// rows, and the line is not one of them.
+func TestOutputFollowsAndKeepsTheRingWithALineThatHasNotEnded(t *testing.T) {
+	h := outputFocused(t)
+	area := outputArea(t, true)
+	var all []string // Every row there was, as it is drawn.
+	stdout := func(from, to int) {
+		h.Session.Emit(client.Output{Category: "stdout", Text: outputNumbered("line", from, to)})
+		for i := from; i <= to; i++ {
+			all = append(all, fmt.Sprintf("  line %05d", i))
+		}
+		h.Settle()
+	}
+	// tail is what the pane shows at the end: the last rows, and below them the line that has not ended.
+	tail := func(live string) []string {
+		return slices.Concat(all[len(all)-(area.H-1):], []string{live})
+	}
+
+	outputWrite(h, "stderr", "working")
+	stdout(1, 100)
+	require.Equal(t, tail("! working"), outputLines(h, area))
+	stdout(101, 101)
+	require.Equal(t, tail("! working"), outputLines(h, area), "it follows")
+
+	// Its newline makes it a row, in the place of the line: nothing moves, and nothing is shown twice.
+	outputWrite(h, "stderr", " 50%\n")
+	all = append(all, "! working 50%")
+	require.Equal(t, all[len(all)-area.H:], outputLines(h, area))
+	require.Equal(t, "Ln 102/102", h.Hint())
+
+	// Scrolled up, the line is not shown, and what comes does not move the view.
+	outputWrite(h, "stderr", "again")
+	h.Key("k")
+	view := outputLines(h, area)
+	require.NotContains(t, view, "! again")
+	stdout(102, 110)
+	require.Equal(t, view, outputLines(h, area))
+	h.Key("G")
+	require.Equal(t, tail("! again"), outputLines(h, area), "G follows again, and the line is back")
+	h.WheelUp(area.X+4, area.Y+3)
+	view = outputLines(h, area)
+	require.NotContains(t, view, "! again", "so does the wheel")
+	for range 10 {
+		h.WheelDown(area.X+4, area.Y+3)
+	}
+	require.Equal(t, tail("! again"), outputLines(h, area))
+
+	// The scrollback is full: it keeps the last 10,000 rows, with the line below them.
+	stdout(111, 10_200)
+	kept := all[len(all)-10_000:]
+	require.Equal(t, tail("! again"), outputLines(h, area))
+	require.Equal(t, "Ln 10000/10000", h.Hint(), "the line is not a row")
+	h.Key("g", "g")
+	require.Equal(t, kept[:area.H], outputLines(h, area))
+	require.Equal(t, "Ln 1/10000", h.Hint())
+	h.Key("G")
+	require.Equal(t, tail("! again"), outputLines(h, area))
+
+	// Its newline, with the scrollback full: the oldest row is given up for it.
+	outputWrite(h, "stderr", " 3\n")
+	all = append(all, "! again 3")
+	require.Equal(t, all[len(all)-area.H:], outputLines(h, area))
+	h.Key("g", "g")
+	require.Equal(t, all[len(all)-10_000:][:area.H], outputLines(h, area))
 }
 
 // The scrollback keeps the last 10,000 lines, in a flood as well: the oldest are given up. It is compared
@@ -299,6 +422,7 @@ func TestOutputSplitsLongLines(t *testing.T) {
 
 	outputWrite(h, "stderr", strings.Repeat("z", 20_000)) // No newline.
 	require.Equal(t, "Ln 7/7", h.Hint(), "the first two rows of it are rows already")
+	require.True(t, strings.HasPrefix(outputShown(h, area)[7], "! zzzz"), "and the rest of it is shown")
 	outputWrite(h, "stderr", "end\n")
 	require.Equal(t, "Ln 8/8", h.Hint())
 	h.Key("/")
@@ -560,11 +684,12 @@ func TestOutputFrame(t *testing.T) {
 }
 
 // The pane takes output and its size at any size of the terminal, the smallest ones included, where it
-// has no rows at all; what it has been given is there when the terminal grows.
+// has no rows at all; what it has been given is there when the terminal grows, and so is the line that has
+// not ended.
 func TestOutputAtTinySizes(t *testing.T) {
 	h := newOutputRig(t, tui.Config{}, 30, 8)
 	outputWrite(h, "stdout", outputNumbered("line", 1, 30))
-	outputWrite(h, "stderr", "oops\n")
+	outputWrite(h, "stderr", "Name: ") // A line that has not ended, which stays through all the sizes.
 	for _, size := range [][2]int{{29, 7}, {20, 5}, {45, 12}, {30, 8}} {
 		h.Resize(size[0], size[1])
 		outputWrite(h, "stdout", "more\n")
@@ -572,6 +697,11 @@ func TestOutputAtTinySizes(t *testing.T) {
 	h.Resize(120, 40)
 	h.focusOutput(t, 120, 40, false)
 	area := outputArea(t, false)
-	require.Equal(t, "  more", outputShown(h, area)[area.H-1])
+	lines := outputShown(h, area)
+	require.Equal(t, []string{"  more", "  more", "! Name:"}, lines[len(lines)-3:])
+	require.Equal(t, "Ln 34/34", h.Hint())
+	outputWrite(h, "stderr", "x\n")
+	lines = outputShown(h, area)
+	require.Equal(t, []string{"  more", "! Name: x"}, lines[len(lines)-2:])
 	require.Equal(t, "Ln 35/35", h.Hint())
 }

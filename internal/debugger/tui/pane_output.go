@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
@@ -20,9 +21,10 @@ import (
 // come as "console" (the report of a coroutine that ended in an error), has the line that it has not
 // ended, as it was written, which waits for its newline, and a line is sanitized when it is whole. A
 // line becomes a row when it ends, so the rows are in the order that the lines end, and no row is made
-// of two streams. A line that has not ended is not shown: a prompt that the program writes with no
-// newline appears when the line ends. It becomes a row as it is when the program exits, when the
-// connection ends, and when some output was missed (below), since its newline will not come.
+// of two streams. A line that has not ended is shown as it grows (below), so a prompt that the program
+// writes with no newline, and then waits for its stdin, is on the screen. It becomes a row as it is when
+// the program exits, when the connection ends, and when some output was missed (below), since its
+// newline will not come.
 //
 // # The scrollback
 //
@@ -33,6 +35,16 @@ import (
 // came (Grow) and how many went (DropHead), and its search looks at the new rows only, so a program that
 // prints faster than the screen is drawn costs the pane the joining of what it prints, and nothing
 // that grows with what the pane holds.
+//
+// # The live lines
+//
+// The line that a stream has not ended is drawn, with the gutter and the paint of its stream, right
+// below the last row in view, one for each stream that has one (stdout, stderr, the notices), and
+// the window of the rows has that much less room. It is not a row: the cursor, the search and the
+// position that the status bar shows (Ln 4/4) leave it out. When its newline comes it is a row, which
+// is drawn where the line was, and is not shown twice. They are shown only while the pane follows the
+// tail: a reader who has scrolled up is looking at the past, and the rows that come do not move the
+// view, so the live lines are not drawn until the cursor is on the last row again (G).
 //
 // # The view
 //
@@ -61,6 +73,10 @@ type OutputPane struct {
 	env *Env
 	sc  *Scroller
 	log *outputLog
+
+	w, h  int         // The size of the pane. The Scroller has h less the rows of shown.
+	live  []outputRow // The lines that the streams have not ended, that have something to show.
+	shown []outputRow // The live lines that are drawn: the last of them that fit, while the pane follows.
 
 	synced bool // A ResyncMsg has come: the next one is a loss.
 
@@ -91,10 +107,36 @@ func NewOutputPane(env *Env) *OutputPane {
 
 func (p *OutputPane) ID() PaneID              { return PaneOutput }
 func (p *OutputPane) Title() string           { return "Output" }
-func (p *OutputPane) SetSize(w, h int)        { p.sc.SetSize(w, h) }
 func (p *OutputPane) SetFocused(focused bool) { p.sc.SetFocused(focused) }
-func (p *OutputPane) View() string            { return p.sc.View() }
 func (p *OutputPane) StatusHint() string      { return p.sc.StatusHint() }
+
+// SetSize gives the size of the pane: the rows have what the live lines leave of it.
+func (p *OutputPane) SetSize(w, h int) {
+	p.w, p.h = max(w, 0), max(h, 0)
+	p.layout()
+}
+
+// View draws the rows in view, and the live lines right below the last of them: not at the bottom of the
+// pane while the rows do not fill it.
+func (p *OutputPane) View() string {
+	p.layout() // The search, which is the Scroller's own, may have moved the cursor since.
+	if p.w <= 0 || p.h <= 0 || len(p.shown) == 0 {
+		return p.sc.View()
+	}
+	lines := make([]string, 0, p.h)
+	lo, hi := p.sc.Visible()
+	if hi > lo {
+		lines = append(lines, strings.Split(p.sc.View(), "\n")[:hi-lo]...)
+	}
+	for _, r := range p.shown {
+		lines = append(lines, fitLine(p.draw(r), p.w))
+	}
+	blank := strings.Repeat(" ", p.w)
+	for len(lines) < p.h {
+		lines = append(lines, blank)
+	}
+	return strings.Join(lines, "\n")
+}
 
 // Handle carries out output.stdin, and gives the navigation and the search to the Scroller, whose answer
 // it returns: it declines the rest.
@@ -102,7 +144,9 @@ func (p *OutputPane) Handle(a Action) (bool, tea.Cmd) {
 	if a.ID == ActStdin {
 		return true, p.askStdin()
 	}
-	return p.sc.Handle(a)
+	handled, cmd := p.sc.Handle(a)
+	p.layout() // The cursor may have left the last row, or come back to it.
+	return handled, cmd
 }
 
 // HandleMouse scrolls with the wheel. A click is the root's: it focuses the pane.
@@ -110,6 +154,7 @@ func (p *OutputPane) HandleMouse(ev PaneMouse) tea.Cmd {
 	switch ev.Button {
 	case tea.MouseWheelUp, tea.MouseWheelDown:
 		p.sc.ScrollBy(ev.Delta)
+		p.layout()
 	}
 	return nil
 }
@@ -149,19 +194,38 @@ func (p *OutputPane) flush() {
 // sync tells the Scroller what the log did since: the rows that were added at the end, and then the
 // oldest that were pushed out at the head to make room (some of which may be of the new ones). In this
 // order a reader who has scrolled up keeps the rows in view for as long as they are there, and, if
-// they are gone, is at the oldest row that is left instead of at the end, and does not follow.
+// they are gone, is at the oldest row that is left instead of at the end, and does not follow. Then the
+// live lines are read again, and the room that they take is made.
 func (p *OutputPane) sync() {
 	added, dropped := p.log.Take()
 	p.sc.Grow(added)
 	p.sc.DropHead(dropped)
+	p.live = p.log.Live()
+	p.layout()
+}
+
+// layout decides which live lines are drawn, and gives the Scroller the rows that they leave. They are drawn
+// while the pane follows the tail, which is when the cursor is on the last row (or there is none): the
+// Scroller moves its window to keep the cursor in it, so the last row stays in view, above them. When
+// there are more than the pane has rows, the last ones are drawn.
+func (p *OutputPane) layout() {
+	n := 0
+	if p.sc.Cursor() >= p.log.Len()-1 {
+		n = min(len(p.live), p.h)
+	}
+	p.shown = p.live[len(p.live)-n:]
+	p.sc.SetSize(p.w, p.h-n)
 }
 
 // text returns the text of row i, which the search looks in: not the gutter.
 func (p *OutputPane) text(i int) string { return p.log.Row(i).text }
 
-// row draws row i: the gutter, which has "!" for stderr, and the text, in the paint of its stream.
-func (p *OutputPane) row(i, w int) string {
-	r := p.log.Row(i)
+// row draws row i, for the Scroller.
+func (p *OutputPane) row(i, w int) string { return p.draw(p.log.Row(i)) }
+
+// draw draws a row, or a live line: the gutter, which has "!" for stderr, and the text, in the paint
+// of its stream.
+func (p *OutputPane) draw(r outputRow) string {
 	th := p.env.Theme()
 	switch r.stream {
 	case outputStderr:

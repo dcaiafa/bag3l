@@ -142,6 +142,24 @@ func (l *outputLog) hold(s outputStream, tail string) {
 	l.pending[s] = pend
 }
 
+// Live returns the line that each stream has not ended, as it would be a row now, for the streams that
+// have one with something to show: in the order of the streams, and none if no stream has. It is what
+// the pane shows below the rows while the lines grow. The text is sanitized as it is for a row, so a
+// character that the next piece completes is a bad one until then.
+func (l *outputLog) Live() []outputRow {
+	var rows []outputRow
+	for s := range l.pending {
+		if len(l.pending[s]) == 0 {
+			continue
+		}
+		text := SanitizeText(string(l.pending[s]))
+		if text != "" {
+			rows = append(rows, outputRow{text: text, stream: outputStream(s)})
+		}
+	}
+	return rows
+}
+
 // Flush makes a row of the line that each stream has not ended, for the end of the output: the program
 // exited, or the connection ended, or some of what was written is lost, and the rest of the line will
 // not come. A line that is nothing once it is sanitized is not a row.
