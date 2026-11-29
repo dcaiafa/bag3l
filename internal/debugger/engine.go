@@ -444,7 +444,7 @@ func New(cfg Config) (*Engine, error) {
 		onEvent:      cfg.OnEvent,
 		logf:         cfg.Logf,
 		state:        StateCreated,
-		bps:          newBreakpointTable(),
+		bps:          newBreakpointTable(cfg.VM.SetNativeCallHook),
 		evWake:       make(chan struct{}, 1),
 		exitFinished: make(chan struct{}),
 		done:         make(chan struct{}),

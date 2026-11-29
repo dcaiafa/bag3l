@@ -1,0 +1,19 @@
+Entry, main () at prog.b3:2
+2	  var line = "a,b,c"
+Breakpoint 1 at str.split
+Breakpoint 1, main () at prog.b3:3
+3	  var parts = str.split(line, ",")
+#0  str.split  (native)
+#1  main       prog.b3:3
+#2  <program>
+#0  str.split (arg0="a,b,c", arg1=",")
+arg0 = "a,b,c"
+arg1 = ","
+Step, main () at prog.b3:3
+3	  var parts = str.split(line, ",")
+#0  main       prog.b3:3
+#1  <program>
+Num  Enb  Hits  What
+1    y    1     str.split
+out|3
+Program exited with code 0

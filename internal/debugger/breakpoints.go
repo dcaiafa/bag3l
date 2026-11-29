@@ -28,9 +28,10 @@ import (
 // A function breakpoint is bound to the entry of a function of Bag3l (spec 9.2): the
 // first statement start after the prologue, so that parameters are padded and
 // readable, which for a generator is the call of the outer function and not each
-// resume. A name that resolves to a native function is reported as not verified:
-// native function breakpoints are for a later task. An instruction breakpoint is bound
-// to an exact address (spec 9.3), and stops before the instruction executes.
+// resume. A name that resolves to a native function is bound to the function itself,
+// which has no instruction to patch: the breakpoint is verified, has no position, and
+// stops the program when it calls the function (nativebp.go). An instruction breakpoint
+// is bound to an exact address (spec 9.3), and stops before the instruction executes.
 //
 // A breakpoint that cannot be bound is not an error: it is in the table, not
 // verified, with a Message that says why, and it can be enabled, disabled and deleted
@@ -99,7 +100,8 @@ import (
 // then function, then instruction. A disabled breakpoint is not hit and does not count.
 // The comment of OnBreak has the details: the rules for the entry stop, for a pause
 // that is on its way, for the evaluation of an expression, and why resuming from a
-// breakpoint does not hit it again.
+// breakpoint does not hit it again. A breakpoint on a native function is hit when the
+// program calls the function, in OnNativeCall, with the same rules (nativebp.go).
 
 // BreakpointID identifies a breakpoint. It is positive, is never reused during the
 // life of the engine, and zero means no breakpoint.
@@ -185,12 +187,12 @@ type Breakpoint struct {
 	// with its binding and its hit count, and the program does not stop at it.
 	Enabled bool
 
-	// Verified says that the breakpoint is bound to at least one instruction.
-	// Message says why it is not, when it is not: the file is not part of the
-	// program, the name of the file is ambiguous (with the candidates), no statement
-	// starts at or after the position, the function is unknown or ambiguous, it is a
-	// native function (not supported yet), the address is not that of an instruction.
-	// It is empty for a verified breakpoint.
+	// Verified says that the breakpoint is bound to at least one instruction, or, for a
+	// function breakpoint, to a native function. Message says why it is not, when it is
+	// not: the file is not part of the program, the name of the file is ambiguous (with
+	// the candidates), no statement starts at or after the position, the function is
+	// unknown or ambiguous, the address is not that of an instruction. It is empty for a
+	// verified breakpoint.
 	Verified bool
 	Message  string
 
@@ -220,7 +222,9 @@ type Breakpoint struct {
 	// qualified name of the function that holds the first site, as it appears in
 	// a listing of functions ("main.add", "main.$anon"), and Addr is the address of
 	// that site. Sites lists every instruction the breakpoint is patched at, in the
-	// order the index gives them.
+	// order the index gives them. A breakpoint on a native function has no position:
+	// File, Line, Col, Addr and Sites stay empty, and Func is the function's qualified
+	// name ("str.split", "$global.print").
 	File string
 	Line int
 	Col  int
@@ -265,8 +269,9 @@ func (e *Engine) SetSourceBreakpoints(file string, reqs []SourceBreakpointReques
 // Breakpoint for each name, in order. It replaces all of them, whichever way they were
 // made, with the identity rules of SetSourceBreakpoints keyed by the name as written.
 // A name is resolved as Index().LookupFunc does and binds to the entry of the function
-// (Index().EntryIP): for a generator, the outer function. A name that is not found,
-// is ambiguous, or is a native function is returned not verified, with a message.
+// (Index().EntryIP): for a generator, the outer function. A name that is not found or
+// is ambiguous is returned not verified, with a message. A native function is bound to
+// the function itself, with no position (nativebp.go).
 func (e *Engine) SetFunctionBreakpoints(names []string) ([]Breakpoint, error) {
 	specs := make([]bpSpec, len(names))
 	for i, name := range names {

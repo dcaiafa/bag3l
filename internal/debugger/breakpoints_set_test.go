@@ -411,14 +411,6 @@ func main() {
 			[]string{`"helper" is ambiguous`, "main.helper"},
 		},
 		{
-			"the function is native", one,
-			func(e *debugger.Engine) (debugger.Breakpoint, error) {
-				return e.AddFunctionBreakpoint("print")
-			},
-			debugger.BreakpointFunction,
-			[]string{"native function breakpoints are not supported yet", "print"},
-		},
-		{
 			"the address is not an address of the program", one,
 			func(e *debugger.Engine) (debugger.Breakpoint, error) {
 				return e.AddInstructionBreakpoint(0xffff_ffff_ffff_ffff)
