@@ -44,7 +44,12 @@
 //     command of a script), and so is everything else: there is one stream, in order.
 //   - Ctrl-C ends the wait for the program, and pauses it (spec 14); when no command waits it
 //     pauses a program that runs, and otherwise does nothing but show the prompt again. It
-//     never reaches the debuggee.
+//     never reaches the debuggee. A command that resumes the program (continue, the steps,
+//     finish) is not ended before the session says that the program runs: the request may
+//     be on its way, and the session says stopped until the debuggee has answered it, so
+//     ending the command then would drop the resume, or leave the program running with no
+//     pause. The first Ctrl-C waits for that and pauses the program once it runs, unless it
+//     has stopped again by then, and a second one ends the command at once.
 //   - A command that needs consent (delete without ids, quit while the program is stopped)
 //     asks on a terminal, and is taken as agreed otherwise, with the question on the output
 //     and the answer. A script is taken as agreeing too.

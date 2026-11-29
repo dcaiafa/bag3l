@@ -31,6 +31,17 @@ func waits(name string) bool {
 	return false
 }
 
+// resumes says whether the command resumes the program from the stop that it is in.
+// The session does not say that the program runs until the debuggee has answered the
+// request, or told it by the continued event.
+func resumes(name string) bool {
+	switch name {
+	case "continue", "next", "step", "nexts", "steps", "nexti", "stepi", "finish":
+		return true
+	}
+	return false
+}
+
 // outcome is how a command ended.
 type outcome struct {
 	res cmds.Result
@@ -63,9 +74,19 @@ func (f *Frontend) run(ctx context.Context, cmd *cmdlang.Command, confirmed bool
 // execute runs the command, and shows what the session tells meanwhile: the output of the
 // program, and a stop or an exit that no command waits for. Ctrl-C ends the command's
 // context, which is how a wait for the program ends (spec 14).
+//
+// A command that resumes the program is not cut short until the session says that it
+// runs, or has stopped again: before that the request may not have been sent, or its
+// answer not read, and ending the command then would drop the resume, or leave the
+// program running with the session saying that it is stopped, and neither is paused by
+// the Ctrl-C that came right after continue. The first Ctrl-C waits for the program to
+// run, and ends the wait then, which pauses it; a second one ends the command at once.
 func (f *Frontend) execute(ctx context.Context, cmd *cmdlang.Command, confirmed bool) outcome {
 	f.drain(ctx) // What happened before the command is shown before its answer.
 	f.waiting, f.held, f.quitting = waits(cmd.Name), nil, cmd.Name == "quit"
+
+	leaving := resumes(cmd.Name) && f.sess.State().Kind == client.StateStopped
+	deferred := false // A Ctrl-C is waiting for the program to leave the stop.
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -101,14 +122,33 @@ func (f *Frontend) execute(ctx context.Context, cmd *cmdlang.Command, confirmed 
 				continue
 			}
 			f.handle(ctx, n)
+			if leaving && leftStop(n) {
+				leaving = false
+				// A program that has stopped again, or exited, is not paused: its stop is
+				// the answer of the command.
+				if deferred && f.sess.State().Kind == client.StateRunning {
+					cancel()
+				}
+			}
 		case <-f.interrupts:
 			interrupted = true
+			if leaving && !deferred {
+				deferred = true
+				continue
+			}
 			cancel()
 		case <-ctxDone:
 			cancel()
 			ctxDone = nil
 		}
 	}
+}
+
+// leftStop says whether the notification is the session telling that the program is not
+// stopped any more: it runs, or has exited, or the connection is gone.
+func leftStop(n client.Notification) bool {
+	change, ok := n.(client.StateChanged)
+	return ok && change.State.Kind != client.StateStopped
 }
 
 // drain shows the notifications that are waiting.

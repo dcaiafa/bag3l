@@ -1,0 +1,12 @@
+# E3 F1, as the user decided it (spec 8): step into stops at a statement start in a deeper frame
+# whatever its line, at line granularity too, as the table says ("at any depth"). The lambda of
+# a pipeline stage that is written on the line of the pipeline is entered by step, as it is by
+# steps.
+next
+step
+bt 1
+# From inside the lambda, line granularity compares lines at the starting depth: the other
+# calls of the lambda, which map makes for the other two elements, are on the starting line
+# at the starting depth, and are passed over. The stop is the line after the pipeline.
+step
+continue

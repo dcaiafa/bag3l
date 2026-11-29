@@ -5,6 +5,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
+	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -108,11 +109,12 @@ func TestStepInstructionOverSkipsACall(t *testing.T) {
 	require.Equal(t, call+1, f.IP)
 }
 
-// Line granularity additionally requires another line, or a lower depth; statement
-// granularity stops at the next statement start even on the same line. Two statements
-// share a line: statement granularity stops at the second, and line granularity skips
-// it, whether the step goes over or into (the call on the line is not in the way: the
-// statement of the callee is on another line).
+// Line granularity additionally requires another line at the starting depth (a deeper or
+// a shallower frame stops a step whatever its line); statement granularity stops at the
+// next statement start even on the same line. Two statements share a line: statement
+// granularity stops at the second, and line granularity skips it, whether the step goes
+// over or into (the call on the line is not in the way: the statement of the callee is
+// on another line).
 func TestStepLineAndStatementGranularity(t *testing.T) {
 	src := `
 func inc(n) {
@@ -206,6 +208,93 @@ func main() {
 		require.Equal(t, stepAt{Name: "main", Text: `print("after")`, Depth: 2}, stepOut(t, s, src))
 		require.Equal(t, "10\n20\n", s.Output())
 		require.NotContains(t, varsNames(stepLocals(t, s.Engine(), 1)), "$ret")
+	})
+}
+
+// A step out ends only in a frame that was below the stepping frame when it began. The
+// lambda of the next stage of a pipeline is called by another native function, at a lower
+// depth than the callback that the step leaves, and is a frame that was not there: it does
+// not end the step. The stop is in the caller, main, after the whole pipeline, as it is
+// with one native function, and has no $ret. A breakpoint still ends the step.
+func TestStepOutThroughChainedNativeFunctions(t *testing.T) {
+	src := `
+func double(x) {
+	return x * 2
+}
+
+func main() {
+	var xs = [1, 2, 3]
+	var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into
+	print(ys)
+}
+`
+	const pipeline = "var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into"
+
+	t.Run("the caller", func(t *testing.T) {
+		s := stepStopAt(t, src, "return x * 2")
+		require.Equal(t, stepAt{Name: "main", Text: pipeline, Depth: 2, Mid: true}, stepOut(t, s, src))
+		require.NotContains(t, varsNames(stepLocals(t, s.Engine(), 1)), "$ret")
+		require.Empty(t, s.Output(), "the pipeline ran, and the print after it did not")
+
+		bpContinue(t, s)
+		require.NoError(t, s.WaitExit())
+		require.Equal(t, "[4 6]\n", s.Output())
+	})
+
+	t.Run("a breakpoint", func(t *testing.T) {
+		s := bpStart(t, src)
+		bp := bpSetAt(t, s.Engine(), src, "return x * 2")
+		bpRun(t, s)
+		bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID)
+
+		require.NoError(t, s.Engine().StepOut(1, debugger.GranularityStatement))
+		dbgtest.Expect[debugger.Continued](s)
+		bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID) // The next element.
+		require.Equal(t, "2", varsValues(stepLocals(t, s.Engine(), 1))["x"], "the second call of double")
+	})
+}
+
+// A step into at line granularity stops at a statement start in a deeper frame whatever
+// its line, as the table of spec 8 says ("at any depth"): the lambda of a pipeline stage
+// that is written on the line of the pipeline is entered, where the line rule would pass
+// it over. What it passes over is a statement at the starting depth on the starting
+// line: from inside the lambda, the next calls of it, which the native map makes. A step
+// over never enters the callback, and statement granularity stops at each call.
+func TestStepIntoAOneLineLambdaAtLineGranularity(t *testing.T) {
+	src := `
+func main() {
+	var xs = [1, 2, 3]
+	xs | map(func(x) { return x + 1 }) | print
+	print("after")
+}
+`
+	const pipeline = "xs | map(func(x) { return x + 1 }) | print"
+	line, statement := debugger.GranularityLine, debugger.GranularityStatement
+	// The frames of the lambda are the program, main, print, the iterator of map, and it.
+	inLambda := stepAt{Name: "<lambda>", Text: pipeline, Depth: 5}
+	inMain := stepAt{Name: "main", Text: `print("after")`, Depth: 2}
+
+	t.Run("into", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inLambda, stepInto(t, s, src, line))
+		require.Empty(t, s.Output(), "the first element has not been printed yet")
+
+		// From inside the lambda the next calls of it are on the starting line, at the
+		// starting depth: passed over. The step ends in main, after the pipeline.
+		require.Equal(t, inMain, stepInto(t, s, src, line))
+		require.Equal(t, "2\n3\n4\n", s.Output())
+	})
+
+	t.Run("into, statement", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inLambda, stepInto(t, s, src, statement))
+		require.Equal(t, inLambda, stepInto(t, s, src, statement), "the next call of the lambda")
+	})
+
+	t.Run("over", func(t *testing.T) {
+		s := stepStopAt(t, src, pipeline)
+		require.Equal(t, inMain, stepOver(t, s, src, line))
+		require.Equal(t, "2\n3\n4\n", s.Output(), "the callback ran, three times")
 	})
 }
 
@@ -413,4 +502,113 @@ func main() {
 	bpContinue(t, s)
 	require.NoError(t, s.WaitExit())
 	require.Equal(t, "42 a 7\n", s.Output())
+}
+
+// A step out that begins before the instruction that returns reports $ret as well: the
+// hook is not asked for that instruction again once the program has stopped before it,
+// so the values are read when the step is armed. The stop is before the return by an
+// instruction breakpoint, a patched site, and by steps of one instruction, a trap.
+func TestStepOutFromTheReturnInstructionReportsTheReturnedValues(t *testing.T) {
+	tests := []struct {
+		name string
+		stop func(t *testing.T, s *dbgtest.Session, ret int)
+	}{
+		{"instruction breakpoint", func(t *testing.T, s *dbgtest.Session, ret int) {
+			e := s.Engine()
+			addr, err := e.Index().Addr(s.FnNamed("add"), ret)
+			require.NoError(t, err)
+			set, err := e.SetInstructionBreakpoints([]uint64{addr})
+			require.NoError(t, err)
+			require.True(t, set[0].Verified, set[0].Message)
+			bpRun(t, s)
+			bpExpectStopped(t, s, debugger.StopInstructionBreakpoint, 1, set[0].ID)
+		}},
+		{"step instruction", func(t *testing.T, s *dbgtest.Session, ret int) {
+			e := s.Engine()
+			bp := bpSetAt(t, e, stepProgram, "return sum")
+			bpRun(t, s)
+			bpExpectStopped(t, s, debugger.StopBreakpoint, 1, bp.ID)
+			require.NoError(t, e.DeleteBreakpoints(bp.ID))
+			for {
+				f, _ := stepFrame(t, e, 1)
+				if f.IP == ret {
+					return
+				}
+				stepInto(t, s, stepProgram, debugger.GranularityInstruction)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := bpStart(t, stepProgram)
+			ret := -1
+			for ip, in := range s.FnNamed("add").Instrs() { // Before a breakpoint patches it.
+				if in.Op() == vm.OpRet {
+					ret = ip
+					break
+				}
+			}
+			require.NotEqual(t, -1, ret, "add has a return instruction")
+
+			tt.stop(t, s, ret)
+			f, _ := stepFrame(t, s.Engine(), 1)
+			require.Equal(t, ret, f.IP, "the stop is before the return")
+
+			require.Equal(t, stepAt{Name: "main", Text: "var x = add(1, 2)", Depth: 2, Mid: true},
+				stepOut(t, s, stepProgram))
+			locals := stepLocals(t, s.Engine(), 1)
+			require.Equal(t, []string{"$ret"}, varsNames(locals), "main has no variable of its own yet")
+			require.Equal(t, "list(1) [3]", locals[0].Value)
+
+			bpContinue(t, s)
+			require.NoError(t, s.WaitExit())
+			require.Equal(t, "x 3\nend\n", s.Output())
+		})
+	}
+}
+
+// $ret is read-only, and so are its elements: they are slots of the list that the
+// debugger made of the returned values, and writing one is refused with the engine's
+// read-only error. What an element holds is the program's own, and can be assigned.
+func TestStepOutReturnedValuesAreReadOnly(t *testing.T) {
+	src := `
+func pair() {
+	return [1, 2], 7
+}
+
+func main() {
+	var a, b = pair()
+	print(a, b)
+}
+`
+	s := stepStopAt(t, src, "return [1, 2], 7")
+	e := s.Engine()
+	stepOut(t, s, src)
+
+	ret := stepLocals(t, e, 1)[0]
+	require.Equal(t, "$ret", ret.Name)
+	items, err := e.Children(ret.Handle, 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, []string{"[0]", "[1]"}, varsNames(items))
+	for _, item := range items {
+		require.True(t, item.ReadOnly, item.Name)
+	}
+
+	for _, name := range []string{"[0]", "[1]"} {
+		_, err = e.SetChild(ret.Handle, name, varsInt(99))
+		require.ErrorIs(t, err, debugger.ErrReadOnly, name)
+	}
+	_, err = e.SetChild(ret.Handle, "[x]", varsInt(99))
+	require.ErrorIs(t, err, debugger.ErrNoSuchChild)
+	require.Equal(t, "list(2) [list(2), 7]", stepLocals(t, e, 1)[0].Value, "nothing was written")
+
+	inner, err := e.Children(items[0].Handle, 0, 0)
+	require.NoError(t, err)
+	require.False(t, inner[0].ReadOnly, "the list that was returned is the program's")
+	_, err = e.SetChild(items[0].Handle, "[0]", varsInt(10))
+	require.NoError(t, err)
+
+	bpContinue(t, s)
+	require.NoError(t, s.WaitExit())
+	require.Equal(t, "[10 2] 7\n", s.Output())
 }

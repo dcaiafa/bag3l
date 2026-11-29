@@ -74,8 +74,11 @@ type Frame struct {
 
 	// File, Line and Col are the source position that the position table gives the
 	// instruction at IP. Col is the 1-based byte column of a statement start, and 0
-	// for any other instruction, which the table gives a line only. All three are
-	// zero for a native frame and for an instruction the compiler synthesized.
+	// for any other instruction, which the table gives a line only. An instruction
+	// that the compiler synthesized has no position of its own, and takes the nearest
+	// one of its function before it (ProgramIndex.PlaceOf), with no column. All three
+	// are zero for a native frame, and for a frame that has no position at or before
+	// its instruction, as the whole of the program's entry function.
 	File      string
 	Line, Col int
 }
@@ -189,7 +192,7 @@ func (e *Engine) frameOf(coroutineID uint32, info vm.DebugFrameInfo) Frame {
 
 	f.Fn = info.Fn
 	f.Name = e.values.FrameName(info.Fn)
-	loc, ok := e.index.LocationOf(info.Fn, info.IP)
+	loc, ok := e.index.PlaceOf(info.Fn, info.IP)
 	if ok {
 		f.File, f.Line, f.Col = loc.File, loc.Line, loc.Col
 	}

@@ -145,13 +145,20 @@ func TestPause(t *testing.T) {
 	require.Equal(t, "done\n", d.sess.Output())
 }
 
-// kill ends a program that runs, which is an error, and waits for it to exit. What
-// needs a program fails with the reason after that.
+// kill ends a program that runs, which is an error, and waits for it to exit and for the
+// debuggee to close the connection: when it returns the session is over, and a command
+// that follows does not race with the close. What needs a program fails with the reason
+// after that.
 func TestKill(t *testing.T) {
 	d := startDebuggee(t, blocking)
-	ex, _ := d.running(t.Context())
+	ex, s := d.running(t.Context())
 
 	require.Equal(t, cmds.Exited{ExitCode: 1}, run[cmds.Exited](t, ex, "kill"))
+	select {
+	case <-s.Conn().Done():
+	default:
+		t.Fatal("kill returned before the debuggee closed the connection")
+	}
 	require.ErrorIs(t, fail(t, ex, "kill"), client.ErrExited)
 	require.ErrorIs(t, fail(t, ex, "bt"), client.ErrExited)
 	require.ErrorContains(t, fail(t, ex, "continue"), "exited")

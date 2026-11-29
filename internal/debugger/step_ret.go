@@ -14,9 +14,9 @@ import (
 // and a call of a function that returns two values in a place that wants one keeps
 // the first, and the user who steps out of the function wants to see what it
 // returned. It is there only when the function returned at least one value and the
-// stop is the instruction after its call; it is read-only; and it is a copy, which
-// shares the values the function returned with the program, so a collection it holds
-// is the program's own.
+// stop is the instruction after its call, also when the step out began before the
+// instruction that returns; it is read-only; and it is a copy, which shares the values
+// the function returned with the program, so a collection it holds is the program's own.
 
 // stepReport is what a stop of a step out reports as $ret.
 type stepReport struct {
@@ -60,6 +60,28 @@ func returnedValues(co vm.DebugCoroutine) []vm.Value {
 	return values
 }
 
+// pendingReturn reads the values that the coroutine's innermost frame returns, when
+// the coroutine is stopped before the OpRet that returns them: a step out that begins
+// there does not see that instruction again (the VM goes on to execute it, and does
+// not ask the hook for it a second time), so the values are read when the step is
+// armed. It returns nil in any other case: the innermost frame is a native function,
+// or the instruction it is before is not a return, or there are no values. It runs in
+// the stop. The instruction is the one the compiler emitted, also at a patched site.
+func (e *Engine) pendingReturn(co vm.DebugCoroutine) []vm.Value {
+	df, err := co.Frame(0)
+	if err != nil {
+		return nil
+	}
+	info, err := df.Info()
+	if err != nil {
+		return nil
+	}
+	if e.opAt(info.Fn, info.IP) != vm.OpRet {
+		return nil
+	}
+	return returnedValues(co)
+}
+
 // stepPseudoVars returns $ret for the frame, if the program is stopped by a step out
 // that reports it and the frame is the innermost of the coroutine that stopped. It
 // is the step out's share of pseudoVars.
@@ -74,6 +96,17 @@ func (e *Engine) stepPseudoVars(ref frameRef) descList {
 		EvalName: "$ret",
 		Get:      func() (vm.Value, error) { return list, nil },
 	}}
+}
+
+// isStepReport reports whether l is the list of $ret that the current stop reports. It is
+// the debugger's own list, made of the values that the function returned, and what the
+// debugger says about the stop is read-only: so are its elements, `$ret[0]`, which are
+// slots of that list. (A collection that an element holds is the program's own, and its
+// elements can be assigned.) No handle of an earlier stop can reach the list.
+func (e *Engine) isStepReport(l *vm.List) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.step.Reported != nil && e.step.Reported.List == l
 }
 
 // stepReportFor returns $ret if it belongs to the frame ref and to the stop that is

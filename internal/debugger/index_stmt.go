@@ -136,6 +136,26 @@ func (ix *ProgramIndex) LocationOf(fn *vm.Fn, ip int) (loc vm.LocationInfo, ok b
 	return rec.LocationAt(ip)
 }
 
+// PlaceOf returns the source position to show for the instruction at ip of fn, which
+// is where a frame stopped there is: what LocationOf finds, except for an instruction
+// the compiler synthesized, which has no position of its own (the code after the call
+// of `next` in a `for`, the end of a `defer` thunk). It is placed at the nearest
+// position of the function before it, which is the construct it was made for: the
+// `for` line, the `defer` line.
+//
+// It differs from LocationOf only for those instructions, and in what it returns for
+// them: the position is that of an earlier entry, so Stmt is false and Col is 0 (only
+// the first instruction of a statement has a column). ok is false when LocationOf's is,
+// and when the function has no position at or before ip, which is the case of the whole
+// of $init and $main.
+func (ix *ProgramIndex) PlaceOf(fn *vm.Fn, ip int) (loc vm.LocationInfo, ok bool) {
+	rec := ix.byFn[fn]
+	if rec == nil {
+		return vm.LocationInfo{}, false
+	}
+	return rec.PlaceAt(ip)
+}
+
 // stmtPosAt returns the position of the statement start at index i of the file's
 // starts, with all the starts at that position, which are the ones that follow.
 func (ix *ProgramIndex) stmtPosAt(p *indexPath, i int) StmtPos {

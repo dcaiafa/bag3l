@@ -18,7 +18,8 @@ var (
 
 	// ErrReadOnly is returned by SetChild for a variable that is shown and cannot
 	// be written: a register, a capture of a closure that is a value, the fields of
-	// an error and the entries of its stack, the full text of a string.
+	// an error and the entries of its stack, the full text of a string, $ret and its
+	// elements.
 	ErrReadOnly = errors.New("debugger: the variable is read-only")
 
 	// ErrNotAssignable is returned by SetChild when the value cannot be stored where
@@ -303,11 +304,11 @@ func (e *Engine) newVariable(parent Handle, ordinal int, name string, v vm.Value
 //     assigned, and the inspection API lets it).
 //
 // What is refused: a register, a capture of a closure that is a value, a field of
-// an error and an entry of its stack, and the full text of a string, with
-// ErrReadOnly; a value that the container's SetIndex refuses, with ErrNotAssignable
-// wrapping its error, and an entry of a map whose key is NaN, which SetIndex would
-// not find and would add another entry for, with ErrNotAssignable too; a name that
-// the handle has no child of, with ErrNoSuchChild;
+// an error and an entry of its stack, the full text of a string, and $ret and each of
+// its elements, with ErrReadOnly; a value that the container's SetIndex refuses, with
+// ErrNotAssignable wrapping its error, and an entry of a map whose key is NaN, which
+// SetIndex would not find and would add another entry for, with ErrNotAssignable too;
+// a name that the handle has no child of, with ErrNoSuchChild;
 // a handle that is stale or is not one, as Children does. Functions, imports and
 // constants are not variables of any scope, so there is nothing of them to refuse.
 // The write is seen by the program when it runs again.

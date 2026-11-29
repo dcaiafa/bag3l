@@ -207,6 +207,29 @@ func TestInterruptPausesTheProgram(t *testing.T) {
 	require.Equal(t, "out|done\nProgram exited with code 0\n", c.ask("continue"))
 }
 
+// Ctrl-C right after continue is not lost. The session says that the program is stopped
+// until the debuggee has answered the request to continue, and here the request is held
+// on its way when the Ctrl-C comes (the debuggee has not heard it): the command is not
+// ended before the program runs, which would drop the resume or leave the program
+// running with no pause, but waits for it, and ends then, which pauses the program.
+func TestInterruptRightAfterContinuePausesTheProgram(t *testing.T) {
+	d := startDebuggee(t, blockingProgram)
+	gate := newWriteGate()
+	c := startConsole(t, d, consoleOptions{stopOnEntry: true, forwardOutput: true, gate: gate})
+
+	gate.Arm()
+	c.send("continue")
+	gate.WaitReached(t)
+	c.interrupt()
+	gate.Release()
+	require.Equal(t, "Paused, main () at main.b3:4\n4\t    dbg.block()\n", c.reply())
+	require.NotContains(t, c.out.String(), "Interrupted")
+	require.Contains(t, c.ask("status"), "State: stopped (pause)")
+
+	d.sess.Unblock()
+	require.Equal(t, "out|done\nProgram exited with code 0\n", c.ask("continue"))
+}
+
 // On a terminal a command that needs consent asks, and does nothing unless the answer is
 // yes. The end of the input is not a yes, and ends the front end, which has no more
 // questions to ask.

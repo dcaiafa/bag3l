@@ -95,6 +95,16 @@ func main() {
 	require.Equal(t, "list(1) [3]", first.Value)
 	require.Equal(t, []string{"readOnly"}, first.PresentationHint.Attributes)
 
+	// So are its elements: they carry the hint, and setVariable refuses them.
+	item := callVariables(t, c, first.VariablesReference)[0]
+	require.Equal(t, "[0]", item.Name)
+	require.Equal(t, []string{"readOnly"}, item.PresentationHint.Attributes)
+	refused := callError(t, c, &dap.SetVariableRequest{
+		Request:   dapwire.RequestHeader("setVariable"),
+		Arguments: dap.SetVariableArguments{VariablesReference: first.VariablesReference, Name: "[0]", Value: "1"},
+	})
+	require.Equal(t, "the variable is read-only: [0]", refused.Message)
+
 	// One instruction on: the statement ended with the call, and the next starts there.
 	before := top.InstructionPointerReference
 	top = step(t, eh, c, "next", "instruction")

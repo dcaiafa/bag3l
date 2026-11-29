@@ -29,17 +29,20 @@ import (
 //
 //	StepInto, statement or line   the next statement start, at any depth
 //	StepOver, statement or line   the next statement start at depth <= the starting depth
-//	StepOut                       the first instruction at depth < the starting depth
+//	StepOut                       the first instruction in a frame that was below the
+//	                              stepping one when the step began
 //	StepInto, instruction         after one instruction, at any depth
 //	StepOver, instruction         the next instruction at depth <= the starting depth
 //
-// Line granularity adds to the statement starts that it stops at that they are on
-// another line than the one the coroutine was in, or in a shallower frame. A step
+// Line granularity adds to the statement starts that it stops at, at the starting
+// depth, that they are on another line than the one the coroutine was in: one in a
+// frame that is deeper or shallower stops a step whatever its line. A step
 // never stops inside a native function, since the VM does not look at its
 // instructions: a step into a call that calls back into Bag3l code (map with a
 // lambda) stops at the first statement of the callback, a step over skips it, and
-// a step out of a callback goes on while the native function calls it again, until
-// that returns.
+// a step out of a callback goes on while the native function calls it again, and
+// while the native functions call other Bag3l code (the lambda of the next stage of a
+// pipeline), until the frame that called the native function runs again.
 //
 // A step belongs to one coroutine, which need not be the one that stopped, and the
 // others run freely meanwhile: nothing they execute ends it. Anything else that
@@ -65,7 +68,8 @@ const (
 	GranularityStatement StepGranularity = iota + 1
 
 	// GranularityLine stops at the next statement start that is on another line
-	// than the one the step began on, or in a shallower frame.
+	// than the one the step began on, if it is at the starting depth, and at one in
+	// a frame that is deeper or shallower whatever its line.
 	GranularityLine
 
 	// GranularityInstruction stops at the next instruction.
@@ -104,10 +108,11 @@ var ErrInvalidGranularity = errors.New("debugger: not a stepping granularity")
 // granularity:
 //
 //   - GranularityStatement: the next statement start, at any depth;
-//   - GranularityLine: the next statement start that is on another line, or in a
-//     shallower frame, at any depth. A statement of a deeper frame on the line the
-//     step began on, a one-line lambda, is passed over: use the statement granularity
-//     to stop in it;
+//   - GranularityLine: the next statement start, at any depth, that is on another
+//     line if it is at the starting depth: one in a deeper frame stops the step
+//     whatever its line, so a one-line lambda that the line calls is entered. What is
+//     passed over is a statement at the starting depth that is on the starting line,
+//     such as the next call of the callback that the step began in;
 //   - GranularityInstruction: the next instruction, in any function. The call is
 //     entered, and the stop is at the first instruction of the callee.
 //
@@ -144,8 +149,8 @@ func (e *Engine) StepInto(coroutineID uint32, g StepGranularity) error {
 //
 //   - GranularityStatement: the next statement start at the starting depth or
 //     shallower, even on the same line;
-//   - GranularityLine: the next statement start on another line, or in a shallower
-//     frame, at the starting depth or shallower;
+//   - GranularityLine: the next statement start at the starting depth on another
+//     line, or in a shallower frame;
 //   - GranularityInstruction: the next instruction at the starting depth or shallower.
 //
 // When the coroutine returns from its frame the next statement start is the first
@@ -158,10 +163,14 @@ func (e *Engine) StepOver(coroutineID uint32, g StepGranularity) error {
 }
 
 // StepOut runs the program until the coroutine's frame returns: the first instruction
-// the coroutine executes at a depth below the one it was at, which is the instruction
-// after the call that the frame returned to, when the caller is Bag3l code. The
-// granularity makes no difference to it and is not looked at, but the method takes
-// it, as DAP's stepOut does, so that the three methods are called alike.
+// the coroutine executes in a frame that was below it when the step began, which is the
+// instruction after the call that the frame returned to, when the caller is Bag3l code.
+// When native functions were between the frame and its caller (a callback of map), that
+// is the first instruction of the caller after they have returned: a frame that a native
+// function makes meanwhile, such as the callback being called again or the lambda of the
+// next stage of a pipeline, does not end the step, at any depth. The granularity makes no
+// difference to it and is not looked at, but the method takes it, as DAP's stepOut does,
+// so that the three methods are called alike.
 //
 // The stop is a Stopped event with reason StopStep, and, if the function returned
 // values to its caller, they are $ret: the first variable of the Locals scope of the
@@ -208,7 +217,10 @@ func (e *Engine) armStep(coroutineID uint32, kind stepKind, g StepGranularity) (
 		return nil, err
 	}
 	st := stepState{Kind: kind, CoID: coroutineID, Depth: co.NumFrames()}
-	if kind != stepOut {
+	if kind == stepOut {
+		st.Ret = e.pendingReturn(co)
+		st.Caller = e.stepCallerOf(co)
+	} else {
 		st.Gran = g
 		st.File, st.Line = e.stepStart(co)
 	}
@@ -229,6 +241,29 @@ func (e *Engine) armStep(coroutineID uint32, kind stepKind, g StepGranularity) (
 	// the stop, and it must not run an instruction without the trap.
 	e.syncTrapLocked()
 	return e.resumeLocked(rec), nil
+}
+
+// stepCallerOf returns the frame that a step out of the innermost frame of the coroutine
+// ends in: the nearest frame below it that runs Bag3l code, past the frames of native
+// functions. If there is none the depth is 0. If a frame cannot be read the answer is
+// the one below the innermost frame, with no identity: any frame at that depth is taken
+// for it, and a frame above it, between it and the stepping one, ends the step.
+func (e *Engine) stepCallerOf(co vm.DebugCoroutine) stepCaller {
+	n := co.NumFrames()
+	for i := 1; i < n; i++ {
+		df, err := co.Frame(i)
+		if err != nil {
+			return stepCaller{Depth: n - 1}
+		}
+		info, err := df.Info()
+		if err != nil {
+			return stepCaller{Depth: n - 1}
+		}
+		if info.Fn != nil {
+			return stepCaller{Depth: n - i, Fn: info.Fn, Iter: info.Iter, BP: info.BP}
+		}
+	}
+	return stepCaller{}
 }
 
 // stepStart returns the source position that line granularity compares with: that of

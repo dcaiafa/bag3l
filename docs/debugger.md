@@ -633,7 +633,7 @@ All-stop model: one stop stops every coroutine; `continue` resumes all.
 | continue | breakpoint, watchpoint, error stop, pause, exit |
 | step into (statement / line) | next statement start in the stepping coroutine, at any depth |
 | step over (statement / line) | next statement start in the stepping coroutine at depth ≤ the starting depth |
-| step out | the stepping coroutine's depth drops below the starting depth; stops at the instruction after the call |
+| step out | the stepping coroutine is back in a frame that was below the stepping frame when the step began; stops at the instruction after the call |
 | step instruction (into) | after one instruction; enters calls |
 | step instruction (over) | next instruction at depth ≤ the starting depth |
 | pause | before the next instruction of whichever coroutine runs next, or immediately if none is running |
@@ -641,11 +641,13 @@ All-stop model: one stop stops every coroutine; `continue` resumes all.
 Details:
 
 - **Depth** is `len(co.callStack)`.
-- **Line** granularity additionally requires the `(file, line)` to differ
-  from the starting one or the depth to be lower; **statement** granularity
-  stops at the next statement start even on the same line. Lines are
-  compared only at statement starts, which always have a real position
-  (instructions of synthesized code can map to an empty position).
+- **Line** granularity additionally requires, at the starting depth, the
+  `(file, line)` to differ from the starting one: a statement start at a
+  greater depth (step into) or a lower one stops the step whatever its line.
+  **Statement** granularity stops at the next statement start even on the
+  same line. Lines are compared only at statement starts, which always have
+  a real position (instructions of synthesized code can map to an empty
+  position).
 - Stepping never stops inside native frames. Step-into over a native call
   that calls back into Bag3l code (`map(xs, fn)`, a pipeline stage) stops at
   the first statement of the callback. Step-over skips it.
@@ -663,7 +665,8 @@ Details:
   top of the Locals scope until the next resume.
 - **Entry.** With stop-at-entry the first stop is at the first statement
   executed by the program (package initializers of dependencies run as
-  ordinary code and are debuggable).
+  ordinary code and are debuggable). For a program whose main package has
+  global initializers that statement is in `<init>`, before `main`.
 - **Exit.** When `VM.Run` returns the engine sends `exited` (exit code) and
   `terminated`.
 
@@ -680,14 +683,21 @@ documentation is the full reference):
   that of the innermost Bag3l frame, at its call. The step ends after the native
   function returns, at the first statement start of the frame that called it, on
   whatever line, since the depth is lower.
-- Line granularity applies its rule to every statement start, so a statement on the
-  starting line in a deeper frame (a one-line lambda that the line calls) is passed
-  over; statement granularity stops in it.
+- Line granularity compares lines at the starting depth only, so a step into enters
+  a one-line lambda that the line calls: a statement start in a deeper frame stops
+  it, whatever its line. What it passes over is a statement on the starting line at
+  the starting depth, as the next calls of the callback that the step began in, which
+  a native function makes. A step over never reaches a deeper frame.
 - Step out takes no granularity, and stops at the first instruction the coroutine
-  runs at a lower depth. When the stepping frame was called by a native function (a
-  callback of `map`), that is after the native function has returned: the callback
-  being called again does not stop it. A step out of `main` stops in the program's
-  own function, which has no source.
+  runs in a frame that was below the stepping frame when the step began: the nearest
+  frame of Bag3l code under it (the native functions between have no instructions),
+  or one under that. A frame that a native function makes afterwards does not stop
+  it, at any depth: the callback being called again, the lambda of the next stage of
+  a pipeline. So when the stepping frame was called by a native function (a callback
+  of `map`), the stop is in the Bag3l frame that called the native function, after it
+  has returned, whatever else the natives call meanwhile. A step out of `main` stops
+  in the program's own function, which has no source. Frames are told apart by their
+  depth, function, generator and the base of their slots: the VM gives a frame no id.
 - A step never stops in code the program index does not know (a closure that an
   evaluation made and that outlived it: spec 21), at any granularity.
 - `$ret` is a list of the values of the callee's `return` statement, all of them
@@ -695,8 +705,10 @@ documentation is the full reference):
   `$ret[0]` is the first even when there is one. It exists when the callee returned
   at least one value and the stop is the instruction after its call: not when it
   ended by an error, not when a native function called it, and a generator's `yield`
-  is not a return. It is read-only, and only the innermost frame of the stepping
-  coroutine has it.
+  is not a return. A step out that begins before the instruction that returns
+  (`stepi`, an instruction breakpoint) reports it too. It is read-only, its elements
+  included (`$ret[0]` cannot be assigned), and only the innermost frame of the
+  stepping coroutine has it.
 
 ## 9. Breakpoints
 
@@ -870,10 +882,15 @@ Details fixed by the implementation (`internal/debugger/values*.go`,
 - Each name appears once in Locals, innermost first: a local hides a
   parameter of the same name, and an inner local hides an outer one. A
   hidden variable has no `evaluateName`, and neither do extra arguments,
-  IL slots, registers, or map entries whose key has no literal form.
+  IL slots, registers, or map entries whose key has no literal form (a list,
+  NaN, an infinity: `nil` and the floats, ints, bools and strings have one).
 - Frame names: `<lambda>` for a function literal, `<init>` for a package
   initializer, `<program>` for the program's entry function, the exported
   name for a native function (`str.fields`, `print`).
+- A frame at an instruction that the compiler synthesized (where `finish` stops
+  after a generator body, a callback of a `for`, or a deferred call) has no
+  position of its own: it shows the nearest earlier position of its function,
+  with no column. One with none before it, such as `<program>`, shows none.
 - A truncated string shows its first 200 characters and the total length,
   and has one child, `full`, with the whole text. Collection previews show
   at most five elements; nested collections appear as `list(n)` / `map(n)`.

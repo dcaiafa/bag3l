@@ -156,8 +156,9 @@ func (s *Session) Breakpoints() []Breakpoint {
 // The operations on the breakpoints work in every state of the program. A breakpoint
 // that the debuggee cannot bind is listed unverified, with its message, and is no
 // error. If the request fails (the connection has ended) the breakpoint is listed all
-// the same, unverified, with the error as its message, and the error is returned with
-// it: Reattach sends the list.
+// the same, unverified, with the error as its message (that the program has exited,
+// when the connection ended with the session after the exit), and the error is
+// returned with it: Reattach sends the list.
 func (s *Session) AddSourceBreakpoint(ctx context.Context, file string, line, column int) (Breakpoint, error) {
 	return s.add(ctx, Breakpoint{Kind: SourceBreakpoint, File: s.fileKey(file), Line: line, Column: column})
 }
@@ -365,7 +366,7 @@ func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 		a := dap.Breakpoint{Message: "the debuggee gave no answer for this breakpoint"}
 		switch {
 		case err != nil:
-			a.Message = err.Error()
+			a.Message = s.unsentMessage(err)
 		case i < len(answers):
 			a = answers[i]
 		}
@@ -377,6 +378,16 @@ func (s *Session) sync(ctx context.Context, conn *Conn, g bpGroup) error {
 	s.addLateHits()
 	s.notify(BreakpointsChanged{})
 	return err
+}
+
+// unsentMessage is the message of a breakpoint that could not be sent: the error, or,
+// when the connection ended because the program had exited, that is what to say. s.mu must
+// be held.
+func (s *Session) unsentMessage(err error) string {
+	if s.state.Kind == StateExited && errors.Is(err, ErrClosed) {
+		return ErrExited.Error()
+	}
+	return err.Error()
 }
 
 // fileKey returns the key of the set of the file that name stands for: the path that

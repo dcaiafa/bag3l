@@ -356,9 +356,9 @@ func main() {
 	require.Empty(t, page)
 
 	// The evaluate names say each key as the language does, and have none where the
-	// key has no literal that is the same key: a float, a list.
+	// key has no literal that is the same key: a list.
 	require.Equal(t, []string{
-		"m.a", `m["b c"]`, "m[3]", "m[true]", "", "", `m["if"]`, "m[-5]", "m[10]", "",
+		"m.a", `m["b c"]`, "m[3]", "m[true]", "m[2.5]", "m[2.0]", `m["if"]`, "m[-5]", "m[10]", "",
 		`m["q\"uote\n"]`, `m["日本"]`,
 	}, []string{
 		entries[0].EvaluateName, entries[1].EvaluateName, entries[2].EvaluateName,
@@ -367,6 +367,57 @@ func main() {
 		entries[9].EvaluateName, entries[10].EvaluateName, entries[11].EvaluateName,
 	})
 
+	env.finish()
+}
+
+// The keys nil and float have literals, and so entries with them have evaluate names: a
+// float is written as the language reads one, digits, a point and digits, and a whole
+// number keeps its ".0", which tells it from the int key that is another entry. NaN and
+// the infinities have no literal, and their entries have no name.
+func TestVariablesEvaluateNamesOfNilAndFloatKeys(t *testing.T) {
+	src := `
+import "dbg"
+
+func main() {
+	var inf = 1000000.0
+	for i in range(10) { inf = inf * inf }
+	var big = 1000000.0
+	for i in range(3) { big = big * big }
+	var m = {}
+	m[nil] = 1
+	m[-1.5] = 2
+	m[100.0] = 3
+	m[1000000.0] = 4
+	m[0.0000001] = 5
+	m[0.0] = 6
+	m[100] = 7
+	m[big] = 8
+	m[inf] = 9
+	m[-inf] = 10
+	m[inf - inf] = 11
+	dbg.pause()
+	dbg.tick()
+}
+`
+	env := varsStart(t, src)
+	entries := env.children(env.local("m").Handle)
+	names := map[string]string{}
+	for _, e := range entries {
+		names[e.Name] = e.EvaluateName
+	}
+	require.Equal(t, map[string]string{
+		"[nil]":   "m[nil]",
+		"[-1.5]":  "m[-1.5]",
+		"[100.0]": "m[100.0]",
+		"[1e+06]": "m[1000000.0]",
+		"[1e-07]": "m[0.0000001]",
+		"[0.0]":   "m[0.0]",
+		"[100]":   "m[100]",
+		"[1e+48]": "m[1" + strings.Repeat("0", 48) + ".0]",
+		"[+Inf]":  "",
+		"[-Inf]":  "",
+		"[NaN]":   "",
+	}, names)
 	env.finish()
 }
 

@@ -1,0 +1,12 @@
+Entry, main () at prog.b3:2
+2	  var xs = [1, 2, 3]
+Step, main () at prog.b3:3
+3	  var ys = xs | map(func(x) { return x + 1 }) | list.into
+Step, <lambda> (x=1) at prog.b3:3
+3	  var ys = xs | map(func(x) { return x + 1 }) | list.into
+#0  <lambda>   prog.b3:3
+(4 more frames)
+Step, main () at prog.b3:4
+4	  print(ys)
+out|[2 3 4]
+Program exited with code 0
