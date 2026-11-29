@@ -156,7 +156,12 @@ func (e *Executor) pause(ctx context.Context) (Result, error) {
 	return e.await(ctx, sub, waitOpts{})
 }
 
-// kill ends the program, and waits for it to exit.
+// kill ends the program, and waits for it to exit and for the debuggee to end the
+// session: it closes the connection once it has told the end of the program. A command
+// that follows then finds the connection closed, always, and not sometimes closed and
+// sometimes still there, which an answer that asks the debuggee (the function of a
+// breakpoint, the answer to a break) and a request that races with the close would
+// make depend on how quickly the debuggee closes it.
 func (e *Executor) kill(ctx context.Context) (Result, error) {
 	sub := e.sess.Subscribe()
 	defer sub.Unsubscribe()
@@ -164,11 +169,21 @@ func (e *Executor) kill(ctx context.Context) (Result, error) {
 	if st.Kind == client.StateExited || st.Kind == client.StateDisconnected {
 		return nil, stateCause(st)
 	}
+	conn := e.sess.Conn()
 	err := e.sess.Terminate(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return e.await(ctx, sub, waitOpts{exitOnly: true})
+	res, err := e.await(ctx, sub, waitOpts{exitOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case <-conn.Done():
+		return res, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // detach leaves the program running and disconnects.

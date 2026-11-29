@@ -99,8 +99,11 @@
 //     the column if LOC has one; a function by the name that it was given; an
 //     instruction by its address.
 //   - break without a location is at the current line of the source in either mode.
-//   - kill waits for the program to exit, and answers Exited. pause answers the stop
-//     that the program is in, if it is stopped.
+//   - kill waits for the program to exit and for the debuggee to close the connection,
+//     which it does once it has told the end of the program, and answers Exited: the
+//     session is over when it returns, and the commands that follow find the connection
+//     closed, whatever the speed of the debuggee. pause answers the stop that the program
+//     is in, if it is stopped.
 //   - break, delete, enable, disable and clear work after the program has exited, also
 //     when the debuggee is gone (it closes the connection at the end of the session of a
 //     program that was ended): the session's list has the change, which is all that can be
