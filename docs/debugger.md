@@ -1872,7 +1872,10 @@ generated from the active map.
 - All text that comes from the debuggee or its files (output, variable
   names and values, error messages, frame names, source text) is sanitized
   before display: escape sequences and other control characters are
-  removed, tabs become spaces, invalid UTF-8 becomes U+FFFD. A debuggee
+  removed, tabs become spaces, invalid UTF-8 becomes U+FFFD; the
+  bidirectional controls (U+202A-202E, U+2066-2069) and the line and
+  paragraph separators (U+2028, U+2029) are removed too, since they can
+  reorder or split a row. A debuggee
   must not be able to change the title, move the cursor, switch terminal
   modes, color the interface or crash it.
 
