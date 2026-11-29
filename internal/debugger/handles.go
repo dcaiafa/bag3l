@@ -124,6 +124,10 @@ const (
 	// hkString is a vm.String that a summary had to cut: its one child is the
 	// full text.
 	hkString
+
+	// hkGenerator is a *vm.ILIterator: its children are its state, its function, its
+	// locals while it is suspended, and its defers (gen_values.go).
+	hkGenerator
 )
 
 // handleEntry is what a handle or frame id stands for. It is a record that
@@ -140,13 +144,21 @@ type handleEntry struct {
 	Scope ScopeKind
 
 	// Value is the heap value of a collection handle: a *vm.List, *vm.Map,
-	// *vm.Closure, *vm.RuntimeError, vm.ValueRef or vm.String, which are all
-	// comparable (sameEntry compares them).
+	// *vm.Closure, *vm.RuntimeError, vm.ValueRef, vm.String or *vm.ILIterator, which
+	// are all comparable (sameEntry compares them).
 	Value vm.Value
 
 	// EvalName is the evaluate name of the value, which the evaluate names of its
 	// children are built on ("" when it has none).
 	EvalName string
+
+	// Gen is the generator that the handle belongs to, as it was when the handle was
+	// given out: the handle of a generator itself, and every handle of what is reached
+	// from its locals. An expression about the children of such a handle is evaluated in
+	// the scope of the generator, and not in that of Frame (SetChildExpr), and a write
+	// to a variable of the generator is refused once the generator has changed (see
+	// genScope). The zero value is none.
+	Gen genScope
 }
 
 // childKey identifies a child of a handle by its position, which is how the table
@@ -170,6 +182,7 @@ type resultKey struct {
 	Kind     handleKind
 	EvalName string
 	Value    vm.Value
+	Gen      genScope
 }
 
 // handleTable is the table of ids of one engine: see the comment at the top of
@@ -286,6 +299,7 @@ func (t *handleTable) Child(parent Handle, ordinal int, entry handleEntry) Handl
 	if index >= 0 && index < len(t.entries) {
 		entry.Frame = t.entries[index].Frame
 	}
+	entry.Gen = t.childGen(index, entry)
 
 	key := childKey{Parent: parent, Ordinal: ordinal}
 	h, ok := t.children[key]
@@ -304,7 +318,8 @@ func (t *handleTable) Child(parent Handle, ordinal int, entry handleEntry) Handl
 // that frame too.
 func (t *handleTable) Result(frame frameRef, entry handleEntry) Handle {
 	entry.Frame = frame
-	key := resultKey{Frame: frame, Kind: entry.Kind, EvalName: entry.EvalName, Value: entry.Value}
+	entry.Gen = genScopeOf(entry.Value, genScope{})
+	key := resultKey{Frame: frame, Kind: entry.Kind, EvalName: entry.EvalName, Value: entry.Value, Gen: entry.Gen}
 	h, ok := t.results[key]
 	if ok {
 		return h
@@ -316,7 +331,8 @@ func (t *handleTable) Result(frame frameRef, entry handleEntry) Handle {
 
 // sameEntry reports whether two entries of collections stand for the same thing.
 // The values compared are the heap values that entries hold, which are pointers or
-// small structs of one pointer or one string: comparing them cannot panic.
+// small structs of one pointer or one string: comparing them cannot panic. A
+// generator is the same thing only in the state it was given out in (genScope).
 func sameEntry(a, b handleEntry) bool {
-	return a.Kind == b.Kind && a.EvalName == b.EvalName && a.Value == b.Value
+	return a.Kind == b.Kind && a.EvalName == b.EvalName && a.Value == b.Value && a.Gen == b.Gen
 }

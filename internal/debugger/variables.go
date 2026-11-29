@@ -188,7 +188,9 @@ func newViewOptions(opts []ViewOption) viewOptions {
 //     a native function), innermost first;
 //   - a box of the IL stack: value, its content;
 //   - a string that a summary cut: full, the whole text, quoted like the summary,
-//     and cut at 1,048,576 characters.
+//     and cut at 1,048,576 characters;
+//   - a generator: state, function, its locals while it is suspended and defers, as
+//     gen_values.go lists them.
 //
 // A handle is fetched lazily, one level at a time, so a structure that contains
 // itself is safe: it is expanded only as far as the client asks. A handle from an
@@ -307,7 +309,10 @@ func (e *Engine) newVariable(parent Handle, ordinal int, name string, v vm.Value
 //     assigned through the child "value" of the box;
 //   - an argument of a native function: the slot, which the function sees when it
 //     runs if it has not started yet (spec 10.3 says anything shown can be
-//     assigned, and the inspection API lets it).
+//     assigned, and the inspection API lets it);
+//   - a local of a generator that is suspended: through its own stack, as for a
+//     frame, with ErrGeneratorChanged if the generator has changed since the handle was
+//     given out (gen_scope.go); the other children of a generator are read-only.
 //
 // What is refused: a register, a capture of a closure that is a value, a field of
 // an error and an entry of its stack, the full text of a string, and $ret and each of

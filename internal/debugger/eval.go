@@ -385,6 +385,12 @@ func (e *Engine) Assign(ctx context.Context, frame FrameID, lvalue, expr string)
 // errors of SetChild: a variable that is read-only, a child that is not there, a value
 // that the container refuses.
 //
+// A handle of a generator, or of what is reached from its locals, belongs to the generator
+// and not to a frame: the expression is evaluated in the scope of the generator, with the
+// variables that its children are. A generator that has changed since the handle was given
+// out is ErrGeneratorChanged before the expression runs, and one that the expression itself
+// changed (it resumed it) after it has run: nothing is assigned either way (gen_scope.go).
+//
 // Nothing is checked before the expression runs, so the side effects of an expression
 // are there when the assignment is refused. It has no time limit, like Assign, and is
 // cancelled as Evaluate is. A handle that is a frame id is ErrInvalidHandle, and the
@@ -406,7 +412,7 @@ func (e *Engine) SetChildExpr(
 		if entry.Kind == hkFrame {
 			return fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 		}
-		value, _, err := e.evalInStop(runCtx, entry.Frame, expr, evalExpression, 0)
+		value, err := e.evalForHandle(runCtx, entry, expr)
 		if err != nil {
 			return err
 		}

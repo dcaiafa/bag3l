@@ -65,15 +65,12 @@ func (e *Engine) evalTargetInStop(ref frameRef) (evalTarget, error) {
 
 // evalTargetOfGenerator is the scope of a generator that is suspended: the frame that
 // the inspection API gives it, with its slots on its own stack and its parameters in
-// captures (spec 11.2 step 2). No frame id names such a frame, so nothing but a test
-// reaches it yet. It has no frame of a call stack, so no pseudo-variable.
+// captures (spec 11.2 step 2), at the yield it is suspended at (suspendedFrame). No frame
+// id names such a frame: SetChildExpr reaches it through the handle of a generator
+// (evalForHandle). It has no frame of a call stack, so no pseudo-variable.
 func (e *Engine) evalTargetOfGenerator(it *vm.ILIterator) (evalTarget, error) {
 	before := it.DebugInfo()
-	df, err := it.DebugFrame()
-	if err != nil {
-		return evalTarget{}, err
-	}
-	info, err := df.Info()
+	df, info, err := suspendedFrame(it)
 	if err != nil {
 		return evalTarget{}, err
 	}
