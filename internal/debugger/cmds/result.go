@@ -484,6 +484,91 @@ type Help struct {
 	Text string `json:"text"`
 }
 
+// ValueNode is a value as print shows it: the summary that the debuggee renders for it
+// (spec 10.2) and, as far as print went, its parts, each a ValueNode of its own.
+type ValueNode struct {
+	// Name is what the value is called by the one it is a part of: "[0]" for an element
+	// of a list, the key for an entry of a map ("name", `["a b"]`, "[7]"), the name of a
+	// capture for a closure. It is empty for the value that print was asked for.
+	Name string `json:"name,omitempty"`
+
+	// Value is the summary, which is one line, and Type the type of the value (spec
+	// 10.2).
+	Value string `json:"value"`
+	Type  string `json:"type,omitempty"`
+
+	// Raw says that Value is the whole text of a string, as it is and with no quotes
+	// (print -r), and not a summary. Note is then set if the text is not whole: the
+	// debuggee gives at most 1,048,576 characters of a string, and says how many it has,
+	// as in "… (3000000 chars)".
+	Raw  bool   `json:"raw,omitempty"`
+	Note string `json:"note,omitempty"`
+
+	// Total is how many parts the value has: the elements of a list, the entries of a
+	// map, the captures of a closure, the two fields of an error. A string has none
+	// that print shows. Children are the parts that print read, the first of them, and
+	// there are fewer than Total when the limit on the parts of one value cut them
+	// (PrintChildLimit), or none when the depth that was asked for ran out before it
+	// came to this value.
+	Total    int         `json:"total,omitempty"`
+	Children []ValueNode `json:"children,omitempty"`
+}
+
+// Printed is the answer of print: the value of the expression and, down to the depth
+// that was asked for, its parts.
+type Printed struct {
+	// Expr is the expression as it was written.
+	Expr  string    `json:"expr"`
+	Value ValueNode `json:"value"`
+}
+
+// Assigned is the answer of set: the lvalue, as Name, and the value that it has now, as
+// the debuggee reads it back. It says that the value is not available if it could not
+// be read, and the assignment was made all the same.
+type Assigned struct {
+	Value Value `json:"value"`
+}
+
+// TypeOf is the answer of whatis.
+type TypeOf struct {
+	// Expr is the expression as it was written.
+	Expr string `json:"expr"`
+
+	// TypeName is the type of its value as the language reports it ("Int", "str",
+	// "list"): Value.Type of the answer of print. It is TypeName, and "type" is not its
+	// name in JSON, because the object that has it is of a type already.
+	TypeName string `json:"typeName"`
+}
+
+// Display is a display expression (the display command) and what it was at a stop.
+type Display struct {
+	// ID is the number that undisplay takes. Expr is the expression as it was written.
+	ID   int    `json:"id"`
+	Expr string `json:"expr"`
+
+	// Value and Type are those of the answer of print, for the value of the expression in
+	// the selected frame, evaluated in the watch context (spec 13.3). Error is why it has
+	// none: the text of the failure of the evaluation (the first line of it), which a
+	// display that fails at a stop shows in place of a value. All three are empty if the
+	// expression was not evaluated, which is so for one that display added while the
+	// program was not stopped.
+	Value string `json:"value,omitempty"`
+	Type  string `json:"type,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// DisplayAdded is the answer of display: the new display expression, and what it is
+// now if the program was stopped.
+type DisplayAdded struct {
+	Display Display `json:"display"`
+}
+
+// Undisplayed is the answer of undisplay: the numbers of the display expressions that it
+// removed, which are all of them if it was given none, and then there may be none.
+type Undisplayed struct {
+	IDs []int `json:"ids"`
+}
+
 func (Stop) Kind() string               { return "stop" }
 func (Exited) Kind() string             { return "exited" }
 func (Detached) Kind() string           { return "detached" }
@@ -509,3 +594,8 @@ func (Status) Kind() string             { return "status" }
 func (ModeSet) Kind() string            { return "mode" }
 func (RunScript) Kind() string          { return "source" }
 func (Help) Kind() string               { return "help" }
+func (Printed) Kind() string            { return "value" }
+func (Assigned) Kind() string           { return "assigned" }
+func (TypeOf) Kind() string             { return "type" }
+func (DisplayAdded) Kind() string       { return "display" }
+func (Undisplayed) Kind() string        { return "undisplayed" }

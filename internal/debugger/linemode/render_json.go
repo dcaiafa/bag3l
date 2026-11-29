@@ -119,7 +119,8 @@ func (r *jsonRenderer) result(command string, res cmds.Result, at *place) string
 }
 
 // placeFields are the members that an answer about a frame has besides the frame: the
-// arguments of its function, and its line of source or, in IL mode, its instruction.
+// arguments of its function, and its line of source or, in IL mode, its instruction. A stop
+// also has its display expressions, if there are any.
 func placeFields(at *place) []any {
 	if at == nil {
 		return nil
@@ -140,6 +141,9 @@ func placeFields(at *place) []any {
 		}{at.ip, at.instr}})
 	case at.hasSource:
 		fields = append(fields, field{"source", at.source})
+	}
+	if len(at.displays) > 0 {
+		fields = append(fields, field{"displays", at.displays})
 	}
 	return fields
 }

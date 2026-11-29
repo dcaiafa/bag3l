@@ -9,9 +9,13 @@ import (
 
 var (
 	// ErrNotAvailableYet is wrapped by the error of a command that the debugger does
-	// not implement yet: the ones that evaluate expressions, catch, and the ones of
-	// later tasks.
+	// not implement yet: watch, catch, and the globals of a package that is not the
+	// selected frame's.
 	ErrNotAvailableYet = errors.New("not available yet")
+
+	// ErrNoSuchDisplay is wrapped by the error of undisplay with the number of a display
+	// expression that there is none of.
+	ErrNoSuchDisplay = errors.New("no such display")
 
 	// ErrLaunchOnly is wrapped by the error of a command that only works when the
 	// debugger launched the debuggee (restart, signal, stdin), when the executor has
@@ -34,10 +38,13 @@ var (
 // client (client.ErrNotStopped when the command needs a stop and the program runs,
 // client.ErrNotStarted, client.ErrExited, client.ErrConnectionLost and
 // client.ErrClosed when there is no connection, client.ErrNoSuchFrame,
-// client.ErrNoSuchCoroutine, client.ErrNoSuchBreakpoint), ErrNotAvailableYet,
-// ErrLaunchOnly, ErrTUIOnly, and context.Canceled or context.DeadlineExceeded when
-// the context of the command ended: a wait that was cancelled is no failure of the
-// session, which is as it was and can be used at once.
+// client.ErrNoSuchCoroutine, client.ErrNoSuchBreakpoint), ErrNoSuchDisplay,
+// ErrNotAvailableYet, ErrLaunchOnly, ErrTUIOnly, and context.Canceled or
+// context.DeadlineExceeded when the context of the command ended: a wait that was
+// cancelled is no failure of the session, which is as it was and can be used at once.
+// The commands that evaluate an expression (print, set, whatis, display) also fail with
+// the classes of an evaluation, client.ErrEvalCompile, client.ErrEvalRuntime and the
+// others of the client, and client.ErrStale if the program ran meanwhile.
 type Error struct {
 	Command string
 	Err     error

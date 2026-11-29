@@ -1,0 +1,28 @@
+# set (spec 10.3, 15): the value of an expression is assigned to a variable, or to any
+# lvalue, and the answer is what the lvalue is afterwards. whatis is the type of the value
+# of an expression. Both work in the selected frame: up selects the caller.
+break bump
+continue
+whatis xs
+whatis xs[0]
+print xs
+set xs[1] = 99
+print xs
+# The caller's frame has its own variables.
+up
+whatis n
+whatis cfg
+whatis cfg.name
+whatis cfg.retries
+set n = n + 4
+set cfg.name = "alice"
+set cfg.retries[0] = xs[1] / 3
+print -d 2 cfg
+# What cannot be assigned: not a place, a value that does not evaluate, a name that is not
+# there, an index out of range.
+-set 1 = 2
+-set n = 1 / 0
+-set nosuch = 1
+-set xs[7] = 1
+print n
+continue

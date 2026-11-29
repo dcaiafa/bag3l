@@ -1,0 +1,28 @@
+#! arg: --json
+#
+# The answers of the commands that evaluate (spec 17.1): print is a tree, the value with its
+# parts, each with a name (if it has one), the summary as value, its type and the number of
+# its parts (total), which is more than the parts that are listed (children) when the
+# depth or the limit cut them; -r is a string as it is, with raw. A failure is an error
+# object with the text. display is answered with the expression as a stop shows it, and
+# every stop has the list of its displays, as displays; an expression that fails has the
+# reason as error, in place of the value.
+break prog.b3:9
+continue
+print n
+print -x n
+print xs
+print -d 0 cfg
+print -d 2 cfg
+print -r s
+-print nosuch
+-print nothing()
+whatis cfg
+set n = n + 10
+display n
+display xs[1][0]
+display nosuch
+next
+undisplay 2
+next
+undisplay

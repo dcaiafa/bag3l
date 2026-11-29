@@ -57,6 +57,11 @@ type place struct {
 	instr    string // The text of the instruction, and its place in the function.
 	ip       int
 	hasInstr bool
+
+	// displays are the display expressions that a stop shows after its lines, evaluated
+	// for it; displaysErr says why they are not, if they could not be.
+	displays    []cmds.Display
+	displaysErr error
 }
 
 // describe is the frame as a stop shows it: "count (path="notes.txt") at wc.b3:11".
@@ -193,6 +198,16 @@ func (r *textRenderer) result(command string, res cmds.Result, at *place) string
 		writePackages(&b, res)
 	case cmds.Status:
 		writeStatus(&b, res)
+	case cmds.Printed:
+		writePrinted(&b, res)
+	case cmds.Assigned:
+		writeAssigned(&b, res)
+	case cmds.TypeOf:
+		writeTypeOf(&b, res)
+	case cmds.DisplayAdded:
+		writeDisplayAdded(&b, res)
+	case cmds.Undisplayed:
+		writeUndisplayed(&b, res)
 	case cmds.ModeSet:
 		fmt.Fprintf(&b, "Mode: %s\n", res.Mode)
 	case cmds.Help:
@@ -219,7 +234,8 @@ func question(c cmds.ConfirmationNeeded) string {
 }
 
 // writeStop writes the notice of a stop (spec 17): a line with the reason and where, then
-// the line of source (or the instruction), then $ret for finish.
+// the line of source (or the instruction), then $ret for finish, then the display
+// expressions.
 func writeStop(b *strings.Builder, s cmds.Stop, at *place) {
 	label := stopLabel(s)
 	if at == nil {
@@ -230,6 +246,9 @@ func writeStop(b *strings.Builder, s cmds.Stop, at *place) {
 	}
 	for _, v := range s.Ret {
 		fmt.Fprintf(b, "Value returned is %s = %s\n", Sanitize(v.Name), Sanitize(v.Value))
+	}
+	if at != nil {
+		writeDisplays(b, at.displays)
 	}
 }
 

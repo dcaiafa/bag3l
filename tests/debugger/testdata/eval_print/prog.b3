@@ -1,0 +1,19 @@
+func nothing() {
+}
+
+func bad() {
+  var x = nothing()
+  return x
+}
+
+func main() {
+  var n = 255
+  var neg = -26
+  var s = "tab\there"
+  var long = str.repeat("0123456789", 21)
+  var lines = "one\ntwo"
+  var xs = [1, 2, 3, [4, 5]]
+  var cfg = {name: "bob", tags: ["a", "b"], opts: {x: 1, y: [1, 2]}}
+  var lam = func(x) { return x + n }
+  print(n)
+}

@@ -57,8 +57,6 @@ command failed.
   it: it does not make a good golden. A program that imports a package of its
   own has it as a directory next to the program, `import "//util"` for
   `util/util.b3`.
-- `print` is not implemented yet: the case of the example of spec 17 uses `args`
-  where the spec has `print path`, and goes back to `print` when it works.
 
 ## Cases that depend on time
 

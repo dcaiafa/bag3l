@@ -1,0 +1,44 @@
+Entry, main () at prog.b3:7
+7	  var total = 0
+Breakpoint 1 at prog.b3:10 (main)
+Breakpoint 1, main () at prog.b3:10
+10	    total = total + square(x)
+1: total = 0
+2: x = 1
+3: xs = list(3) [1, 2, 3]
+4: r = <error: compile error: 1:1: Symbol "r" not found.>
+5: 100 / (x - 1) = <error: divide by zero>
+Breakpoint 1, main () at prog.b3:10
+10	    total = total + square(x)
+1: total = 1
+2: x = 2
+3: xs = list(3) [1, 2, 3]
+4: r = <error: compile error: 1:1: Symbol "r" not found.>
+5: 100 / (x - 1) = 100
+Step, square (x=2) at prog.b3:2
+2	  var r = x * x
+1: total = <error: compile error: 1:1: Symbol "total" not found.>
+2: x = 2
+3: xs = <error: compile error: 1:1: Symbol "xs" not found.>
+4: r = <error: compile error: 1:1: Symbol "r" not found.>
+5: 100 / (x - 1) = 100
+Deleted display 3
+Error: script.cmds:17: undisplay: no such display: 3
+Step, main () at prog.b3:10
+10	    total = total + square(x)
+Value returned is $ret[0] = 4
+1: total = 1
+2: x = 2
+4: r = <error: compile error: 1:1: Symbol "r" not found.>
+5: 100 / (x - 1) = 100
+Breakpoint 1, main () at prog.b3:10
+10	    total = total + square(x)
+1: total = 5
+2: x = 3
+4: r = <error: compile error: 1:1: Symbol "r" not found.>
+5: 100 / (x - 1) = 50
+Deleted displays 1, 2, 4 and 5
+No displays
+6: total = 5
+out|14
+Program exited with code 0

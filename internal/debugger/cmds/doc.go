@@ -80,6 +80,35 @@
 // a stop: list without a location, or with a line that has no file, and disassemble
 // without a function.
 //
+// # Evaluating
+//
+// print, set, whatis, display and undisplay evaluate Bag3l expressions in the selected
+// frame of the selected coroutine (spec 11), or in no frame if the stop has none to select
+// (a native frame is taken for none by the debuggee). They need a stop, except display and
+// undisplay, which change the list of display expressions that the session keeps. print
+// answers a Printed: the value as the debuggee renders it, and below it, down to the depth
+// of -d, the tree of its parts, read with the variables request, as many as PrintChildLimit
+// of the parts of each value (ValueNode.Total says how many there are). set answers an
+// Assigned, whatis a TypeOf, display a DisplayAdded and undisplay an Undisplayed.
+//
+// The requests of a command are all one query of the session, so that what arrives after
+// the program ran again is dropped, and the command fails with client.ErrStale. A query
+// returns the error of one of its requests as it is, so the commands turn what the
+// debuggee says when the program ran after the query began (it is not stopped, the
+// reference is from before) into client.ErrStale themselves.
+//
+// The expression of a command runs for as long as it takes, since a user can end it: when
+// the context of the command ends, the command asks the debuggee to cancel the evaluation
+// (a pause, which leaves the stop as it is), waits for it to end, and returns the error of
+// the context, so that the next command is not refused because one is still in progress.
+//
+// Displays evaluates the display expressions for a front end to show at a stop (line
+// mode shows them after every stop that it shows, and the TUI has its pane of them): each
+// in the selected frame, in the watch context (a limit of a second), all in one query. An
+// expression that fails, with a compile error, a runtime error or a timeout, is a Display
+// with the reason in Error and does not fail the rest; what is not its doing does (the
+// program is not stopped, it ran meanwhile, the connection is gone).
+//
 // mode, source, layout, focus and help are about the front end. mode sets the mode of the
 // session and answers ModeSet. source answers RunScript with the name of the file: reading
 // it, running its commands, what a failing one does to the rest and how scripts nest are
@@ -127,9 +156,9 @@
 //     listed: the local is in its place, and is no argument. A frame that is still in its
 //     prologue has no variables in Locals, and so no arguments.
 //   - globals PKG is about the package of the selected frame, the only one whose globals the
-//     debuggee gives the values of (the others are read through evaluation, T5.4): any
-//     other package fails with ErrNotAvailableYet. info packages has the names of the
-//     globals of every package.
+//     debuggee gives the values of (an expression names only what the file of the frame
+//     imports, so print cannot reach the others in general): any other package fails with
+//     ErrNotAvailableYet. info packages has the names of the globals of every package.
 //   - list shows ten lines, five of them before the line that it is about: the line of the
 //     location, where a function is declared, or the line of the statement that an address
 //     is in. A page that would start before the file does is the first ten lines, and one
@@ -151,6 +180,37 @@
 //     for its own status, that part is left out and DebuggeeError says why.
 //   - mode has no form that shows the mode: cmdlang makes its argument mandatory. status
 //     has it.
+//   - print shows the value and one level of its parts when it has no -d (DefaultPrintDepth),
+//     so a list or a map is listed and a collection inside it is its summary. -d 0 is the
+//     summary alone. The summary of the debuggee is the first line whatever the depth is,
+//     although the preview of a collection in it (five parts) says some of what the tree
+//     does. A string has no tree: the summary cuts it at 200 characters, and -r is how its
+//     whole text is read. -x asks the debuggee for hexadecimal integers, in the summaries of
+//     the whole tree; the names of the parts stay decimal (spec 13.5).
+//   - print -r is about the value that print is asked for. If that is a string, the answer
+//     is its whole text, as it is, with no quotes (the debuggee gives at most 1,048,576
+//     characters of a string, and ValueNode.Note says that it cut it); the parts of a
+//     collection are shown as they always are, since a raw string among its neighbours
+//     could not be told from them. For any other value it changes nothing.
+//   - set answers with the value that the lvalue has afterwards, which the debuggee reads
+//     back (setExpression: its side effects happen twice), and the position of a compile
+//     error is in the text "LVALUE = EXPR" that the command was given. whatis answers the
+//     type alone, as print says it (Value.Type), and evaluates the expression: its side
+//     effects are real.
+//   - A call that returns nothing is a runtime error of the language, whose text says that
+//     a call "was expected to return at least 1 values" and not that an expression is to
+//     have a value. The commands say so (the call was made, and so were its effects), and
+//     the error still is client.ErrEvalRuntime. The match is on the text of the language's
+//     own error, as the debuggee has no other marker for it, and only if the error was
+//     raised by the function that the expression calls: the same text from deeper in the
+//     stack is an error of the program, and is shown as the language says it.
+//   - display evaluates the expression at once if the program is stopped, as a stop does,
+//     and adds it all the same if it fails (a name that is not in scope in this frame may
+//     be in the next that the program stops in). Where it is not stopped the expression is
+//     only added. undisplay without a number removes every display and does not fail if
+//     there is none; a number that no display has is ErrNoSuchDisplay.
+//   - Display numbers are the session's watch numbers, from 1, and are not used again once
+//     the display is removed.
 //
 // # Adding a command
 //
@@ -160,7 +220,6 @@
 // makes the *Error of them. A command that needs a stop calls needStop first, and one
 // that asks the debuggee about the stop does it in Session.Query (inFrame, for a scope of
 // the selected frame). Waiting for a stop is await, with a Subscription made before the
-// request that runs the program. print, set, whatis, display, undisplay, watch and catch
-// are answered with ErrNotAvailableYet in dispatch until the tasks that need evaluation
-// and the error filters write them.
+// request that runs the program. watch and catch are answered with ErrNotAvailableYet in
+// dispatch until the tasks that write the data breakpoints and the error filters do them.
 package cmds
