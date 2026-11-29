@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1, T4.2, T5.1, T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1, T5.2. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -122,9 +122,19 @@ every spike and task; the task texts were not).
   helpers, the output forwarder; not every handler, not the tests) and
   exercised by E2 against the built binary, not reviewed line by line by
   an independent agent.
-- Ready to start (dependencies merged): T4.1, T5.3, T6.4. Next after
-  those: T4.3 (needs T4.1), T6.3 (needs T5.3), T5.4 (needs T5.3 and
-  T4.3).
+- Fourth session: T4.1 (as T4.1a, T4.1b), an independent review of the
+  client and its fixes, T4.3 (as T4.3a, T4.3b, T4.3c), T4.4, T4.5, E3
+  and the fixes for what E3 found. **Phase 4 is complete.** E3's report
+  is `docs/debugger_notes/E3.md` (129 sentences: 111 pass, 5 fail, 13
+  untestable; its "Resolution" section says how F1-F8 were settled).
+  `internal/debugger/client` was reviewed line by line by a fresh
+  agent. `cmds`, `linemode`, `launch` and the two subcommands were read
+  by the tech lead in part (the executor's frame and its wait; not the
+  renderers, the launcher or the tests) and exercised by E3 against the
+  built binary, not reviewed line by line by an independent agent.
+- `go vet`'s one finding is now at `cmd/bag3l/main.go:200`.
+- Ready to start (dependencies merged): T5.3, T6.4. Next after those:
+  T6.3 (needs T5.3), T5.4 (needs T5.3; T4.3 is merged).
 
 ### Decisions the user made during the run
 
@@ -143,6 +153,13 @@ every spike and task; the task texts were not).
   (T5.1, commit `016df4a`).
 - Commits follow the user's `git-commit` skill: plain ASCII, no
   `Co-Authored-By` line. Juniors must be told to commit and never push.
+- After E3 (fourth session): a step into at line granularity enters a
+  callee whose first statement is on the starting line (F1, the
+  report's recommendation); a step out ends only in a frame that was
+  below the stepping frame when the step began, so `finish` through
+  chained natives stops in the Bag3l caller after the pipeline (F2,
+  chosen by the tech lead at the user's request); the entry stop in
+  `<init>` for a program with globals is right, and spec 8 says so.
 - Parallelism follows the `Parallel` fields. The user allowed exceptions
   case by case (T5.1 alongside T1.5); tasks in different packages were
   also run together. Ask before going further than that.
@@ -222,9 +239,9 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   know (a closure an evaluation made that outlived it). Nothing could
   make one yet, so that rule has no test: add one. `$ret` for evaluation
   comes from `step_ret.go` (`stepPseudoVars`).
-- **E3, from T2.4.** Two places where the implementation follows one
-  sentence of spec 8 against another; check them against what a user
-  expects. Step-into at line granularity passes over a callback or
+- **E3, from T2.4 (settled: see "From E3 and its fixes").** Two places
+  where the implementation followed one sentence of spec 8 against
+  another. Step-into at line granularity passes over a callback or
   lambda that is on the starting line (the line rule wins; statement
   granularity stops in it). A step out of a frame that a native function
   called (a callback of `map`) stops only after that native returns, with
@@ -479,6 +496,23 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   spec 17 example runs with `args` in place of `print path`
   (`testdata/wc`): **T5.4 restores `print path` there.** The JSON tag of
   `cmds.Help.Command` is `topic`.
+- **From E3 and its fixes.** `ProgramIndex.PlaceOf` gives a synthesized
+  instruction the nearest earlier position of its function (frames use
+  it; `LocationOf` and the stepping rules do not). `kill` returns when
+  the connection has ended, not at the `exited` event. Breakpoint
+  commands succeed after the program has exited. A resuming command in
+  line mode is not ended by the first Ctrl-C until the program has left
+  the stop. Step out identifies the caller's frame by depth, function,
+  generator and slot base (the VM gives a frame no id): a native that
+  swallows the error that unwound the caller and calls the same
+  function again at the same place would be taken for it. Open, from
+  E3.md section 6, for the user or later tasks: N1 (native iterator
+  frames named by Go symbols, e.g. `lib.(*mapIter).Next-fm`), N8
+  (`finish` ignores the selected frame), N12 (an absolute path that
+  ends like two recorded paths is ambiguous; editors send absolute
+  paths, so E6 will meet it), N2 / N4 (coroutine list details for
+  T7.4). The harness lacks `-c` cases, waits between commands, Ctrl-C
+  and DAP-level assertions (E3.md section 8).
 - **From E2 (`docs/debugger_notes/E2.md`).** Fixed: a `variables` page
   larger than `MaxChildren` (10,000) was honored and could allocate
   gigabytes (`pageRange` now caps every page); more than 10,000
@@ -1197,7 +1231,7 @@ event channel/callback. All engine tests compile snippets with
 - **Tests:** the example of spec 17 reproduces; failing command aborts with
   status 3, `-` prefix continues; JSON lines parse and match golden.
 
-### - [ ] E3 — Conformance evaluation: execution control and inspection
+### - [x] E3 — Conformance evaluation: execution control and inspection
 
 - **Deps:** T4.5.
 - **Spec:** 8, 9.1–9.3, 10, 12.1.
