@@ -30,7 +30,10 @@
 //   - A stop is a line with the reason and the place, as in the example of the spec, then
 //     the line of the source, "N", a tab and the text, or in IL mode the instruction, as
 //     "FUNCTION+IP", a tab and its text. The reasons are Breakpoint N, Watchpoint N,
-//     Step, Entry, Paused and Error. finish adds the values of $ret. The arguments in the
+//     Step, Entry, Paused and, for an error, its kind and its message ("Runtime error: divide
+//     by zero", "Uncaught error: ...", "Caught error: ...": spec 16.2 has the first, for its
+//     status line; the filter that stopped the program is in the JSON of the stop, and catch
+//     shows which are on). finish adds the values of $ret. The arguments in the
 //     line are those of the function, as args gives them. The expressions of display follow
 //     the notice of the stop, one on each line as "1: n = 3", and as "2: x = <error: ...>"
 //     for one that fails. Every stop that is shown has them, a command's own as well: the
@@ -66,6 +69,8 @@
 //     "(N more not shown)". A string asked for raw is its text as it is. set writes
 //     "lvalue = value", whatis the type, display the new expression as a stop shows it
 //     (or "Display N: expr" if the program is not stopped), and undisplay "Deleted display N".
+//   - catch writes the filters that it was about, a line for each, "NAME" and "on" or "off", as
+//     they are after the command.
 //   - Columns are aligned, in the style of the example: backtrace, breakpoints, coroutines and
 //     the listings of info. The lines of list and disassemble are marked B where a breakpoint
 //     is and > where the selected frame is.

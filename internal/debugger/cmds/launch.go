@@ -13,9 +13,9 @@ import (
 type Launch interface {
 	// Restart ends the debuggee, starts the program again with the same arguments,
 	// attaches the session to the new debuggee (Session.Reattach, which sends it the
-	// breakpoints), and starts the program (Session.Start, with a stop at the entry
-	// if that is what the session had). It returns when that is done, and the
-	// executor then waits for the program to stop or to exit.
+	// breakpoints and the error filters), and starts the program (Session.Start, with
+	// a stop at the entry if that is what the session had). It returns when that is
+	// done, and the executor then waits for the program to stop or to exit.
 	Restart(ctx context.Context) error
 
 	// Signal delivers a signal to the debuggee process: "SIGINT" or "SIGTERM".

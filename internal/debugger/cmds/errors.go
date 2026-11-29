@@ -9,7 +9,7 @@ import (
 
 var (
 	// ErrNotAvailableYet is wrapped by the error of a command that the debugger does
-	// not implement yet: watch, catch, and the globals of a package that is not the
+	// not implement yet: watch, and the globals of a package that is not the
 	// selected frame's.
 	ErrNotAvailableYet = errors.New("not available yet")
 

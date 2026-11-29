@@ -88,13 +88,7 @@ func (f *Frontend) handle(ctx context.Context, n client.Notification) (settled b
 // showStop shows a stop that no command waited for. The notification has the reason
 // of the stop and the session has the frame that it selected.
 func (f *Frontend) showStop(ctx context.Context, n client.Stopped) {
-	stop := cmds.Stop{
-		Reason:      n.Stop.Reason,
-		Description: n.Stop.Description,
-		Text:        n.Stop.Text,
-		Coroutine:   n.Stop.CoroutineID,
-		Breakpoints: n.Stop.Breakpoints,
-	}
+	stop := cmds.StopOf(n.Stop)
 	if n.Err == nil {
 		res, err := f.ex.Execute(ctx, cmdFrame)
 		shown, ok := res.(cmds.SelectedFrame)

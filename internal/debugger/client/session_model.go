@@ -70,10 +70,19 @@ type StopInfo struct {
 	Text        string
 	CoroutineID int   // The coroutine the stop is reported for.
 	Breakpoints []int // The ids (Breakpoint.ID) of the breakpoints that were hit.
+
+	// Exception says which error the program stopped at, and which filter stopped it, for
+	// a stop with the reason "exception". The session fetches it with the rest of what a
+	// stop shows (Stopped), so it is nil before that is done, and when it could not be.
+	Exception *ExceptionInfo
 }
 
 func (i StopInfo) clone() StopInfo {
 	i.Breakpoints = slices.Clone(i.Breakpoints)
+	if i.Exception != nil {
+		exception := *i.Exception
+		i.Exception = &exception
+	}
 	return i
 }
 

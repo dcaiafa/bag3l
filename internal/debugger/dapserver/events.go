@@ -93,19 +93,22 @@ func (k *EventSink) Attach(target func(debugger.Event)) error {
 
 // translateEvent returns the DAP event for an engine event (spec 13.4), and false
 // for an engine event that has none. A stop stops every thread: the engine is
-// all-stop.
+// all-stop. A stop at an error has the kind of the error as its description and its
+// message as its text (exec_exception.go).
 func translateEvent(ev debugger.Event) (dap.EventMessage, bool) {
 	switch ev := ev.(type) {
 	case debugger.Stopped:
-		return &dap.StoppedEvent{
-			Event: dapwire.EventHeader("stopped"),
-			Body: dap.StoppedEventBody{
-				Reason:            ev.Reason.String(),
-				ThreadId:          int(ev.CoroutineID),
-				AllThreadsStopped: true,
-				HitBreakpointIds:  hitBreakpointIDs(ev.HitBreakpointIDs),
-			},
-		}, true
+		body := dap.StoppedEventBody{
+			Reason:            ev.Reason.String(),
+			ThreadId:          int(ev.CoroutineID),
+			AllThreadsStopped: true,
+			HitBreakpointIds:  hitBreakpointIDs(ev.HitBreakpointIDs),
+		}
+		if ev.Error != nil {
+			body.Description = exceptionKind(ev.Error)
+			body.Text = exceptionText(ev.Error.Message)
+		}
+		return &dap.StoppedEvent{Event: dapwire.EventHeader("stopped"), Body: body}, true
 	case debugger.Continued:
 		return &dap.ContinuedEvent{
 			Event: dapwire.EventHeader("continued"),

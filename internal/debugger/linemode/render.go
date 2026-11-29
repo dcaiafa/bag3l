@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
@@ -208,6 +209,8 @@ func (r *textRenderer) result(command string, res cmds.Result, at *place) string
 		writeDisplayAdded(&b, res)
 	case cmds.Undisplayed:
 		writeUndisplayed(&b, res)
+	case cmds.ErrorFilterList:
+		writeErrorFilters(&b, res)
 	case cmds.ModeSet:
 		fmt.Fprintf(&b, "Mode: %s\n", res.Mode)
 	case cmds.Help:
@@ -268,17 +271,26 @@ func stopLabel(s cmds.Stop) string {
 	case "data breakpoint":
 		return idList("Watchpoint", s.Breakpoints)
 	case "exception":
-		detail := s.Text
-		if detail == "" {
-			detail = s.Description
-		}
-		if detail == "" {
-			return "Error"
-		}
-		return "Error: " + Sanitize(detail)
+		return errorLabel(s)
 	default:
 		return Sanitize(strings.ToUpper(s.Reason[:1]) + s.Reason[1:])
 	}
+}
+
+// errorLabel says which error a stop at an error is at: the kind of the error, which is the
+// description of the stop, and its message, which is its text: "Runtime error: divide by
+// zero". A debuggee that says neither has "Error".
+func errorLabel(s cmds.Stop) string {
+	kind := Sanitize(s.Description)
+	if kind == "" {
+		kind = "error"
+	}
+	first, size := utf8.DecodeRuneInString(kind)
+	label := string(unicode.ToUpper(first)) + kind[size:]
+	if s.Text != "" {
+		label += ": " + Sanitize(s.Text)
+	}
+	return label
 }
 
 // idList is the noun and the ids: "Breakpoint 1", "Breakpoints 1 and 2", "Breakpoints 1, 2
@@ -296,6 +308,20 @@ func idList(noun string, ids []int) string {
 	}
 	last := len(parts) - 1
 	return noun + "s " + strings.Join(parts[:last], ", ") + " and " + parts[last]
+}
+
+// writeErrorFilters writes the error filters that catch answers, a line for each: the name
+// and on or off.
+func writeErrorFilters(b *strings.Builder, l cmds.ErrorFilterList) {
+	rows := make([][]string, len(l.Filters))
+	for i, f := range l.Filters {
+		state := "off"
+		if f.On {
+			state = "on"
+		}
+		rows[i] = []string{Sanitize(f.Name), state}
+	}
+	b.WriteString(table(rows))
 }
 
 func writeExited(b *strings.Builder, e cmds.Exited) {

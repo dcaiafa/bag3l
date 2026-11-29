@@ -14,7 +14,7 @@ import (
 // This file is the commands of spec 15 "Breakpoints" that the session has the list
 // for: break, breakpoints, delete, enable, disable and clear. They work in every state
 // of the program, as spec 14 says, except that a location that is relative to the
-// selected frame needs a stop. watch and catch are not here yet.
+// selected frame needs a stop. catch is in catch.go, and watch is not here yet.
 
 func (e *Executor) breakpoints(ctx context.Context, cmd *cmdlang.Command, confirmed bool) (Result, error) {
 	switch cmd.Name {

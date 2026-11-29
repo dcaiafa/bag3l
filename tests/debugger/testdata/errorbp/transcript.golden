@@ -1,0 +1,35 @@
+Entry, main () at prog.b3:14
+14	  var d = 0
+runtime   on
+uncaught  on
+throw     off
+Runtime error: divide by zero, divide (n=0) at prog.b3:10
+10	  return 10 / n
+#0  divide     prog.b3:10
+#1  main       prog.b3:17
+#2  <program>
+$error = divide by zero
+n      = 0
+divide by zero
+  error = "divide by zero"
+  stack = stack(3)
+throw  off
+throw  on
+Entry, main () at prog.b3:14
+14	  var d = 0
+Step, main () at prog.b3:15
+15	  check()
+d = 2
+Caught error: bad value, check () at prog.b3:3
+3	    throw "bad value"
+#0  check      prog.b3:3
+#1  main       prog.b3:15
+#2  <program>
+bad value
+  error = "bad value"
+  stack = stack(3)
+runtime   off
+uncaught  off
+throw     off
+out|5
+Program exited with code 0

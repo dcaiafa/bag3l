@@ -103,6 +103,44 @@ func (c *Conn) SetInstructionBreakpoints(ctx context.Context, breakpoints []dap.
 	return resp.Body.Breakpoints, nil
 }
 
+// SetExceptionBreakpoints makes filters the error filters that stop the program, in
+// place of the ones that were on (spec 9.4): the ids "runtime", "uncaught" and "throw"
+// that the capabilities list, and none turns them all off. The debuggee takes the set in
+// any state of the program, before it starts too, and answers an id that is none of them
+// with an error response (an "invalid request") that changes nothing. The result has an
+// entry for each filter, in order.
+func (c *Conn) SetExceptionBreakpoints(ctx context.Context, filters []string) ([]dap.Breakpoint, error) {
+	if filters == nil {
+		filters = []string{} // The array of the request is not optional.
+	}
+	resp, err := callAs[*dap.SetExceptionBreakpointsResponse](ctx, c, &dap.SetExceptionBreakpointsRequest{
+		Request:   dapwire.RequestHeader("setExceptionBreakpoints"),
+		Arguments: dap.SetExceptionBreakpointsArguments{Filters: filters},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body.Breakpoints, nil
+}
+
+// ExceptionInfo says what the error is that the program has stopped at, in the thread
+// that the stop is for (spec 13.3): the id of the filter that stopped it (ExceptionId),
+// the message, whether a try block of the program will catch it (BreakMode "always") or
+// none will ("unhandled"), and its raise-site stack. The program has to be stopped at an
+// error, in that thread: any other stop is answered with an error response ("no
+// exception"), and a program that runs with one that wraps ErrNotStopped. The ids are good
+// until the program runs again, as are those of the other requests about a stop.
+func (c *Conn) ExceptionInfo(ctx context.Context, threadID int) (dap.ExceptionInfoResponseBody, error) {
+	resp, err := callAs[*dap.ExceptionInfoResponse](ctx, c, &dap.ExceptionInfoRequest{
+		Request:   dapwire.RequestHeader("exceptionInfo"),
+		Arguments: dap.ExceptionInfoArguments{ThreadId: threadID},
+	})
+	if err != nil {
+		return dap.ExceptionInfoResponseBody{}, err
+	}
+	return resp.Body, nil
+}
+
 // Threads lists the coroutines of the program, which are its threads. It works while
 // the program runs: the names are then less informative.
 func (c *Conn) Threads(ctx context.Context) ([]dap.Thread, error) {

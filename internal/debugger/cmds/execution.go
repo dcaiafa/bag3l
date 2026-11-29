@@ -329,16 +329,34 @@ func (e *Executor) stopResult(info client.StopInfo) Stop {
 	if st.Kind == client.StateStopped {
 		info = st.Stop
 	}
+	stop := StopOf(info)
+	frame, ok := e.selectedFrame()
+	if ok {
+		stop.Frame = &frame
+	}
+	return stop
+}
+
+// StopOf describes a stop of the session as a Stop, without its frame, which is for the
+// code that knows which one the stop selected (a front end that shows a stop that no
+// command waited for finds it with frame). For a stop at an error it has the error as the
+// session fetched it, if it did.
+func StopOf(info client.StopInfo) Stop {
 	stop := Stop{
 		Reason:      info.Reason,
 		Description: info.Description,
 		Text:        info.Text,
 		Coroutine:   info.CoroutineID,
-		Breakpoints: info.Breakpoints,
+		Breakpoints: slices.Clone(info.Breakpoints),
 	}
-	frame, ok := e.selectedFrame()
-	if ok {
-		stop.Frame = &frame
+	x := info.Exception
+	if x != nil {
+		stop.Error = &StopError{
+			Filter:       string(x.Filter),
+			Message:      x.Message,
+			Catchable:    x.Catchable,
+			WillBeCaught: x.WillBeCaught,
+		}
 	}
 	return stop
 }

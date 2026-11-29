@@ -47,6 +47,19 @@
 // command waits for them) gets the Stopped that a command answers as well, and shows
 // it once.
 //
+// # Error filters
+//
+// catch shows and changes the error filters of spec 9.4 (runtime, uncaught and throw),
+// which the session holds (Session.ErrorFilters) and sends to the debuggee, and answers an
+// ErrorFilterList: the filters that it was about, as they are after it. A program that
+// raises an error one of the filters that are on is for stops at the raise site, and the
+// answer of the command that waited for it is a Stop with the reason "exception": its
+// Description is the kind of the error ("runtime error", "uncaught error" or "caught error",
+// as the debuggee says it), its Text the message, and its Error (StopError) says which
+// filter stopped the program, and whether a try/catch can catch an error of the kind and
+// whether one will. The frames of the stop are the raise-site stack, and $error is the
+// error, in the expressions that the stop's frames evaluate (spec 9.4).
+//
 // # Locations
 //
 // Resolve turns a location of spec 15 into a Target, which is what the breakpoint
@@ -150,6 +163,11 @@
 //     restart sends the list), so they succeed. A breakpoint that break adds then is not
 //     bound, and says that the program has exited. Any other error of the session still
 //     fails the command.
+//   - catch answers the same for all of its forms, the filters that it names (all three if
+//     it names none) as they are after it: catch throw on is the throw filter, on. It works in
+//     every state, and after the program has exited too (the session keeps the filters, and a
+//     restart sends them); a debuggee that cannot be told is an error, as for break, and the
+//     session has the change all the same.
 //   - quit in attach mode detaches, after confirmation if the program is stopped,
 //     since detaching makes it run; in launch mode it ends the program, and asks
 //     nothing. The front end exits when it gets Quit; the executor does not close the
@@ -235,6 +253,6 @@
 // makes the *Error of them. A command that needs a stop calls needStop first, and one
 // that asks the debuggee about the stop does it in Session.Query (inFrame, for a scope of
 // the selected frame). Waiting for a stop is await, with a Subscription made before the
-// request that runs the program. watch and catch are answered with ErrNotAvailableYet in
-// dispatch until the tasks that write the data breakpoints and the error filters do them.
+// request that runs the program. watch is answered with ErrNotAvailableYet in dispatch
+// until the task that writes the data breakpoints does it.
 package cmds

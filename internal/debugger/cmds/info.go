@@ -110,13 +110,8 @@ func (e *Executor) status(ctx context.Context) (Result, error) {
 	out := Status{State: st.Kind.String(), Mode: e.sess.Mode().String()}
 	switch st.Kind {
 	case client.StateStopped:
-		out.Stop = &Stop{
-			Reason:      st.Stop.Reason,
-			Description: st.Stop.Description,
-			Text:        st.Stop.Text,
-			Coroutine:   st.Stop.CoroutineID,
-			Breakpoints: slices.Clone(st.Stop.Breakpoints),
-		}
+		stop := StopOf(st.Stop)
+		out.Stop = &stop
 		if e.sess.Selection().Coroutine != 0 {
 			selected := e.selectedCoroutine()
 			out.Selected = &selected
