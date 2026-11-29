@@ -534,6 +534,30 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `docs/debugger_notes/T7.1-review.md` has the findings and the
   decision on each. Task **T7.1d** carries the decisions out before the
   pane tasks start.
+- **From T7.1d, for T7.2-T7.7.** Every decision of the review is
+  carried out, except that a request still counts in `Outstanding`
+  when its command is built (return every command `Env` makes). What a
+  pane author must know, all documented in `pane.go` and in the
+  placeholder's own doc comment: `AreaMsg{Visible, W, H}` tells one
+  pane that it is shown or hidden (fetch only while visible and on
+  becoming visible; a pane starts hidden at 0x0, and Console and Output
+  can get H = 0); the order is `SetSize`, `SetFocused`, `AreaMsg`, and
+  `ResyncMsg` comes before any size; read a stop's data on
+  `client.Stopped` (a stop starts one epoch, at its `StateChanged`; a
+  later `SelectionChanged` starts another); Ctrl-C at a stop cancels the
+  `Async` requests, which answer `context.Canceled`;
+  `Env.PromptWith(PromptMsg{Label, Initial, Submit, Cancel, Change})`;
+  notifications arrive in batches but each pane still gets them one by
+  one. Console line: the Console pane implements
+  `LineHandler.HandleLine(Action, LineState) (*LineEdit, tea.Cmd)` for
+  `ActLineHistoryPrev` / `Next` / `Search` and `ActLineComplete`
+  (Command state only), answers later with `Env.EditLine`, and
+  `CommandMsg.Typed` tells a typed line from `Env.Exec`. `Session` has
+  `ErrorFilters`, `SetErrorFilters` and `Conn()`. The harness runs
+  `tea.Sequence`, fails on a Bubble Tea message it does not know, and
+  has `Harness.Clipboard` for OSC 52. For T7.7: call `App.Close()` when
+  `Run` returns. Function keys do nothing in a one-shot prompt; Ctrl-C
+  in Command pauses.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -1760,7 +1784,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** layout golden frames at 120×40, 80×24 and 70×18; focus
   movement; chord and count parsing; state transitions; status bar text for
   each run state.
-- **Split (seventh session)** into three tasks that run one after the
+- **Split (seventh session)** into five tasks that run one after the
   other, following the build order of S6.md section 10.2:
   - **T7.1a — Foundations** (steps 1, 2, 3 and 6): the module change
     (current releases, see the T7.1 note under "Notes for the remaining
@@ -1790,6 +1814,15 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   - **T7.1d — Review fixes** (Deps: T7.1c): carry out the decisions of
     `docs/debugger_notes/T7.1-review.md`. Tests: one regression test
     for each confirmed defect and for decisions 7, 8, 13 and 15.
+  - **T7.1e — Scroller** (Deps: T7.1d; added in the seventh session so
+    that ten panes do not each write the navigation of spec 16.3):
+    `scroller.go`, a viewport over a list of rows that every pane
+    embeds: cursor and offset, every `nav.*` action with counts,
+    horizontal scroll, the wheel, search (`search.start` through the
+    one-shot prompt, next / previous, wrap, `cancel`, the status hint
+    `/pattern [2/10]`), and drawing through a callback that gives one
+    row. Tests: each navigation action on 5,000 rows; search wraps and
+    declines `n` when no search is active; sizes 0 and 1.
 
 ### - [ ] T7.2 — Source pane
 
