@@ -674,6 +674,23 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   while handling error" text. `Terminate` at an error stop makes `Run`
   return the original error, not `ErrTerminated`, when no instruction
   runs afterwards in that coroutine.
+- **From T6.1b, for T6.2b, T7 and E6.** `dapserver/exec_exception.go`
+  has the two handlers; spec 13, "Details fixed by the implementation",
+  has the wire decisions. Client: `Conn.SetExceptionBreakpoints`,
+  `Conn.ExceptionInfo`; `client.ErrorFilter`, `DefaultErrorFilters`;
+  `Session.ErrorFilters` / `SetErrorFilters`, the `ErrorFiltersChanged`
+  notification, `StopInfo.Exception`. `cmds`: `catch` (`catch.go`),
+  result `ErrorFilterList` (kind `filters`), `Stop.Error *StopError`,
+  and `cmds.StopOf(client.StopInfo) Stop` (the exported way to make a
+  `Stop` from a notification that T4.3c's note said was missing). The
+  session file `session_filters.go` is the pattern for T6.2b's client
+  state. Because the defaults are on, a test that runs a failing program
+  to its end needs a second `continue`.
+- **From T6.1b, open.** The console notice `coroutine "main" ended with
+  an error` and the `err|` lines of the report can swap order under
+  load, so no golden transcript ends with a fatal error. The comment at
+  `scopes_vars.go:18` is stale. `str.repeat("x", -1)` crashes the
+  debuggee with a Go panic (pre-existing, not filed).
 - **E4, E7.** Use E1's method (E1.md; the harness source is in its
   appendices, the scratch copy is gone): several code layouts per build,
   retired instructions as well as wall time, an A/A control. One build's
@@ -1479,7 +1496,7 @@ loop:
   three filters, the stop at the raise site, `$error`, what the engine
   exposes for `exceptionInfo`. Tests: the engine-level ones of T6.1.
   Parallel: T6.3, T6.4.
-- [ ] **T6.1b** — the rest of T6.1, after T6.1a: `setExceptionBreakpoints`
+- [x] **T6.1b** — the rest of T6.1, after T6.1a: `setExceptionBreakpoints`
   and `exceptionInfo`, `stopped` reason `exception`, the client's requests
   and session state, the `catch` command with its text and JSON rendering,
   the built-in client's defaults. Tests: handler tests, and an end-to-end
@@ -1492,7 +1509,7 @@ loop:
   `watch` command, the notice that execution is slowed. Tests: handler
   tests, and an end-to-end transcript case.
 
-### - [ ] T6.1 — Error breakpoints
+### - [x] T6.1 — Error breakpoints
 
 - **Deps:** T1.6, T5.4. **Parallel:** T6.3, T6.4.
 - **Spec:** 9.4, 13.3 (`setExceptionBreakpoints`, `exceptionInfo`), 15
