@@ -654,6 +654,19 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   next stop, selection change or `.`. Open: no key opens the browse
   prompt; the pane handles the action `DisasmActionBrowse`
   ("disasm.browse") and T7.7a binds it.
+- **From T7.7a, for T7.7b, E5 and T8.** Every item of T7.7a is done.
+  New: `Config.Launched` (T7.7b sets it for `bag3l debug`; without it
+  `i` in Output is refused), `Env.PromptText`, `Env.Launched`,
+  `Env.Visible(PaneID)`, `Env.ExecConfirmed`, `ResyncMsg.Stopped`;
+  `CommandResultMsg.Result` is no longer nil for a stop or an exit;
+  `tuitest.Prepare` / `Harness.Start`, `Session.Unbind`,
+  `Session.SetStackTotal`. `gd` in Disassembly opens the browse prompt
+  (spec 16.3 has the row). Open: the step keys call the session
+  directly, so `o` shows no `$ret` (only the `finish` command does);
+  `placeholder.go` is dead code; the Source pane does not tell the
+  executor its view again after the root clears it while the program
+  runs; the stop at the start can be written twice if the app
+  subscribes while a stop is being fetched.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
