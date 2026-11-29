@@ -696,8 +696,9 @@ documentation is the full reference):
   at least one value and the stop is the instruction after its call: not when it
   ended by an error, not when a native function called it, and a generator's `yield`
   is not a return. A step out that begins before the instruction that returns
-  (`stepi`, an instruction breakpoint) reports it too. It is read-only, and only the
-  innermost frame of the stepping coroutine has it.
+  (`stepi`, an instruction breakpoint) reports it too. It is read-only, its elements
+  included (`$ret[0]` cannot be assigned), and only the innermost frame of the
+  stepping coroutine has it.
 
 ## 9. Breakpoints
 

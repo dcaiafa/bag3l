@@ -478,3 +478,49 @@ func TestStepOutFromTheReturnInstructionReportsTheReturnedValues(t *testing.T) {
 		})
 	}
 }
+
+// $ret is read-only, and so are its elements: they are slots of the list that the
+// debugger made of the returned values, and writing one is refused with the engine's
+// read-only error. What an element holds is the program's own, and can be assigned.
+func TestStepOutReturnedValuesAreReadOnly(t *testing.T) {
+	src := `
+func pair() {
+	return [1, 2], 7
+}
+
+func main() {
+	var a, b = pair()
+	print(a, b)
+}
+`
+	s := stepStopAt(t, src, "return [1, 2], 7")
+	e := s.Engine()
+	stepOut(t, s, src)
+
+	ret := stepLocals(t, e, 1)[0]
+	require.Equal(t, "$ret", ret.Name)
+	items, err := e.Children(ret.Handle, 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, []string{"[0]", "[1]"}, varsNames(items))
+	for _, item := range items {
+		require.True(t, item.ReadOnly, item.Name)
+	}
+
+	for _, name := range []string{"[0]", "[1]"} {
+		_, err = e.SetChild(ret.Handle, name, varsInt(99))
+		require.ErrorIs(t, err, debugger.ErrReadOnly, name)
+	}
+	_, err = e.SetChild(ret.Handle, "[x]", varsInt(99))
+	require.ErrorIs(t, err, debugger.ErrNoSuchChild)
+	require.Equal(t, "list(2) [list(2), 7]", stepLocals(t, e, 1)[0].Value, "nothing was written")
+
+	inner, err := e.Children(items[0].Handle, 0, 0)
+	require.NoError(t, err)
+	require.False(t, inner[0].ReadOnly, "the list that was returned is the program's")
+	_, err = e.SetChild(items[0].Handle, "[0]", varsInt(10))
+	require.NoError(t, err)
+
+	bpContinue(t, s)
+	require.NoError(t, s.WaitExit())
+	require.Equal(t, "[10 2] 7\n", s.Output())
+}

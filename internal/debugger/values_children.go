@@ -62,13 +62,17 @@ func (e *Engine) elementVariable(h Handle, entry handleEntry, i int, v vm.Value,
 	return e.newVariable(h, i, indexName(i), v, KindElement, evalIndex(entry.EvalName, i), f)
 }
 
-// listChildren returns a page of the elements of a list, reading only the page.
+// listChildren returns a page of the elements of a list, reading only the page. The
+// elements of $ret are read-only.
 func (e *Engine) listChildren(h Handle, entry handleEntry, start, count int, f ValueFormat) []Variable {
 	l := entry.Value.(*vm.List)
+	readOnly := e.isStepReport(l)
 	lo, hi := pageRange(start, count, l.Len())
 	vars := make([]Variable, 0, hi-lo)
 	for i := lo; i < hi; i++ {
-		vars = append(vars, e.elementVariable(h, entry, i, l.Get(i), f))
+		v := e.elementVariable(h, entry, i, l.Get(i), f)
+		v.ReadOnly = readOnly
+		vars = append(vars, v)
 	}
 	return vars
 }
@@ -271,12 +275,15 @@ func hasReadOnlyChild(entry handleEntry, name string) bool {
 
 // setListChild assigns an element of a list through SetIndex, so the list's own rules
 // apply: the index is the one the name says, and the list refuses one that is out of
-// range.
+// range. The elements of $ret are read-only.
 func (e *Engine) setListChild(h Handle, entry handleEntry, name string, value vm.Value, f ValueFormat) (Variable, error) {
 	l := entry.Value.(*vm.List)
 	i, ok := parseIndexName(name)
 	if !ok {
 		return Variable{}, fmt.Errorf("%w: %q", ErrNoSuchChild, name)
+	}
+	if e.isStepReport(l) {
+		return Variable{}, fmt.Errorf("%w: %s", ErrReadOnly, name)
 	}
 	err := l.SetIndex(vm.NewInt(int64(i)), value)
 	if err != nil {

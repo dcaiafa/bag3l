@@ -98,6 +98,17 @@ func (e *Engine) stepPseudoVars(ref frameRef) descList {
 	}}
 }
 
+// isStepReport reports whether l is the list of $ret that the current stop reports. It is
+// the debugger's own list, made of the values that the function returned, and what the
+// debugger says about the stop is read-only: so are its elements, `$ret[0]`, which are
+// slots of that list. (A collection that an element holds is the program's own, and its
+// elements can be assigned.) No handle of an earlier stop can reach the list.
+func (e *Engine) isStepReport(l *vm.List) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.step.Reported != nil && e.step.Reported.List == l
+}
+
 // stepReportFor returns $ret if it belongs to the frame ref and to the stop that is
 // current, and nil otherwise. A report is left in place when the program runs again,
 // and is the stop's own only if the stop is a step's: a step starts by clearing it
