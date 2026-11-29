@@ -873,6 +873,11 @@ Stop when a storage location's value changes.
   takes the hook on every instruction. The engine skips the comparison
   unless the previous instruction was a store or a call. This is expected
   to be several times slower than free running and is stated in the UI.
+  Measured in E4 (`docs/debugger_notes/E4.md`), one watchpoint that never
+  fires against free running with the debugger attached: 3.0x to 5.9x for a
+  global, and up to 13.8x for a local of the running frame in a store-heavy
+  loop (each comparison builds the frame view). The call of the hook on
+  every instruction, not the comparison, is 72% to 84% of the added time.
 
 Details fixed by the implementation (`internal/debugger/databp*.go`, whose
 header comment in `databp.go` is the reference):
@@ -2090,8 +2095,13 @@ an `output` and a `coroutine` object that follow each other can be swapped.
 - **Flag present, running freely** (attached or not, breakpoints set but
   not hit): same as flag absent, plus the cost of executing `OpBreak` only
   at breakpoint sites.
+  E4 measured it for an attached debugger: within 0.2% where the collector
+  does not run, and 1.32x for an allocating program with the default
+  collector on one CPU (1.03x on all CPUs), because the debuggee's live
+  heap is larger. E7 measures this case again.
 - **Stepping / watchpoints active**: one hook call per instruction;
-  accepted.
+  accepted. E4 measured about 100 cycles per VM instruction with one
+  watchpoint (the factors are in section 9.5).
 - **Debug info**: emitted unconditionally; compile time and memory growth
   must be measured and reported. Measured in E1
   (`docs/debugger_notes/E1.md`) on a generated 5,000-line program: compile
