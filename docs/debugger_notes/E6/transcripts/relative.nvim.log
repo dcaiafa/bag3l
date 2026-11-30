@@ -1,0 +1,12 @@
+[nvim  0.013s] PASS  the buffer has the filetype bag3l
+token: ********************************[nvim  0.025s] notify: Adapter reported frame in buf 2 line 12:3, but: Invalid cursor line: out of range. Ensure executable is up2date and if using a source mapping ensure it is correct
+[nvim  0.026s] stopped: reason=entry thread=1 frame=main line=12
+[nvim  0.026s] PASS  the entry stop arrives
+[nvim  0.026s] PASS  the path of the frame is relative
+[nvim  0.026s] PASS  EXPECT-BROKEN: nvim-dap does not show the stop in the file
+[nvim  0.026s] PASS  EXPECT-BROKEN: nvim-dap tells the user it could not place the frame
+[nvim  0.026s] PASS  the breakpoint, sent with the absolute path, was bound to the relative file
+[nvim  0.029s] notify: Adapter reported frame in buf 2 line 7:3, but: Invalid cursor line: out of range. Ensure executable is up2date and if using a source mapping ensure it is correct
+[nvim  0.030s] stopped: reason=breakpoint thread=1 frame=add line=7
+[nvim  0.030s] PASS  the breakpoint is hit
+[nvim  0.031s] relative: all checks passed

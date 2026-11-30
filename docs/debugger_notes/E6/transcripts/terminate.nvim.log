@@ -1,0 +1,8 @@
+[nvim  0.004s] PASS  the buffer has the filetype bag3l
+token: ********************************[nvim  0.011s] stopped: reason=entry thread=1 frame=main line=5
+[nvim  0.016s] stopped: reason=exception thread=1 frame=main line=8
+[nvim  0.016s] PASS  the program stopped for an exception
+[nvim  0.016s] notify: Session terminated
+[nvim  0.016s] PASS  terminate: the session ended
+[nvim  0.016s] PASS  the debuggee did not forward a report of the termination the client asked for
+[nvim  0.016s] terminate: all checks passed

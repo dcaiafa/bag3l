@@ -1,0 +1,20 @@
+// prog.b3 is the program of the nvim-dap sessions of evaluation E6 (docs/debugger_notes/E6.md).
+// session.lua finds its lines by their text, so the file can change as long as these lines stay:
+// "var sum = a + b" is where the breakpoint goes, in add; main calls add, then adds the elements
+// of a list to the result and prints it. "start" is for the session to find in the debug console.
+
+func add(a, b) {
+  var sum = a + b
+  return sum
+}
+
+func main() {
+  print("start")
+  var xs = [10, 20, 30]
+  var m = {name: "bag3l", count: 3}
+  var total = add(1, 2)
+  for x in xs {
+    total = total + x
+  }
+  print("total", total)
+}

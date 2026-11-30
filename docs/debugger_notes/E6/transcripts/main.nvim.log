@@ -1,0 +1,53 @@
+[nvim  0.010s] PASS  a buffer of a .b3 file has no filetype to start with
+[nvim  0.010s] --- :DapContinue in that buffer
+[nvim  0.010s] notify: No configuration found for ``. You need to add configs to `dap.configurations.` (See `:h dap-configuration`)
+[nvim  0.311s] PASS  nvim-dap finds no configuration for it
+[nvim  0.316s] PASS  the buffer has the filetype bag3l
+[nvim  0.316s] --- a breakpoint, and :DapContinue, which attaches
+token: ********************************[nvim  0.325s] stopped: reason=entry thread=1 frame=main line=12
+[nvim  0.325s] PASS  attach: the program stopped at entry
+[nvim  0.325s] PASS  attach: all threads stopped, thread 1
+[nvim  0.325s] PASS  entry: the frame is main
+[nvim  0.325s] PASS  entry: nvim-dap showed the stop in the file
+[nvim  0.325s] PASS  the breakpoint was verified, on the line asked for
+[nvim  0.325s] --- continue to the breakpoint
+[nvim  0.328s] stopped: reason=breakpoint thread=1 frame=add line=7
+[nvim  0.328s] PASS  continue: stopped at the breakpoint
+[nvim  0.328s] PASS  the stop names the breakpoint
+[nvim  0.328s] PASS  the stop is in add, on the line of the breakpoint
+[nvim  0.328s] PASS  nvim-dap showed the stop in the file
+[nvim  0.328s] --- the stack, the scopes and the variables
+[nvim  0.328s] PASS  stack: add, main, <program>
+[nvim  0.328s] PASS  scopes: Locals, Captures, Globals, IL Stack, Registers
+[nvim  0.329s] PASS  variables: the parameters a and b
+[nvim  0.329s] PASS  variables: an expensive scope, asked for on demand
+[nvim  0.329s] --- up the stack: the caller, and a list in it
+[nvim  0.330s] PASS  up: nvim-dap showed the call in main
+[nvim  0.330s] PASS  variables: xs is a list with three elements
+[nvim  0.330s] PASS  variables: a page of the list (start 1, count 2)
+[nvim  0.330s] --- evaluate: in the debug console, on hover, as a watch, and changing a variable
+[nvim  0.332s] PASS  repl: a + b is 3
+[nvim  0.332s] PASS  evaluate (hover): a is 1
+[nvim  0.332s] PASS  evaluate (watch): a is 1
+[nvim  0.332s] PASS  evaluate: an expression that does not compile is an error with a position
+[nvim  0.333s] PASS  setVariable: a = 40
+[nvim  0.333s] PASS  evaluate (watch): a + b is now 42
+[nvim  0.333s] --- the three kinds of step
+[nvim  0.334s] stopped: reason=step thread=1 frame=add line=8
+[nvim  0.334s] PASS  step into: stopped for a step, on the next line, in add
+[nvim  0.334s] PASS  nvim-dap showed the step in the file
+[nvim  0.335s] stopped: reason=step thread=1 frame=main line=15
+[nvim  0.335s] PASS  step out: stopped for a step, in main
+[nvim  0.336s] stopped: reason=step thread=1 frame=main line=16
+[nvim  0.336s] PASS  step over: stopped for a step, in main, on a later line
+[nvim  0.336s] PASS  the change of a is in the program: total is 42
+[nvim  0.336s] PASS  the output of the program reached the debug console
+[nvim  0.336s] --- disconnect: the program goes on without us
+[nvim  0.338s] PASS  disconnect: the session is closed
+[nvim  0.338s] --- the debug console
+start
+
+dap> a + b
+3
+dap> 
+[nvim  0.338s] main: all checks passed

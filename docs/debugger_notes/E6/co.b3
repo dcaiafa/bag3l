@@ -1,0 +1,15 @@
+// co.b3 starts a coroutine, which is a thread for a DAP client, and waits for it. session.lua puts a
+// breakpoint on the line with "var doubled", in the coroutine's function.
+import "co"
+import "time"
+
+func worker(n) {
+  var doubled = n * 2
+  print("worker", doubled)
+}
+
+func main() {
+  co.start(func() { worker(21) })
+  sleep(100 * time.MILLISECOND)
+  print("done")
+}

@@ -1,0 +1,16 @@
+[nvim  0.013s] PASS  the buffer has the filetype bag3l
+token: ********************************[nvim  0.024s] stopped: reason=entry thread=1 frame=main line=5
+[nvim  0.024s] PASS  the first client stopped at entry
+[nvim  0.026s] PASS  the first client disconnected
+[nvim  0.026s] --- a second client attaches to the program, which is running now
+token: ********************************[nvim  0.027s] PASS  the second session is attached, and the program was not stopped for it
+[nvim  0.028s] PASS  EXPECT-BROKEN: :DapPause has no thread to offer after attaching to a program that runs
+[nvim  0.028s] notify: No thread to stop. Not pausing...
+[nvim  0.028s] notify: Thread paused 1
+[nvim  0.029s] stopped: reason=pause thread=1 frame=main line=6
+[nvim  0.029s] PASS  pause: the program stopped for a pause
+[nvim  0.029s] PASS  the top of the stack is the native function sleep, with no source
+[nvim  0.029s] PASS  the caller is main
+[nvim  0.029s] notify: Session terminated
+[nvim  0.029s] PASS  terminate: the session ended
+[nvim  0.029s] reattach: all checks passed

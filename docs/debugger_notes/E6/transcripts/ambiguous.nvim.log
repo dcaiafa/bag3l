@@ -1,0 +1,10 @@
+[nvim  0.004s] PASS  the buffer has the filetype bag3l
+token: ********************************[nvim  0.014s] notify: Adapter reported frame in buf 3 line 6:3, but: Invalid cursor line: out of range. Ensure executable is up2date and if using a source mapping ensure it is correct
+[nvim  0.016s] stopped: reason=entry thread=1 frame=main line=6
+[nvim  0.016s] PASS  the entry stop arrives
+[nvim  0.016s] main.b3 state: { column = 3, id = 1, instructionReference = "0x0017000001000001", line = 6, source = { name = "main.b3", path = "<work>/ws/ambiguous/main.b3" }, verified = true }
+[nvim  0.016s] p/main.b3 state: { id = 2, line = 2, message = 'file name "<work>/ws/ambiguous/p/main.b3" is ambiguous: it matches main.b3, p/main.b3', source = { name = "main.b3", path = "<work>/ws/ambiguous/p/main.b3" }, verified = false }
+[nvim  0.016s] PASS  the breakpoint in main.b3 was verified
+[nvim  0.016s] PASS  EXPECT-BROKEN: the breakpoint in p/main.b3 was not verified (N12)
+[nvim  0.016s] PASS  EXPECT-BROKEN: the debuggee says the name is ambiguous
+[nvim  0.018s] ambiguous: all checks passed
