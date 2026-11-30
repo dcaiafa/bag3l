@@ -10,6 +10,7 @@ func dont_close(iter Iter) Iter
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
+func has(c Any?, v Any?) Bool
 func log(args ...Any)
 func print(args ...Any)
 
