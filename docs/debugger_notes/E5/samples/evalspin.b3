@@ -1,0 +1,13 @@
+// A function that never returns, for evaluating in the console: print spin()
+func spin() {
+  var i = 0
+  while true {
+    i = i + 1
+  }
+  return i
+}
+
+func main() {
+  var x = 1
+  print(x)
+}

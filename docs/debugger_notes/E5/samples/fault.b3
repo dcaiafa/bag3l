@@ -1,0 +1,11 @@
+// Runs into a runtime error (divide by zero), which no catch can see.
+func ratio(a, b) {
+  return a / b
+}
+
+func main() {
+  var z = 0
+  print("before")
+  print(ratio(10, z))
+  print("after")
+}

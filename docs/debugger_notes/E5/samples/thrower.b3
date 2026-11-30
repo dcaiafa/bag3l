@@ -1,0 +1,10 @@
+// Throws a value nobody catches.
+func fail(msg) {
+  throw msg
+}
+
+func main() {
+  print("before")
+  fail("boom")
+  print("after")
+}

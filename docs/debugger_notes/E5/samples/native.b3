@@ -1,0 +1,9 @@
+// A stop inside a callback of a native: the frame below it is the native function map.
+func main() {
+  var xs = [1, 2, 3]
+  var ys = xs | map(func(x) {
+    var y = x + 1
+    return y
+  }) | list.into
+  print(ys)
+}

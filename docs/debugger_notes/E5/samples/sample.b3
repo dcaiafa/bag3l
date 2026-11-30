@@ -1,0 +1,47 @@
+import "co"
+import "time"
+
+// A sample program for driving the TUI: functions, a loop, a coroutine,
+// a thrown error and output on stdout.
+
+func square(x) {
+  var r = x * x
+  return r
+}
+
+func total(n) {
+  var sum = 0
+  for i in range(n) {
+    sum = sum + square(i)
+  }
+  return sum
+}
+
+func worker(id) {
+  var msg = "worker"
+  sleep(50 * time.MILLISECOND)
+  print(msg, id)
+}
+
+func risky(x) {
+  if x > 1 {
+    throw "too big"
+  }
+  return x
+}
+
+func main() {
+  var t = total(5)
+  print("total", t)
+  co.start(func() { worker(1) })
+  var r = 0
+  try {
+    r = risky(1)
+    r = risky(2)
+  } catch err {
+    r = -1
+  }
+  print("r", r)
+  sleep(200 * time.MILLISECOND)
+  print("done")
+}

@@ -1,0 +1,24 @@
+┌ 1 Source  sample.b3 ─────────────────────────────────────────────────────────┐
+│ ┌─ Help  keys of the Source pane ──────────────────────────────────────────┐ │
+│ │ Keys of the Source pane                                                  │ │
+│ │   g f                       Open a file from the program (fuzzy picker)  │ │
+│ │   g d                       Go to the definition of the function under   │ │
+│ │                             the cursor                                   │ │
+│ │   p                         Print the identifier / variable under the    │ │
+│ │                             cursor in the console                        │ │
+│ │   w                         Add it to Watch                              │ │
+├ │                                                                          │─┤
+│ │ Navigation, in any pane                                                  │ │
+│ │   j, ↓                      Line down                                    │ │
+│ │   k, ↑                      Line up                                      │ │
+│ │   h, ←                      Scroll left; collapse in trees               │ │
+│ │   l, →                      Scroll right; expand in trees                │ │
+│ │   Ctrl-d                    Half page down                               │ │
+├ │   Ctrl-u                    Half page up                                 │─┤
+│E│   Ctrl-f, PgDn              Page down                                    │ │
+│3│   Ctrl-b, PgUp              Page up                                      │ │
+│ │   g g                       Top (line N with a count)                    │ │
+│ │   G                         Bottom (line N with a count)                 │ │
+├─│   z z                       Center the cursor line                       │─┤
+│ └─ Esc, q, ?, F1 close ─────────────────────────────────────── 1-20 of 57 ─┘ │
+└──────────────────────────────────────────────────────────────────────────────┘

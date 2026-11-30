@@ -1,0 +1,9 @@
+// Reads lines from stdin, echoes them on stdout, and writes a note on stderr.
+func main() {
+  log("stdin.b3: waiting for lines")
+  for line in io.in() | str.lines() {
+    print("got", line)
+    log("stderr note about", line)
+  }
+  print("stdin closed")
+}

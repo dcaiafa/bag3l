@@ -1,0 +1,24 @@
+┌ 1 Source  sample.b3 ─────────────────────────────────────────────────────────┐
+│   33  func main() {                                                          │
+│ ▶ 34    var t = total(5)                                                     │
+│   35    print("total", t)                                                    │
+├ 2 Disassembly  main ─────────────────────────────────────────────────────────┤
+│   0001  LoadLiteral   3, 0     ; total                                       │
+│   0002  NewInt        5                                                      │
+│   0003  Call          1, 1                                                   │
+│ ▶ 0004  StoreLocal    0        ; t                                           │
+│   sample.b3:35  print("total", t)                                            │
+│   0005  LoadLiteral   33, 1    ; print                                       │
+├ 3 Variables ─────────────────────────┬ 4 IL Stack  5 Stack  6 Coro…  7 Brea… ┤
+│ ▾ Locals                             │   3 tmp        30                     │
+│   ▸ $ret  list(1) [30]               │   2 local err  nil                    │
+│   Captures                           │   1 local r    nil                    │
+│   Globals                            │   0 local t    nil                    │
+├ 8 Console  9 Output ─────────────────┴───────────────────────────────────────┤
+│total+1    NewInt 0                                                           │
+│Step, main () at sample.b3:34                                                 │
+│main+4    StoreLocal 0 ; t                                                    │
+│ (b3db)                                                                       │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ STOPPED step │ main │ sample.b3:34 │ il │ launched         Ln 34/47  F1 help │
+└──────────────────────────────────────────────────────────────────────────────┘
