@@ -1,4 +1,4 @@
-package lib
+package global
 
 import (
 	"errors"
@@ -45,9 +45,6 @@ func init() {
 
 }
 
-var errPromptUsage = errors.New(
-	`invalid usage. Expected prompt(string?)`)
-
 type promptOptions struct {
 	Type          string   `nitro:"type"`
 	Message       string   `nitro:"message"`
@@ -62,11 +59,25 @@ type promptOptions struct {
 
 var promptOptionsConv core.Value2Structer
 
-func prompt(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) != 1 {
-		return nil, errPromptUsage
-	}
+// prompt0 asks for a line of input, with message as the question.
+func prompt0(m *vm.VM, message string) (vm.Value, error) {
+	return runPrompt(m, promptOptions{Message: message})
+}
 
+// prompt1 asks what the options describe.
+func prompt1(m *vm.VM, opts *vm.Map) (vm.Value, error) {
+	var opt promptOptions
+	err := promptOptionsConv.Convert(opts, &opt)
+	if err != nil {
+		return nil, err
+	}
+	return runPrompt(m, opt)
+}
+
+// runPrompt asks the question that opt describes and returns the answer: the
+// string typed for an "input", the index of the option chosen for a "select"
+// (nil if none was), and the list of the indexes chosen for a "multi-select".
+func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 	askOptions := []survey.AskOpt{
 		survey.WithIcons(func(icons *survey.IconSet) {
 			icons.Question.Text = ""
@@ -74,16 +85,7 @@ func prompt(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		survey.WithShowCursor(true),
 	}
 
-	var opt promptOptions
 	var p survey.Prompt
-	if arg, ok := args[0].(vm.String); ok {
-		opt.Message = arg.String()
-	} else {
-		err := promptOptionsConv.Convert(args[0], &opt)
-		if err != nil {
-			return nil, err
-		}
-	}
 
 	if opt.Validate != nil {
 		validator, err := wrapSurveyValidator(m, opt.Validate)
@@ -111,7 +113,7 @@ func prompt(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			return nil, err
 		}
 
-		return []vm.Value{vm.NewString(resp)}, nil
+		return vm.NewString(resp), nil
 
 	case "select":
 		if len(opt.Options) == 0 {
@@ -139,11 +141,10 @@ func prompt(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		}
 
 		if selIndex < 0 {
-			return []vm.Value{nil, nil}, nil
+			return nil, nil
 		}
 
-		return []vm.Value{
-			vm.NewInt(int64(selIndex))}, nil
+		return vm.NewInt(int64(selIndex)), nil
 
 	case "multi-select":
 		if len(opt.Options) == 0 {
@@ -175,7 +176,7 @@ func prompt(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			res[i] = vm.NewInt(int64(sel))
 		}
 
-		return []vm.Value{vm.NewListWithSlice(res)}, nil
+		return vm.NewListWithSlice(res), nil
 
 	default:
 		return nil, fmt.Errorf("invalid type %q", opt.Type)
