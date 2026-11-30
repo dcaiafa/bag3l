@@ -12,6 +12,7 @@ func dont_close(iter Iter) Iter
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
+func group(accum List?, v Any? = `nil`) List
 func has(c Any?, v Any?) Bool
 func in(v Any?, rest ...Any) Bool
 func iterate(iter Iter?) Iter
