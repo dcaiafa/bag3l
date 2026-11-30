@@ -682,7 +682,7 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
   iterator, accumulator through `reduce` / `map_reduce` where that form
   exists).
 
-- [ ] **P3-T3 Path-expression users.** `map_reduce`, `unique`, `sort`,
+- [x] **P3-T3 Path-expression users.** `map_reduce`, `unique`, `sort`,
   `shuffle`, on `core.PathExpr`. Move `lib/map_reduce_test.go`. Tests for
   `sort`: no key, a callable, one and two path expressions with the `,d`
   qualifier. `shuffle`: only that the result has the same elements.
@@ -694,6 +694,21 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
 
 Handoff notes (Phase 3):
 
+- **P3-T3.** `map_reduce`, `shuffle`, `sort` and `unique` are in
+  `lib/global`, declared as in section 5; `lib/sort.go` is gone (`sortExpr`
+  and `sorter` are in `lib/global/sort.go`, which imports the standard
+  package as `gosort`). `sort0` is loose and keeps the legacy dispatch, with
+  its `// REVISIT:` (a variadic parameter cannot share its position with the
+  callable overload). Changes: `unique(x, nil)` now equals `unique(x)` (the
+  legacy code failed with the path-expression error), which is what the
+  declaration of section 5 gives; `shuffle` rejects the extra arguments it
+  ignored. Legacy behavior kept, no "Fix:" names it: `sort` silently ignores
+  a second argument that is neither a callable nor a string (`sort(l, 5)`,
+  `sort(l, nil)`), is not stable, and still panics when its callable returns
+  a non-Bool (not tested); `unique` returns its values in random order and
+  leaves its iterator open when it fails early (`unique(it, 5)`); the
+  prefixes "error evaluting pick expression:" and "final reduce failed:" of
+  `map_reduce` never reach the user when the callee throws.
 - **P3-T1.** `first`, `flatten`, `map`, `next` and `reduce` are in
   `lib/global`, declared as in section 5 (`lib/imap.go` became
   `lib/global/map.go`). `global.stubgen` now declares
