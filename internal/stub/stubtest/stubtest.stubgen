@@ -1,0 +1,4 @@
+package "stubtest"
+
+func type(v Any?) Str
+func upper(s Str) Str

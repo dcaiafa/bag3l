@@ -117,6 +117,14 @@ func name(p1 Type, p2 Type) (Ret1, Ret2)
 func name()
 ```
 
+**Names:** a function name is an identifier or any keyword of the language
+(`const`, `func`, `import`, `nil`, `package`, `struct`, `type`), so a builtin can
+be named after one. The grammar rule is `func_name` in `parser2/parser.lox`.
+Only function names may be keywords; parameters, struct fields, types,
+constants and import aliases must be identifiers. The generated Go names stay
+valid identifiers: for `func type(v Any?) Str` the wrapper is `_type` and the
+implementation to write is `type0`.
+
 **Parameter features:**
 
 | Feature              | Syntax                             |

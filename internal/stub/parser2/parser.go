@@ -144,6 +144,10 @@ func (p *parser) on_func_decl(_, n, _ Token, ps []*ast.FuncParam, _ Token, rets 
 	}
 }
 
+func (p *parser) on_func_name(n Token) Token {
+	return n
+}
+
 func (p *parser) on_func_param(n Token, vararg Token, t *ast.TypeRef, def *ast.FuncParam) *ast.FuncParam {
 	fp := def
 	if fp == nil {
