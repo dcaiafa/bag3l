@@ -62,6 +62,20 @@ func _shape(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _three(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) > 0 {
+		return nil, _p1.ErrTooManyArgs
+	}
+	{
+		_rs, err := three0(vm, nret)
+		if err != nil {
+			return nil, err
+		}
+		return _rs, nil
+	}
+}
 func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -115,6 +129,7 @@ func _upper(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 var Exports = _p0.Exports{
 	{N: "repeat", T: _p0.Func, F: _repeat},
 	{N: "shape", T: _p0.Func, F: _shape},
+	{N: "three", T: _p0.Func, F: _three},
 	{N: "type", T: _p0.Func, F: _type},
 	{N: "upper", T: _p0.Func, F: _upper},
 }

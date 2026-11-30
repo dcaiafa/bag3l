@@ -14,8 +14,8 @@ import (
 
 // Nothing ends a declaration in stubtest.stubgen, so the order of the
 // declarations is part of what the package tests: a variadic return ("...Any")
-// is followed by another func (repeat by shape, shape by type) and must still
-// parse.
+// is followed by another func (repeat by shape, shape by three, three by type)
+// and must still parse.
 
 // repeat0 returns v as many times as the caller needs values (nret).
 func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
@@ -33,6 +33,13 @@ func shape0(m *vm.VM, n int64) (int64, error) {
 
 func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error) {
 	return repeat0(m, nret, s)
+}
+
+// three0 returns three values whatever nret is, so the test can tell that the
+// wrapper returns them unchanged. A call from a program that needs more than
+// three would be rejected by the VM.
+func three0(m *vm.VM, nret int) ([]vm.Value, error) {
+	return []vm.Value{vm.NewInt(1), vm.NewInt(2), vm.NewInt(3)}, nil
 }
 
 func type0(m *vm.VM, v vm.Value) (string, error) {

@@ -12,6 +12,12 @@ Add a go:generate directive to your package:
 
 Then run `go generate` to create `mypackage.stubgen.go`.
 
+If the generator fails after the file parsed (a declaration that the check pass
+rejects, or a panic while emitting), it leaves `mypackage.stubgen.go` empty,
+which breaks the build of the package: restore it with
+`git checkout -- mypackage.stubgen.go`, fix the declaration, and run
+`go generate` again. A syntax error leaves the file as it was.
+
 ## Language Reference
 
 ### Package Declaration
@@ -87,9 +93,8 @@ func parse(v Str, layout Str = `"2006-01-02T15:04:05Z07:00"`) Time
 
 #### Names
 
-A function name is an identifier or any keyword of the language (`const`,
-`func`, `import`, `nil`, `package`, `struct`, `type`), so a builtin can be named
-after one:
+A function name is an identifier or any keyword of the stubgen language
+(`const`, `func`, `import`, `nil`, `package`, `struct`, `type`):
 
 ```
 func type(v Any?) Str
@@ -98,6 +103,14 @@ func type(v Any?) Str
 The generated Go names stay valid identifiers: the wrapper is `_type` and the
 implementation is `type0`. Only function names may be keywords; parameters,
 struct fields, types, constants and import aliases must be identifiers.
+
+Stubgen accepts all seven, but a bag3l program can call only `type`, `const`,
+`package` and `struct` through `pkg.name()`. `func`, `nil` and `import` are
+keywords of bag3l too and do not parse there (`pkg.func()` is a syntax error),
+so a program cannot call a function with one of those names.
+
+Do not name a function `p0`, `p1`, ...: its wrapper `_p0` collides with the
+import aliases of the generated file.
 
 #### Parameters
 
@@ -108,6 +121,12 @@ struct fields, types, constants and import aliases must be identifiers.
   receives the Go zero value, e.g. a nil interface or pointer. Not allowed on
   `Str`, `Int`, `Float`, `Bool` or varargs, and at most one overload may accept
   nil at the same argument position)
+
+For `Iter?` and `Reader?` the implementation receives a nil `vm.Iterator` or
+`vm.Reader` when the program passes `nil`. A builtin that treats `nil` as an
+empty iterator or reader, as `vm.MakeIterator(m, nil)` and
+`vm.MakeReader(m, nil)` do, starts with `iter = stub.IterOrEmpty(m, iter)` or
+`r = stub.ReaderOrEmpty(m, r)`.
 
 #### Return Types
 
@@ -144,6 +163,16 @@ and a variadic one:
 func shape(n Int) Int
 func shape(s Str) ...Any
 ```
+
+Two rules for overloads:
+
+- They must differ in their parameters, not only in return shape. Two overloads
+  with the same parameters (or that both accept a call once defaults are
+  applied) are accepted silently, and only the first one declared is ever
+  called.
+- Declare a shorter overload before a longer one that shares its prefix:
+  `range(end)`, then `range(start, end)`, then `range(start, end, step)`. The
+  other order panics the generator ("remaining parameters must have defaults").
 
 ### Built-in Types
 
@@ -234,6 +263,12 @@ stubgen produces:
    - Apply default values for optional parameters
    - Convert between VM types and Go types
    - Call the user-implemented function
+
+   A call with the wrong number or types of arguments gets
+   `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` or an error that wraps
+   `stub.ErrInvalidArg` (`stub.InvalidArg`). All three are non-recoverable
+   (`vm.MakeNonRecoverableError`): a `try` / `catch` in a bag3l program does not
+   catch them. `errors.Is` against the three still works.
 
 2. **Struct types** with `FromMap` methods for struct declarations
 
