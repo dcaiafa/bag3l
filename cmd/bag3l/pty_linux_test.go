@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -51,6 +52,9 @@ type atATerminal struct {
 	out    *output
 	exited chan struct{}
 	mark   int // What was written before it has been looked at.
+
+	drainOnce sync.Once
+	drainDone chan struct{} // See drained.
 }
 
 // startAtATerminal runs bag3l with args at a terminal, which is its controlling terminal.
@@ -70,6 +74,7 @@ func startAtATerminal(t *testing.T, args ...string) *atATerminal {
 	t.Cleanup(func() {
 		_ = p.cmd.Process.Kill()
 		<-p.exited
+		<-p.drained() // It reads the terminal, which the test closes next.
 	})
 
 	go func() {
@@ -91,22 +96,28 @@ func startAtATerminal(t *testing.T, args ...string) *atATerminal {
 // terminal has been read. The exit alone does not say that: the goroutine that reads the terminal can
 // be behind it, and the terminal has no end of file while the test holds its other side.
 func (p *atATerminal) drained() <-chan struct{} {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		<-p.exited
-		for {
-			var pending int32
-			_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, p.master.Fd(), syscall.TIOCINQ, uintptr(unsafe.Pointer(&pending)))
-			if errno != 0 || pending == 0 {
-				break
+	p.drainOnce.Do(func() {
+		p.drainDone = make(chan struct{})
+		go func() {
+			defer close(p.drainDone)
+			<-p.exited
+			conn, err := p.master.SyscallConn()
+			for err == nil {
+				pending, failed := int32(0), false
+				err = conn.Control(func(fd uintptr) {
+					_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCINQ, uintptr(unsafe.Pointer(&pending)))
+					failed = errno != 0
+				})
+				if err != nil || failed || pending == 0 {
+					break
+				}
+				time.Sleep(time.Millisecond)
 			}
-			time.Sleep(time.Millisecond)
-		}
-		// What the reader took with its last read is in the output a moment after.
-		time.Sleep(20 * time.Millisecond)
-	}()
-	return done
+			// What the reader took with its last read is in the output a moment after.
+			time.Sleep(20 * time.Millisecond)
+		}()
+	})
+	return p.drainDone
 }
 
 // type_ types the keys.

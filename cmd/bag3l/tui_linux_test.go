@@ -55,6 +55,7 @@ func startTUI(t *testing.T, env []string, args ...string) (p *atATerminal, befor
 	t.Cleanup(func() {
 		_ = p.cmd.Process.Kill()
 		<-p.exited
+		<-p.drained() // It reads the terminal, which the test closes next.
 	})
 	go func() {
 		buf := make([]byte, 4096)
