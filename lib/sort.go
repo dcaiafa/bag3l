@@ -6,10 +6,11 @@ import (
 	gosort "sort"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 type sortExpr struct {
-	pathExpr *PathExpr
+	pathExpr *core.PathExpr
 	desc     bool
 }
 
@@ -53,7 +54,7 @@ func (s *sorter) Less(i, j int) bool {
 			}
 
 			if i < len(s.exprs)-1 {
-				areEq, err := evalCmpOp(vm.OpEq, a, b)
+				areEq, err := core.EvalCmpOp(vm.OpEq, a, b)
 				if err != nil {
 					s.err = err
 					return false
@@ -67,7 +68,7 @@ func (s *sorter) Less(i, j int) bool {
 			if expr.desc {
 				op = vm.OpGT
 			}
-			res, err := evalCmpOp(op, a, b)
+			res, err := core.EvalCmpOp(op, a, b)
 			if err != nil {
 				s.err = err
 				return false
@@ -112,7 +113,7 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, errNotEnoughArgs
 	}
 
-	arr, err := ListFromIter(m, args[0])
+	arr, err := core.ListFromIter(m, args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			for _, arg := range args[1:] {
 				sortExpr := new(sortExpr)
 				var extra string
-				sortExpr.pathExpr, extra, err = ParsePathExpr(arg)
+				sortExpr.pathExpr, extra, err = core.ParsePathExpr(arg)
 				if err != nil {
 					return nil, err
 				}
@@ -160,26 +161,12 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	return []vm.Value{arr}, nil
 }
 
-func evalCmpOp(op vm.Op, operand1, operand2 vm.Value) (bool, error) {
-	res, err := vm.EvalOp(op, operand1, operand2)
-	if err != nil {
-		return false, err
-	}
-	boolRes, ok := res.(vm.Bool)
-	if !ok {
-		return false, fmt.Errorf(
-			"expected operation to return bool; returned %v instead",
-			vm.TypeName(res))
-	}
-	return boolRes.Bool(), nil
-}
-
 func shuffle(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if len(args) < 1 {
 		return nil, errNotEnoughArgs
 	}
 
-	arr, err := ListFromIter(m, args[0])
+	arr, err := core.ListFromIter(m, args[0])
 	if err != nil {
 		return nil, err
 	}

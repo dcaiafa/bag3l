@@ -4,11 +4,12 @@ import (
 	"fmt"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 type mapReduceSpec struct {
 	Reduce vm.Callable
-	Pick   *PathExpr
+	Pick   *core.PathExpr
 }
 
 func (s *mapReduceSpec) Convert(v vm.Value) error {
@@ -37,7 +38,7 @@ func (s *mapReduceSpec) Convert(v vm.Value) error {
 		}
 
 		var err error
-		s.Pick, _, err = ParsePathExpr(pick)
+		s.Pick, _, err = core.ParsePathExpr(pick)
 		if err != nil {
 			return fmt.Errorf("spec field pick is invalid: %w", err)
 		}
@@ -59,7 +60,7 @@ func mapReduce(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	}
 	defer m.IterClose(iter)
 
-	mapExpr, _, err := ParsePathExpr(args[1])
+	mapExpr, _, err := core.ParsePathExpr(args[1])
 	if err != nil {
 		return nil, fmt.Errorf("invalid argument 2: %w", err)
 	}

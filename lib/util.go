@@ -194,32 +194,6 @@ func getCallableArg(args []vm.Value, ndx int) (vm.Callable, error) {
 	return callable, nil
 }
 
-func ListFromIter(m *vm.VM, v vm.Value) (*vm.List, error) {
-	if arr, ok := v.(*vm.List); ok {
-		return arr, nil
-	}
-
-	e, err := vm.MakeIterator(m, v)
-	if err != nil {
-		return nil, err
-	}
-	defer m.IterClose(e)
-
-	arr := vm.NewList()
-	for {
-		v, err := m.IterNext(e, 1)
-		if err != nil {
-			return nil, err
-		}
-		if v == nil {
-			break
-		}
-		arr.Add(v[0])
-	}
-
-	return arr, nil
-}
-
 func errExpectedArg(ndx int, actual vm.Value, expected ...string) error {
 	return vm.MakeNonRecoverableError(fmt.Errorf(
 		"expected argument #%v to be %v, but it was %v",
