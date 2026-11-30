@@ -546,7 +546,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   Register it in `RegisterAll` in place of `BufPackage`. Move
   `lib/buf_test.go` to `lib/buf/buf_test.go` and add one case per function.
 
-- [ ] **P2-T3 `lib/co` and `lib/math`.** Two new stubgen packages from
+- [x] **P2-T3 `lib/co` and `lib/math`.** Two new stubgen packages from
   `lib/co_start.go`, `lib/co_run_with_timeout.go` and `lib/math.go`,
   registered in place of `CoPackage` and `MathPackage`. Tests: `math.trunc`
   with a Float and an Int; `co.start` running a function; `co.run_with_timeout`
@@ -587,6 +587,21 @@ Handoff notes (Phase 2):
   `Exports` with hand-built arguments. Native frame names in tracebacks
   change with every conversion (`lib.close_iter` becomes
   `intrinsic._close_iter`); no test or golden depends on them.
+- **P2-T3.** `lib/co` (`co.Exports`) and `lib/math` (imported as `libmath`
+  in `lib/lib.go`) are stubgen packages; `CoPackage` and `MathPackage` are
+  gone. Deviation from section 5, as its remark allows: `start(fn Callable)`,
+  because `VM.StartCoroutine` accepts only `*Closure` and `*Fn`. So
+  `co.start(nil)` and `co.start(1)` now fail with `stub.ErrInvalidArg`,
+  uncatchable (the legacy error was a plain one that `try` caught), and no
+  longer take a coroutine id (`docs/vm.md` updated); a native callable
+  (`co.start(print)`) still fails inside `StartCoroutine` with its old text.
+  `run_with_timeout(fn Any?, timeout Duration)` is as in section 5: `m.Call`
+  also runs iterators, which are not `Callable`. The VM runs inside a
+  `synctest` bubble: `lib/co/*_test.go` are the precedent for P2-T5's `sleep`
+  test. `type Duration "github.com/dcaiafa/bag3l/lib/time".Duration`
+  generates and compiles (see `lib/co/co.stubgen`). Legacy quirk, kept:
+  `run_with_timeout` cancels only natives that block on the VM's context
+  (`sleep`, I/O), not CPU-bound code.
 - **P2-T2.** `lib/buf` is a stubgen package (`buf.Exports`), declared as in
   section 5; `BufPackage` is gone. `buf.Buffer` and the unexported
   `newBuffer` live in `lib/buf/buf.go`; nothing else used them. The three
