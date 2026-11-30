@@ -546,6 +546,62 @@ func _probe(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _range(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Int:
+		if len(args) == 1 {
+			{
+				_ta0 := (_a0).Int64()
+				_r0, err := range0(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) == 2 {
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_r0, err := range1(vm, _ta0, _ta1)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			}
+			switch _a2 := args[2].(type) {
+			case _p2.Int:
+				if len(args) > 3 {
+					return nil, _p1.ErrTooManyArgs
+				}
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_ta2 := (_a2).Int64()
+					_r0, err := range2(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -642,6 +698,7 @@ var Exports = _p0.Exports{
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
+	{N: "range", T: _p0.Func, F: _range},
 	{N: "regex", T: _p0.Func, F: _regex},
 	{N: "sha1", T: _p0.Func, F: _sha1},
 	{N: "type", T: _p0.Func, F: _type},

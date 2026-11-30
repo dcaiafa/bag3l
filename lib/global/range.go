@@ -1,4 +1,4 @@
-package lib
+package global
 
 import (
 	"fmt"
@@ -6,43 +6,25 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func range_(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	var err error
-	var start int64 = 0
-	var step int64 = 0
-	var end int64
+func range0(m *vm.VM, end int64) (vm.Iterator, error) {
+	return newRange(0, end, 0)
+}
 
-	if len(args) == 0 {
-		return nil, errNotEnoughArgs
-	} else if len(args) > 3 {
-		return nil, errTooManyArgs
+func range1(m *vm.VM, start int64, end int64) (vm.Iterator, error) {
+	return newRange(start, end, 0)
+}
+
+func range2(m *vm.VM, start int64, end int64, step int64) (vm.Iterator, error) {
+	if step == 0 {
+		return nil, fmt.Errorf("step argument cannot be zero")
 	}
 
-	if len(args) == 1 {
-		end, err = getIntArg(args, 0)
-		if err != nil {
-			return nil, err
-		}
-	} else if len(args) >= 2 {
-		start, err = getIntArg(args, 0)
-		if err != nil {
-			return nil, err
-		}
-		end, err = getIntArg(args, 1)
-		if err != nil {
-			return nil, err
-		}
-		if len(args) == 3 {
-			step, err = getIntArg(args, 2)
-			if err != nil {
-				return nil, err
-			}
-			if step == 0 {
-				return nil, fmt.Errorf("step argument cannot be zero")
-			}
-		}
-	}
+	return newRange(start, end, step)
+}
 
+// newRange returns the iterator of range(start, end, step). A step of 0 stands
+// for the one that is omitted: 1 if start < end, -1 if start > end.
+func newRange(start, end, step int64) (vm.Iterator, error) {
 	if step == 0 {
 		if start < end {
 			step = 1
@@ -67,7 +49,7 @@ func range_(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		step: step,
 	}
 
-	return []vm.Value{vm.NewIterator(i.Next, nil, 1)}, nil
+	return vm.NewIterator(i.Next, nil, 1), nil
 }
 
 type rangeIter struct {
