@@ -675,7 +675,7 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
   requested value; `first` of a multi-value iterator (e.g. after `enumerate`)
   returns all of them.
 
-- [ ] **P3-T2 Statistics.** `avg`, `count`, `max`, `min`, `sum`, `hist`, all
+- [x] **P3-T2 Statistics.** `avg`, `count`, `max`, `min`, `sum`, `hist`, all
   loose. The accumulator types (`avgAccum`, `countAccum`, `histogramAccum`)
   move with them. Move `lib/stat_test.go` and export the sentinel it checks.
   Add one case per call form of the other five functions (direct arguments,
@@ -694,6 +694,43 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
 
 Handoff notes (Phase 3):
 
+- **State at the end of Phase 3.** All four tasks are merged on branch
+  `stubgen`; `make test` is green on both passes,
+  `go generate ./lib/... ./internal/stub/...` leaves no diff, and
+  `lib/testdata/exports.golden` is unchanged since P1-T1. Every builtin is
+  now generated: `GlobalPackage` is an empty `export.Exports{}` that
+  `RegisterAll` still concatenates (P4-T1 deletes both). Directly under
+  `lib/` remain `lib.go`, `exports_test.go`, `close_test.go`, `exec_test.go`,
+  `util.go`, `util_test.go` and the empty `lib_test.go`, `next_test.go` and
+  `user_home_dir.go`; nothing outside the tests uses `util.go` any more. No
+  section 5 declaration needed a fallback and nothing was `STUBGEN-BLOCKED`;
+  section 9 stays empty. Seven functions carry a `// REVISIT:` for section 8:
+  `avg`, `count`, `hist`, `max`, `min`, `sum`, `sort`.
+- **Review.** Phase 3 changed nothing under `internal/stub` and added no
+  component that later tasks build on, so there was no independent review:
+  the tech lead compared every implementation with the legacy code (a diff
+  of each moved body), and checked the tests against D5 by reading those of
+  `first`, `next`, `hist` and `prompt` and by the case names of the others.
+- **P3-T2.** `avg`, `count`, `hist`, `max`, `min` and `sum` are in
+  `lib/global`, one file each, all loose (`(args ...Any) Any`) with the
+  legacy dispatch unchanged; `lib/stat.go` and `lib/hist.go` are gone.
+  `global.ErrAvgUsage` is exported for `avg_test.go`; the other usage
+  sentinels stay unexported and their tests check the text through `try`.
+  Only `hist` used the helpers of `lib/util.go`: its argument errors are now
+  the stub's (a non-iterable `hist(1)` was catchable, and is not any more).
+  Legacy behavior kept, no "Fix:" names it: `sum()` reports the usage text
+  of `min` and `count()` that of `sum`; `hist` cannot be driven by `reduce`,
+  whose last call `hist(accum)` is the iterator form
+  (`reduce([1, 1, 2], hist)` fails, pinned by `TestHist/err_reduce`; only
+  `map_reduce` drives it); a `nil` value in the input of `reduce` or
+  `map_reduce` is read by `avg`, `count` and `hist` as the final call, so
+  the accumulation ends early (`reduce([1, nil, 3], count)` is 1); when the
+  first argument is iterable, `avg`, `count`, `max`, `min` and `sum` take the
+  iterator form and ignore the other arguments (`sum([1, 2, 3], 10)` is 6).
+- **Flaky tests.** One junior saw `TestRestartAfterTheProgramExited`
+  (`internal/debugger/tui`) fail once in the `bag3ldebug` pass; it passes
+  200 times in a row alone. The tech lead's four `make test` runs of this
+  phase were all green.
 - **P3-T3.** `map_reduce`, `shuffle`, `sort` and `unique` are in
   `lib/global`, declared as in section 5; `lib/sort.go` is gone (`sortExpr`
   and `sorter` are in `lib/global/sort.go`, which imports the standard
