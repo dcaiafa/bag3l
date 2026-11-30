@@ -58,7 +58,7 @@ func runAttach(args []string) int {
 	}
 	addr := rest[0]
 
-	userCfg, err := config.LoadDefault()
+	userCfg, err := loadUserConfig()
 	if err != nil {
 		return attachFailed(err)
 	}
@@ -100,7 +100,7 @@ func runAttach(args []string) int {
 	stopComing := entry || status.State == dapwire.StateStopped || status.State == dapwire.StateExited
 	startup := lineFlags.StartupCommands(userCfg)
 	if lineFlags.useTUI() {
-		return attachTUI(ctx, sess, connCfg, stopComing, startup, scripts)
+		return attachTUI(ctx, sess, connCfg, stopComing, startup, scripts, userCfg)
 	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, Reconnect: reconnector(sess, connCfg), JSON: lineFlags.JSON()})
 	if err != nil {
@@ -142,7 +142,7 @@ func runAttach(args []string) int {
 // command of --init that fails is shown in the console, and the user goes on. The connection that is lost
 // does not end it: the status bar says so, and reconnect (the R key) connects again, with what the first
 // connection was made with (cfg).
-func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, stopComing bool, startup []string, scripts []script) int {
+func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, stopComing bool, startup []string, scripts []script, userCfg *config.Config) int {
 	// SIGTERM and SIGHUP end the debugger, with the terminal given back first.
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -152,7 +152,7 @@ func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, sto
 	if err != nil {
 		return attachFailed(err)
 	}
-	tcfg := tuiConfig{Session: sess, Executor: ex, Addr: cfg.Addr, Startup: startup, AwaitStop: stopComing}
+	tcfg := tuiConfig{Session: sess, Executor: ex, Addr: cfg.Addr, Startup: startup, AwaitStop: stopComing, UserConfig: userCfg}
 	if len(scripts) > 0 {
 		tcfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
 	}

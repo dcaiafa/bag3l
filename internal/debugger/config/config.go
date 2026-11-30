@@ -125,7 +125,7 @@ type StartupCommand struct {
 // The names that the file uses and that this package checks: the groups and the panes of the
 // key map of the TUI, its layouts, and the roles of its theme (the fields of tui.Theme, in snake
 // case). They are the TUI's, and this package cannot import it, so the lists are copied here: a
-// change to the TUI's names is a change to these.
+// change to the TUI's names is a change to these, and a test of package tui says that they agree.
 var (
 	groups      = []string{"global", "navigation", "pane"}
 	panes       = []string{"source", "disassembly", "variables", "watch", "ilstack", "stack", "coroutines", "breakpoints", "output", "console"}

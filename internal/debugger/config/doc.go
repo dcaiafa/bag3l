@@ -17,8 +17,9 @@
 //     command of the command language (cmdlang).
 //
 // What is left to whoever applies a section is what only it knows: whether an action exists, what a
-// key sequence is, whether the keys conflict. A value has the Pos of where it was read, and Pos.Errorf
-// makes an *Error at it, so that those messages say the file, the line and the keys too.
+// key sequence is, whether the keys conflict (tui.CheckUserConfig checks them). A value has the Pos of
+// where it was read, and Pos.Errorf makes an *Error at it, so that those messages say the file, the
+// line and the keys too.
 //
 // Every mistake in a file has a message of the form "FILE:LINE: PATH: what is wrong", where PATH is
 // the keys that lead to the value ("keys[2].keys[0]", "colors.match.fg", "startup[0]"), and Parse

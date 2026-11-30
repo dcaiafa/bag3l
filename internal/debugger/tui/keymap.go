@@ -245,18 +245,27 @@ func checkBinding(b Binding) error {
 		return errors.New("no keys")
 	}
 	for _, key := range b.Keys {
-		seq := strings.Fields(key)
-		if len(seq) == 0 {
-			return errors.New("an empty key sequence")
+		err := checkKeySequence(key)
+		if err != nil {
+			return err
 		}
-		for _, name := range seq {
-			err := checkKeyName(name)
-			if err != nil && len(seq) > 1 {
-				return fmt.Errorf("key %q in the sequence %q: %w", name, key, err)
-			}
-			if err != nil {
-				return fmt.Errorf("key %q: %w", name, err)
-			}
+	}
+	return nil
+}
+
+// checkKeySequence returns why key is not a key sequence, as the bindings spell them.
+func checkKeySequence(key string) error {
+	seq := strings.Fields(key)
+	if len(seq) == 0 {
+		return errors.New("an empty key sequence")
+	}
+	for _, name := range seq {
+		err := checkKeyName(name)
+		if err != nil && len(seq) > 1 {
+			return fmt.Errorf("key %q in the sequence %q: %w", name, key, err)
+		}
+		if err != nil {
+			return fmt.Errorf("key %q: %w", name, err)
 		}
 	}
 	return nil

@@ -1573,6 +1573,12 @@ where `KEYS` is the path of keys that leads to the value: `keys[2].keys[0]` is t
 of the third entry of `keys`, `colors.match.fg` the color of the role `match`, `startup[0]` the first
 startup command (lists count from 0). There is no `LINE` where the YAML parser gives none.
 
+What can only be told with the key map of the TUI in hand (an action that does not exist, a key that is not
+one, a key map that has a conflict: see `keys` below) is checked right after, and said in the same form. It is
+checked in line mode as well, which has no keys of its own: the file is one for both front ends, and a mistake in
+it must not wait for the TUI to be run. Each step lists all the mistakes that it finds, and not only the first; the
+second runs once the file is right as far as the first can tell.
+
 The file is a mapping of sections, and every section is optional:
 
 ```yaml
@@ -1618,7 +1624,9 @@ the keys of one action, and replaces the bindings of the default map that have t
 `action` and `arg`: what the file does not say stays as it is, and several entries with the same group,
 action and arg replace those bindings together, so that one action can have other keys in other panes.
 An entry whose group, action and arg are not those of any binding of the default map is a mistake: the
-actions are fixed, and an entry can only change their keys. The key map that results must work: a binding
+actions are fixed, and an entry can only change their keys. So is one of the group `pane` that lists a pane
+where the action is not in force by default (the list of actions below says where it is): the key would do
+nothing, and the help would list it. The key map that results must work: a binding
 that conflicts with another (a key sequence that is the start of a longer one, one that two actions have
 in the same pane, one that starts with a digit from 1 to 9, which is a count) is refused, and the message
 names the key sequences and the entries.
@@ -1626,7 +1634,7 @@ names the key sequences and the entries.
 | Field | Meaning |
 | --- | --- |
 | `group` | Required: `global` (the debugger carries the action out, whichever pane has the focus), `navigation` (offered to the focused pane, whichever it is) or `pane` (offered to the panes that `panes` lists). |
-| `panes` | For `pane` only, and then required: a list of `source`, `disassembly`, `variables`, `watch`, `ilstack`, `stack`, `coroutines`, `breakpoints`, `output`, `console`. |
+| `panes` | For `pane` only, and then required: a list of the panes where the action is in force, which are those that the list of actions below gives for it, or some of them, out of `source`, `disassembly`, `variables`, `watch`, `ilstack`, `stack`, `coroutines`, `breakpoints`, `output`, `console`. |
 | `action` | Required: the name of the action, one of those below. |
 | `arg` | The argument of the action, where it has one: the direction of `focus.dir` and the number of `focus.number`. |
 | `keys` | Required: the key sequences that trigger the action, as a list; `[]` leaves it with none. |
@@ -2146,7 +2154,7 @@ to expand. A click on a pane title or a tab label focuses that pane or
 brings the tab to the front. The wheel scrolls the pane under the pointer
 without moving focus. Mouse events are ignored while an overlay is open.
 
-All bindings are remappable in `debugger.yaml`; the help overlay is
+All bindings are remappable in `debugger.yaml` (14.1); the help overlay is
 generated from the active map.
 
 ### 16.4 Behavior requirements
@@ -2164,8 +2172,9 @@ generated from the active map.
   status bar) and keeps the last known state readable.
 - Colors come from the 16-color palette by default so terminal themes
   apply; `NO_COLOR` is honored. With `NO_COLOR` the colors are dropped and
-  the text attributes (bold, dim, reverse, underline) are kept; no state is
-  conveyed by color alone.
+  the text attributes (bold, dim, italic, reverse, underline) are kept, those
+  that the configuration file sets (14.1) too; no state is conveyed by color
+  alone.
 - All text that comes from the debuggee or its files (output, variable
   names and values, error messages, frame names, source text) is sanitized
   before display: escape sequences and other control characters are
