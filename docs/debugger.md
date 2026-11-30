@@ -1871,6 +1871,11 @@ Rules that resolve overlaps between the tables (found by spike S6,
   is tmux's default prefix), so `PgUp` is the portable page-up. Under tmux
   with the default prefix `Ctrl-b` has to be typed twice (E5 saw both).
 - Alt combinations are not bound by default.
+- The keys that arrive together with the key that opens a one-shot
+  prompt (`/`, `a`, `e`, `i`) belong to the prompt: typing ahead is safe.
+- On a status bar too narrow for both, the active search takes the place
+  of the `R restart` / `R reconnect` hint; a message takes the place of
+  the search.
 
 Pane-specific:
 
