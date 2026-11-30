@@ -1,0 +1,4 @@
+package "math"
+
+func trunc(v Float) Float
+func trunc(v Int) Float

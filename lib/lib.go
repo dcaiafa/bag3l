@@ -7,6 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/export"
 	libbool "github.com/dcaiafa/bag3l/lib/bool"
 	"github.com/dcaiafa/bag3l/lib/buf"
+	"github.com/dcaiafa/bag3l/lib/co"
 	"github.com/dcaiafa/bag3l/lib/crypto"
 	"github.com/dcaiafa/bag3l/lib/encoding/base64"
 	libcsv "github.com/dcaiafa/bag3l/lib/encoding/csv"
@@ -21,6 +22,7 @@ import (
 	"github.com/dcaiafa/bag3l/lib/io"
 	"github.com/dcaiafa/bag3l/lib/list"
 	"github.com/dcaiafa/bag3l/lib/maps"
+	libmath "github.com/dcaiafa/bag3l/lib/math"
 	ospkg "github.com/dcaiafa/bag3l/lib/os"
 	"github.com/dcaiafa/bag3l/lib/path/filepath"
 	libruntime "github.com/dcaiafa/bag3l/lib/runtime"
@@ -67,15 +69,6 @@ var GlobalPackage = export.Exports{
 	{N: "unique", T: export.Func, F: unique},
 }
 
-var CoPackage = export.Exports{
-	{N: "run_with_timeout", T: export.Func, F: runWithTimeout},
-	{N: "start", T: export.Func, F: start},
-}
-
-var MathPackage = export.Exports{
-	{N: "trunc", T: export.Func, F: mathTrunc},
-}
-
 type BuiltinRegistry interface {
 	RegisterBuiltins(pkgName string, exports export.Exports)
 }
@@ -100,7 +93,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("$global", globalPackage)
 	registry.RegisterBuiltins("bool", libbool.Exports)
 	registry.RegisterBuiltins("buf", buf.Exports)
-	registry.RegisterBuiltins("co", CoPackage)
+	registry.RegisterBuiltins("co", co.Exports)
 	registry.RegisterBuiltins("crypto", crypto.Exports)
 	registry.RegisterBuiltins("encoding/base64", base64.Exports)
 	registry.RegisterBuiltins("encoding/csv", libcsv.Exports)
@@ -113,7 +106,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("io", io.Exports)
 	registry.RegisterBuiltins("list", list.Exports)
 	registry.RegisterBuiltins("maps", maps.Exports)
-	registry.RegisterBuiltins("math", MathPackage)
+	registry.RegisterBuiltins("math", libmath.Exports)
 	registry.RegisterBuiltins("os", ospkg.Exports)
 	registry.RegisterBuiltins("path/filepath", filepath.Exports)
 	registry.RegisterBuiltins("runtime", libruntime.Exports)

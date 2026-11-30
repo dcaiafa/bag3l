@@ -137,7 +137,7 @@ func requireThreeCoroutines(t *testing.T, all []vm.DebugCoroutine) {
 	assert.Equal(t, []summary{
 		// Main started the others. It is waiting inside co.start, a native function: it
 		// is ready, not blocked, so it has no BlockedIn.
-		{1, vm.CoroutineReady, "$main", "", []string{"[lib.start]", "main", "$main"}},
+		{1, vm.CoroutineReady, "$main", "", []string{"[co._start]", "main", "$main"}},
 		// slow is blocked in sleep.
 		{2, vm.CoroutineBlocked, "slow", "lib.sleep", []string{"[lib.sleep]", "slow"}},
 		// stopper is the one that hit the stop.
