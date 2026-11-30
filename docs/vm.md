@@ -644,9 +644,14 @@ error comes from:
 > **TODO (audit pending).** The rule also applies to native functions: a
 > builtin that reports a runtime fault must not be catchable. This is a new
 > rule and `lib/` has not been audited against it, so today most such errors
-> are catchable by default. Which native errors count as runtime faults, and
-> how to enforce it (per call site with `MakeNonRecoverableError`, or by
-> flipping the default in `callExtFn`), is still to be decided.
+> are catchable by default. The argument errors of generated stubs are the
+> exception: `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
+> `stub.ErrInvalidArg` (which `stub.InvalidArg` and `stub.InvalidArgErr` wrap)
+> are `NonRecoverableError`s, so a stubgen function called with the wrong
+> number or types of arguments cannot be caught. The rest of the audit is still
+> pending: which other native errors count as runtime faults, and how to
+> enforce it (per call site with `MakeNonRecoverableError`, or by flipping the
+> default in `callExtFn`), is still to be decided.
 
 **`try` assumes an empty operand stack.** Entering the catch block resets
 `sp` to `bp + nLocals + 1`, discarding any temporaries the frame had pushed
