@@ -50,7 +50,6 @@ var GlobalPackage = export.Exports{
 	{N: "range", T: export.Func, F: range_},
 	{N: "read", T: export.Func, F: read},
 	{N: "reduce", T: export.Func, F: reduce},
-	{N: "sha1", T: export.Func, F: sha1},
 	{N: "shuffle", T: export.Func, F: shuffle},
 	{N: "skip", T: export.Func, F: skip},
 	{N: "skip_until", T: export.Func, F: skipUntil},
