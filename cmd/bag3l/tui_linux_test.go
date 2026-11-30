@@ -306,6 +306,53 @@ func TestDebugTUIRestartsTheProgramThatExited(t *testing.T) {
 	requireNoLeftovers(t, dir)
 }
 
+// quartzProgram has a word that starts with q, the key that asks to quit in the Normal state.
+const quartzProgram = "func main() {\n\tvar quartz = 1\n\tprint(quartz)\n}\n"
+
+// The keys that a terminal sends in one write are read together, and the ones typed behind "/" are the
+// search's: with the q of "quartz" handled in the Normal state the debugger would ask to quit, and the
+// search would be for "uartz". The screen is made of changes, so Ctrl-L has it painted whole, and then the
+// status bar is in the output as it reads.
+func TestDebugTUIGivesTheKeysTypedBehindSlashToTheSearch(t *testing.T) {
+	t.Parallel()
+	program := writeFile(t, "prog.b3", quartzProgram, 0o644)
+	p, _, _ := startTUI(t, nil, "debug", program)
+	p.await("STOPPED entry")
+
+	p.type_("/quartz\r")
+	p.type_("\x0c")
+	p.await("/quartz [2/2]")
+	require.NotContains(t, p.out.String(), "Quit the debugger", "the q was typed and did not ask to quit")
+	p.type_("q")
+	p.type_("y")
+	require.Equal(t, 0, p.wait())
+}
+
+// watchProgram has a variable called n, the key that steps over in the Normal state, and a value that
+// nothing else on the screen has.
+const watchProgram = "func main() {\n\tvar n = 4242\n\tprint(n)\n}\n"
+
+// The same for "a" in the Watch pane: the n of "n + 1" is the text of the expression and does not step
+// the program, and the Watch pane shows that n + 1 is 4243.
+func TestDebugTUIGivesTheKeysTypedBehindAToTheWatch(t *testing.T) {
+	t.Parallel()
+	program := writeFile(t, "prog.b3", watchProgram, 0o644)
+	p, _, _ := startTUI(t, nil, "debug", program)
+	p.await("STOPPED entry")
+	p.type_("n") // The declaration of n runs, and the program stops at the next line.
+	p.await("Step,")
+	p.type_("\x17") // Ctrl-w
+	p.type_("3")    // The number of the Watch pane in its title.
+
+	written := len(p.out.String())
+	p.type_("an + 1\r")
+	p.await("4243")
+	require.NotContains(t, p.out.String()[written:], "Step,", "the n was typed and did not step")
+	p.type_("q")
+	p.type_("y")
+	require.Equal(t, 0, p.wait())
+}
+
 // bag3l attach runs the TUI at a terminal too. The connection that is lost is on the status bar, with the key that
 // connects again, and the key connects again, to the debuggee that kept its state: the session works, and
 // quitting leaves the program running to its end, as the debuggee that the debugger left.

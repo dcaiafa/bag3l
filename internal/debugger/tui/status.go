@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,11 +14,12 @@ import (
 
 // This file is the status bar (spec 16.2): at the left the run state and the reason of the stop,
 // the selected coroutine, the location, the mode and the connection; at the right the keys typed
-// so far, or a message, or the hint of the focused pane, and then how to get help ("F1 help"). It
-// reads the session when it is drawn, so it is right whatever notifications were missed. When the
-// row is short the left is cut to make room for the right, which is what the user has just asked
-// for or been told: the text of the debuggee that makes the left long (the message of an error)
-// must not hide it.
+// so far, or a message, or how to start the session again, or the hint of the focused pane, with the
+// search of the pane that is active kept beside a message and beside how to start again (spec 16.3
+// has the status bar show it), and then how to get help ("F1 help"). It reads the session when it
+// is drawn, so it is right whatever notifications were missed. When the row is short the left is cut
+// to make room for the right, which is what the user has just asked for or been told: the text of the
+// debuggee that makes the left long (the message of an error) must not hide it.
 
 // minStatusLeft is how many cells of the left of the status bar (the run state, to begin with)
 // are kept when the right side needs the room.
@@ -42,40 +44,70 @@ func (a *App) statusLine(w int) string {
 	segments = append(segments, a.session.Mode().String(), a.connectionText())
 	left := " " + strings.Join(segments, a.theme.Dim.Apply(" │ "))
 
-	// What is at the right: the keys typed so far, or a message, or the hint of the pane; and at
-	// the far right how to get help. The hint of the help is the first to go when the row is short,
-	// and then the left is cut, down to minStatusLeft cells, for the message; a message that is
-	// longer than what that leaves is cut too.
 	leftW := ansi.StringWidth(left)
-	fits := func(right string) bool { return leftW+ansi.StringWidth(right) < w }
-	text, paint := a.statusRight()
-	hint := a.theme.Dim.Apply(a.helpHint)
-	right := ""
-	switch {
-	case text != "":
-		right = paint.Apply(text) + " "
-		if a.helpHint != "" && fits(paint.Apply(text)+"  "+hint+" ") {
-			right = paint.Apply(text) + "  " + hint + " "
-		}
-		if !fits(right) {
-			room := w - min(leftW, minStatusLeft) - 2 // For the text, after a space and before another.
-			right = ""
-			if room > 0 {
-				right = paint.Apply(ansi.Truncate(text, room, "…")) + " "
-			}
-		}
-	case a.helpHint != "" && fits(hint+" "):
-		right = hint + " "
-	}
+	right := a.fitRight(a.statusRight(), w, leftW)
 	rightW := ansi.StringWidth(right)
 	switch {
 	case rightW == 0:
 		left = ansi.Truncate(left, w, "…")
-	case !fits(right):
+	case leftW+rightW >= w:
 		left = ansi.Truncate(left, max(w-rightW-1, 0), "…")
 	}
 	gap := max(w-ansi.StringWidth(left)-rightW, 0)
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// fitRight returns what is at the right of the status bar, for a row of w cells whose left is leftW cells
+// wide: the text, what is kept beside it and, at the far right, how to get help, as many of them as the row
+// has the room for. The help is the first to go, and then what is kept; but where the text is how to start
+// the session again and what is kept is the active search, the text goes before the search does: a hint
+// gives way to what is being read. The left is cut, down to minStatusLeft cells, for the text and for what
+// is kept, and not for the help. What is alone on the row is cut if it is longer than the room that the
+// left leaves.
+func (a *App) fitRight(side statusSide, w, leftW int) string {
+	text, kept := side.paint.Apply(side.text), a.theme.Dim.Apply(side.kept)
+	least := min(leftW, minStatusLeft)
+	room := w - least - 2 // For a text, after a space and before another.
+	fits := func(right string) bool { return leftW+ansi.StringWidth(right) < w }
+	cuts := func(right string) bool { return least+ansi.StringWidth(right) < w }
+	cut := func(s string) string {
+		if room <= 0 {
+			return ""
+		}
+		return ansi.Truncate(s, room, "…")
+	}
+
+	right := joinRight(text, kept, a.theme.Dim.Apply(a.helpHint))
+	if fits(right) {
+		return right
+	}
+	if side.text == "" {
+		return ""
+	}
+	if side.kept != "" {
+		right = joinRight(text, kept)
+		if cuts(right) {
+			return right
+		}
+		if side.keptFirst {
+			return joinRight(a.theme.Dim.Apply(cut(side.kept)))
+		}
+	}
+	right = joinRight(text)
+	if fits(right) {
+		return right
+	}
+	return joinRight(side.paint.Apply(cut(side.text)))
+}
+
+// joinRight puts the parts of the right of the status bar that are not empty two spaces apart, with a
+// space after the last, which is the cell before the border. It is empty if every part is.
+func joinRight(parts ...string) string {
+	parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "  ") + " "
 }
 
 // confirmLine returns the status bar while a question is asked: the question, cut if it is long,
@@ -201,28 +233,70 @@ func (a *App) connectionText() string {
 	return "connection closed"
 }
 
+// statusSide is what the status bar says at its right, besides how to get help.
+type statusSide struct {
+	// text is what matters most: the keys typed so far, a message, how to start the session again, or the
+	// hint of the pane, and paint is how it is drawn.
+	text  string
+	paint Paint
+
+	// kept is what stays beside the text for as long as the row has the room: the search of the focused
+	// pane that is active, beside a message, and its hint, which is the search or else the position,
+	// beside how to start again.
+	kept string
+
+	// keptFirst says that the row gives up the text before it gives up what is kept: it is the search,
+	// beside how to start again.
+	keptFirst bool
+}
+
 // statusRight returns what is shown at the right of the status bar, in the order of what
 // matters: the keys typed so far, a message, how to start the session again once it has ended (a
-// program that exited, a connection that was lost), the hint of the focused pane.
-func (a *App) statusRight() (string, Paint) {
+// program that exited, a connection that was lost), the hint of the focused pane. A message and how
+// to start again do not take the place of the search that is active, which stays beside them (spec
+// 16.3).
+func (a *App) statusRight() statusSide {
 	pending := a.parser.Pending()
 	switch {
 	case pending != "":
-		return pending, a.theme.Bold
+		return statusSide{text: pending, paint: a.theme.Bold}
 	case a.flash.Text != "" && a.flash.Error:
-		return a.flash.Text, a.theme.Error
+		return statusSide{text: a.flash.Text, paint: a.theme.Error, kept: a.searchHint()}
 	case a.flash.Text != "":
-		return a.flash.Text, a.theme.Bold
+		return statusSide{text: a.flash.Text, paint: a.theme.Bold, kept: a.searchHint()}
 	case a.input != InputNormal:
-		return "", Paint{}
+		return statusSide{}
 	}
+	hint := a.paneHint()
 	command, ok := a.again()
 	if ok && a.againKey != "" {
-		return a.againKey + " " + command, a.theme.Bold
+		return statusSide{text: a.againKey + " " + command, paint: a.theme.Bold, kept: hint, keptFirst: isSearchHint(hint)}
 	}
+	return statusSide{text: hint, paint: a.theme.Dim}
+}
+
+// paneHint returns what the focused pane has to say at the right of the status bar (StatusHinter): the
+// position of its cursor, or its search if there is one.
+func (a *App) paneHint() string {
 	hinter, ok := a.panes[a.focus].(StatusHinter)
-	if ok {
-		return SanitizeText(hinter.StatusHint()), a.theme.Dim
+	if !ok {
+		return ""
 	}
-	return "", Paint{}
+	return SanitizeText(hinter.StatusHint())
+}
+
+// searchHint returns the hint of the focused pane if it is the search that is active, and nothing
+// otherwise.
+func (a *App) searchHint() string {
+	hint := a.paneHint()
+	if !isSearchHint(hint) {
+		return ""
+	}
+	return hint
+}
+
+// isSearchHint reports whether the hint of a pane is its active search ("/pattern [2/10]") and not its
+// position ("Ln 12/5000"): the search starts with a slash, as StatusHinter says.
+func isSearchHint(hint string) bool {
+	return strings.HasPrefix(hint, "/")
 }

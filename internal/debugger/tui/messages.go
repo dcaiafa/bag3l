@@ -106,6 +106,11 @@ type GotoMsg struct {
 // Both return to the Normal input state. Change is called with the text after each key, or paste,
 // that changed it (an incremental search), and not for the text that the prompt starts with. Any
 // of the three may be nil. The function keys do nothing while a prompt is open.
+//
+// Env.Prompt and Env.PromptWith do not deliver this message: the root takes the request when the
+// message that the pane is handling is done, before the next, so that the keys that were typed behind
+// the one that asked, in the same burst, are the prompt's. The message is carried out the same way
+// when it arrives, which is how anything else asks.
 type PromptMsg struct {
 	Label   string
 	Initial string
@@ -132,7 +137,8 @@ type ExecMsg struct {
 }
 
 // FocusMsg asks the root to give the focus to a pane, which brings its tab to the front and
-// leaves the zoom if the pane is not in the zoomed area.
+// leaves the zoom if the pane is not in the zoomed area. Env.Focus does not deliver it, as
+// Env.Prompt does not deliver a PromptMsg: the root takes the request before the next message.
 type FocusMsg struct {
 	Pane PaneID
 }

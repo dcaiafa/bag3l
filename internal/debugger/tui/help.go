@@ -442,8 +442,9 @@ func (h *helpOverlay) edge(w int, left, right, label string, paint Paint, tail s
 // The overlay in the root model.
 
 // helpBox returns the rectangle of the overlay, border included: the screen, less a margin of two
-// columns and a row all around where the terminal has the room for it, so that the screen can be
-// seen behind it.
+// columns and a row all around where the terminal has the room for it. The margin is blank: nothing
+// of the screen below shows through it (a character of the first column of a pane did, between the
+// border of the screen and the box).
 func (a *App) helpBox() Rect {
 	mx, my := 0, 0
 	if a.w >= 60 && a.h >= 16 {
@@ -513,21 +514,21 @@ func (a *App) helpKey(name string) tea.Cmd {
 	return nil
 }
 
-// overlayHelp returns the frame with the overlay on it: the frame is shown dim, as plain text, and
-// the box is in front of it. The frame that it takes has the width and the height of the screen.
-func (a *App) overlayHelp(frame string) string {
+// overlayHelp returns the frame of the screen while the overlay is open: the box, and blank cells around
+// it, in the width and the height of the screen. Nothing of the screen below is in it.
+func (a *App) overlayHelp() string {
 	box := a.helpBox()
 	rows := a.help.Render(box)
-	lines := strings.Split(ansi.Strip(frame), "\n")
-	for y, line := range lines {
+	blank := strings.Repeat(" ", a.w)
+	left, right := strings.Repeat(" ", box.X), strings.Repeat(" ", max(a.w-box.X-box.W, 0))
+	lines := make([]string, a.h)
+	for y := range lines {
 		i := y - box.Y
 		if i < 0 || i >= len(rows) {
-			lines[y] = a.theme.Dim.Apply(line)
+			lines[y] = blank
 			continue
 		}
-		left := ansi.Cut(line, 0, box.X)
-		right := ansi.Cut(line, box.X+box.W, a.w)
-		lines[y] = a.theme.Dim.Apply(left) + rows[i] + a.theme.Dim.Apply(right)
+		lines[y] = left + rows[i] + right
 	}
 	return strings.Join(lines, "\n")
 }
