@@ -776,7 +776,7 @@ Handoff notes (Phase 3):
 
 Sequential: P4-T1, then P4-T2.
 
-- [ ] **P4-T1 Remove the legacy scaffolding.**
+- [x] **P4-T1 Remove the legacy scaffolding.**
   - `lib/lib.go`: delete `GlobalPackage`, `BufPackage`, `CoPackage`,
     `MathPackage`; only `BuiltinRegistry` and `RegisterAll` remain.
   - Move `lib/exec_test.go` to `lib/exec/` and `lib/close_test.go` to
@@ -806,7 +806,23 @@ Sequential: P4-T1, then P4-T2.
   - Final check: section 6.1's three commands, and the export-surface golden
     unchanged since P1-T1.
 
-Handoff notes (Phase 4): _to be filled by the tech lead._
+Handoff notes (Phase 4):
+
+- **P4-T1.** Directly under `lib/` only `lib.go`, `exports_test.go` and
+  `testdata/` remain. `lib/lib.go` holds `BuiltinRegistry` and `RegisterAll`,
+  which builds `$global` from a copy (`slices.Clone`) of `global.Exports`,
+  the `intrinsic.Exports` entries with `"$"` prepended and the `$exec` alias.
+  The exec tests are in `lib/exec/exec_test.go` (they run
+  `go run ../testexec/testexec.go`) and the close test in
+  `lib/global/close_test.go`, both on `btesting`, with the same cases as
+  before. Deleted from `lib/core`, for lack of any user: `ErrNotEnoughArgs`,
+  `ErrTooManyArgs`, `CheckArgCount`, `GetString`, `GetInt`, `GetFloat`,
+  `GetReader` and the unexported `typeValue` (dead before this plan). Left
+  in place: the field `WriterBase.typ`, never read or written, and
+  `fieldMapping.typ`, written but never read. The check of the task's last
+  bullet finds 15 iterator `Next` methods and 3 callable values
+  (`core.WriterBase.Call`, `file.File.Call`, `io`'s
+  `fromCRLFReaderWriter.Call`); generated code spells the parameter `nret`.
 
 ## 8. REVISIT inventory
 
