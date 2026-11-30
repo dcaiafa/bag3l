@@ -52,7 +52,6 @@ var GlobalPackage = export.Exports{
 	{N: "sort", T: export.Func, F: sort},
 	{N: "stream", T: export.Func, F: stream},
 	{N: "sum", T: export.Func, F: sum},
-	{N: "take_until", T: export.Func, F: takeUntil},
 	{N: "take_while", T: export.Func, F: takeWhile},
 	{N: "unique", T: export.Func, F: unique},
 }

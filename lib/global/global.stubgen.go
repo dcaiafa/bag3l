@@ -759,6 +759,38 @@ func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _take_until(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := take_until0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -812,5 +844,6 @@ var Exports = _p0.Exports{
 	{N: "skip_until", T: _p0.Func, F: _skip_until},
 	{N: "skip_while", T: _p0.Func, F: _skip_while},
 	{N: "take", T: _p0.Func, F: _take},
+	{N: "take_until", T: _p0.Func, F: _take_until},
 	{N: "type", T: _p0.Func, F: _type},
 }
