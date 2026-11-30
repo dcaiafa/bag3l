@@ -85,6 +85,20 @@ func now() Time
 func parse(v Str, layout Str = `"2006-01-02T15:04:05Z07:00"`) Time
 ```
 
+#### Names
+
+A function name is an identifier or any keyword of the language (`const`,
+`func`, `import`, `nil`, `package`, `struct`, `type`), so a builtin can be named
+after one:
+
+```
+func type(v Any?) Str
+```
+
+The generated Go names stay valid identifiers: the wrapper is `_type` and the
+implementation is `type0`. Only function names may be keywords; parameters,
+struct fields, types, constants and import aliases must be identifiers.
+
 #### Parameters
 
 - **Required**: `name Type`
