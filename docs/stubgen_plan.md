@@ -554,7 +554,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   that waits (precedent: `tests/*_synctest_test.go`); if the VM cannot run in
   a bubble for this case, test argument validation only and say so.
 
-- [ ] **P2-T4 Global scalars.** `has`, `in`, `len`, `mod`, `narg`, `regex`,
+- [x] **P2-T4 Global scalars.** `has`, `in`, `len`, `mod`, `narg`, `regex`,
   `sha1`, `type`. `tests/std_test.go` already covers `len` and `narg`; leave
   those tests where they are, and add what D5 still asks for in `lib/global`.
 
@@ -602,6 +602,20 @@ Handoff notes (Phase 2):
   generates and compiles (see `lib/co/co.stubgen`). Legacy quirk, kept:
   `run_with_timeout` cancels only natives that block on the VM's context
   (`sleep`, I/O), not CPU-bound code.
+- **P2-T4.** `has`, `in`, `len`, `mod`, `narg`, `regex`, `sha1` and `type`
+  are in `lib/global`, declared as in section 5, each with
+  `lib/global/<fn>.go` and `<fn>_test.go`. The exported `lib.Len` is gone;
+  nothing used it. `narg0` still reads the caller's frame through the
+  generated wrapper. `Reader?` accepts a string (`sha1("abc")`), as
+  `vm.MakeReader` did. Legacy behavior kept, no "Fix:" names it: `regex`
+  reports "invalid usage. Expected regex(string)" for a pattern that does not
+  compile; `mod(1, 0)` fails with a catchable "divide by zero", unlike `/`;
+  `type` names differ in case (`Int`, `Bool`, `Func`, `Regex` but `float`,
+  `str`, `list`, `map`).
+- **Flaky test, again.** `TestConsoleWritesEachStopOnceInARealProgram`
+  failed in 2 of the 6 `make test` runs of this phase's Wave A merges, and
+  passes 200 times in a row when its package runs alone: it fails when the
+  whole suite loads the machine. Re-run `make test`.
 - **P2-T2.** `lib/buf` is a stubgen package (`buf.Exports`), declared as in
   section 5; `BufPackage` is gone. `buf.Buffer` and the unexported
   `newBuffer` live in `lib/buf/buf.go`; nothing else used them. The three
