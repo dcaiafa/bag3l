@@ -564,7 +564,7 @@ func TestInspectFramesBelowAGeneratorBody(t *testing.T) {
 	// The third yield, with i = 2: consume has added 0 and 1 to total.
 	res := inspectAt(t, prog, body, yield, 3, func(m *vm.VM) {
 		co := hookCoroutine(m)
-		assert.Equal(t, []string{"$anon", "[lib.next]", "consume", "main", "$main"}, frameNames(co))
+		assert.Equal(t, []string{"$anon", "[global._next]", "consume", "main", "$main"}, frameNames(co))
 
 		// The body of the generator: a frame of its own, on the generator's stack.
 		top := hookFrame(m, 0)
@@ -709,7 +709,7 @@ func TestInspectFramesBelowNestedGenerators(t *testing.T) {
 	res := inspectAt(t, prog, inner, opIP(t, inner, vm.OpIterYield), 3, func(m *vm.VM) {
 		co := hookCoroutine(m)
 		assert.Equal(t, []string{
-			"$anon", "[lib.next]", "$anon", "[lib.next]", "consume", "main", "$main",
+			"$anon", "[global._next]", "$anon", "[global._next]", "consume", "main", "$main",
 		}, frameNames(co))
 
 		in := hookFrame(m, 0)
@@ -783,7 +783,7 @@ func TestInspectFramesBelowANativeCallback(t *testing.T) {
 		}
 		assert.Equal(t, "$anon", names[0])
 		assert.Contains(t, names[1], "mapIter", "the next function of the iterator map returned")
-		assert.Equal(t, "[lib.next]", names[2])
+		assert.Equal(t, "[global._next]", names[2])
 		assert.Equal(t, []string{"consume", "main", "$main"}, names[3:])
 
 		lam := hookFrame(m, 0)
@@ -841,7 +841,7 @@ func TestInspectGeneratorResumedFromANativeCallback(t *testing.T) {
 		}
 		assert.Equal(t, "$anon", names[0])
 		assert.Contains(t, names[1], "mapIter", "map's next function resumed the generator")
-		assert.Equal(t, []string{"[lib.next]", "consume", "main", "$main"}, names[2:])
+		assert.Equal(t, []string{"[global._next]", "consume", "main", "$main"}, names[2:])
 
 		top := hookFrame(m, 0)
 		assert.Equal(t, "2", show(localValue(top, "i")))
@@ -886,7 +886,7 @@ func TestInspectFunctionCalledByAGeneratorBody(t *testing.T) {
 
 	res := inspectAt(t, prog, helper, opIP(t, helper, vm.OpRet), 1, func(m *vm.VM) {
 		co := hookCoroutine(m)
-		assert.Equal(t, []string{"helper", "$anon", "[lib.next]", "consume", "main", "$main"}, frameNames(co))
+		assert.Equal(t, []string{"helper", "$anon", "[global._next]", "consume", "main", "$main"}, frameNames(co))
 
 		assert.Equal(t, "5", show(paramValue(hookFrame(m, 0), "h")))
 		assert.Equal(t, "15", show(localValue(hookFrame(m, 0), "hv")))
@@ -1800,7 +1800,7 @@ func TestInspectDeepStackInsideAGenerator(t *testing.T) {
 		body := hookFrame(m, 251)
 		assert.NotNil(t, mustInfo(body).Iter)
 		assert.Equal(t, "5", show(localValue(body, "gl")))
-		assert.Equal(t, "[lib.next]", frameName(mustInfo(hookFrame(m, 252))))
+		assert.Equal(t, "[global._next]", frameName(mustInfo(hookFrame(m, 252))))
 		cons := hookFrame(m, 253)
 		assert.Equal(t, "100", show(localValue(cons, "first")))
 		for i := range co.NumFrames() {
@@ -2643,7 +2643,7 @@ func TestInspectGeneratorBodyBeforeItsFirstInstruction(t *testing.T) {
 
 	res := inspectAt(t, prog, body, 0, 1, func(m *vm.VM) {
 		co := hookCoroutine(m)
-		assert.Equal(t, []string{"$anon", "[lib.next]", "consume", "main", "$main"}, frameNames(co))
+		assert.Equal(t, []string{"$anon", "[global._next]", "consume", "main", "$main"}, frameNames(co))
 
 		top := hookFrame(m, 0)
 		info := mustInfo(top)

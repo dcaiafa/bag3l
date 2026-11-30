@@ -1,20 +1,13 @@
-package lib
+package global
 
 import (
-	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-	if err := expectArgCount(args, 1, 1); err != nil {
-		return nil, err
-	}
-
-	iter, ok := args[0].(vm.Iterator)
-	if !ok {
-		return nil, stub.InvalidArg(args, 0)
-	}
-
+// next0 is declared with an Iterator parameter, not Iter: a value that is
+// iterable but not an iterator (a list) is rejected, and not turned into a new
+// iterator, which would give the first value of the list on every call.
+func next0(m *vm.VM, nret int, iter vm.Iterator) ([]vm.Value, error) {
 	// 'next' returns all the values from the iterator plus a boolean reporting
 	// success. Example:
 	//   a, b, ok = next(it)

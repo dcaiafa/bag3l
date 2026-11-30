@@ -1,6 +1,7 @@
 package "global"
 
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
 func args() Any
 func batch(iter Iter, n Int) Iter
@@ -12,14 +13,18 @@ func dont_close(iter Iter) Iter
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
+func first(iter Iter?) ...Any
+func flatten(iter Iter?) Iter
 func group(accum List?, v Any? = `nil`) List
 func has(c Any?, v Any?) Bool
 func in(v Any?, rest ...Any) Bool
 func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
+func map(iter Iter?, fn Callable) Iter
 func mod(a Any?, b Any?) Any
 func narg() Int
+func next(iter Iterator) ...Any
 func print(args ...Any)
 
 struct PrintTableOptions {
@@ -37,6 +42,7 @@ func range(end Int) Iter
 func range(start Int, end Int) Iter
 func range(start Int, end Int, step Int) Iter
 func read(r Reader?, n Int = `-1`) Str
+func reduce(iter Iter?, fn Callable) Any
 func regex(s Str) Regex
 func sha1(r Reader?) Str
 func skip(iter Iter?, n Int) Iter
