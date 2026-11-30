@@ -358,7 +358,7 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
   - Risk: an existing test that catches an argument error. Report it; do not
     weaken D3.
 
-- [ ] **P1-T4 Keywords as function names, and a generator test package.**
+- [x] **P1-T4 Keywords as function names, and a generator test package.**
   - In `internal/stub/parser2/parser.lox`, let the name of a `func_decl` be an
     `ID` or any keyword token (`const`, `func`, `import`, `nil`, `package`,
     `struct`, `type`). Regenerate with `lox .` in that directory and adapt
@@ -417,6 +417,15 @@ Handoff notes (Phase 1):
   trim only the whole output, while the legacy `RunO` of `lib` also trims
   every line: a moved test whose expected output is indented needs
   `lib/global`'s `runSubO` helper or a dedent.
+- **P1-T4.** Grammar rule `func_name` (`ID` or any of the seven keywords) in
+  `parser2/parser.lox`; only function names may be keywords. For
+  `func type(v Any?) Str` the wrapper is `_type` and the implementation is
+  `type0`. `internal/stub/stubtest` is the generator's test package: declare
+  a function in `stubtest.stubgen`, implement it trivially in `stubtest.go`,
+  regenerate with `go generate ./internal/stub/stubtest/`, and call it in
+  `stubtest_test.go` through the helper
+  `call(t, name, nret, args []vm.Value)`. `parser.gen.go` is never merged by
+  hand: take either side and run `lox .` in `internal/stub/parser2`.
 
 ### Phase 2: new packages and the simple global functions
 
