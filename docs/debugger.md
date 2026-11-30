@@ -1083,7 +1083,7 @@ Implementation details (`internal/debugger/values*.go`,
   initializer, `<program>` for the program's entry function, the exported
   name for a native function (`str.fields`, `print`). A native function that no
   package exports, such as the `next` of the iterator that `map` returns, has the
-  name of its Go function, as a stack trace shows it (`lib.(*mapIter).Next-fm`).
+  name of its Go function, as a stack trace shows it (`global.(*mapIter).Next-fm`).
 - A frame at an instruction that the compiler synthesized (where `finish` stops
   after a generator body, a callback of a `for`, or a deferred call) has no
   position of its own: it shows the nearest earlier position of its function,

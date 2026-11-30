@@ -34,7 +34,6 @@ var GlobalPackage = export.Exports{
 	{N: "avg", T: export.Func, F: avg},
 	{N: "count", T: export.Func, F: count},
 	{N: "hist", T: export.Func, F: hist},
-	{N: "map", T: export.Func, F: imap},
 	{N: "map_reduce", T: export.Func, F: mapReduce},
 	{N: "max", T: export.Func, F: max},
 	{N: "min", T: export.Func, F: min},

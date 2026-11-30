@@ -548,6 +548,38 @@ func _log(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{}, nil
 	}
 }
+func _map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := map0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1187,6 +1219,7 @@ var Exports = _p0.Exports{
 	{N: "iterate", T: _p0.Func, F: _iterate},
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
+	{N: "map", T: _p0.Func, F: _map},
 	{N: "mod", T: _p0.Func, F: _mod},
 	{N: "narg", T: _p0.Func, F: _narg},
 	{N: "print", T: _p0.Func, F: _print},

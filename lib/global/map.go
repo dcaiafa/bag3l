@@ -1,19 +1,12 @@
-package lib
+package global
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
 
-func imap(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if err := expectArgCount(args, 2, 2); err != nil {
-		return nil, err
-	}
-	inIter, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
-	fn, err := getCallableArg(args, 1)
-	if err != nil {
-		return nil, err
-	}
+func map0(m *vm.VM, inIter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+	inIter = stub.IterOrEmpty(m, inIter)
 
 	mapIter := &mapIter{
 		inIter: inIter,
@@ -21,7 +14,7 @@ func imap(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	}
 
 	outIter := vm.NewIterator(mapIter.Next, mapIter.Close, 1)
-	return []vm.Value{outIter}, nil
+	return outIter, nil
 }
 
 type mapIter struct {
