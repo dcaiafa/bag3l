@@ -13,9 +13,11 @@ import (
 // to ask, the theme to draw with, what the application was made with (PromptText, Launched), which
 // panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
 // the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus,
-// EditLine), each of which is a command for the pane to return. All of it is for the goroutine of
-// the program, which is the one that runs Update, Handle and View: the commands that Env returns are
-// what runs elsewhere.
+// EditLine), each of which is a command for the pane to return, but for Prompt, PromptWith and Focus,
+// which the root carries out itself, before the next message, and which return no command: they
+// change where the keys go, and the keys that come behind the one that asked must go there. All of it
+// is for the goroutine of the program, which is the one that runs Update, Handle and View: the
+// commands that Env returns are what runs elsewhere.
 type Env struct {
 	session  Session
 	executor Executor
@@ -43,6 +45,10 @@ type Env struct {
 	outstanding atomic.Int64
 	asyncs      atomic.Int64 // Of outstanding, the ones that were made with Async.
 	dropped     atomic.Int64
+
+	// requests are the messages that panes asked the root to carry out at once (ask), in the order that
+	// they asked, until the root does (App.applyRequests). Only the goroutine of the program uses it.
+	requests []tea.Msg
 }
 
 func newEnv(s Session, e Executor, th *Theme, prompt string, launched bool) *Env {
@@ -177,16 +183,26 @@ func message(msg tea.Msg) tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
+// ask records a request that the root carries out when the message that the pane is handling is done,
+// before it handles the next one (App.applyRequests). It is for the requests that change where the keys
+// go (a prompt, the focus): the message of a command is delivered behind the keys that the program read
+// from the terminal already, and the keys that were typed behind the one that asked, in the same burst,
+// would be handled as if it had asked for nothing.
+func (e *Env) ask(msg tea.Msg) { e.requests = append(e.requests, msg) }
+
 // Prompt asks for a one-shot prompt on the console line, with the label and the text to start
 // from: see PromptMsg. submit is called with the text when the user presses Enter. A prompt that
 // wants to know when it is cancelled, or when its text changes, is asked for with PromptWith.
+// The prompt is open when the message that the pane is handling is done, so the keys that come
+// next are its. It returns no command: a pane returns what it returns all the same.
 func (e *Env) Prompt(label, initial string, submit func(text string) tea.Cmd) tea.Cmd {
-	return message(PromptMsg{Label: label, Initial: initial, Submit: submit})
+	return e.PromptWith(PromptMsg{Label: label, Initial: initial, Submit: submit})
 }
 
 // PromptWith is Prompt with every callback of PromptMsg: Submit, Cancel and Change.
 func (e *Env) PromptWith(p PromptMsg) tea.Cmd {
-	return message(p)
+	e.ask(p)
+	return nil
 }
 
 // EditLine replaces the text of the console line with text, and puts the cursor at the byte offset
@@ -229,7 +245,9 @@ func (e *Env) Goto(file string, line, column int, address string) tea.Cmd {
 	return message(GotoMsg{File: file, Line: line, Column: column, Address: address})
 }
 
-// Focus gives the focus to a pane.
+// Focus gives the focus to a pane, when the message that the pane is handling is done: the keys that
+// come next go to it. It returns no command, as Prompt does not.
 func (e *Env) Focus(pane PaneID) tea.Cmd {
-	return message(FocusMsg{Pane: pane})
+	e.ask(FocusMsg{Pane: pane})
+	return nil
 }

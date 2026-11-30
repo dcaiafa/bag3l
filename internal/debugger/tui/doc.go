@@ -100,7 +100,10 @@
 // of the program. Env (env.go) is what it has of the application: the session and the executor, the
 // theme, what the application was made with (PromptText, Launched), which panes are on the screen
 // (Visible), Async and Call for what takes time, and Prompt, PromptWith, Flash, Echo, Exec,
-// ExecConfirmed, Goto, Focus and EditLine for what is the rest of the screen's. A pane may also implement
+// ExecConfirmed, Goto, Focus and EditLine for what is the rest of the screen's. What changes where the
+// keys go (Prompt, PromptWith, Focus) is carried out by the root when the message that the pane was
+// handling is done, before the next, and not with a command, whose message would come behind the keys
+// that the terminal sent in the same burst (App.applyRequests). A pane may also implement
 // StatusHinter, to say something at the right of the status bar while it has the focus, and MouseHandler,
 // to get the clicks on its content and the wheel; the Console pane may implement LineHandler, to supply
 // the history and the completion of the console line. The root tells each pane when it becomes visible or
@@ -135,14 +138,14 @@
 //
 // # Help
 //
-// The keys that open the help overlay (F1 and ?, in the default map) put a box over the screen that
-// lists the key bindings in force for the focused pane: its own, then the navigation keys, then the
-// global ones, each key of a binding with the letter first ("c, F5"), written as KeyLabel does ("Ctrl-w
-// h/j/k/l", "PgDn", "Shift-F11"). It is generated from the KeyMap of the application, so a key that
-// was remapped is the key that it shows. The overlay scrolls with the navigation keys when it is
-// taller than the screen, and Esc, q and the keys that opened it close it; while it is open every
-// other key is its own, and none reaches a pane, the console line or a command. "F1 help" is at the
-// right of the status bar (App.HelpHint).
+// The keys that open the help overlay (F1 and ?, in the default map) put a box on the screen, with a
+// blank margin around it, that lists the key bindings in force for the focused pane: its own, then
+// the navigation keys, then the global ones, each key of a binding with the letter first ("c, F5"),
+// written as KeyLabel does ("Ctrl-w h/j/k/l", "PgDn", "Shift-F11"). It is generated from the KeyMap
+// of the application, so a key that was remapped is the key that it shows. The overlay scrolls with
+// the navigation keys when it is taller than the screen, and Esc, q and the keys that opened it close
+// it; while it is open every other key is its own, and none reaches a pane, the console line or a
+// command. "F1 help" is at the right of the status bar (App.HelpHint).
 //
 // # The mouse
 //

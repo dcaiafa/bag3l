@@ -91,9 +91,12 @@ import (
 // callbacks of PromptMsg: Submit when the user presses Enter, Cancel when the prompt ends in any
 // other way (Esc, Ctrl-C, a click outside the console, or a request that was refused because a prompt
 // is open already), and Change with the text after each edit. Of Submit and Cancel exactly one is
-// called for each prompt. The console line of the Command state is the root's too; the Console pane
-// supplies its history and its completion by implementing LineHandler, and posts the lines of its
-// scrollback with Env.Echo.
+// called for each prompt. The prompt is open when the root is done with the message that the pane
+// was handling when it asked, before the next message, so that the keys that a terminal sent behind
+// the one that asked, in the same burst, are the prompt's. Env.Focus is carried out as soon, for the
+// same reason. Neither returns a command, which a pane returns all the same. The console line of the
+// Command state is the root's too; the Console pane supplies its history and its completion by
+// implementing LineHandler, and posts the lines of its scrollback with Env.Echo.
 type Pane interface {
 	// ID is the PaneID that the pane was made for.
 	ID() PaneID
@@ -133,7 +136,9 @@ type Pane interface {
 
 // StatusHinter is implemented by a pane that has a short state to show at the right of the status
 // bar while it has the focus: the position of the cursor ("Ln 12/5000"), or the active search
-// ("/pattern [2/10]").
+// ("/pattern [2/10]"). The root tells the two apart by the slash that the search starts with, since the
+// search is what the status bar keeps beside a message and beside the hint of the key that starts the
+// session again, and the position is not.
 type StatusHinter interface {
 	StatusHint() string
 }

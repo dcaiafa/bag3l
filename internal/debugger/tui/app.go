@@ -239,8 +239,29 @@ func (a *App) Init() tea.Cmd {
 // Update handles a message: see the files of the package for each part of it.
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.update(msg)
+	cmd = tea.Batch(cmd, a.applyRequests())
 	a.syncFocus()
 	return a, tea.Batch(cmd, a.syncAreas())
+}
+
+// applyRequests carries out what the panes asked of the root with Env.Prompt, Env.PromptWith and
+// Env.Focus while the message was handled, in the order that they asked, as the messages that they
+// stand for are carried out when they arrive; and what that makes them ask, which is only what a
+// callback of a refused prompt may. The request is carried out before the next message is handled,
+// which is the point of it: the keys that a terminal sends in one burst arrive as messages one behind
+// the other, and the message of a command comes behind them all. A prompt that opened with the
+// message of a command would have the keys that were typed behind "/" handled in the Normal state, one
+// of them a command to step, or to quit.
+func (a *App) applyRequests() tea.Cmd {
+	var batch []tea.Cmd
+	for len(a.env.requests) > 0 {
+		pending := a.env.requests
+		a.env.requests = nil
+		for _, msg := range pending {
+			batch = append(batch, a.update(msg))
+		}
+	}
+	return tea.Batch(batch...)
 }
 
 func (a *App) update(msg tea.Msg) tea.Cmd {
@@ -397,10 +418,10 @@ func (a *App) onSubscriptionEnded(msg SubscriptionEndedMsg) tea.Cmd {
 }
 
 // View draws the frame: the panes in their slots with their borders, tabs and titles, the status
-// bar, and the console line, or the message of a terminal that is too small, and the help overlay
-// over them while it is open. The real cursor is on the console line in the Command and the prompt
-// states, and hidden in the Normal one and while the overlay is open. The view asks for the
-// alternate screen, and for the mouse unless Config.NoMouse is set.
+// bar, and the console line, or the message of a terminal that is too small, and, while the help
+// overlay is open, the overlay and nothing else. The real cursor is on the console line in the
+// Command and the prompt states, and hidden in the Normal one and while the overlay is open. The
+// view asks for the alternate screen, and for the mouse unless Config.NoMouse is set.
 func (a *App) View() tea.View {
 	if a.w <= 0 || a.h <= 0 {
 		return tea.NewView("")
@@ -411,7 +432,7 @@ func (a *App) View() tea.View {
 	case scr.Class() == SizeTooSmall:
 		v = tea.NewView(TooSmallFrame(a.w, a.h, a.theme))
 	case a.help != nil:
-		v = tea.NewView(a.overlayHelp(Compose(a.w, a.h, a.regions(scr), a.theme)))
+		v = tea.NewView(a.overlayHelp())
 	default:
 		v = tea.NewView(Compose(a.w, a.h, a.regions(scr), a.theme))
 		v.Cursor = a.cursor(scr)
