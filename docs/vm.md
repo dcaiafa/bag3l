@@ -37,8 +37,8 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
 | `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
-| `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
-| `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
+| `debug_info.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
+| `pkg_debug_info.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
 | `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`, `InstrAt`) |
 | `debug_hold.go` | `DebugHold` and `DebugRelease`: the scheduler's hold, for the debugger engine, which cannot reach the unexported scheduler. See "Hold and exclusive execution" |
 | `code_errlogger.go` | `(*VM).SetErrLogger`: replaces the function that logs the error a coroutine ended with (the standard error, by default). It is how the debugger sends what the program reports through the same writers as the rest of its output |
@@ -1547,7 +1547,7 @@ nodes call at the start of their `Emit` pass:
 Each `Fn` also records what a debugger needs to name its variables. The
 compiler writes it through `Emitter` methods as it emits the function (none of
 them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
-`FnDebugInfo` (types in `debuginfo.go`, whose doc comments define each field):
+`FnDebugInfo` (types in `debug_info.go`, whose doc comments define each field):
 
 - `Kind` — `func`, `closure`, `iterBody`, `deferThunk` or `pkgMain`, set by the
   AST node that creates the function (`ast.Func.Kind`). A function containing
@@ -1582,7 +1582,7 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
 
 Each `CompiledPackage` also records what a debugger needs to resolve names and
 show source. `(*CompiledPackage).DebugInfo()` returns a copy as a `PkgDebugInfo`
-(types in `pkgdebuginfo.go`, whose doc comments define each field):
+(types in `pkg_debug_info.go`, whose doc comments define each field):
 
 - `Globals` — the named globals, sorted by index, with where each is declared.
   `!param` / `!flag` parameters are globals; the blank identifier `_` is not (it

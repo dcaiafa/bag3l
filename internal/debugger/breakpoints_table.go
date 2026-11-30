@@ -63,10 +63,10 @@ type bpSpec struct {
 	scope string
 
 	// ref is what the name of a function breakpoint resolved to. The breakpoints on
-	// native functions are registered by the callee it holds (nativebp.go).
+	// native functions are registered by the callee it holds (native_bp.go).
 	ref FuncRef
 
-	// wp is what a data breakpoint watches and the value it last saw (databp_table.go).
+	// wp is what a data breakpoint watches and the value it last saw (data_bp_table.go).
 	// It is nil for every other kind.
 	wp *watchpoint
 }
@@ -209,11 +209,11 @@ type breakpointTable struct {
 
 	// native holds the native functions that enabled breakpoints are bound to, which
 	// have no instruction to patch, and keeps the VM's native call hook on while there
-	// are any (nativebp.go).
+	// are any (native_bp.go).
 	native *nativeSites
 
 	// watches holds the enabled data breakpoints, which have no instruction to patch
-	// either: the engine keeps the debug trap set while there are any (databp_table.go).
+	// either: the engine keeps the debug trap set while there are any (data_bp_table.go).
 	watches watchSites
 
 	// sealed is set when the program has exited: nothing runs any more, so nothing

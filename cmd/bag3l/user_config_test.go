@@ -16,7 +16,7 @@ import (
 
 // These tests run bag3l --debug and bag3l --debug-attach with a configuration file of their own (spec 14.1),
 // which they put where XDG_CONFIG_HOME says. The ones that need a terminal are in
-// userconfig_linux_test.go.
+// user_config_linux_test.go.
 
 // writeConfig makes a directory for XDG_CONFIG_HOME that has text as the file debugger.yaml of the
 // debugger, and returns it.

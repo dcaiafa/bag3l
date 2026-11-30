@@ -39,7 +39,7 @@ import (
 //     disabled watchpoint still, of this stop.
 //
 // The watchpoints take effect when the call returns, and the program is slowed down while
-// at least one is enabled (the debug trap, in databp.go). A target that was found while
+// at least one is enabled (the debug trap, in data_bp.go). A target that was found while
 // the program was stopped can be used after it has run, if it is not in a frame.
 func (e *Engine) SetDataBreakpoints(targets []WatchTarget) ([]Breakpoint, error) {
 	var result []Breakpoint

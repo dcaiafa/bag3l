@@ -10,8 +10,8 @@ import (
 
 // This file is the error breakpoints of the engine (docs/debugger.md, section 9.4): the
 // three filters that say which errors of the program stop it, and the description of the
-// error that a stop is at. The hook that makes the stop is in errbp_hook.go, and $error,
-// which gives the error to expressions and to the Locals scope, is in errbp_vars.go.
+// error that a stop is at. The hook that makes the stop is in err_bp_hook.go, and $error,
+// which gives the error to expressions and to the Locals scope, is in err_bp_vars.go.
 //
 // # The filters
 //
@@ -65,7 +65,7 @@ import (
 // runs the defers and is caught or not as it would have been with no debugger attached.
 // The engine only watches the error go by.
 //
-// $error is the error, as the program's catch block would get it (errbp_vars.go).
+// $error is the error, as the program's catch block would get it (err_bp_vars.go).
 //
 // # What does not stop
 //
@@ -215,7 +215,7 @@ func (e *Engine) ErrorFilters() []ErrorFilter {
 // stack is the frames of the coroutine that stopped.
 type ErrorInfo struct {
 	// Filter is the filter that stopped the program: see the documentation at the top
-	// of errbp.go for which one it is when several would have.
+	// of err_bp.go for which one it is when several would have.
 	Filter ErrorFilter
 
 	// Message is the message of the error: the text of an error of the VM or of a

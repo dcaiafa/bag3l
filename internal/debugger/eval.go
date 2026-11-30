@@ -296,7 +296,7 @@ func (e *Engine) inEvalStop(ctx context.Context, fn func(ctx context.Context) er
 // sees the variables of that frame at its instruction, its package, the imports of its
 // file, and the pseudo-variables of the stop that the frame has: $ret, in the innermost
 // frame of the coroutine that a step out stopped, and $error, in the frames of the
-// failing call at an error stop (spec 11.1; errbp_vars.go). A frame id of 0 is no
+// failing call at an error stop (spec 11.1; err_bp_vars.go). A frame id of 0 is no
 // frame: the scope is the main package alone, as it is for the frame of a native
 // function, which has no variables.
 //
@@ -505,7 +505,7 @@ func (e *Engine) evalIn(
 		defer cancel()
 	}
 	// Whatever the expression changes is the debugger's doing, not the program's: the
-	// watchpoints take it as the value they last saw when the stop ends (databp_hook.go).
+	// watchpoints take it as the value they last saw when the stop ends (data_bp_hook.go).
 	e.noteDebuggerWrite()
 	rets, evalErr := e.vm.DebugEval(ctx, closure, nil, prog.NRet)
 

@@ -6,7 +6,7 @@
 //
 // This comment documents the engine as a whole: its states, the stop protocol,
 // the rules of every method, the locks. Breakpoints (breakpoints.go), data
-// breakpoints (databp.go), stepping (step.go), the data view (frames.go, scopes.go,
+// breakpoints (data_bp.go), stepping (step.go), the data view (frames.go, scopes.go,
 // variables.go) and evaluation (eval.go) are built on it. The tests drive it through
 // internal/debugger/dbgtest.
 //
@@ -68,7 +68,7 @@
 //     debug trap is clear and OnTrap is not called. While a step is in progress it is
 //     set, and OnTrap looks at every instruction until the step ends (step.go). It is
 //     set too while an enabled watchpoint exists, and OnTrap looks at every instruction
-//     for as long as there is one (databp.go). syncTrapLocked is the one place that
+//     for as long as there is one (data_bp.go). syncTrapLocked is the one place that
 //     decides.
 //   - Stopping: a pause or a safepoint has been asked for and the world has not
 //     stopped yet (the trap is set, the scheduler is held), or it has stopped
@@ -101,7 +101,7 @@
 //
 // A stop begins in one of two ways. A hook starts it: OnTrap at the first
 // statement (entry) or where a step ends, OnBreak at a breakpoint, OnError at an error
-// (errbp.go). Or a request starts an episode: Pause, or AtSafepoint on a running
+// (err_bp.go). Or a request starts an episode: Pause, or AtSafepoint on a running
 // program, takes the hold, sets the debug trap, and waits for the world to stop,
 // which it does in one of two ways:
 //
@@ -388,18 +388,18 @@ type Engine struct {
 	// (eval.go).
 	eval *evalRun
 
-	// errbp is the state of the error breakpoints: the filters that are on (errbp.go).
+	// errbp is the state of the error breakpoints: the filters that are on (err_bp.go).
 	// It is atomic, so the hook reads it without the lock.
 	errbp errorBreakpoints
 
 	// tracker is what the hooks remember from one instruction to the next for the data
-	// breakpoints (databp_hook.go). Like skipOnce, only hooks and functions that run while
+	// breakpoints (data_bp_hook.go). Like skipOnce, only hooks and functions that run while
 	// the world is stopped touch it, and the stop protocol orders them.
 	tracker watchTracker
 
 	// watchEpoch counts the stops that have ended, and is guarded by mu: a target in a
 	// frame is good only for the stop it was found in, and a watchpoint in a frame that is
-	// disabled only for the stop it was disabled in (databp.go). watchDirty says that the
+	// disabled only for the stop it was disabled in (data_bp.go). watchDirty says that the
 	// debugger may have written to the program in the stop that is in progress.
 	watchEpoch uint64
 	watchDirty atomic.Bool

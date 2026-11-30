@@ -11,7 +11,7 @@ import (
 
 // This file is where a watched location is, how its value is read, and when two
 // values are the same (docs/debugger.md, section 9.5). The rest of the watchpoints is
-// described at the top of databp.go.
+// described at the top of data_bp.go.
 
 // watchLocKind says how a location is reached.
 type watchLocKind int

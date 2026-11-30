@@ -102,7 +102,7 @@ type stopRequest struct {
 	err *ErrorInfo
 
 	// data has the changes that the stop is for, which StopInfo.Data carries. OnTrap sets
-	// it for a change of a watched location (databp_hook.go).
+	// it for a change of a watched location (data_bp_hook.go).
 	data []DataChange
 }
 

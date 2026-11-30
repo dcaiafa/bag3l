@@ -78,7 +78,7 @@ func (e *Engine) functionSpec(name string) bpSpec {
 
 	if ref.IsNative() {
 		// A native function has no instruction to patch: the program is stopped at it in
-		// OnNativeCall, by the callee that spec.ref holds (nativebp.go).
+		// OnNativeCall, by the callee that spec.ref holds (native_bp.go).
 		bindToNative(&spec, ref)
 		return spec
 	}

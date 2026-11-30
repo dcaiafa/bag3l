@@ -15,7 +15,7 @@ import (
 )
 
 // This file is what the debugger modes that debug in line mode have in common
-// (docs/debugger.md section 4): --debug-attach (attach.go) and --debug (debugcmd.go).
+// (docs/debugger.md section 4): --debug-attach (attach.go) and --debug (debug_cmd.go).
 
 // linePrompt is the prompt of line mode (spec 17).
 const linePrompt = "(b3db) "

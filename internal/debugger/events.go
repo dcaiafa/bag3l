@@ -33,12 +33,12 @@ const (
 	// source or function breakpoint.
 	StopInstructionBreakpoint
 
-	// StopDataBreakpoint is a hit of a watchpoint (databp.go): after the instruction that
+	// StopDataBreakpoint is a hit of a watchpoint (data_bp.go): after the instruction that
 	// changed a watched location. StopInfo.Data has the old and the new values.
 	StopDataBreakpoint
 
 	// StopException is a stop at an error that one of the error filters is on for
-	// (errbp.go): at the raise site, before the error unwinds anything. StopInfo.Error
+	// (err_bp.go): at the raise site, before the error unwinds anything. StopInfo.Error
 	// describes the error.
 	StopException
 )

@@ -42,7 +42,7 @@ type evalTarget struct {
 // evalTargetInStop finds the frame of an evaluation. It runs in a stop. A frame of
 // native code has arguments and no variable a name can mean, so it is the scope of the
 // program, as is no frame (spec 11.1), with the pseudo-variable of the error that a
-// native function raised, which the frame has (errbp_vars.go).
+// native function raised, which the frame has (err_bp_vars.go).
 func (e *Engine) evalTargetInStop(ref frameRef) (evalTarget, error) {
 	main := e.prog.MainPackage()
 	if ref.none() {

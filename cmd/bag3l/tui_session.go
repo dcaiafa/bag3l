@@ -23,9 +23,9 @@ import (
 )
 
 // This file is what the debugger modes that debug with the TUI (docs/debugger.md sections 4 and
-// 16) have in common: attach (attach.go) and debug (debugcmd.go). The TUI is the front end when both the
+// 16) have in common: attach (attach.go) and debug (debug_cmd.go). The TUI is the front end when both the
 // standard input and the standard output are terminals and none of --no-tui, --exec and --json asks for
-// line mode (tui.Selection); line mode, which linesession.go is the front end of, is the other.
+// line mode (tui.Selection); line mode, which line_session.go is the front end of, is the other.
 
 // useTUI says whether the debugger runs the TUI, from the flags and from what the standard input and the
 // standard output are.

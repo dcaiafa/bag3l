@@ -9,14 +9,14 @@ import (
 // section 9.5): the types a caller sees. A watchpoint stops the program when the value of
 // a location changes. The rest of it is in files of the same prefix:
 //
-//   - databp_target.go: how a location is found, from a variable of the data view
+//   - data_bp_target.go: how a location is found, from a variable of the data view
 //     (WatchTargetOfChild) and from the text of an lvalue (WatchTargetOfExpr);
-//   - databp_ops.go: the operations that set, add and enable watchpoints;
-//   - databp_table.go: the registry of the enabled watchpoints that the breakpoint table
+//   - data_bp_ops.go: the operations that set, add and enable watchpoints;
+//   - data_bp_table.go: the registry of the enabled watchpoints that the breakpoint table
 //     keeps, which is what the hook reads;
-//   - databp_loc.go: where a location is, how its value is read, and when two values are
+//   - data_bp_loc.go: where a location is, how its value is read, and when two values are
 //     the same;
-//   - databp_hook.go: what OnTrap does for them: noticing a change, the stop, and the
+//   - data_bp_hook.go: what OnTrap does for them: noticing a change, the stop, and the
 //     lifetime of a watchpoint.
 //
 // # What is a watchpoint

@@ -146,7 +146,7 @@ every spike and task; the task texts were not).
   fixes, then E4. **Phase 6 is complete.** Merge commits:
   `git log --merges 99d5b9b..646a777`. E4's bar is met
   (`docs/debugger_notes/E4.md`: 3.0x to 5.9x against 20x). Only
-  `internal/debugger/databp*.go` was reviewed line by line by a fresh
+  `internal/debugger/data_bp*.go` was reviewed line by line by a fresh
   agent. T6.1a, T6.1b, T6.3, T6.4 and T6.2b were read by the tech lead
   in part (the hook files, the hunks in files that existed before, the
   end-to-end transcripts; not every handler, not the tests), not by an
@@ -166,7 +166,7 @@ every spike and task; the task texts were not).
   reviewed line by line by a fresh agent
   (`docs/debugger_notes/T7.1-review.md`). T7.1c, T7.1d, T7.1e, every
   pane, T7.7a, T7.7b and T7.8 were read by the tech lead in part (the
-  reports, the golden frames, `cmd/bag3l/tuisession.go`, the hunks of
+  reports, the golden frames, `cmd/bag3l/tui_session.go`, the hunks of
   `env.go` and `app.go`; not the panes line by line, not the tests)
   and exercised by E5 against the built binary, not by an independent
   agent.
@@ -184,7 +184,7 @@ every spike and task; the task texts were not).
   phase was reviewed line by line by an independent agent: the tech
   lead read `config/history.go`, the `cmd/bag3l` wiring and the hunks
   in files that existed before, the golden frames and the reports;
-  not `config`'s decoder, `tui/userconfig_*.go`,
+  not `config`'s decoder, `tui/user_config_*.go`,
   `tui/source_extras_*.go` or the tests.
 - Flakes E7 counted beyond the two known ones:
   `TestRestartAfterTheProgramExited` (about 1 run in 190),
@@ -236,7 +236,7 @@ The reference for every API below is its doc comments, not this plan.
 | VM hooks | `internal/vm/debug.go` | `Debugger` interface (all seven hooks wired), `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, `PatchBreak`, `RestoreInstr`, `Instrs` |
 | VM inspection | `internal/vm/inspect.go`, `debug_values.go` | `DebugCoroutines`, `DebugCurrentCoroutine`, `DebugCoroutine`, `DebugFrame` (slots, variables, captures), globals, `ILIterator.DebugInfo` / `DebugFrame`, closure accessors |
 | VM evaluation | `internal/vm/debug_eval.go`, `eval.go`, `debug_hold.go` | `DebugEval(ctx, callable, args, nret)`, `DebugEvaluating`, `NewClosure`, `AliasGlobals`, `DebugHold` / `DebugRelease` |
-| Debug tables | `internal/vm/location.go`, `debuginfo.go`, `pkgdebuginfo.go`, `program.go` | `Fn.Locations`, `Fn.DebugInfo`, `CompiledPackage.DebugInfo`, `Fns`, `Program.MainFn` |
+| Debug tables | `internal/vm/location.go`, `debug_info.go`, `pkg_debug_info.go`, `program.go` | `Fn.Locations`, `Fn.DebugInfo`, `CompiledPackage.DebugInfo`, `Fns`, `Program.MainFn` |
 | Disassembly | `internal/vm/disasm.go`, `address.go` | `Disassemble`, `DisasmLine`, address encode / decode / format / parse, `Program.AddrOf` / `FnAt` |
 | Scheduler | `internal/fiber/scheduler.go` | `Hold`, `Release`, `RunExclusive`, `Snapshot`, `Fiber.ID` |
 | Eval compile | `internal/compiler/eval.go`, `eval_resolver.go`; `internal/parser` | `CompileEval(EvalScope, text)`, `ParseEvalUnit`, `$name` identifiers (`lexer.go`); `Compiler.SetRetainSources` |
@@ -246,7 +246,7 @@ The reference for every API below is its doc comments, not this plan.
 | Data view | `internal/debugger/frames*.go`, `scopes*.go`, `variables.go`, `values*.go`, `handles.go` | `Frames`, `Scopes`, `Children`, `SetChild`, `Summary`, handle table |
 | Evaluation | `internal/debugger/eval.go`, `eval_bind.go` | `Engine.Evaluate(ctx, frame, text, EvalContext, opts...) (Variable, error)`, `Assign(ctx, frame, lvalue, expr) error`, `SetChildExpr(ctx, handle, name, expr, opts...) (Variable, error)`; `EvalRepl` / `EvalWatch` / `EvalHover` / `EvalClipboard` / `EvalVariables` (`String()` gives the DAP names), `EvalTimeout`; `ErrEvalInProgress`, `ErrEvalTimeout`, `ErrEvalCancelled`, `ErrNotAnExpression`, `ErrInvalidEvalContext`; `KindResult`. The comment at the top of `eval.go` is the reference. |
 | Evaluation over DAP | `internal/debugger/dapserver/eval*.go`, `internal/debugger/eval_complete.go`, `internal/compiler/eval_names.go` | `evaluate`, `setExpression`, `completions` and expression-valued `setVariable`, registered by `RegisterExecution`; failures mapped in `eval_errors.go` (`dapwire.ErrIDEvalCompile` / `Runtime` / `Timeout` / `InProgress`, `MessageEval*`). `Engine.Complete(ctx, frame, text, cursor) (Completions, error)`; `compiler.EvalNames(scope)`. Client: `Conn.Evaluate`, `Conn.SetExpression`, `Conn.Completions`; `ErrCancelled`, `ErrEvalCompile`, `ErrEvalRuntime`, `ErrEvalTimeout`, `ErrEvalInProgress`, `RequestError.Variables`. |
-| Line editor and completion | `internal/debugger/cmds/complete.go`, `internal/debugger/linemode/editor.go`, `complete.go`, `cmd/bag3l/linetty.go` | `cmds.NewCompleter(executor, timeout)` gives a `cmdlang.ArgCompleter` backed by the session (`DefaultCompleteTimeout`); `linemode.Config.TTY` (`linemode.TTY`: `MakeRaw`, `Size`) turns the editor on, `Config.Completer` replaces the default completer; `stdTTY` in `cmd/bag3l` is the real terminal. A pty test is in `cmd/bag3l/pty_linux_test.go`. |
+| Line editor and completion | `internal/debugger/cmds/complete.go`, `internal/debugger/linemode/editor.go`, `complete.go`, `cmd/bag3l/line_tty.go` | `cmds.NewCompleter(executor, timeout)` gives a `cmdlang.ArgCompleter` backed by the session (`DefaultCompleteTimeout`); `linemode.Config.TTY` (`linemode.TTY`: `MakeRaw`, `Size`) turns the editor on, `Config.Completer` replaces the default completer; `stdTTY` in `cmd/bag3l` is the real terminal. A pty test is in `cmd/bag3l/pty_linux_test.go`. |
 | Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
@@ -262,7 +262,7 @@ The reference for every API below is its doc comments, not this plan.
 | Line mode | `internal/debugger/linemode` | `New(Config{Session, Executor, In, Out, InputIsTerminal, OutputIsTerminal, Prompt, Interrupts})`, `AwaitStop`, `Run(ctx) (End, error)`, `RunScript(ctx, name, text)`, `DebuggeeOutput(category, text)`, `Sanitize`, `*ScriptError`. Text rendering in `render.go` behind an unexported renderer interface. `doc.go` lists the choices made where spec 17 is silent. Golden transcript in `testdata/transcript.golden` (`-update`). |
 | `bag3l attach` | `cmd/bag3l/attach.go`, `attach_test.go` | The subcommand, dispatched at the top of `main()`. Exit status 2 for a start-up failure, 1 for an error of the run. |
 | Launch | `internal/debugger/launch` | `Start(ctx, Config{Args, Executable, StdinFile, StopOnEntry, Output})` gives a `*Launcher`: `Session()`, `Exit()`, `Close()`, and `cmds.Launch` (`Restart`, `Signal`, `Stdin`); `Exit{Code, Signal, Killed}`, `*ExitError`. `doc.go` is the reference. |
-| `bag3l debug` | `cmd/bag3l/debugcmd.go`, `linesession.go`, `debugcmd_test.go` | The subcommand. `linesession.go` holds what `attach` and `debug` share: `addLineModeFlags`, `newLineSession`. `debugStatus` is the one place of the exit status (documented on `runDebugCommand`). |
+| `bag3l debug` | `cmd/bag3l/debug_cmd.go`, `line_session.go`, `debug_cmd_test.go` | The subcommand. `line_session.go` holds what `attach` and `debug` share: `addLineModeFlags`, `newLineSession`. `debugStatus` is the one place of the exit status (documented on `runDebugCommand`). |
 | End-to-end harness | `tests/debugger` | `TestTranscripts` runs every case under `testdata/` through the built binary (`bag3l debug --no-tui --init script.cmds PROGRAM`) against `transcript.golden`; `-update` rewrites. `README.md` says how to add a case (header lines `#! program:`, `#! arg:`, `#! status:`). `attach_test.go` has the attach case. |
 | Test compile helpers | `internal/btesting` | `CompileSource`, `CompileFiles` |
 | VM-level debugger tests | `tests/debugger_*_test.go`, `tests/eval_*_test.go` | A recording fake `Debugger` in `debugger_hooks_test.go`; an eval harness that plays the engine in `eval_harness_test.go` |
@@ -295,7 +295,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `bag3l --debug-attach=ADDR` for `bag3l attach ADDR`. The debugger's own flags
   (`--no-tui`, `--exec`/`-x`, `--init`, `--json`, `--no-stop`, `--stdin`,
   `--token`, `--token-file`) are system flags too, errors without their mode
-  (`cmd/bag3l/debuggerflags.go`, spec 4 "Debugger flags"). Changed at the
+  (`cmd/bag3l/debugger_flags.go`, spec 4 "Debugger flags"). Changed at the
   user's request after E7.
 
 ### Notes for the remaining tasks
@@ -683,7 +683,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   watch context, one at a time, only while visible; while the program
   runs the rows stay, dim, under the title "Watch (stale)"; `e` on a
   root removes and adds the watch (it moves to the end). IL Stack
-  (`pane_ilstack.go`, `ilstack_*.go`) reads the "IL Stack" scope:
+  (`pane_il_stack.go`, `il_stack_*.go`) reads the "IL Stack" scope:
   `idx role name value`, top first. Open: the Console also evaluates
   the displays at every stop, so with the Watch pane visible each
   expression runs twice per stop (T7.7 settles it); the tree has no
@@ -714,7 +714,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
 - **From T7.7b, for E5 and T8.** The TUI is the front end of
   `bag3l debug` and `bag3l attach` when stdin and stdout are terminals
   and none of `--no-tui`, `--exec` / `-x`, `--json` is given
-  (`tui.Selection.UseTUI`; `cmd/bag3l/tuisession.go` `runTUI`). New:
+  (`tui.Selection.UseTUI`; `cmd/bag3l/tui_session.go` `runTUI`). New:
   `client.Session.Reconnect`; the command `reconnect` (attach only,
   `CommandSpec.AttachOnly`, `cmds.Config.Reconnect`, also wired in
   line mode); key `R` (`ActRestart`) runs `restart` or `reconnect`
@@ -899,9 +899,9 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   "Error: continue: context canceled" is printed when SIGTERM ends a
   waiting command. A compile error is printed twice by `bag3l` itself.
   E7's grep will find `os.Getenv("XDG_RUNTIME_DIR")` in
-  `launch/privatedir.go`.
+  `launch/private_dir.go`.
 - **From T4.5.** `--exec` / `-x`, `--init` and `--json` are on both
-  subcommands (`cmd/bag3l/linesession.go`). The JSON schema is spec
+  subcommands (`cmd/bag3l/line_session.go`). The JSON schema is spec
   17.1; the renderer is `linemode/render_json.go`. Status 3 for a
   failing script command, 2 for an unreadable `--init`. The debuggee no
   longer reports `debugger.ErrTerminated` (no stack after `quit` /
@@ -962,7 +962,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   generator is not a watch target the spec lists; refuse it.
 - **From T6.4.** Spec 9.2, "Details fixed by the implementation", has the
   decisions. The breakpoint table owns the native-call hook
-  (`nativeSites` in `nativebp.go`, `newBreakpointTable(setNativeHook)`);
+  (`nativeSites` in `native_bp.go`, `newBreakpointTable(setNativeHook)`);
   `Engine.onNativeCall` stops through `stopHere` like `OnBreak`.
   `Engine.NativeCallsForTest()` counts hook calls. A verified breakpoint
   can now have no `Sites`: `dapserver` `breakpointOf` leaves
@@ -1006,7 +1006,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   load, so no golden transcript ends with a fatal error. The comment at
   `scopes_vars.go:18` is stale. `str.repeat("x", -1)` crashes the
   debuggee with a Go panic (pre-existing, not filed).
-- **From T6.2a, for T6.2b.** `databp.go`'s header comment is the
+- **From T6.2a, for T6.2b.** `data_bp.go`'s header comment is the
   reference; spec 9.5, "Details fixed by the implementation", has the
   decisions. `Engine.WatchTargetOfChild(h, name)` and
   `WatchTargetOfExpr(ctx, frame, text)` resolve a `WatchTarget` at a stop
@@ -1025,7 +1025,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `WatchComparisonsForTest()`. The engine has one writer of the trap bit
   (`setTrapLocked`, decided in `syncTrapLocked`).
 - **From the review of data breakpoints (sixth session).** One fresh
-  agent read `databp*.go` and the hunks of T6.2a line by line, and found
+  agent read `data_bp*.go` and the hunks of T6.2a line by line, and found
   no race and no trap-bit bug. Its two confirmed bugs were fixed before
   T6.2b started: a re-enabled frame watchpoint attaching to a later
   invocation's variable, and a stale unverified request pinning its
@@ -1099,7 +1099,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   names with no test that they agree (T8.1b adds it). History:
   `LoadHistory(path)`, `History.Lines` / `Add` / `Err`, 1,000 entries,
   mode 0600; `linemode.Config.History` and `tui.Config.History` take
-  it. `cmd/bag3l/userconfig.go` has the wiring; `userCfg` is in scope
+  it. `cmd/bag3l/user_config.go` has the wiring; `userCfg` is in scope
   in `runAttach` and `runDebugCommand` and is not yet passed into
   `tuiConfig`. Startup commands run before `--init` and not with
   `--exec` / `--json`; in the TUI they travel as one `tui.ScriptMsg`.
@@ -1122,7 +1122,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `docs/debugger_notes/E6/` (`run.sh` fetches nvim-dap into a scratch
   directory). The bar is met: 710 frames of the replayed VS Code
   sequence and 497 frames of ten headless nvim-dap sessions validate
-  against the DAP schema (`cmd/bag3l/dapschema_test.go`,
+  against the DAP schema (`cmd/bag3l/dap_schema_test.go`,
   `TestDebuggeeAgainstTheDAPSchema`; the validator is
   `dapserver/daptest/dapschema`, the schema is vendored in its
   `testdata/`). VS Code itself was not run. Spec 13.6 is rewritten
@@ -1139,7 +1139,7 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   `tui.CheckUserConfig(cfg)` checks what `config` cannot (action
   names, key syntax, the pane of an action, `KeyMap.Validate`) and
   `cmd/bag3l`'s `loadUserConfig` runs both for `attach` and `debug`,
-  line mode included (status 2). Files `tui/userconfig_*.go`;
+  line mode included (status 2). Files `tui/user_config_*.go`;
   `themeRoles` in `theme.go` is the one table of color roles.
   `NO_COLOR` drops the file's colors and keeps its attributes. The
   file's layout is only the start layout. Added after T8.2 merged: the
@@ -2081,8 +2081,8 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   other, following the build order of S6.md section 10.2:
   - **T7.1a — Foundations** (steps 1, 2, 3 and 6): the module change
     (current releases, see the T7.1 note under "Notes for the remaining
-    tasks"), then the parts with no session behind them: `keymap.go`,
-    `keyparser.go` (`Binding`, `KeyMap`, `Validate`, `KeyParser`,
+    tasks"), then the parts with no session behind them: `key_map.go`,
+    `key_parser.go` (`Binding`, `KeyMap`, `Validate`, `KeyParser`,
     `KeyName`, the default map of spec 16.3), `layout.go`, `compose.go`,
     `theme.go` (`Paint`, `NO_COLOR`), `sanitize.go`. Tests: chord and
     count parsing; `Validate` on the default map; the tiling property
@@ -2173,7 +2173,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   `variables_*.go`, and the tree shared by the three panes in
   `tree.go`: lazy children, paging, expansion kept by path across
   stops, changed-value highlighting) and **T7.5b — Watch and IL Stack**
-  (Deps: T7.5a; `pane_watch.go`, `pane_ilstack.go` on that tree).
+  (Deps: T7.5a; `pane_watch.go`, `pane_il_stack.go` on that tree).
 
 ### - [x] T7.6 — Disassembly pane and IL mode
 

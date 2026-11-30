@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tests of the function breakpoints on native functions (nativebp.go) stop
+// The tests of the function breakpoints on native functions (native_bp.go) stop
 // programs at them with the helpers of the breakpoint tests (bp*) and look at the stop
 // with those of the data view. The helpers of this file start with nbp.
 

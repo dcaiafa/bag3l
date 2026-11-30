@@ -29,7 +29,7 @@ import (
 //
 // It starts the program as a debuggee that listens (internal/debugger/launch), and
 // debugs it in line mode the way --debug-attach does, with what sets a session up in
-// linesession.go, which is also where --init, --exec and --json are. What launch mode
+// line_session.go, which is also where --init, --exec and --json are. What launch mode
 // adds is the output of the debuggee, which is on pipes and not in the session, and
 // restart, signal and stdin, which the Launcher does. main calls it when --debug (or -d)
 // is given.

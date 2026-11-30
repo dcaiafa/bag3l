@@ -13,11 +13,11 @@ import (
 )
 
 // This file is what the debugger modes (--debug, --debug-attach) do with the configuration file and the history file of the
-// debugger (docs/debugger.md section 14.1): attach (attach.go) and debug (debugcmd.go) read the
+// debugger (docs/debugger.md section 14.1): attach (attach.go) and debug (debug_cmd.go) read the
 // configuration before they start anything, so that a file that is wrong ends the command (with status 2)
 // before a connection is made, a program is launched or the terminal is touched. What the file says that
 // does not depend on the front end is applied here, the error filters and the startup commands; the
-// history goes to the front ends that have a person typing (linesession.go, tuisession.go).
+// history goes to the front ends that have a person typing (line_session.go, tui_session.go).
 
 // startupScriptName is what the messages call the startup commands: "startup:2" is the second.
 const startupScriptName = "startup"

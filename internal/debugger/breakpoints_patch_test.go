@@ -317,7 +317,7 @@ func bpPropertyRun(t *testing.T, s *dbgtest.Session, seed uint64, steps int) {
 	var verifiedSeen, unverifiedSeen, multiSiteSeen, sharedSeen, disabledSeen, peakPatched int
 
 	// nativeBound says that the breakpoint is a function breakpoint whose name is a
-	// native function: it is verified, and bound to no instruction (nativebp.go).
+	// native function: it is verified, and bound to no instruction (native_bp.go).
 	nativeBound := func(bp debugger.Breakpoint) bool {
 		if bp.Kind != debugger.BreakpointFunction {
 			return false

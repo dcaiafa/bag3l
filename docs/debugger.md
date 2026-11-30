@@ -918,7 +918,7 @@ Rules fixed by the implementation (`internal/debugger/breakpoints*.go`):
   its arguments are shown as `arg0…argN`.
 - Anonymous closures cannot be named; use a source breakpoint.
 
-Details fixed by the implementation (`internal/debugger/nativebp.go`):
+Details fixed by the implementation (`internal/debugger/native_bp.go`):
 
 - A breakpoint on a native function is verified and has no position: no
   file, line, address or `instructionReference`; its function is the
@@ -962,7 +962,7 @@ Three independent filters:
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
 
-Details fixed by the implementation (`internal/debugger/errbp*.go`):
+Details fixed by the implementation (`internal/debugger/err_bp*.go`):
 
 - An error that is not recoverable is for `runtime` alone; a recoverable
   one that will be caught is for `throw` alone; one that will not be
@@ -1011,8 +1011,8 @@ Stop when a storage location's value changes.
   loop (each comparison builds the frame view). The call of the hook on
   every instruction, not the comparison, is 72% to 84% of the added time.
 
-Details fixed by the implementation (`internal/debugger/databp*.go`, whose
-header comment in `databp.go` is the reference):
+Details fixed by the implementation (`internal/debugger/data_bp*.go`, whose
+header comment in `data_bp.go` is the reference):
 
 - A target is resolved at a stop, from a variables handle and a child
   name or from an lvalue (`name`, `c[i]`, `c.m`; a negative index counts

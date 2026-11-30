@@ -17,7 +17,7 @@ import (
 //     address, is bound to the instructions of the program, through the index;
 //   - breakpoints_hit.go: what the engine does when the program reaches one (the hook
 //     itself, OnBreak, is in engine_hooks.go);
-//   - databp.go and the files of its prefix: the data breakpoints, the watchpoints, which
+//   - data_bp.go and the files of its prefix: the data breakpoints, the watchpoints, which
 //     are breakpoints of a kind of their own that watch a location, not an instruction.
 //     They are in this table, with the ids of the others, and the operations below that
 //     delete, enable and list breakpoints work on them.
@@ -34,7 +34,7 @@ import (
 // readable, which for a generator is the call of the outer function and not each
 // resume. A name that resolves to a native function is bound to the function itself,
 // which has no instruction to patch: the breakpoint is verified, has no position, and
-// stops the program when it calls the function (nativebp.go). An instruction breakpoint
+// stops the program when it calls the function (native_bp.go). An instruction breakpoint
 // is bound to an exact address (spec 9.3), and stops before the instruction executes.
 //
 // A breakpoint that cannot be bound is not an error: it is in the table, not
@@ -105,14 +105,14 @@ import (
 // The comment of OnBreak has the details: the rules for the entry stop, for a pause
 // that is on its way, for the evaluation of an expression, and why resuming from a
 // breakpoint does not hit it again. A breakpoint on a native function is hit when the
-// program calls the function, in OnNativeCall, with the same rules (nativebp.go).
+// program calls the function, in OnNativeCall, with the same rules (native_bp.go).
 
 // BreakpointID identifies a breakpoint. It is positive, is never reused during the
 // life of the engine, and zero means no breakpoint.
 type BreakpointID int
 
 // BreakpointKind is the kind of a breakpoint. The error filters are not breakpoints of the
-// table: they are a set of their own (errbp.go).
+// table: they are a set of their own (err_bp.go).
 type BreakpointKind int
 
 const (
@@ -126,7 +126,7 @@ const (
 	BreakpointInstruction
 
 	// BreakpointData is a watchpoint: it stops the program when the value of a location
-	// changes (databp.go). It has no instruction, and its Breakpoint says what it
+	// changes (data_bp.go). It has no instruction, and its Breakpoint says what it
 	// watches in Watch.
 	BreakpointData
 )
@@ -289,7 +289,7 @@ func (e *Engine) SetSourceBreakpoints(file string, reqs []SourceBreakpointReques
 // A name is resolved as Index().LookupFunc does and binds to the entry of the function
 // (Index().EntryIP): for a generator, the outer function. A name that is not found or
 // is ambiguous is returned not verified, with a message. A native function is bound to
-// the function itself, with no position (nativebp.go).
+// the function itself, with no position (native_bp.go).
 func (e *Engine) SetFunctionBreakpoints(names []string) ([]Breakpoint, error) {
 	specs := make([]bpSpec, len(names))
 	for i, name := range names {
@@ -347,8 +347,8 @@ func (e *Engine) DeleteBreakpoints(ids ...BreakpointID) error {
 
 // ClearBreakpoints deletes every breakpoint of every kind and puts back every
 // instruction: afterwards the bytecode of each function is what the compiler emitted.
-// The error filters (errbp.go) are breakpoints of a kind, and are turned off with the
-// rest, and so are the watchpoints (databp.go), which the program then stops paying the
+// The error filters (err_bp.go) are breakpoints of a kind, and are turned off with the
+// rest, and so are the watchpoints (data_bp.go), which the program then stops paying the
 // debug trap for. It is what a debugger that disconnects and leaves the program running
 // calls.
 func (e *Engine) ClearBreakpoints() error {
@@ -364,7 +364,7 @@ func (e *Engine) ClearBreakpoints() error {
 // is disabled does not hold the debug trap. It fails with an error matching
 // ErrNoSuchBreakpoint for an id that is not a breakpoint, and for a watchpoint on a variable
 // in a frame that is enabled after the program has run since it was disabled, which removes
-// it: its frame cannot be told from another then (databp_ops.go).
+// it: its frame cannot be told from another then (data_bp_ops.go).
 func (e *Engine) SetBreakpointEnabled(id BreakpointID, enabled bool) error {
 	var setErr error
 	err := e.AtSafepoint(func() { setErr = e.setEnabledInSafepoint(id, enabled) })

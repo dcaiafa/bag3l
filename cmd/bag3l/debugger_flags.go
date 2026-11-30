@@ -11,7 +11,7 @@ import (
 //	bag3l --debug [flags] -c CODE [program-args...]
 //	bag3l --debug-attach=ADDR [flags]
 //
-// --debug (or -d) launches the program as a debuggee and debugs it (debugcmd.go), and
+// --debug (or -d) launches the program as a debuggee and debugs it (debug_cmd.go), and
 // --debug-attach connects to a debuggee that listens (attach.go). They are system flags,
 // and so are the flags of the debugger, which are errors without one of them.
 

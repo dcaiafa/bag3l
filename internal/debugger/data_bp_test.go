@@ -12,7 +12,7 @@ import (
 // The tests of the data breakpoints run programs that stop at a dbg.pause(), which is
 // where a test finds the location to watch and sets the watchpoint (the vars* helpers of
 // the data view tests), and then let them run to the change. The helpers of this file and
-// of databp_*_test.go start with dbp.
+// of data_bp_*_test.go start with dbp.
 
 // dbpAbsent stands for the value of a location that has none, in the summaries that a
 // test compares.

@@ -13,7 +13,7 @@ import (
 
 // The tests of how long a watchpoint lives, of what it costs, and of how it meets the
 // other users of the debug trap and the debugger's own writes. They use the helpers of
-// databp_test.go.
+// data_bp_test.go.
 
 // dbpGlobalOf returns the target of a global, from the innermost frame of a coroutine of a
 // program that is stopped.

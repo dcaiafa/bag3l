@@ -32,7 +32,7 @@ var _ vm.Debugger = (*Engine)(nil)
 // ran before this boundary changed. A change is a stop of its own, with reason
 // StopDataBreakpoint, unless the entry stop, a step that ends or a pause is at this
 // boundary: the stop that was reached first is the one reported, and the change is neither
-// reported nor counted, as for a breakpoint (spec 9; databp.go). When the trap is set for
+// reported nor counted, as for a breakpoint (spec 9; data_bp.go). When the trap is set for
 // the watchpoints alone and they found nothing, the hook returns without taking the lock.
 func (e *Engine) OnTrap(m *vm.VM) {
 	e.traps.Add(1)
@@ -216,7 +216,7 @@ func describeFn(fn *vm.Fn) string {
 }
 
 // OnError is called the first time an error is raised, at the raise site. It stops the
-// world if one of the error filters is on for the error (errbp.go), and ignores the errors
+// world if one of the error filters is on for the error (err_bp.go), and ignores the errors
 // that the engine's own termination raises, which Engine.terminating says.
 func (e *Engine) OnError(m *vm.VM, err *vm.RuntimeError) {
 	e.stopAtError(m, err)
@@ -224,7 +224,7 @@ func (e *Engine) OnError(m *vm.VM, err *vm.RuntimeError) {
 
 // OnNativeCall is called before a native function runs, when the engine has asked
 // for it (VM.SetNativeCallHook), which it does while a breakpoint on a native
-// function is enabled. It stops the program if one is bound to fn (nativebp.go).
+// function is enabled. It stops the program if one is bound to fn (native_bp.go).
 func (e *Engine) OnNativeCall(m *vm.VM, fn vm.Callable) { e.onNativeCall(m, fn) }
 
 // OnCoroutineStart is called on the fiber of every new coroutine, the main one
@@ -274,7 +274,7 @@ func (e *Engine) OnCoroutineStart(m *vm.VM, id uint32) {
 // OnCoroutineExit is called on the fiber of a coroutine after its function has
 // finished. It counts the coroutine out and sends CoroutineExited, and ends the step
 // of the coroutine, if it had one (spec 8), and the watchpoints of the variables in its
-// frames, which are gone (databp.go), with an event each before CoroutineExited. When the
+// frames, which are gone (data_bp.go), with an event each before CoroutineExited. When the
 // last one goes the program is
 // draining: Run is about to return, and a stop that was being waited for will not
 // happen (see OnExit).

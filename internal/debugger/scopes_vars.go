@@ -81,7 +81,7 @@ type varDesc struct {
 	Get func() (vm.Value, error)
 	Set func(vm.Value) error
 
-	// Watch says where the variable is, for a watchpoint (databp_target.go). It is the
+	// Watch says where the variable is, for a watchpoint (data_bp_target.go). It is the
 	// zero value for a variable that is not a location of the program that can be
 	// watched: the extra arguments, the pseudo-variables, the arguments of a native
 	// function, the slots of the IL stack and the registers.
@@ -134,7 +134,7 @@ type mergedVar struct {
 
 // pseudoVars returns the debugger's own variables that go at the top of the Locals
 // scope of a frame: $ret, the values a step out returned (step_ret.go), and $error,
-// the error a stop at a raise site is about (errbp_vars.go; spec 8 and 9.4). A stop
+// the error a stop at a raise site is about (err_bp_vars.go; spec 8 and 9.4). A stop
 // has one or the other.
 func (e *Engine) pseudoVars(ref frameRef) descList {
 	return slices.Concat(e.stepPseudoVars(ref), e.errorPseudoVars(ref))

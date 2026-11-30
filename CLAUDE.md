@@ -108,8 +108,8 @@ import `tui`):
 - `config`: `debugger.yaml` and the history file; `filematch`, `sanitize`: leaf helpers
 - test support only: `dbgtest`, `dapserver/daptest` (with `dapschema`), `tui/tuitest`
 
-The flags are wired in `cmd/bag3l` (`debug.go`, `debuggerflags.go`, `debugcmd.go`,
-`attach.go`, `tuisession.go`). Golden files (transcripts, frames, help text,
+The flags are wired in `cmd/bag3l` (`debug.go`, `debugger_flags.go`, `debug_cmd.go`,
+`attach.go`, `tui_session.go`). Golden files (transcripts, frames, help text,
 disassembly) are rewritten by running their test with `-update`, e.g. `go test
 ./tests/debugger -update` (also `./internal/debugger/tui`, `linemode` and `cmdlang`, and
 `go test ./tests -run TestDisassembleGolden -update`); read the diff before committing.

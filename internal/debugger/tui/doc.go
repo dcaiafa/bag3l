@@ -116,7 +116,7 @@
 // type is the reference for what it shows, which actions and messages it takes, and what it does where
 // spec 16 is silent: SourcePane (pane_source.go, source_*.go), DisassemblyPane (pane_disasm.go,
 // disasm_*.go), VariablesPane, WatchPane and ILStackPane (pane_variables.go, pane_watch.go,
-// pane_ilstack.go, and variables_*.go, watch_*.go and ilstack_*.go), which are each a Tree (tree.go,
+// pane_il_stack.go, and variables_*.go, watch_*.go and il_stack_*.go), which are each a Tree (tree.go,
 // tree_*.go), StackPane, CoroutinesPane and BreakpointsPane (pane_stack.go, pane_coroutines.go and
 // pane_breakpoints.go, which share stack_list.go), OutputPane (pane_output.go, output_log.go) and
 // ConsolePane (pane_console.go, console_*.go). Each has a constructor, NewSourcePane(env *Env) and so on,
@@ -195,7 +195,7 @@
 // cancelled); the owner of a program that ended in another way calls Close when Run returns.
 // tuitest.Program runs one in memory for the tests.
 //
-// bag3l --debug and bag3l --debug-attach (cmd/bag3l, tuisession.go) run it when Selection.UseTUI says so: both
+// bag3l --debug and bag3l --debug-attach (cmd/bag3l, tui_session.go) run it when Selection.UseTUI says so: both
 // standard streams are terminals, and none of --no-tui, --exec and --json is given. The application is made
 // before the session is started, so that it misses nothing. The program is given the context of the command
 // (tea.WithContext), and the signals are the command's, not Bubble Tea's (tea.WithoutSignalHandler):

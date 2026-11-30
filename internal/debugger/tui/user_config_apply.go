@@ -11,8 +11,8 @@ import (
 
 // This file is where the TUI takes what the configuration file says (spec 14.1): the entry point that NewApp
 // uses and that a command checks the file with before it touches the terminal (CheckUserConfig), what is
-// wrong with the file, and the layout. The keys are in userconfig_keys.go and the colors in
-// userconfig_theme.go.
+// wrong with the file, and the layout. The keys are in user_config_keys.go and the colors in
+// user_config_theme.go.
 //
 // Package config has checked what it can without the TUI: the shape of the file, the groups, the panes, the
 // layouts and the roles that it names, and the colors. What only the TUI knows is checked here, in the same

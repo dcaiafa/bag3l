@@ -5,7 +5,7 @@ import (
 )
 
 // This file is what the engine does when the VM tells it that the program has raised an
-// error: it decides, from the filters (errbp.go), whether the program stops there, and
+// error: it decides, from the filters (err_bp.go), whether the program stops there, and
 // stops it. The hook itself, OnError, is in engine_hooks.go.
 
 // stopAtError is OnError. It runs on the fiber of the coroutine that raised rerr, at the
