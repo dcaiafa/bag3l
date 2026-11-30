@@ -61,6 +61,53 @@ boom
 true
 `)
 
+	// The iterator is closed with $close_iter($iter, true) when the loop ends
+	// or breaks: an error from closing it leaves the loop.
+	RunSubO(t, "iter_close_error_after_break", `
+		func gen() {
+			defer func() {
+				throw "close failed"
+			}()
+			yield 1
+			yield 2
+		}
+		try {
+			for x in gen() {
+				print(x)
+				break
+			}
+		} catch e {
+			print(e.error)
+		}
+`, `
+1
+close failed
+`)
+
+	// When an error leaves the loop the iterator is closed with
+	// $close_iter($iter, false): the error from closing it is dropped, and the
+	// error that left the loop is the one that is caught.
+	RunSubO(t, "iter_close_error_dropped_after_error", `
+		func gen() {
+			defer func() {
+				throw "close failed"
+			}()
+			yield 1
+			yield 2
+		}
+		try {
+			for x in gen() {
+				print(x)
+				throw "boom"
+			}
+		} catch e {
+			print(e.error)
+		}
+`, `
+1
+boom
+`)
+
 	RunSubO(t, "break", `
 		for x in range(1,10) {
 			if x == 5 {

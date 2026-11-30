@@ -306,3 +306,23 @@ exit status 3
 	}
 `, `failed as expected`)
 }
+
+// The ~ of an exec literal fails when the home directory is unknown, with the
+// error of os.UserHomeDir, and a program can catch it. It is a test of its own
+// and not a case of TestExec: go run needs $HOME.
+func TestExecHomeUnknown(t *testing.T) {
+	// os.UserHomeDir reads $HOME ($USERPROFILE on Windows, $home on Plan 9).
+	for _, name := range []string{"HOME", "USERPROFILE", "home"} {
+		t.Setenv(name, "")
+	}
+	_, homeErr := os.UserHomeDir()
+	if homeErr == nil {
+		t.Skip("os.UserHomeDir does not fail on this platform")
+	}
+
+	RunSubO(t, `expr_home_unknown`, "try {\n"+
+		"e`echo ~` | read()\n"+
+		"} catch e {\n"+
+		"print(e.error)\n"+
+		"}", homeErr.Error())
+}
