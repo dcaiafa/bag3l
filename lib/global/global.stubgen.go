@@ -992,6 +992,19 @@ func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _sum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := sum0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1189,6 +1202,7 @@ var Exports = _p0.Exports{
 	{N: "skip_while", T: _p0.Func, F: _skip_while},
 	{N: "sleep", T: _p0.Func, F: _sleep},
 	{N: "stream", T: _p0.Func, F: _stream},
+	{N: "sum", T: _p0.Func, F: _sum},
 	{N: "take", T: _p0.Func, F: _take},
 	{N: "take_until", T: _p0.Func, F: _take_until},
 	{N: "take_while", T: _p0.Func, F: _take_while},

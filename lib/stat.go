@@ -6,63 +6,8 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-var errMinUsage = errors.New(
-	"invalid usage. Expected: min(int|float...) or min(iter)")
-
 var errSumUsage = errors.New(
 	"invalid usage. Expected: sum(int|float...) or sum(iter)")
-
-func sum(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	var err error
-
-	if len(args) == 0 {
-		return nil, errMinUsage
-	}
-
-	if args[0] != nil {
-		iter, err := vm.MakeIterator(m, args[0])
-		if err == nil {
-			var sumV vm.Value
-			for {
-				v, err := m.IterNext(iter, 1)
-				if err != nil {
-					return nil, err
-				}
-				if v == nil {
-					break
-				}
-				if v[0] == nil {
-					continue
-				}
-				if sumV == nil {
-					sumV = v[0]
-					continue
-				}
-				sumV, err = vm.EvalOp(vm.OpAdd, sumV, v[0])
-				if err != nil {
-					return nil, err
-				}
-			}
-			return []vm.Value{sumV}, nil
-		}
-	}
-
-	var sumV vm.Value
-	for _, arg := range args {
-		if arg == nil {
-			continue
-		}
-		if sumV == nil {
-			sumV = arg
-			continue
-		}
-		sumV, err = vm.EvalOp(vm.OpAdd, sumV, arg)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return []vm.Value{sumV}, nil
-}
 
 type countAccum struct {
 	count int
