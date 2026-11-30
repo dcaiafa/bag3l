@@ -965,6 +965,31 @@ func _sleep(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _sort(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := sort0(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1238,6 +1263,7 @@ var Exports = _p0.Exports{
 	{N: "skip_until", T: _p0.Func, F: _skip_until},
 	{N: "skip_while", T: _p0.Func, F: _skip_while},
 	{N: "sleep", T: _p0.Func, F: _sleep},
+	{N: "sort", T: _p0.Func, F: _sort},
 	{N: "stream", T: _p0.Func, F: _stream},
 	{N: "take", T: _p0.Func, F: _take},
 	{N: "take_until", T: _p0.Func, F: _take_until},

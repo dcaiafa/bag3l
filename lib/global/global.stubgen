@@ -44,6 +44,7 @@ func skip_until(iter Iter?, fn Callable) Iter
 func skip_while(iter Iter?, fn Callable) Iter
 func sleep(d Duration)
 func sleep(secs Int)
+func sort(v Any?, args ...Any) List
 func stream(iter Iter?) Reader
 func take(iter Iter?, n Int) Iter
 func take(r Reader, n Int) Reader
