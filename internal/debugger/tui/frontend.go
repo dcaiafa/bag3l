@@ -1,6 +1,6 @@
 package tui
 
-// Selection is what decides whether a debugger subcommand (bag3l debug, bag3l attach) runs the TUI or
+// Selection is what decides whether a debugger mode (bag3l --debug, bag3l --debug-attach) runs the TUI or
 // line mode (docs/debugger.md sections 4 and 17): what the standard streams are, and which of the flags
 // that ask for line mode were given.
 type Selection struct {

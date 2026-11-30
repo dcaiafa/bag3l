@@ -17,7 +17,7 @@ import (
 	"golang.org/x/term"
 )
 
-// These tests run bag3l debug at a real terminal, a pseudo-terminal that the test types to
+// These tests run bag3l --debug at a real terminal, a pseudo-terminal that the test types to
 // and reads, and look at the mode that the terminal is in.
 
 // openPty returns the master of a new pseudo-terminal, which the test reads and types to,
@@ -166,7 +166,7 @@ const ptyProgram = "func main() {\n\tvar zebra = 10\n\tprint(zebra)\n}\n"
 func TestDebugAtATerminal(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
-	p := startAtATerminal(t, "debug", "--no-tui", program)
+	p := startAtATerminal(t, "--debug", "--no-tui", program)
 	before := p.mode() // The terminal as the user has it: the process has not made it raw yet.
 
 	p.await("(b3db) ")
@@ -197,7 +197,7 @@ func TestDebugAtATerminal(t *testing.T) {
 func TestDebugAtATerminalSignal(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
-	p := startAtATerminal(t, "debug", "--no-tui", program)
+	p := startAtATerminal(t, "--debug", "--no-tui", program)
 	before := p.mode()
 
 	p.await("(b3db) ")

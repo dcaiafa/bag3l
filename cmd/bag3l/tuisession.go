@@ -22,12 +22,12 @@ import (
 	"golang.org/x/term"
 )
 
-// This file is what the debugger subcommands that debug with the TUI (docs/debugger.md sections 4 and
+// This file is what the debugger modes that debug with the TUI (docs/debugger.md sections 4 and
 // 16) have in common: attach (attach.go) and debug (debugcmd.go). The TUI is the front end when both the
 // standard input and the standard output are terminals and none of --no-tui, --exec and --json asks for
 // line mode (tui.Selection); line mode, which linesession.go is the front end of, is the other.
 
-// useTUI says whether the subcommand runs the TUI, from the flags and from what the standard input and the
+// useTUI says whether the debugger runs the TUI, from the flags and from what the standard input and the
 // standard output are.
 func (f *lineModeFlags) useTUI() bool {
 	return tui.Selection{
@@ -57,7 +57,7 @@ type tuiConfig struct {
 	// Addr is how the status bar names the debuggee.
 	Addr string
 
-	// Launched says that the debugger started the debuggee (bag3l debug), which is what a standard input
+	// Launched says that the debugger started the debuggee (bag3l --debug), which is what a standard input
 	// for the program, and restart, need.
 	Launched bool
 

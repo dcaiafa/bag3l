@@ -9,8 +9,8 @@
 // # Using it
 //
 // New takes a Config: the Session, a Launch if the debugger started the debuggee
-// (bag3l debug), which is what restart, signal and stdin need and what quit looks at, and
-// a Reconnect if the debugger attached to it (bag3l attach) and knows how to connect
+// (bag3l --debug), which is what restart, signal and stdin need and what quit looks at, and
+// a Reconnect if the debugger attached to it (bag3l --debug-attach) and knows how to connect
 // again, which is what reconnect needs.
 // Execute runs one *cmdlang.Command, and returns a Result or an *Error. The executor
 // is safe for concurrent use, so a front end may execute pause while another command

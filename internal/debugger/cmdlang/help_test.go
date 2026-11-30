@@ -143,11 +143,11 @@ func TestHelpFor(t *testing.T) {
 	t.Run("notes", func(t *testing.T) {
 		text, err := cmdlang.HelpFor("restart")
 		require.NoError(t, err)
-		assert.Contains(t, text, "Available only when the debugger launched the program (bag3l debug).")
+		assert.Contains(t, text, "Available only when the debugger launched the program (bag3l --debug).")
 
 		text, err = cmdlang.HelpFor("reconnect")
 		require.NoError(t, err)
-		assert.Contains(t, text, "Available only when the debugger attached to the program (bag3l attach).")
+		assert.Contains(t, text, "Available only when the debugger attached to the program (bag3l --debug-attach).")
 
 		text, err = cmdlang.HelpFor("focus")
 		require.NoError(t, err)

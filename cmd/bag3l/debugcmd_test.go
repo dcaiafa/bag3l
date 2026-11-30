@@ -17,17 +17,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These tests run bag3l debug as a subprocess, as a script would: its standard input is
+// These tests run bag3l --debug as a subprocess, as a script would: its standard input is
 // the commands, its standard output is the transcript, which is not a terminal, so the
 // output of the program is tagged out| and err|. The output of the program arrives on its
 // own pipes, apart from the stops, so the tests do not assert the order between the two.
 
-// startDebug runs bag3l debug with args, with a runtime directory of its own, and returns
+// startDebug runs bag3l --debug with args, with a runtime directory of its own, and returns
 // the process with the pipe to its input. The test ends the input.
 func startDebug(t *testing.T, runtimeDir string, args ...string) (*proc, io.WriteCloser) {
 	t.Helper()
 	p := &proc{
-		cmd:    exec.Command(bag3lBin, append([]string{"debug"}, args...)...),
+		cmd:    exec.Command(bag3lBin, append([]string{"--debug"}, args...)...),
 		stdout: newOutput(),
 		stderr: newOutput(),
 		exited: make(chan struct{}),
@@ -49,7 +49,7 @@ func startDebug(t *testing.T, runtimeDir string, args ...string) (*proc, io.Writ
 	return p, stdin
 }
 
-// runDebug runs bag3l debug with the commands as its input until it ends, which it does
+// runDebug runs bag3l --debug with the commands as its input until it ends, which it does
 // when the commands do. It returns the process, which has ended, and the exit status.
 func runDebug(t *testing.T, runtimeDir, commands string, args ...string) (*proc, int) {
 	t.Helper()
@@ -428,4 +428,47 @@ func processGroup(t *testing.T, pid int) int {
 func running(pid int) bool {
 	state, _, ok := procStat(pid)
 	return ok && state != "Z"
+}
+
+// The debugger is chosen by flags of bag3l: --debug (or -d) launches the program, and --debug-attach attaches
+// to one. Each mode rejects what it has no use for, and the flags of the debugger are errors without one.
+// Each of these ends with status 2 before anything is started.
+func TestDebuggerFlagsAreChecked(t *testing.T) {
+	t.Parallel()
+	program := writeFile(t, "prog.b3", "print(1)\n", 0o644)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--debug"}, "--debug needs a program to run"},
+		{[]string{"-d", "--no-tui"}, "--debug needs a program to run"},
+		{[]string{"--debug", "--debug-attach=127.0.0.1:1", program}, "--debug and --debug-attach cannot be used together"},
+		{[]string{"--debug", "--debug-listen=0", program}, "--debug-listen cannot be used with --debug"},
+		{[]string{"--debug", "-p", "cpu.prof", program}, "-p cannot be used with --debug"},
+		{[]string{"--debug", "--token=t", program}, "--token requires --debug-attach"},
+		{[]string{"--debug-attach=127.0.0.1:1", "--stdin=f"}, "--stdin requires --debug"},
+		{[]string{"--debug-attach=127.0.0.1:1", "--token=t", program}, `unexpected argument "` + program + `"`},
+		{[]string{"--debug-attach=127.0.0.1:1", "-c", "print(1)"}, "-c cannot be used with --debug-attach"},
+		{[]string{"--debug-attach="}, "--debug-attach: empty address"},
+		{[]string{"--no-tui", program}, "--no-tui requires --debug or --debug-attach"},
+		{[]string{"-x", "continue", program}, "--exec requires --debug or --debug-attach"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			t.Parallel()
+			stdout, stderr, status := runWithEnv(t, nil, "", tc.args...)
+			require.Equal(t, 2, status, "stderr: %q", stderr)
+			require.Empty(t, stdout)
+			require.Contains(t, stderr, tc.want)
+		})
+	}
+}
+
+// -d is --debug, and takes the short flags that follow it, as -dx CMDS.
+func TestShortDebugFlag(t *testing.T) {
+	t.Parallel()
+	program := writeFile(t, "prog.b3", "print(1 + 1)\n", 0o644)
+	stdout, stderr, status := runWithEnv(t, nil, "", "-dx", "continue", program)
+	require.Equal(t, 0, status, "stderr: %q", stderr)
+	require.Contains(t, stdout, "out|2")
+	require.Contains(t, stdout, "Program exited with code 0")
 }

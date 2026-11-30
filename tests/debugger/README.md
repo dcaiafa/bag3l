@@ -3,7 +3,7 @@
 `go test ./tests/debugger` builds the `bag3l` command, and runs each case of
 `testdata/` through it, in the directory of the case and with no standard input, as
 
-    bag3l debug --no-tui --init script.cmds [extra arguments] program [program arguments]
+    bag3l --debug --no-tui --init script.cmds [extra arguments] program [program arguments]
 
 It compares what the command writes (its standard output, and then its standard
 error, if it wrote any) with `transcript.golden` of the case, and its exit
@@ -32,7 +32,7 @@ The lines of the script that start with `#!` are the header, `#! key: value`:
 | Key | Meaning |
 | --- | --- |
 | `program` | The program, and its arguments, separated by blanks: `#! program: wc.b3 notes.txt`. Default: the only `.b3` file. |
-| `arg` | One more argument for `bag3l debug`, as it is written, before the program: `#! arg: --json`, `#! arg: --exec=break 5; continue`. Repeat it for more; `-x` and its value are two. |
+| `arg` | One more argument for `bag3l --debug`, as it is written, before the program: `#! arg: --json`, `#! arg: --exec=break 5; continue`. Repeat it for more; `-x` and its value are two. |
 | `status` | The exit status that the command must end with. Default: 0. |
 
 The commands of the script run first (`--init`), then each `--exec`, in order.

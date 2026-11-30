@@ -22,7 +22,7 @@ import (
 )
 
 // This is the end-to-end harness of the debugger: it builds the bag3l command, and runs
-// each case of testdata through it, as "bag3l debug --no-tui --init script program", and
+// each case of testdata through it, as "bag3l --debug --no-tui --init script program", and
 // compares what the command writes with the golden transcript of the case. README.md says
 // how to add a case.
 
@@ -165,7 +165,7 @@ type run struct {
 // directory of the case, so that the paths in the transcript are the ones of the case, and
 // the commands are those of the script, which --init runs.
 func (c testCase) command() []string {
-	return slices.Concat([]string{"debug", "--no-tui", "--init", scriptFile}, c.args, c.program)
+	return slices.Concat([]string{"--debug", "--no-tui", "--init", scriptFile}, c.args, c.program)
 }
 
 // runCommand runs bag3l in dir, with runtimeDir for the private directories of the

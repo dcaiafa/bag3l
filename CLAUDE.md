@@ -15,9 +15,9 @@ under `lib/` and is largely generated from `.stubgen` specs.
 - Run an inline command: `go run ./cmd/bag3l -c "<bag3l code>"`
 - CPU profile a run: `go run ./cmd/bag3l -p cpu.prof program.b3`
 - Time the benchmark programs: `make bench`
-- Debug a program: `go run ./cmd/bag3l debug program.b3` (the TUI at a terminal;
+- Debug a program: `go run ./cmd/bag3l --debug program.b3` (the TUI at a terminal;
   `--no-tui -x 'break main; continue; bt'` for line mode). `bag3l --debug-listen=0
-  program.b3` makes a program a debuggee and `bag3l attach ADDR` attaches to it
+  program.b3` makes a program a debuggee and `bag3l --debug-attach=ADDR` attaches to it
   (see "Debugger" below).
 - All tests: `make test` (runs `go test ./...` normally and again with
   `-tags bag3ldebug`, which enables per-instruction VM assertions)
@@ -86,7 +86,7 @@ are marked `// REVISIT`).
 
 ### Debugger
 
-`bag3l debug PROGRAM` launches a program under the debugger, and `bag3l attach ADDR`
+`bag3l --debug PROGRAM` launches a program under the debugger, and `bag3l --debug-attach=ADDR`
 attaches to one started with `bag3l --debug-listen=ADDR PROGRAM` (the only way to turn
 the debug API on; it speaks DAP). Both open the TUI at a terminal and line mode
 otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` is the spec
@@ -104,11 +104,11 @@ import `tui`):
   with `client`
 - `client`: the DAP connection and the session model that both front ends use
 - `cmdlang`: parsing, completion and help of the command language; `cmds`: its executor
-- `linemode`, `tui`: the two front ends; `launch`: starts the debuggee for `bag3l debug`
+- `linemode`, `tui`: the two front ends; `launch`: starts the debuggee for `bag3l --debug`
 - `config`: `debugger.yaml` and the history file; `filematch`, `sanitize`: leaf helpers
 - test support only: `dbgtest`, `dapserver/daptest` (with `dapschema`), `tui/tuitest`
 
-The flags and subcommands are wired in `cmd/bag3l` (`debug.go`, `debugcmd.go`,
+The flags are wired in `cmd/bag3l` (`debug.go`, `debuggerflags.go`, `debugcmd.go`,
 `attach.go`, `tuisession.go`). Golden files (transcripts, frames, help text,
 disassembly) are rewritten by running their test with `-update`, e.g. `go test
 ./tests/debugger -update` (also `./internal/debugger/tui`, `linemode` and `cmdlang`, and

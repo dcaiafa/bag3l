@@ -89,7 +89,7 @@ type End int
 
 const (
 	// EndInput: the input ended. Attach mode detaches then, and launch mode ends the
-	// debuggee (bag3l debug), also after the scripts of --init and --exec, whose commands
+	// debuggee (bag3l --debug), also after the scripts of --init and --exec, whose commands
 	// were run before the input was read.
 	EndInput End = iota + 1
 
@@ -212,7 +212,7 @@ func (f *Frontend) QuitResult() cmds.Quit { return f.quitRes }
 // DebuggeeOutput shows what the debuggee wrote: category is "stdout" or "stderr", or
 // "console" for a notice of the debuggee, and the text is not necessarily whole lines.
 // The output events of the session are shown the same way. It is for the code that
-// captures the output of a debuggee that it launched (bag3l debug), and is safe to call
+// captures the output of a debuggee that it launched (bag3l --debug), and is safe to call
 // from any goroutine.
 func (f *Frontend) DebuggeeOutput(category, text string) {
 	f.emit(func(r renderer) string { return r.output(category, text) })

@@ -2,7 +2,7 @@
 // section 17): a prompt that reads commands of the command language
 // (internal/debugger/cmdlang), has them run by the executor (internal/debugger/cmds)
 // against the session (internal/debugger/client), and shows what comes of it as text. It
-// is the front end of "bag3l attach" and of "bag3l debug"; the TUI is another front end of the
+// is the front end of "bag3l --debug-attach" and of "bag3l --debug"; the TUI is another front end of the
 // same session and executor, which has its own loop and takes from this package only the text
 // that it writes for the answers, the stops and the notices (text.go).
 //

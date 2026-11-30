@@ -14,7 +14,7 @@ specification, and assumes familiarity with `docs/vm.md`.
 
 ## Quick start
 
-**Debug a program.** `bag3l debug prog.b3 [args...]` (or `bag3l debug -c 'code'`)
+**Debug a program.** `bag3l --debug prog.b3 [args...]` (or `bag3l --debug -c 'code'`)
 runs the program under the debugger and stops at its first statement; `--no-stop`
 runs it at once. In a terminal this opens the full-screen interface (section 16):
 Source, Variables, Watch and Stack panes, and a Console and an Output pane below (what
@@ -31,7 +31,7 @@ the program prints is in Output). `?` or `F1` lists every key. The first ones:
 | `Tab`, `Ctrl-w 1`..`9` | Next pane; a pane by the number in its title |
 | `q` | Quit |
 
-The program of `bag3l debug` has no terminal: the command `stdin TEXT` (the key `i` in
+The program of `bag3l --debug` has no terminal: the command `stdin TEXT` (the key `i` in
 Output, or `--stdin=FILE`) gives it what it reads. A program that needs a terminal is
 debugged with two, as follows.
 
@@ -42,7 +42,7 @@ debugger on. The program then waits for a debugger before it runs anything:
 $ bag3l --debug-listen=4711 prog.b3
 bag3l: debugger listening on 127.0.0.1:4711 token=3f9c…e1
 
-$ bag3l attach 4711        # asks for the token (not echoed), or --token=T, --token-file=PATH
+$ bag3l --debug-attach=4711        # asks for the token (not echoed), or --token=T, --token-file=PATH
 ```
 
 `PORT` listens on the loopback interface only, and `unix:PATH` on a socket that only
@@ -57,7 +57,7 @@ attach session leaves the program running.
 or stdout is not a terminal, and with `--exec` or `--json`:
 
 ```
-$ bag3l debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt   # section 17
+$ bag3l --debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt   # section 17
 ```
 
 `-x CMDS` (`--exec`) runs `;`-separated commands once connected, `--init FILE` those of a file
@@ -68,8 +68,8 @@ command that fails ends the script with status 3.
 
 **Configuration.** `$XDG_CONFIG_HOME/bag3l/debugger.yaml` (`~/.config/bag3l/debugger.yaml`)
 remaps keys, sets colors and the start layout, and lists commands to run at start (section 14.1).
-The history of the commands is in `$XDG_STATE_HOME/bag3l/debug_history`. Only `bag3l debug` and
-`bag3l attach` read them.
+The history of the commands is in `$XDG_STATE_HOME/bag3l/debug_history`. Only `bag3l --debug` and
+`bag3l --debug-attach` read them.
 
 **Other clients.** The debuggee speaks the Debug Adapter Protocol, so an editor can attach to it:
 section 13.6 has a setup for nvim-dap.
@@ -141,7 +141,7 @@ section 13.6 has a setup for nvim-dap.
 | --- | --- |
 | Wire protocol | Debug Adapter Protocol (DAP), spoken natively by the debuggee, plus a small set of `bag3l/*` custom requests. |
 | Enabling | `--debug-listen=ADDR` system flag on the debuggee. Flag only. |
-| Session start | Launch (`bag3l debug prog.b3`) and attach (`bag3l attach ADDR`). |
+| Session start | Launch (`bag3l --debug prog.b3`) and attach (`bag3l --debug-attach=ADDR`). |
 | Security | Loopback by default; non-loopback bind must be spelled out; every session authenticates with a token. No TLS. |
 | Evaluation | Full Bag3l expressions, including calls with side effects. |
 | Breakpoints | Line/inline, function, instruction, error (throw / uncaught / runtime), data (watchpoints). |
@@ -153,7 +153,7 @@ section 13.6 has a setup for nvim-dap.
 ## 3. Architecture
 
 ```
- debugger process (bag3l debug / bag3l attach)        debuggee process (bag3l --debug-listen)
+ debugger process (bag3l --debug / bag3l --debug-attach)        debuggee process (bag3l --debug-listen)
 ┌──────────────────────────────────────────┐         ┌───────────────────────────────────────────┐
 │  TUI (Bubble Tea)     Line mode          │         │  DAP server  (goroutine per connection)   │
 │        │                  │              │         │        │ commands        ▲ events         │
@@ -188,14 +188,14 @@ client could not use.
 | `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent; imports no other debugger package. |
 | `internal/debugger/cmds` | The executor of the command language: runs a parsed command against the session and answers with a structured result, which line mode and the TUI show and `--json` marshals. Imports no UI package. |
 | `internal/debugger/config` | `debugger.yaml` and the history file (14.1). Reads and checks plain data; imports `client` and `cmdlang`, never `tui`. |
-| `internal/debugger/launch` | Starts the debuggee for `bag3l debug` and attaches to it: the private directory, the child process and its pipes, `restart`, `signal`, `stdin`. Imports no UI package. |
+| `internal/debugger/launch` | Starts the debuggee for `bag3l --debug` and attaches to it: the private directory, the child process and its pipes, `restart`, `signal`, `stdin`. Imports no UI package. |
 | `internal/debugger/linemode` | Line-oriented front end. |
 | `internal/debugger/tui` | Bubble Tea front end. |
 | `internal/debugger/dbgtest` | Test support only: runs a program under an engine and drives it. |
 | `internal/debugger/dapserver/daptest`, `.../daptest/dapschema` | Test support only: a DAP test client, a recorder of the wire and an in-memory listener; a validator of messages against the DAP JSON schema (E6). |
 | `internal/debugger/tui/tuitest` | Test support only: a fake session and executor, a harness with no terminal, golden frames, a real Bubble Tea program for the few tests that need one. |
-| `cmd/bag3l` | `--debug-*` flags, the `debug` and `attach` subcommands, and the wiring of the front ends. |
-| `tests/debugger` | End-to-end transcripts: `bag3l debug --no-tui` run through the built binary against golden files (19). |
+| `cmd/bag3l` | `--debug-*` flags (the debuggee's, `--debug` and `--debug-attach`), the debugger's flags, and the wiring of the front ends. |
+| `tests/debugger` | End-to-end transcripts: `bag3l --debug --no-tui` run through the built binary against golden files (19). |
 
 New dependencies: `github.com/google/go-dap` v0.12.0 (message types and
 JSON codec; framing is our own, in `dapwire`, because go-dap's reader
@@ -263,35 +263,39 @@ Details fixed by the implementation (`cmd/bag3l/debug.go`):
   to read the end of the session (`exited`, `terminated`) and leave: closing the listener at
   once could lose what is still in the TCP buffers.
 - The packages of the debugger are linked into every `bag3l`, and nothing of them runs
-  without `--debug-listen` or one of the subcommands. Linking `net` made the default build
+  without `--debug-listen`, `--debug` or `--debug-attach`. Linking `net` made the default build
   dynamically linked (the C library's resolver); `CGO_ENABLED=0` or `-tags netgo` gives a
   static binary again. Which the default build should be is not decided (21).
 
-### Debugger subcommands
+### Debugger flags
 
 ```
-bag3l debug  [debugger-flags] program.b3 [program-args…]
-bag3l debug  [debugger-flags] -c '<code>'
-bag3l attach [debugger-flags] ADDR
+bag3l --debug [debugger-flags] program.b3 [program-args…]
+bag3l --debug [debugger-flags] -c '<code>'
+bag3l --debug-attach=ADDR [debugger-flags]
 ```
 
-`debug` and `attach` are recognized only as the first argument. A script
-literally named `debug` or `attach` is run with `bag3l ./debug`.
+`--debug` (short `-d`) launches the program under the debugger, and `--debug-attach=ADDR`
+(or `--debug-attach ADDR`) attaches to a debuggee that listens. They are flags of `bag3l`,
+and so are the flags of the debugger below: like every flag of `bag3l` they come before the
+program, and what follows the program is its own. The flags of a mode are errors without it,
+the two modes cannot be combined, and neither can be combined with `--debug-listen`,
+`--debug-nowait`, `--debug-token-file` or `-p`. `--debug-attach` takes neither a program nor `-c`.
 
 | Flag | Applies to | Meaning |
 | --- | --- | --- |
-| `--token=T`, `--token-file=PATH` | attach | Session token. If neither is given, prompt for it (no echo). |
+| `--token=T`, `--token-file=PATH` | `--debug-attach` | Session token. If neither is given, prompt for it (no echo). |
 | `--no-tui` | both | Line mode. Implied when stdin or stdout is not a terminal, and by `--exec` and `--json`. |
 | `--exec=CMDS`, `-x CMDS` | both | Line mode: run `;`-separated debugger commands after connecting. Repeatable. |
 | `--init=FILE` | both | Run commands from a file after connecting (before `--exec`, after the `startup` commands of the configuration, 14.1). In the TUI they run in the console. |
 | `--json` | both | Line mode only: one JSON object per command result / event. |
 | `--no-stop` | both | Do not stop at entry. |
-| `--stdin=FILE` | debug | Connect the debuggee's stdin to `FILE`. |
+| `--stdin=FILE` | `--debug` | Connect the debuggee's stdin to `FILE`. |
 
 The TUI (section 16) is the front end when stdin and stdout are both terminals and none of
 `--no-tui`, `--exec` and `--json` is given; otherwise the front end is line mode (section 17).
 
-### Launch (`bag3l debug`)
+### Launch (`bag3l --debug`)
 
 1. Create a private directory (`0700`) under `$XDG_RUNTIME_DIR` (fallback:
    the OS temp dir, then `/tmp`: the first whose path is short enough for a
@@ -311,7 +315,7 @@ management and output capture.
 
 Limitation: the launched debuggee has no terminal. Scripts that need one
 (e.g. `prompt`) should be debugged with two terminals: `--debug-listen` in
-one, `bag3l attach` in the other.
+one, `bag3l --debug-attach` in the other.
 
 Details fixed by the implementation (`internal/debugger/launch`, `cmd/bag3l`, whose
 documentation is the reference):
@@ -323,7 +327,7 @@ documentation is the reference):
   debuggee started outlive it.
 - The debugger does not ask the debuggee to forward its output: the pipes carry all of it,
   including what the processes that the program starts write on the file descriptors.
-- Exit status of `bag3l debug` (`bag3l attach` has the same ones that apply). The program's
+- Exit status of `bag3l --debug` (`bag3l --debug-attach` has the same ones that apply). The program's
   exit code if it ended: 0, or 1 for an error, which ending it with `kill` is. 0 if the
   debugger ended a program that was alive (`quit`, or the end of the input). 3 if a command of
   `--init` or `--exec` failed (17). 128 plus the number of the signal if SIGTERM or SIGHUP
@@ -1496,7 +1500,7 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
 - The built-in client keeps the filter set like its breakpoints (sent at
   start and on reattach, so `restart` keeps it) and starts with `runtime`
   and `uncaught` on. A program that ends with an uncaught error therefore
-  stops at the raise site first; `bag3l debug --exec continue` on such a
+  stops at the raise site first; `bag3l --debug --exec continue` on such a
   program ends at that stop.
 - `dataBreakpointInfo` needs a stop. With a `variablesReference` it is about
   the child of that value called `name` (a variable of a scope, an element of
@@ -1696,7 +1700,7 @@ Both are in the user's directories of the XDG specification, which a variable ca
 | Configuration | `$XDG_CONFIG_HOME/bag3l/debugger.yaml` | `~/.config/bag3l/debugger.yaml` |
 | History | `$XDG_STATE_HOME/bag3l/debug_history` | `~/.local/state/bag3l/debug_history` |
 
-Without a home directory there is neither file. `bag3l debug` and `bag3l attach` read the
+Without a home directory there is neither file. `bag3l --debug` and `bag3l --debug-attach` read the
 configuration, and no other command does.
 
 **Reading the file.** The file is read first, before the program is launched or the connection is
@@ -2376,7 +2380,7 @@ generated from the active map.
 Example:
 
 ```
-$ bag3l debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt
+$ bag3l --debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt
 Breakpoint 1 at wc.b3:11 (count)
 Breakpoint 1, count (path="notes.txt") at wc.b3:11
 11	  var n = 0
@@ -2438,7 +2442,7 @@ Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
   the input, which is where it exits (or detaches). An input that is not a
   terminal and never ends (a pipe that nobody closes) keeps the debugger
   waiting after the scripts: `</dev/null` is an input that has no commands.
-  When it ends, the status of `bag3l debug` is the exit code of the program
+  When it ends, the status of `bag3l --debug` is the exit code of the program
   if the program had exited, and 0 if the program was alive and the debugger
   ended it.
 - In launch mode `quit` and `kill` end the program without the debuggee
@@ -2618,7 +2622,7 @@ baseline: +15.5% on the loop-heavy script, +30.6% on one that calls native
 functions, +12.4% on one that runs generators. The interpreter is not slower:
 the call-heavy script is 12.4% faster, and every script is faster than the
 baseline with `GOGC=off` or with two or more CPUs (1% to 6%). The step is at
-the commit that made the TUI the front end of `bag3l debug` and `bag3l attach`
+the commit that made the TUI the front end of `bag3l --debug` and `bag3l --debug-attach`
 (`3517a6f`): since then the TUI's packages are linked into every `bag3l`
 process, and their initializers allocate about 64 KB more at start. E7 read
 the cause from the collector's trace and did not prove it: with one CPU the
@@ -2664,7 +2668,7 @@ measurable regression without the flag (within run-to-run noise).
   sample programs, golden output), including launch-mode output capture and
   `--json`: `tests/debugger` runs them through the built binary, and its
   `README.md` says how to add a case. The subprocess tests of `cmd/bag3l` run the
-  subcommands and the flags.
+  debugger modes and the flags.
 - **TUI**: the harness of `internal/debugger/tui/tuitest` for key handling and pane
   state against a fake session, golden frames for the layouts, a real Bubble Tea
   program (`teatest`) for the few tests that need one, and tests of the built binary
@@ -2771,7 +2775,7 @@ Each risk says where it stands. What is still open is the last list.
 - **Subcommand names** `debug` / `attach` shadow scripts with those exact
   names as the first argument.
 - **Windows.** Unix sockets and process groups in launch mode need an
-  equivalent (loopback TCP plus token file); not designed here. `bag3l debug`
+  equivalent (loopback TCP plus token file); not designed here. `bag3l --debug`
   fails there with `errors.ErrUnsupported`. Nothing of the debugger was run on
   Windows or macOS, which only cross-build.
 

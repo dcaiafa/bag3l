@@ -93,10 +93,10 @@ func HelpFor(name string) (string, error) {
 
 	var notes []string
 	if spec.LaunchOnly {
-		notes = append(notes, "Available only when the debugger launched the program (bag3l debug).")
+		notes = append(notes, "Available only when the debugger launched the program (bag3l --debug).")
 	}
 	if spec.AttachOnly {
-		notes = append(notes, "Available only when the debugger attached to the program (bag3l attach).")
+		notes = append(notes, "Available only when the debugger attached to the program (bag3l --debug-attach).")
 	}
 	if spec.TUIOnly {
 		notes = append(notes, "Available only in the TUI, not in line mode.")

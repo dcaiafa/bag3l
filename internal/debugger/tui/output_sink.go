@@ -12,7 +12,7 @@ type Sender interface {
 	Send(msg tea.Msg)
 }
 
-// OutputSink is where the output of a debuggee that the debugger launched goes (bag3l debug): it is
+// OutputSink is where the output of a debuggee that the debugger launched goes (bag3l --debug): it is
 // what the debuggee writes on its standard output and error, which arrives on the pipes of its process and
 // not through the session, and which the Output pane takes as it takes the output that the session
 // forwards, as client.Output in a NotificationMsg. It is for the goroutines that read the pipes, one for

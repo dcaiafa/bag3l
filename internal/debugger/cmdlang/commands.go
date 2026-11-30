@@ -83,11 +83,11 @@ type CommandSpec struct {
 	Examples []string
 
 	// LaunchOnly marks a command that only works when the debugger launched
-	// the debuggee ("bag3l debug"), not when it attached.
+	// the debuggee ("bag3l --debug"), not when it attached.
 	LaunchOnly bool
 
 	// AttachOnly marks a command that only works when the debugger attached to a
-	// debuggee ("bag3l attach"), and not when it launched it.
+	// debuggee ("bag3l --debug-attach"), and not when it launched it.
 	AttachOnly bool
 
 	// TUIOnly marks a command that only means something in the TUI.

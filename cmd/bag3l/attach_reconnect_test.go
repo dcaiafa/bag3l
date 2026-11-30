@@ -70,7 +70,7 @@ func TestAttachReconnectsInLineMode(t *testing.T) {
 	proxy := newCuttable(t, addr)
 
 	attach := &proc{
-		cmd:    exec.Command(bag3lBin, "attach", "--token-file="+tokenFile, proxy.addr()),
+		cmd:    exec.Command(bag3lBin, "--debug-attach="+proxy.addr(), "--token-file="+tokenFile),
 		stdout: newOutput(),
 		stderr: newOutput(),
 		exited: make(chan struct{}),

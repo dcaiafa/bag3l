@@ -12,7 +12,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
-// This file is what the debugger subcommands do with the configuration file and the history file of the
+// This file is what the debugger modes (--debug, --debug-attach) do with the configuration file and the history file of the
 // debugger (docs/debugger.md section 14.1): attach (attach.go) and debug (debugcmd.go) read the
 // configuration before they start anything, so that a file that is wrong ends the command (with status 2)
 // before a connection is made, a program is launched or the terminal is touched. What the file says that

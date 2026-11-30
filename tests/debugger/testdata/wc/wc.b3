@@ -2,7 +2,7 @@
 // in docs/debugger.md section 17, and has its line numbers: count has its "var n = 0"
 // on line 11, and main calls count on line 21. Run it with the file notes.txt:
 //
-//     bag3l debug --no-tui wc.b3 notes.txt
+//     bag3l --debug --no-tui wc.b3 notes.txt
 
 !param notes {desc: "The file whose lines are counted"}
 

@@ -80,6 +80,17 @@ func (d *debugFlags) TokenFile() string {
 	return *d.tokenFile.Value.(*string)
 }
 
+// Given returns the first of the flags that was given, as it is written
+// (--debug-listen), or "" if none was.
+func (d *debugFlags) Given() string {
+	for _, f := range []*Flag{d.listen, d.nowait, d.tokenFile} {
+		if f.Set {
+			return f.FullName()
+		}
+	}
+	return ""
+}
+
 // Validate checks the flags: --debug-nowait and --debug-token-file are errors
 // without --debug-listen, and the address must be one that the server accepts.
 // The token file is checked when the server is created, which is after the

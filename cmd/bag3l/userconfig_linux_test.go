@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These tests run bag3l debug at a real terminal (see pty_linux_test.go and tui_linux_test.go) with a
+// These tests run bag3l --debug at a real terminal (see pty_linux_test.go and tui_linux_test.go) with a
 // configuration file and a history file of their own (spec 14.1).
 
 // keyUp is the escape sequence that the Up key sends.
@@ -20,7 +20,7 @@ func TestInvalidConfigLeavesTheTerminalAlone(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + writeConfig(t, "colors:\n  accent:\n    fg: pink\n")}
-	p, before, dir := startTUI(t, env, "debug", program)
+	p, before, dir := startTUI(t, env, "--debug", program)
 
 	p.await(`debugger.yaml:3: colors.accent.fg: unknown color "pink"`)
 	require.Equal(t, 2, p.wait())
@@ -35,7 +35,7 @@ func TestHistoryPersistsInTheLineEditor(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir()) // The process that starts has it: the test is not parallel.
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
 
-	first := startAtATerminal(t, "debug", "--no-tui", program)
+	first := startAtATerminal(t, "--debug", "--no-tui", program)
 	first.await("(b3db) ")
 	first.type_("status\r")
 	first.await("State: stopped (entry)")
@@ -43,7 +43,7 @@ func TestHistoryPersistsInTheLineEditor(t *testing.T) {
 	first.type_("\x04")
 	require.Equal(t, 0, first.wait())
 
-	second := startAtATerminal(t, "debug", "--no-tui", program)
+	second := startAtATerminal(t, "--debug", "--no-tui", program)
 	second.await("(b3db) ")
 	second.type_(keyUp)
 	second.await("status")
@@ -62,7 +62,7 @@ func TestHistoryPersistsInTheTUI(t *testing.T) {
 	env := []string{"XDG_STATE_HOME=" + t.TempDir()}
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
 
-	first, _, dir := startTUI(t, env, "debug", program)
+	first, _, dir := startTUI(t, env, "--debug", program)
 	first.await("STOPPED entry")
 	first.type_(":")
 	first.type_("print \"history-works\"\r")
@@ -71,7 +71,7 @@ func TestHistoryPersistsInTheTUI(t *testing.T) {
 	require.Equal(t, 0, first.wait())
 	requireNoLeftovers(t, dir)
 
-	second, _, dir := startTUI(t, env, "debug", program)
+	second, _, dir := startTUI(t, env, "--debug", program)
 	second.await("STOPPED entry")
 	second.type_(":")
 	second.type_(keyUp + keyUp + "\r") // quit, and then the print.
@@ -89,7 +89,7 @@ func TestStartupCommandsRunInTheTUI(t *testing.T) {
 	env := []string{"XDG_CONFIG_HOME=" + writeConfig(t, "startup:\n  - break 3\n"), "XDG_STATE_HOME=" + t.TempDir()}
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
 	init := writeFile(t, "init.cmds", "status\n", 0o644)
-	p, _, dir := startTUI(t, env, "debug", "--init", init, program)
+	p, _, dir := startTUI(t, env, "--debug", "--init", init, program)
 
 	p.await("●")
 	p.await("Debuggee: bag3l")

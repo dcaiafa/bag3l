@@ -210,7 +210,7 @@ func (a Address) Path() string { return a.path }
 // mode protects it.
 func (a Address) Loopback() bool { return a.loopback }
 
-// String returns the address in the form that --debug-listen and `bag3l attach`
+// String returns the address in the form that --debug-listen and `bag3l --debug-attach`
 // take: HOST:PORT, with an IPv6 host in brackets, or unix:PATH.
 func (a Address) String() string {
 	if a.network == "unix" {

@@ -10,7 +10,7 @@ import (
 // debugger has gone.
 const attachProgram = "func main() {\n\tvar n = 1\n\tprint(n)\n}\n"
 
-// bag3l attach connects to a debuggee, and debugs it with the commands that are on its
+// bag3l --debug-attach connects to a debuggee, and debugs it with the commands that are on its
 // standard input, in line mode: it sets a breakpoint, runs to it, shows the stack, and
 // quits, which lets the program go on, as it was to the debuggee that the debugger
 // left. From a pipe there is no prompt, nobody to ask, and the output of the program is
@@ -23,7 +23,7 @@ func TestAttach(t *testing.T) {
 	debuggee := start(t, "--debug-listen=0", "--debug-token-file="+tokenFile, program)
 	addr, _ := debuggee.startup(t)
 
-	attach := startWithInput(t, "break 3\ncontinue\nbt\nquit\n", "attach", "--token-file="+tokenFile, addr)
+	attach := startWithInput(t, "break 3\ncontinue\nbt\nquit\n", "--debug-attach="+addr, "--token-file="+tokenFile)
 	require.Equal(t, 0, attach.wait(t), "stderr: %q", attach.stderr.String())
 
 	out := attach.stdout.String()
@@ -49,7 +49,7 @@ func TestAttachWrongToken(t *testing.T) {
 	debuggee := start(t, "--debug-listen=0", "--debug-token-file="+tokenFile, program)
 	addr, _ := debuggee.startup(t)
 
-	attach := startWithInput(t, "bt\n", "attach", "--token=not-the-token", addr)
+	attach := startWithInput(t, "bt\n", "--debug-attach="+addr, "--token=not-the-token")
 	require.NotEqual(t, 0, attach.wait(t))
 	require.Contains(t, attach.stderr.String(), "authentication failed")
 	require.Empty(t, attach.stdout.String())

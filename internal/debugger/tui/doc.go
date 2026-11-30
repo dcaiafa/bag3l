@@ -195,7 +195,7 @@
 // cancelled); the owner of a program that ended in another way calls Close when Run returns.
 // tuitest.Program runs one in memory for the tests.
 //
-// bag3l debug and bag3l attach (cmd/bag3l, tuisession.go) run it when Selection.UseTUI says so: both
+// bag3l --debug and bag3l --debug-attach (cmd/bag3l, tuisession.go) run it when Selection.UseTUI says so: both
 // standard streams are terminals, and none of --no-tui, --exec and --json is given. The application is made
 // before the session is started, so that it misses nothing. The program is given the context of the command
 // (tea.WithContext), and the signals are the command's, not Bubble Tea's (tea.WithoutSignalHandler):

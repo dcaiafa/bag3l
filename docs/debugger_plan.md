@@ -290,6 +290,13 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   return the original instruction without stopping (the engine does).
 - Columns in the position table are 1-based byte offsets; DAP wants UTF-16
   units by default. The conversion belongs in the DAP layer (T3.3, T3.4).
+- The debugger is chosen by flags of `bag3l`, not subcommands: `bag3l --debug`
+  (short `-d`) for what the task texts call `bag3l debug`, and
+  `bag3l --debug-attach=ADDR` for `bag3l attach ADDR`. The debugger's own flags
+  (`--no-tui`, `--exec`/`-x`, `--init`, `--json`, `--no-stop`, `--stdin`,
+  `--token`, `--token-file`) are system flags too, errors without their mode
+  (`cmd/bag3l/debuggerflags.go`, spec 4 "Debugger flags"). Changed at the
+  user's request after E7.
 
 ### Notes for the remaining tasks
 

@@ -153,7 +153,7 @@ Examples:
   restart
   r
 
-Available only when the debugger launched the program (bag3l debug).
+Available only when the debugger launched the program (bag3l --debug).
 
 ------------------------------------------------------------------------
 
@@ -169,7 +169,7 @@ stopped; the breakpoints of the client are sent to it again.
 Examples:
   reconnect
 
-Available only when the debugger attached to the program (bag3l attach).
+Available only when the debugger attached to the program (bag3l --debug-attach).
 
 ------------------------------------------------------------------------
 
@@ -184,7 +184,7 @@ Examples:
   signal SIGTERM
   signal int
 
-Available only when the debugger launched the program (bag3l debug).
+Available only when the debugger launched the program (bag3l --debug).
 
 ------------------------------------------------------------------------
 
@@ -717,7 +717,7 @@ Examples:
   stdin hello world
   stdin 42
 
-Available only when the debugger launched the program (bag3l debug).
+Available only when the debugger launched the program (bag3l --debug).
 
 ------------------------------------------------------------------------
 

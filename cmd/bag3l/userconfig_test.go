@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These tests run bag3l debug and bag3l attach with a configuration file of their own (spec 14.1),
+// These tests run bag3l --debug and bag3l --debug-attach with a configuration file of their own (spec 14.1),
 // which they put where XDG_CONFIG_HOME says. The ones that need a terminal are in
 // userconfig_linux_test.go.
 
@@ -58,8 +58,8 @@ func TestInvalidConfigEndsTheCommandWithItsMistakes(t *testing.T) {
 	program := writeFile(t, "prog.b3", attachProgram, 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + writeConfig(t, "keys:\n  - {group: global, keys: [c]}\nlayout: huge\n")}
 	for name, args := range map[string][]string{
-		"debug":  {"debug", "--no-tui", program},
-		"attach": {"attach", "--token=t", "127.0.0.1:1"},
+		"debug":  {"--debug", "--no-tui", program},
+		"attach": {"--debug-attach=127.0.0.1:1", "--token=t"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -81,13 +81,13 @@ func TestStartupCommandsRun(t *testing.T) {
 	program := writeFile(t, "prog.b3", attachProgram, 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + writeConfig(t, "startup:\n  - break 3\n  - display n\n"), "XDG_RUNTIME_DIR=" + runtimeDir(t)}
 
-	stdout, stderr, status := runWithEnv(t, env, "continue\nquit\n", "debug", "--no-tui", program)
+	stdout, stderr, status := runWithEnv(t, env, "continue\nquit\n", "--debug", "--no-tui", program)
 	require.Equal(t, 0, status, "stdout: %q\nstderr: %q", stdout, stderr)
 	require.Regexp(t, `(?m)^Entry, main \(\) at \S*prog\.b3:2\n2\t    var n = 1\n`, stdout)
 	require.Regexp(t, `(?m)^Breakpoint 1 at \S*prog\.b3:3 \(main\)\n`, stdout)
 	require.Regexp(t, `(?m)^Breakpoint 1, main \(\) at \S*prog\.b3:3\n3\t    print\(n\)\n1: n = 1\n`, stdout)
 
-	stdout, stderr, status = runWithEnv(t, env, "", "debug", "-x", "continue", program)
+	stdout, stderr, status = runWithEnv(t, env, "", "--debug", "-x", "continue", program)
 	require.Equal(t, 0, status, "stdout: %q\nstderr: %q", stdout, stderr)
 	require.NotContains(t, stdout, "Breakpoint 1")
 	require.Contains(t, stdout, "Program exited with code 0")

@@ -21,20 +21,23 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
-// This file is the debug subcommand (docs/debugger.md sections 4, 14 and 17):
+// This file is the debugger that launches the program (docs/debugger.md sections 4, 14
+// and 17):
 //
-//	bag3l debug [flags] program.b3 [program-args...]
-//	bag3l debug [flags] -c CODE [program-args...]
+//	bag3l --debug [flags] program.b3 [program-args...]
+//	bag3l --debug [flags] -c CODE [program-args...]
 //
 // It starts the program as a debuggee that listens (internal/debugger/launch), and
-// debugs it in line mode the way attach does, with what sets a session up in
+// debugs it in line mode the way --debug-attach does, with what sets a session up in
 // linesession.go, which is also where --init, --exec and --json are. What launch mode
 // adds is the output of the debuggee, which is on pipes and not in the session, and
-// restart, signal and stdin, which the Launcher does. main calls it when debug is the
-// first argument.
+// restart, signal and stdin, which the Launcher does. main calls it when --debug (or -d)
+// is given.
 
-// runDebugCommand runs the debug subcommand with its arguments, which are the ones after
-// the word debug, and returns the exit status of the command:
+// runDebugCommand runs the debugger in launch mode, with the debugger flags, the code of
+// -c ("" if it was not given) and the arguments that follow the flags: the program and
+// its arguments, or only the arguments of the code. It returns the exit status of the
+// command:
 //
 //   - 3, if a command of --init or --exec failed, and did not start with - (spec 17). The
 //     program is ended, as it is at the end of the input.
@@ -50,7 +53,7 @@ import (
 //     debuggee is ended first.
 //   - The exit code of the debuggee, if that ended before the debugger could attach to
 //     it (a compile error is 2, as it is for bag3l without the debugger), and 2 if that
-//     is 0. 2 is also the status when the debugger cannot start (a flag, --stdin).
+//     is 0. 2 is also the status when the debugger cannot start (no program, --stdin).
 //   - 1 if the session ended in an error.
 //
 // Ctrl-C pauses the program, and never reaches the debuggee, which is in a process group
@@ -62,7 +65,7 @@ import (
 //
 // The configuration file is read first (spec 14.1): one that is wrong ends the command with 2, before
 // the program is launched.
-func runDebugCommand(args []string) int {
+func runDebugCommand(flags *debuggerFlags, code string, rest []string) int {
 	// SIGTERM and SIGHUP end the debugger, which has to end the debuggee and remove its
 	// directory first. Until the program is started, so does Ctrl-C.
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -71,29 +74,15 @@ func runDebugCommand(args []string) int {
 	startCtx, stopStarting := signal.NotifyContext(ctx, os.Interrupt)
 	defer stopStarting()
 
-	flags := NewFlags()
-	flagCode := flags.AddFlag(&Flag{Name: "c", Desc: "Debug the code that follows, instead of a file", Value: new(string)})
-	flagStdin := flags.AddFlag(&Flag{Name: "stdin", Desc: "Connect the standard input of the program to a file", Value: new(string)})
-	lineFlags := addLineModeFlags(flags)
-
-	rest, err := flags.Parse(args)
-	if flags.Help {
-		printSubcommandUsage(flags,
-			"bag3l debug [flags] program.b3 [program-args...]",
-			"bag3l debug [flags] -c CODE [program-args...]")
-	}
-	if err != nil {
-		return endedWith(ctx, 2, err)
-	}
+	lineFlags := flags.Line()
 	// The debuggee is run as bag3l is: the program and its arguments, or -c and the code,
 	// in one argument, which a code that starts with - needs.
 	programArgs := rest
-	code := *flagCode.Value.(*string)
 	switch {
 	case code != "":
 		programArgs = append([]string{"-c=" + code}, rest...)
 	case len(rest) == 0:
-		return endedWith(ctx, 2, errors.New("debug needs a program to run: bag3l debug [flags] program.b3 [program-args...]"))
+		return endedWith(ctx, 2, errors.New("--debug needs a program to run: bag3l --debug [flags] program.b3 [program-args...]"))
 	}
 	userCfg, err := loadUserConfig()
 	if err != nil {
@@ -116,7 +105,7 @@ func runDebugCommand(args []string) int {
 	}
 	l, err := launch.Start(startCtx, launch.Config{
 		Args:        programArgs,
-		StdinFile:   *flagStdin.Value.(*string),
+		StdinFile:   flags.Stdin(),
 		StopOnEntry: !lineFlags.NoStop(),
 		Output:      output,
 	})

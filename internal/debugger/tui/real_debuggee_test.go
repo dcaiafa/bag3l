@@ -24,8 +24,8 @@ import (
 
 // These tests run the application in a real Bubble Tea program (tuitest.NewProgram) on a real session,
 // over a real server, in front of a real engine that runs a program, all in this process, with every
-// pane of the real thing: what the other tests of the package do with fakes, and what bag3l debug and
-// bag3l attach put together. They wait for what the program draws and never sleep.
+// pane of the real thing: what the other tests of the package do with fakes, and what bag3l --debug and
+// bag3l --debug-attach put together. They wait for what the program draws and never sleep.
 
 const realToken = "0123456789abcdef0123456789abcdef"
 

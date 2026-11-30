@@ -16,20 +16,22 @@ import (
 	"golang.org/x/term"
 )
 
-// This file is the attach subcommand (docs/debugger.md sections 4 and 17):
+// This file is the debugger that attaches to a debuggee (docs/debugger.md sections 4
+// and 17):
 //
-//	bag3l attach [--token=T | --token-file=PATH] [flags] ADDR
+//	bag3l --debug-attach=ADDR [--token=T | --token-file=PATH] [flags]
 //
 // It connects to a debuggee that listens (bag3l --debug-listen=ADDR), and debugs it in
-// line mode. main calls it when attach is the first argument.
+// line mode. main calls it when --debug-attach is given.
 
-// runAttach runs the attach subcommand with its arguments, which are the ones after the
-// word attach, and returns the exit status of the command: 0 for a normal end, which for
-// an input that is not a terminal is the end of the input, and of the commands of --init
-// and --exec, where the debugger detaches and leaves the program running; 3 if a command
-// of --init or --exec failed, and did not start with -, which detaches too (spec 17); 2 if
-// the session could not be started (a flag, the token, the connection, the version of the
-// protocol), 1 if it ended in an error.
+// runAttach runs the debugger in attach mode, with the debugger flags and the arguments
+// that follow the flags, of which there must be none. It returns the exit status of the
+// command: 0 for a normal end, which for an input that is not a terminal is the end of
+// the input, and of the commands of --init and --exec, where the debugger detaches and
+// leaves the program running; 3 if a command of --init or --exec failed, and did not
+// start with -, which detaches too (spec 17); 2 if the session could not be started (an
+// argument, the token, the connection, the version of the protocol), 1 if it ended in an
+// error.
 //
 // The front end is the TUI when the standard input and output are terminals and none of
 // --no-tui, --exec and --json is given (spec 4): attachTUI has the statuses above but 3, and
@@ -37,32 +39,18 @@ import (
 //
 // The configuration file is read first (spec 14.1): one that is wrong ends the command with 2, before
 // the token is asked for or the connection is made.
-func runAttach(args []string) int {
-	flags := NewFlags()
-	flagToken := flags.AddFlag(&Flag{Name: "token", Desc: "Session token of the debuggee", Value: new(string)})
-	flagTokenFile := flags.AddFlag(&Flag{Name: "token-file", Desc: "Read the session token from a file", Value: new(string)})
-	lineFlags := addLineModeFlags(flags)
-
-	rest, err := flags.Parse(args)
-	if flags.Help {
-		printSubcommandUsage(flags, "bag3l attach [flags] ADDR")
+func runAttach(flags *debuggerFlags, rest []string) int {
+	lineFlags := flags.Line()
+	if len(rest) > 0 {
+		return attachFailed(fmt.Errorf("unexpected argument %q: --debug-attach debugs the program at its address, and takes no program", rest[0]))
 	}
-	if err != nil {
-		return attachFailed(err)
-	}
-	switch {
-	case len(rest) == 0:
-		return attachFailed(errors.New("attach needs the address of the debuggee: bag3l attach [flags] ADDR"))
-	case len(rest) > 1:
-		return attachFailed(fmt.Errorf("unexpected argument %q: the flags come before the address of the debuggee", rest[1]))
-	}
-	addr := rest[0]
+	addr := flags.AttachAddr()
 
 	userCfg, err := loadUserConfig()
 	if err != nil {
 		return attachFailed(err)
 	}
-	token, err := attachToken(flagToken, flagTokenFile)
+	token, err := attachToken(flags.Token(), flags.TokenFile())
 	if err != nil {
 		return attachFailed(err)
 	}

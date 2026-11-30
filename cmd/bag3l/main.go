@@ -31,6 +31,9 @@ func printSysUsage(flags *Flags) {
 	bold.Fprintln(os.Stderr, "USAGE")
 	p("  bag3l program.b3 <prog-flags>")
 	p("  bag3l -c <command>")
+	p("  bag3l --debug [debugger-flags] program.b3 <prog-flags>")
+	p("  bag3l --debug [debugger-flags] -c <command>")
+	p("  bag3l --debug-attach=ADDR [debugger-flags]")
 	p("")
 
 	bold.Fprintln(os.Stderr, "FLAGS")
@@ -75,17 +78,6 @@ func fatal(err error) {
 }
 
 func main() {
-	// attach and debug are subcommands only as the first argument: a script of that name
-	// is run with bag3l ./attach.
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "attach":
-			os.Exit(runAttach(os.Args[2:]))
-		case "debug":
-			os.Exit(runDebugCommand(os.Args[2:]))
-		}
-	}
-
 	var err error
 
 	var wg sync.WaitGroup
@@ -98,6 +90,7 @@ func main() {
 	flagC := sysFlags.AddFlag(&Flag{Name: "c", Desc: "Specify command to execute", Value: new(string)})
 	flagP := sysFlags.AddFlag(&Flag{Name: "p", Desc: "Create CPU profile", Value: new(string)})
 	dbgFlags := addDebugFlags(sysFlags)
+	debuggerFlags := addDebuggerFlags(sysFlags)
 
 	args := os.Args[1:]
 	if len(args) == 0 {
@@ -112,6 +105,20 @@ func main() {
 
 	if err != nil {
 		fatal(err)
+	}
+
+	err = debuggerFlags.Validate(dbgFlags, flagP)
+	if err != nil {
+		fatal(err)
+	}
+	switch {
+	case debuggerFlags.Launch():
+		os.Exit(runDebugCommand(debuggerFlags, *flagC.Value.(*string), args))
+	case debuggerFlags.Attach():
+		if flagC.Set {
+			fatal(errors.New("-c cannot be used with --debug-attach"))
+		}
+		os.Exit(runAttach(debuggerFlags, args))
 	}
 
 	err = dbgFlags.Validate()

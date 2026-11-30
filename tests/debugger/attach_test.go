@@ -35,7 +35,7 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// bag3l attach runs the commands of --exec once it is connected, as bag3l debug does, and
+// bag3l --debug-attach runs the commands of --exec once it is connected, as bag3l --debug does, and
 // when they are done its input, which is empty, has ended: it detaches, and the program
 // that it left stopped runs on to its end, without the breakpoint that it set.
 func TestAttachExecDetaches(t *testing.T) {
@@ -65,7 +65,7 @@ func TestAttachExecDetaches(t *testing.T) {
 	require.Eventually(t, func() bool { return strings.Contains(stderr.String(), "debugger listening on") },
 		caseTimeout, 10*time.Millisecond, "the debuggee did not listen; it wrote %q", stderr.String())
 
-	r := runCommand(t, dir, runtimeDir, "attach", "--token-file="+tokenFile, "-x", "break 3; continue; bt", addr)
+	r := runCommand(t, dir, runtimeDir, "--debug-attach="+addr, "--token-file="+tokenFile, "-x", "break 3; continue; bt")
 	require.Equal(t, 0, r.status, "stderr: %q", r.stderr)
 	require.Empty(t, r.stderr)
 	requireGolden(t, "testdata/attach.golden", strings.ReplaceAll(r.stdout, dir, "<dir>"))

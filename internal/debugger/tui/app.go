@@ -56,8 +56,8 @@ type Config struct {
 	// Addr is the text for the connection in the status bar: the address of the debuggee.
 	Addr string
 
-	// Launched says that the debugger started the debuggee (bag3l debug) and did not attach to it
-	// (bag3l attach): only then has the program a standard input that the debugger writes to (spec
+	// Launched says that the debugger started the debuggee (bag3l --debug) and did not attach to it
+	// (bag3l --debug-attach): only then has the program a standard input that the debugger writes to (spec
 	// 14, the launch-mode extras), and the Output pane asks for a line for it only if this is set
 	// (Env.Launched). It is false by default, which is the attach mode.
 	Launched bool

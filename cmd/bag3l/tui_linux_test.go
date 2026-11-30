@@ -16,7 +16,7 @@ import (
 	"golang.org/x/term"
 )
 
-// These tests run bag3l debug at a real terminal, a pseudo-terminal that the test types to and reads, and
+// These tests run bag3l --debug at a real terminal, a pseudo-terminal that the test types to and reads, and
 // look at what the process does with it and at the state that it leaves it in. The screen of the TUI is made
 // of the changes to the screen that came before, so the tests look for words that the first paint has, and
 // for the escape sequences that enter and leave the alternate screen, and not for what is on the screen;
@@ -75,13 +75,13 @@ func startTUI(t *testing.T, env []string, args ...string) (p *atATerminal, befor
 // spinProgram runs until it is stopped.
 const spinProgram = "func main() {\n\tvar i = 0\n\twhile true {\n\t\ti += 1\n\t}\n}\n"
 
-// At a terminal, with no flag that asks for line mode, bag3l debug runs the TUI: it takes the alternate screen,
+// At a terminal, with no flag that asks for line mode, bag3l --debug runs the TUI: it takes the alternate screen,
 // shows the stop at the entry, steps with a key, and quits with a question; and the terminal is as it was
 // when it ends, and the debugger leaves nothing behind. The program is ended: the status is 0.
 func TestDebugRunsTheTUIAtATerminal(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
-	p, before, dir := startTUI(t, nil, "debug", program)
+	p, before, dir := startTUI(t, nil, "--debug", program)
 
 	p.await(altScreenOn)
 	p.await("STOPPED entry")
@@ -114,7 +114,7 @@ func TestDebugTUIGivesTheTerminalBackOnASignal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			program := writeFile(t, "prog.b3", ptyProgram, 0o644)
-			p, before, dir := startTUI(t, nil, "debug", program)
+			p, before, dir := startTUI(t, nil, "--debug", program)
 			p.await("STOPPED entry")
 			require.NotEqual(t, before, p.mode(), "raw while the TUI is up")
 
@@ -138,7 +138,7 @@ func TestDebugTUIGivesTheTerminalBackOnASignal(t *testing.T) {
 func TestDebugTUITakesSIGINTForCtrlC(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", spinProgram, 0o644)
-	p, before, dir := startTUI(t, nil, "debug", program)
+	p, before, dir := startTUI(t, nil, "--debug", program)
 	p.await("STOPPED entry")
 	p.type_("c") // The program runs, and does not stop.
 	p.await("RUNNING")
@@ -210,7 +210,7 @@ func TestDebugTUIHonorsNoColor(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p, _, _ := startTUI(t, tc.env, "debug", program)
+			p, _, _ := startTUI(t, tc.env, "--debug", program)
 			p.await("STOPPED entry")
 			p.type_("n")
 			p.await("Step,")
@@ -238,8 +238,8 @@ func TestDebugAtATerminalLineModeFlags(t *testing.T) {
 		args []string
 		want []string // What the process writes, in this order, before the input is ended.
 	}{
-		{"--exec", []string{"debug", "-x", "continue", program}, []string{"Program exited with code 0", "(b3db) "}},
-		{"--json", []string{"debug", "--json", program}, []string{`{"type":"stopped"`}},
+		{"--exec", []string{"--debug", "-x", "continue", program}, []string{"Program exited with code 0", "(b3db) "}},
+		{"--json", []string{"--debug", "--json", program}, []string{`{"type":"stopped"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -259,7 +259,7 @@ func TestDebugTUIRunsTheInitFileInTheConsole(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
 	init := writeFile(t, "init.cmds", "break 3\ncontinue\n", 0o644)
-	p, _, _ := startTUI(t, nil, "debug", "--init", init, program)
+	p, _, _ := startTUI(t, nil, "--debug", "--init", init, program)
 
 	p.await("Breakpoint") // The console says that the program stopped at it.
 	p.type_("q")
@@ -273,7 +273,7 @@ func TestDebugTUIShowsTheOutputOfTheProgramInThePane(t *testing.T) {
 	t.Parallel()
 	// The text is made when the program runs, so it is not in the source that the screen shows.
 	program := writeFile(t, "prog.b3", "func main() {\n\tprint(\"hello-\" + \"from-the-program\")\n}\n", 0o644)
-	p, _, _ := startTUI(t, nil, "debug", program)
+	p, _, _ := startTUI(t, nil, "--debug", program)
 	p.await("STOPPED entry")
 	p.type_("c")
 	p.await("EXITED")
@@ -292,7 +292,7 @@ func TestDebugTUIShowsTheOutputOfTheProgramInThePane(t *testing.T) {
 func TestDebugTUIRestartsTheProgramThatExited(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", ptyProgram, 0o644)
-	p, before, dir := startTUI(t, nil, "debug", program)
+	p, before, dir := startTUI(t, nil, "--debug", program)
 	p.await("Entry,")
 	p.type_("c")
 	p.await("EXITED")
@@ -317,7 +317,7 @@ const quartzProgram = "func main() {\n\tvar quartz = 1\n\tprint(quartz)\n}\n"
 func TestDebugTUIGivesTheKeysTypedBehindSlashToTheSearch(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", quartzProgram, 0o644)
-	p, _, _ := startTUI(t, nil, "debug", program)
+	p, _, _ := startTUI(t, nil, "--debug", program)
 	p.await("STOPPED entry")
 
 	p.type_("/quartz\r")
@@ -338,7 +338,7 @@ const watchProgram = "func main() {\n\tvar n = 4242\n\tprint(n)\n}\n"
 func TestDebugTUIGivesTheKeysTypedBehindAToTheWatch(t *testing.T) {
 	t.Parallel()
 	program := writeFile(t, "prog.b3", watchProgram, 0o644)
-	p, _, _ := startTUI(t, nil, "debug", program)
+	p, _, _ := startTUI(t, nil, "--debug", program)
 	p.await("STOPPED entry")
 	p.type_("n") // The declaration of n runs, and the program stops at the next line.
 	p.await("Step,")
@@ -354,7 +354,7 @@ func TestDebugTUIGivesTheKeysTypedBehindAToTheWatch(t *testing.T) {
 	require.Equal(t, 0, p.wait())
 }
 
-// bag3l attach runs the TUI at a terminal too. The connection that is lost is on the status bar, with the key that
+// bag3l --debug-attach runs the TUI at a terminal too. The connection that is lost is on the status bar, with the key that
 // connects again, and the key connects again, to the debuggee that kept its state: the session works, and
 // quitting leaves the program running to its end, as the debuggee that the debugger left.
 func TestAttachTUILosesTheConnectionAndReconnects(t *testing.T) {
@@ -365,7 +365,7 @@ func TestAttachTUILosesTheConnectionAndReconnects(t *testing.T) {
 	addr, _ := debuggee.startup(t)
 	proxy := newCuttable(t, addr)
 
-	p, before, _ := startTUI(t, nil, "attach", "--token-file="+tokenFile, proxy.addr())
+	p, before, _ := startTUI(t, nil, "--debug-attach="+proxy.addr(), "--token-file="+tokenFile)
 	p.await("STOPPED entry")
 	p.type_("n")
 	p.await("Step,")
