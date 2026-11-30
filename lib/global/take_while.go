@@ -1,37 +1,20 @@
-package lib
+package global
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
 
-func takeWhile(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if err := expectArgCount(args, 2, 3); err != nil {
-		return nil, err
-	}
-
-	inIter, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	whileFunc, err := getCallableArg(args, 1)
-	if err != nil {
-		return nil, err
-	}
-
-	inclusive := false
-	if len(args) == 3 {
-		inclusive, err = getBoolArg(args, 2)
-		if err != nil {
-			return nil, err
-		}
-	}
+func take_while0(m *vm.VM, iter vm.Iterator, fn vm.Callable, inclusive bool) (vm.Iterator, error) {
+	iter = stub.IterOrEmpty(m, iter)
 
 	takeIter := &takeWhileIterator{
-		inIter:      inIter,
+		inIter:      iter,
 		includeLast: inclusive,
-		whileFunc:   whileFunc,
+		whileFunc:   fn,
 	}
 
-	return []vm.Value{vm.NewIterator(takeIter.Next, takeIter.Close, inIter.IterNRet())}, nil
+	return vm.NewIterator(takeIter.Next, takeIter.Close, iter.IterNRet()), nil
 }
 
 type takeWhileIterator struct {
