@@ -87,6 +87,28 @@ func startAtATerminal(t *testing.T, args ...string) *atATerminal {
 	return p
 }
 
+// drained returns a channel that is closed when the process has exited and what it wrote to the
+// terminal has been read. The exit alone does not say that: the goroutine that reads the terminal can
+// be behind it, and the terminal has no end of file while the test holds its other side.
+func (p *atATerminal) drained() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-p.exited
+		for {
+			var pending int32
+			_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, p.master.Fd(), syscall.TIOCINQ, uintptr(unsafe.Pointer(&pending)))
+			if errno != 0 || pending == 0 {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// What the reader took with its last read is in the output a moment after.
+		time.Sleep(20 * time.Millisecond)
+	}()
+	return done
+}
+
 // type_ types the keys.
 func (p *atATerminal) type_(keys string) {
 	p.t.Helper()
@@ -98,7 +120,7 @@ func (p *atATerminal) type_(keys string) {
 // end of it.
 func (p *atATerminal) await(text string) {
 	p.t.Helper()
-	got := p.out.await(p.t, p.exited, text, func(written string) bool {
+	got := p.out.await(p.t, p.drained(), text, func(written string) bool {
 		return strings.Contains(written[p.mark:], text)
 	})
 	p.mark += strings.Index(got[p.mark:], text) + len(text)
