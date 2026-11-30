@@ -160,7 +160,7 @@ parameter types. Each declaration becomes a separate signature and stubgen
 builds a DFA-based dispatcher:
 
 ```
-func replace(s Str, old Str, rep Str, n Int = `"-1"`) Str
+func replace(s Str, old Str, rep Str, n Int = "-1") Str
 func replace(s Str, old Regex, rep Str) Str
 func replace(s Str, old Regex, rep Callable) Str
 
@@ -421,7 +421,7 @@ var Exports = export.Exports{
    go generate
    ```
 
-   This invokes the `//go:generate stubgen <file>.stubgen` directive in the
+   This invokes the `//go:generate` directive in the
    package's `.go` file, producing the updated `.stubgen.go`.
 
    If the generator fails after the file parsed (a declaration that the Check
@@ -497,14 +497,12 @@ Every package that uses stubgen needs a `//go:generate` directive in one of its
 `.go` files (typically the main package file):
 
 ```go
-//go:generate stubgen mypackage.stubgen
+//go:generate go run ../../internal/stub/stubgen mypackage.stubgen
 ```
 
-If `stubgen` is not on your `PATH`, use a relative path to the tool:
-
-```go
-//go:generate go run ../../../internal/stub/stubgen mypackage.stubgen
-```
+It runs the generator of the checkout through a path relative to the package
+directory (`../../../internal/stub/stubgen` for a package one level deeper,
+such as `lib/encoding/csv`), never a `stubgen` binary on `PATH`.
 
 ## File organization
 

@@ -6,7 +6,7 @@
 // $global with a $ prefix, which no name in a program can have, so a program
 // cannot call them. What they do is tested through the constructs that use
 // them: TestForStmt, TestFormattedString and TestFormatExpr in package tests,
-// TestExec and TestExecHomeUnknown in package lib. The tests of this package
+// TestExec and TestExecHomeUnknown in lib/exec. The tests of this package
 // pass the arguments that no program can pass.
 package intrinsic
 

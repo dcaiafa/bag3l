@@ -7,7 +7,7 @@ stubgen generates Go boilerplate code for writing bag3l builtin packages. It han
 Add a go:generate directive to your package:
 
 ```go
-//go:generate stubgen mypackage.stubgen
+//go:generate go run ../../internal/stub/stubgen mypackage.stubgen
 ```
 
 Then run `go generate` to create `mypackage.stubgen.go`.
@@ -186,8 +186,10 @@ Two rules for overloads:
 |--------------|---------|
 | `Str` | `string` (converted from `vm.String`) |
 | `Int` | `int64` (converted from `vm.Int`) |
+| `Float` | `float64` (converted from `vm.Float`) |
 | `Bool` | `bool` (converted from `vm.Bool`) |
 | `Any` | `vm.Value` |
+| `List` | `*vm.List` |
 | `Map` | `*vm.Map` |
 | `Iter` | `vm.Iterator` |
 | `Reader` | `vm.Reader` |
@@ -311,7 +313,7 @@ package time
 
 import "time"
 
-//go:generate stubgen time.stubgen
+//go:generate go run ../../internal/stub/stubgen time.stubgen
 
 type Time struct {
     time time.Time

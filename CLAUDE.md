@@ -144,7 +144,7 @@ says how to add a case.
 
 - `tests/` holds end-to-end language tests — each `*_test.go` exercises a
   language feature (`for`, `if`, `try/catch`, pipelines, etc.) by compiling
-  and running snippets, with helpers in `internal/btesting`.
+  and running snippets, with its own helpers in `tests/util_test.go`.
 - `lib/**/*_test.go` covers individual builtin functions with bag3l snippets
   run by `internal/btesting` (`RunSubO`, `RunSubErr`); only the `lib/exec`
   tests use `lib/testexec`, as the external command they run.
