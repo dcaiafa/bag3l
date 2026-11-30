@@ -1,0 +1,524 @@
+# Plan: convert every builtin in `lib/` to stubgen
+
+This is both the design and the tasks file for a `go-tech-lead` agent. It is
+split into four phases. **Run one phase per session**, each with a fresh tech
+lead: read sections 1 to 4, then only the phase you are running and the
+handoff notes of the phases before it.
+
+## 1. Goal and end state
+
+Today 55 builtins are still hand-written native functions
+(`func(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error)`) registered
+through four tables in `lib/lib.go`: `GlobalPackage` (41), `BufPackage` (8),
+`CoPackage` (2) and `MathPackage` (1). They parse their own arguments with the
+helpers of `lib/util.go`.
+
+When the plan is done:
+
+- Every builtin is declared in a `.stubgen` file and implemented as `nameN`
+  functions. No hand-written export table is left.
+- `lib/lib.go` holds only `BuiltinRegistry` and `RegisterAll`.
+- `lib/util.go` and the other Go files directly under `lib/` are gone. Their
+  code lives in `lib/global`, `lib/intrinsic`, `lib/buf`, `lib/co`, `lib/math`
+  and `lib/core`, and their tests moved with them.
+- The set of exported names of every bag3l package is exactly what it is
+  today (task P1-T1 adds a test that enforces this).
+- Valid programs behave as before. What may change is listed in section 3.
+
+Stubgen references: `internal/stub/stubgen/README.md` (syntax, how to write
+`nameN` functions) and `internal/stub/analysis/analysis.go` (the generator).
+`lib/global` is the model of a converted package.
+
+## 2. Decisions already made (do not reopen)
+
+| # | Decision |
+|---|----------|
+| D1 | Functions too polymorphic for stubgen overloads are declared loosely (`func avg(args ...Any) Any`), keep their hand-written dispatch inside the implementation, and get a `// REVISIT:` comment. Stubgen is **not** extended for them. |
+| D2 | The compiler-internal builtins (`$close_iter`, `$concat`, `$format`, `$home`) go to a new stubgen package `lib/intrinsic` under plain names. `RegisterAll` adds the `$` prefix when it merges them into `$global`. `$exec` stays an alias of `exec.Exec`, which stubgen already generates. |
+| D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. |
+| D4 | A converted builtin keeps accepting `nil` wherever the legacy code did: use `Iter?`, `Reader?`, `Any?`. Functions converted before this plan are left as they are. |
+
+Two stubgen extensions are known to be needed and are built in Phase 1:
+
+- `type` is a stubgen keyword, so `func type(...)` does not parse (P1-T4).
+- `first` and `next` return a variable number of values and need `nret`
+  (P1-T5).
+
+## 3. Behavior changes that are accepted
+
+Anything else that changes for a valid program is a bug in the conversion.
+
+- Wrong argument count or type: the error becomes stubgen's
+  (`stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs`, `stub.InvalidArg`). The
+  text changes. It stays uncatchable (D3).
+- Extra arguments that legacy code silently ignored are now rejected (e.g. the
+  third argument of `skip_until`, any argument of `narg`).
+- Latent bugs named in a task ("Fix:") are fixed, each mentioned in its commit
+  message.
+
+Errors that an implementation itself returns (`errAvgUsage`, "step argument
+cannot be zero", ...) keep their text and their recoverability.
+
+## 4. Conversion guide (juniors read this section in full)
+
+### 4.1 Recipe, per function
+
+1. Read the legacy implementation. List every call form it accepts: argument
+   counts, types, where `nil` is accepted, how many values it returns.
+2. Make sure a test covers each call form **before** converting. Tests go in
+   the target package as `<fn>_test.go`, in package `<pkg>_test`, and run
+   bag3l snippets through `internal/btesting` (`RunSubO`, `RunSubErr`; see
+   `lib/global/*_test.go`). They run against whatever implementation is
+   registered, so they must pass against the legacy one first. If a legacy
+   test exists under `lib/`, move it (`git mv`) and adapt it instead of
+   writing a new one. Keep tests small: one case per call form, plus the cases
+   the task lists.
+3. Add the declaration(s) to the package's `.stubgen` file, keeping `func`
+   declarations in alphabetical order.
+4. Move the implementation to `lib/<pkg>/<fn>.go` (`git mv` when the file
+   holds only that function) and rewrite it as `<fn>0`, `<fn>1`, ... Delete
+   the argument parsing that the generated wrapper now does.
+5. Regenerate from the package directory: `go generate ./lib/<pkg>/`. It runs
+   the generator of your own checkout. Never run the `stubgen` binary on
+   `PATH`, and never edit a `*.stubgen.go` file by hand.
+6. Remove the function's line from the legacy table in `lib/lib.go`.
+7. `gofmt -w` the files you touched, then `go build ./... && go vet ./lib/...
+   && go test ./lib/... ./tests/...`.
+8. Commit: **one commit per converted function** (declaration, generated file,
+   implementation, test, `lib/lib.go` line), using the `git-commit` skill.
+
+At the end of the task run `make test` once (both passes) and report the
+result. Test output is noisy by design; judge by `FAIL` / `ok` lines.
+
+### 4.2 Choosing the signature
+
+Section 5 gives the target signature of every function. Check it against the
+legacy code; if they disagree, the legacy behavior wins, and you say so in
+your report.
+
+- `Any` **rejects** `nil` (the generated case is `case vm.Value:`). Use `Any?`
+  wherever legacy code accepted `nil`.
+- Legacy `getIterArg` / `vm.MakeIterator` accept `nil` as an empty iterator,
+  and `getReaderArg` / `vm.MakeReader` accept `nil` as an empty reader.
+  Declare those parameters `Iter?` / `Reader?`. The implementation then
+  receives a **nil** `vm.Iterator` / `vm.Reader` for `nil`, so its first line
+  is `iter = stub.IterOrEmpty(m, iter)` (or `stub.ReaderOrEmpty`), added by
+  P1-T3.
+- `Iter` also accepts an `Iterable` (a list) and makes a new iterator from it.
+  A function that needs an existing iterator (`next`, `close_iter`) declares
+  `type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator` and uses
+  `Iterator`.
+- `Float` does not accept an Int. Where legacy code took both, write two
+  overloads.
+- A type from another package:
+  `type Duration "github.com/dcaiafa/bag3l/lib/time".Duration`.
+- A result that can be `nil` is declared `Any`.
+- Two overloads on `Iter` and `Reader` at the same position are fine: the
+  generated switch tests `Iter` first, as the legacy `vm.IsIterable` check
+  did. At most one overload may accept `nil` at a position.
+- A variadic parameter cannot share its position with another overload. That,
+  and Int|Float variadics, is what makes a function "too polymorphic" (D1).
+
+### 4.3 Loose signatures (D1)
+
+When typed overloads cannot reproduce every legacy call form, declare
+`func name(args ...Any) Any` (or the closest typed prefix, e.g.
+`sort(v Any?, args ...Any) List`) and keep the dispatch in `name0`. Put this
+above `name0`:
+
+```go
+// REVISIT: stubgen cannot express <what>; arguments are dispatched by hand.
+```
+
+Inside such a function, replace the legacy helpers of `lib/util.go` with
+`stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
+`stub.InvalidArg(args, idx)`. `lib/global/probe.go` is the precedent. Only the
+functions section 5 marks "loose" may be loose.
+
+### 4.4 Shared code
+
+- Do not import `lib` (the root package) from a subpackage: it is an import
+  cycle. Code shared by several builtins lives in `lib/core` (P1-T6 moves
+  `PathExpr`, `ListFromIter`, `EvalCmpOp`, `ReadString` there).
+- A helper used by one builtin moves with it and becomes unexported if
+  nothing else uses it.
+- A legacy test that compares against an unexported sentinel error (e.g.
+  `errAvgUsage`) cannot do so from package `<pkg>_test`: export the sentinel
+  (`ErrAvgUsage`).
+- Follow the `go-language` skill: no `if x := f(); ...` form (rewrite it when
+  you move code), snake_case file names.
+
+### 4.5 When stubgen cannot express a function: stop, do not improvise
+
+If a function cannot be converted with stubgen as it is and section 5 does not
+mark it loose:
+
+- Do **not** modify anything under `internal/stub/`. Do not make it loose on
+  your own.
+- Leave that function untouched (legacy implementation, still in its table).
+- Finish and commit the other functions of your task.
+- End your report with a line `STUBGEN-BLOCKED: <function>: <what is missing>`
+  and the syntax you would propose.
+
+### 4.6 Out of scope for every task
+
+Refactoring implementations beyond removing argument parsing, changing
+packages converted before this plan, renaming bag3l-visible functions, and
+`go generate ./...` at the repository root (it also runs the `lox` parser
+generators; regenerate only the package you changed).
+
+## 5. Target signatures
+
+"loose" means D1 applies. "Fix:" names a latent bug to fix.
+
+### `lib/intrinsic` (registered in `$global` with a `$` prefix)
+
+| bag3l name | Declaration | Notes |
+|---|---|---|
+| `$close_iter` | `close_iter(iter Iterator, throw_on_error Bool)` | Must not accept an Iterable. |
+| `$concat` | `concat(args ...Any) Str` | |
+| `$format` | `format(v Any?, f Str) Str` | |
+| `$home` | `home() Str` | |
+
+### `lib/global`
+
+| Function | Declaration | Notes |
+|---|---|---|
+| `avg` | `avg(args ...Any) Any` | loose (accumulator, numbers, iterator forms) |
+| `count` | `count(args ...Any) Any` | loose |
+| `first` | `first(iter Iter?) ...Any` | Variadic return (P1-T5). Empty iterator: `nret` nils. |
+| `flatten` | `flatten(iter Iter?) Iter` | |
+| `group` | `` group(accum List?, v Any? = `nil`) List `` | If a nilable parameter with a default does not generate, use two overloads. |
+| `has` | `has(c Any?, v Any?) Bool` | |
+| `hist` | `hist(args ...Any) Any` | loose (`hist(nil)` is the iterator form, `hist(nil, v)` the accumulator form) |
+| `in` | `in(v Any?, rest ...Any) Bool` | Keep the legacy minimum of 2 arguments, checked in `in0`. |
+| `iterate` | `iterate(iter Iter?) Iter` | |
+| `len` | `len(v Any?) Int` | |
+| `map` | `map(iter Iter?, fn Callable) Iter` | |
+| `map_reduce` | `map_reduce(iter Iter?, map_expr Any, specs List) Map` | |
+| `max`, `min`, `sum` | `max(args ...Any) Any` | loose |
+| `mod` | `mod(a Any?, b Any?) Any` | |
+| `narg` | `narg() Int` | Risk: `GetCallerNArg` must still read the caller's frame. `tests/std_test.go` covers it. |
+| `next` | `next(iter Iterator) ...Any` | Variadic return. A list must be rejected, not turned into a new iterator. `nret == 0` is handled as today. |
+| `prompt` | `prompt(message Str) Any`, `prompt(opts Map) Any` | Keep `core.Value2Structer` for the options. Fix: "select" with no selection returns one `nil`, not two. |
+| `range` | `range(end Int) Iter`, `range(start Int, end Int) Iter`, `range(start Int, end Int, step Int) Iter` | Three overloads, not a default: an explicit step of 0 is an error. |
+| `read` | `` read(r Reader?, n Int = `-1`) Str `` | Uses `core.ReadString`. |
+| `reduce` | `reduce(iter Iter?, fn Callable) Any` | |
+| `regex` | `regex(s Str) Regex` | |
+| `sha1` | `sha1(r Reader?) Str` | |
+| `shuffle` | `shuffle(v Any?) List` | |
+| `skip` | `skip(iter Iter?, n Int) Iter`, `skip(r Reader, n Int) Reader` | `nil` takes the iterator form, as today. |
+| `skip_until`, `skip_while` | `skip_until(iter Iter?, fn Callable) Iter` | |
+| `sleep` | `sleep(d Duration)`, `sleep(secs Int)` | `Duration` is `lib/time`'s. |
+| `sort` | `sort(v Any?, args ...Any) List` | loose (callable or path-expression strings) |
+| `stream` | `stream(iter Iter?) Reader` | |
+| `take` | `take(iter Iter?, n Int) Iter`, `take(r Reader, n Int) Reader` | |
+| `take_until` | `take_until(iter Iter?, fn Callable) Iter` | |
+| `take_while` | `` take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter `` | |
+| `type` | `type(v Any?) Str` | Needs P1-T4. |
+| `unique` | `` unique(iter Iter?, key Any? = `nil`) List `` | Same fallback as `group`. |
+
+### `lib/buf` (`type Buffer *Buffer`)
+
+| Function | Declaration | Notes |
+|---|---|---|
+| `new` | `` new(init Str = `""`) Buffer `` | |
+| `read` | `` read(r Reader?, n Int = `-1`) Str `` | Same as global `read`; uses `core.ReadString`. |
+| `read_byte` | `read_byte(b Buffer) Any` | `nil` at EOF. Fix: a non-EOF error is returned, not swallowed. |
+| `read_rune` | `read_rune(b Buffer) (Any, Any)` | Fix: returns two `nil`s at EOF (today one), and non-EOF errors. |
+| `read_from` | `read_from(b Buffer, r Reader?)` | Fix: legacy demands exactly 1 argument and then reads the second, so it always fails. |
+| `len`, `cap` | `len(b Buffer) Int` | |
+| `unread_byte` | `unread_byte(b Buffer)` | |
+
+### `lib/co` and `lib/math`
+
+| Function | Declaration | Notes |
+|---|---|---|
+| `co.start` | `start(fn Any?)` | Use `Callable` only if `StartCoroutine` rejects everything else anyway. |
+| `co.run_with_timeout` | `run_with_timeout(fn Any?, timeout Duration)` | Same remark. |
+| `math.trunc` | `trunc(v Float) Float`, `trunc(v Int) Float` | Go package `math`; import the standard one as `gomath`. |
+
+## 6. How the tech lead runs a phase
+
+### 6.1 Before the first task
+
+`git status` clean, `make test` green, and `go generate ./lib/...` leaves no
+diff. If not, stop and report.
+
+### 6.2 Waves and parallelism
+
+Each phase lists its waves. Tasks of one wave are independent and run in
+parallel (at most 4 juniors). Finish, merge and get green a whole wave before
+starting the next.
+
+Give each junior: its worktree path, this file's path, its task ID, an
+instruction to read sections 3, 4 and 5 and its task definition, and the risks
+the task names. Do not paste from this file.
+
+### 6.3 Merging (expect conflicts in three files)
+
+Tasks of the same wave all edit `lib/lib.go`, and those in `lib/global` also
+edit `global.stubgen` and `global.stubgen.go`. For each merge:
+
+1. `lib/lib.go`: keep both sides (every removed line stays removed, every
+   added registration stays).
+2. `*.stubgen`: keep the declarations of both sides, in alphabetical order.
+3. `*.stubgen.go`: never merge by hand. Take either side, run
+   `go generate ./lib/<pkg>/`, and add the result.
+4. Even without a conflict, run `go generate ./lib/...` after every merge and
+   commit any diff: a clean textual merge of a generated file can be stale.
+5. `go build ./... && go vet ./... && make test`.
+
+The export-surface test of P1-T1 must pass unchanged after every merge of
+Phases 2 to 4. If its golden file needs an update, a builtin was dropped or
+renamed: fix the merge, do not update the golden.
+
+A golden file elsewhere (debugger transcripts, disassembly) may change only
+because an argument error's text changed. Read the diff before running the
+test with `-update`.
+
+### 6.4 When a junior reports `STUBGEN-BLOCKED`
+
+1. Do not start new juniors. Let the ones running finish.
+2. Review and merge everything that finished, including the blocked junior's
+   other functions, until the integration branch is green and no worktree is
+   outstanding. A stubgen change alters generated code in every package, so no
+   worktree may be based on the old generator.
+3. Decide. If section 4.3 fits, add the function to section 5 as loose and
+   record why. Otherwise specify a stubgen change, as small as the function
+   needs, and have one junior implement it, alone: grammar in
+   `internal/stub/parser2/parser.lox` (regenerate with `lox .` in that
+   directory), actions in `parser.go`, AST in `internal/stub/ast`, emission in
+   `internal/stub/analysis`, a case in `internal/stub/stubtest` (P1-T4), and
+   both READMEs under `internal/stub`.
+4. After merging it: `go generate ./lib/... ./internal/stub/...` must leave
+   existing generated files unchanged, unless the change intends otherwise,
+   and `make test` must be green.
+5. Record the change in section 9, then spawn a follow-up task for the blocked
+   function(s) and resume the remaining waves.
+
+If the stubgen change would be a redesign (new dispatch model, new type
+system feature beyond one function's need), stop and ask the user.
+
+### 6.5 End of a phase
+
+Tick the tasks in this file, fill the phase's handoff notes (names later
+phases need, deviations from section 5, anything blocked), commit, and stop
+with the final report. Never push.
+
+## 7. Phases and tasks
+
+### Phase 1: foundations
+
+Nothing is converted here. P1-T3, P1-T4 and P1-T5 are what every later task
+builds on: after merging them, have a fresh agent review the changes under
+`internal/stub` before Phase 2 (see "Independent review of foundations" in
+your instructions).
+
+Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
+
+- [ ] **P1-T1 Export-surface test.** Add `lib/exports_test.go` (package
+  `lib_test`): call `lib.RegisterAll` with a recording registry and compare
+  the sorted lines `<package> <name> <func|value>` with the golden file
+  `lib/testdata/exports.golden`, rewritten with `-update` like the other
+  goldens of the repository. Commit the golden generated from today's code.
+
+- [ ] **P1-T2 Test harness.** Add `is_iter_closed(iter)` to the `harness`
+  package that `internal/btesting` registers (copy it from
+  `lib/util_test.go`), with one test in `internal/btesting`. The legacy tests
+  that will move to `lib/global` use it.
+
+- [ ] **P1-T3 Non-recoverable stub errors and nil helpers.** In
+  `internal/stub/stub.go`:
+  - Wrap the sentinels `ErrInsufficientArgs`, `ErrTooManyArgs` and
+    `ErrInvalidArg` with `vm.MakeNonRecoverableError`. `InvalidArg` and
+    `InvalidArgErr` wrap `ErrInvalidArg` with `%w`, so they follow.
+    `errors.Is` against the sentinels keeps working.
+  - Add `IterOrEmpty(m *vm.VM, it vm.Iterator) vm.Iterator` and
+    `ReaderOrEmpty(m *vm.VM, r vm.Reader) vm.Reader`: return the argument, or
+    what `vm.MakeIterator(m, nil)` / `vm.MakeReader(m, nil)` return when it is
+    nil.
+  - Tests: in `tests/try_catch_test.go`, a `try` around `str.to_upper(1)` and
+    one around `str.to_upper()` do not catch (`btesting.RunErr` with the
+    sentinel). Unit tests for the two helpers.
+  - Update the "TODO (audit pending)" note under "Try / catch / throw" in
+    `docs/vm.md`: argument errors of generated stubs are now non-recoverable;
+    the rest of the audit is still pending.
+  - Risk: an existing test that catches an argument error. Report it; do not
+    weaken D3.
+
+- [ ] **P1-T4 Keywords as function names, and a generator test package.**
+  - In `internal/stub/parser2/parser.lox`, let the name of a `func_decl` be an
+    `ID` or any keyword token (`const`, `func`, `import`, `nil`, `package`,
+    `struct`, `type`). Regenerate with `lox .` in that directory and adapt
+    `parser.go`. The generated Go names (`_type`, `type0`) are valid as they
+    are.
+  - Add package `internal/stub/stubtest`: a real stubgen package
+    (`stubtest.stubgen`, its `//go:generate` directive, the committed
+    `stubtest.stubgen.go`, trivial implementations) and a test that calls the
+    wrappers through `Exports` with hand-built `[]vm.Value` arguments. First
+    cases: `func type(v Any?) Str` called with a value and with `nil`; too few
+    and too many arguments return the stub sentinels.
+  - Delete the stale `internal/stub/stubgen/test/test.stubgen`.
+  - Document the rule in both READMEs under `internal/stub`.
+  - Check: `go generate ./lib/...` leaves no diff.
+
+- [ ] **P1-T5 Variadic return.** Depends on P1-T4.
+  - Syntax: `func next(iter Iterator) ...Any`. Only `...Any` is allowed, and
+    it cannot be combined with other return types. Overloads of one function
+    may differ in return shape.
+  - The implementation gets `nret` right after the VM and returns the slice
+    that the wrapper passes through unchanged:
+    `func next0(m *vm.VM, nret int, iter vm.Iterator) ([]vm.Value, error)`.
+    It must return at least `nret` values (the VM rejects fewer).
+  - Touches `parser.lox` / `parser.go` (`func_rets`), `ast.FuncDecl`,
+    `analysis.Signature` and `emitFunc`.
+  - Add cases to `internal/stub/stubtest`: a function that returns `nret`
+    values, one overloaded with a fixed-return signature.
+  - Document it in both READMEs. Check: `go generate ./lib/...` leaves no
+    diff.
+
+- [ ] **P1-T6 Shared helpers to `lib/core`, and tidy `global.stubgen`.** No
+  bag3l-visible change.
+  - Move `lib/path_expr.go` to `lib/core/path_expr.go` (`PathExpr`,
+    `ParsePathExpr`).
+  - Move to `lib/core`, exported: `ListFromIter` (`lib/util.go`) and
+    `evalCmpOp` (`lib/sort.go`) as `EvalCmpOp`.
+  - Extract the body of `read` (`lib/read.go`), after argument parsing, into
+    `core.ReadString(r vm.Reader, count int64) (string, error)` (`count < 0`
+    reads to EOF and closes the reader, as today).
+  - Update the legacy callers under `lib/` to use `core.`.
+  - Sort the `func` declarations of `lib/global/global.stubgen`
+    alphabetically, keeping `struct PrintTableOptions` next to `print_table`.
+    The generated file must not change.
+
+Handoff notes (Phase 1): _to be filled by the tech lead._
+
+### Phase 2: new packages and the simple global functions
+
+Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
+
+- [ ] **P2-T1 `lib/intrinsic`.** New stubgen package with `close_iter`,
+  `concat`, `format`, `home` (section 5). In `lib/lib.go`, `RegisterAll`
+  builds `$global` from `global.Exports`, the legacy `GlobalPackage` while it
+  still has entries, each `intrinsic.Exports` entry with `"$"` prepended to
+  its name, and `{N: "$exec", F: exec.Exec}`; then sorts by name as today.
+  Delete `lib/close_iter.go`, `lib/concat.go`, `lib/format.go` and
+  `internalHomeDir`. Tests: these are reached only through language
+  constructs, which existing tests already cover (`for`, format expressions
+  and f-strings in `tests/`; exec literals and `~` in `lib/exec_test.go`); add
+  no new ones beyond a `close_iter` argument check through `Exports`.
+  Risk: `$close_iter` must keep rejecting a non-iterator, and must keep
+  swallowing the close error when `throw_on_error` is false.
+
+- [ ] **P2-T2 `lib/buf`.** New stubgen package from `lib/buf.go` (section 5,
+  including the three "Fix:" items). `Buffer` and `newBuffer` move with it.
+  Register it in `RegisterAll` in place of `BufPackage`. Move
+  `lib/buf_test.go` to `lib/buf/buf_test.go` and add one case per function.
+
+- [ ] **P2-T3 `lib/co` and `lib/math`.** Two new stubgen packages from
+  `lib/co_start.go`, `lib/co_run_with_timeout.go` and `lib/math.go`,
+  registered in place of `CoPackage` and `MathPackage`. Tests: `math.trunc`
+  with a Float and an Int; `co.start` running a function; `co.run_with_timeout`
+  completing in time. Follow the `go-language` rule on `synctest` for anything
+  that waits (precedent: `tests/*_synctest_test.go`); if the VM cannot run in
+  a bubble for this case, test argument validation only and say so.
+
+- [ ] **P2-T4 Global scalars.** `has`, `in`, `len`, `mod`, `narg`, `regex`,
+  `sha1`, `type`. `tests/std_test.go` already covers `len` and `narg`; leave
+  those tests where they are.
+
+- [ ] **P2-T5 Global sources and readers.** `range`, `iterate`, `read`,
+  `stream`, `sleep`, `group`. `iterReader` moves with `stream`.
+  Risks: `range` with an explicit step of 0 must still fail while an omitted
+  step is automatic; `sleep` imports `lib/time` (check there is no import
+  cycle); the `synctest` rule applies to the `sleep` test, with the same
+  fallback as P2-T3.
+
+- [ ] **P2-T6 The skip / take family.** `skip`, `skip_until`, `skip_while`,
+  `take`, `take_until`, `take_while`. `LimitedReader` moves with `take`. Move
+  the four legacy tests (`lib/skip_until_test.go`, `skip_while_test.go`,
+  `take_until_test.go`, `take_while_test.go`); they use
+  `harness.is_iter_closed` (P1-T2).
+  Risk: the `Iter` / `Reader` overloads. Test `skip` and `take` with a list,
+  an iterator, a reader and `nil`.
+
+Handoff notes (Phase 2): _to be filled by the tech lead._
+
+### Phase 3: iterators with variadic returns, aggregators, prompt
+
+Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
+
+- [ ] **P3-T1 Iterator consumers.** `first`, `next`, `flatten`, `map`,
+  `reduce`. Move `lib/flatten_test.go`.
+  Risks: `next` on a list must fail; `a, b, ok = next(it)` and a bare
+  `next(it)` both work; `first` of an empty iterator yields `nil` for every
+  requested value; `first` of a multi-value iterator (e.g. after `enumerate`)
+  returns all of them.
+
+- [ ] **P3-T2 Statistics.** `avg`, `count`, `max`, `min`, `sum`, `hist`, all
+  loose. The accumulator types (`avgAccum`, `countAccum`, `histogramAccum`)
+  move with them. Move `lib/stat_test.go` and export the sentinel it checks.
+  Add one case per call form of the other five functions (direct arguments,
+  iterator, accumulator through `reduce` / `map_reduce` where that form
+  exists).
+
+- [ ] **P3-T3 Path-expression users.** `map_reduce`, `unique`, `sort`,
+  `shuffle`, on `core.PathExpr`. Move `lib/map_reduce_test.go`. Tests for
+  `sort`: no key, a callable, one and two path expressions with the `,d`
+  qualifier. `shuffle`: only that the result has the same elements.
+
+- [ ] **P3-T4 `prompt`.** `lib/prompt.go` to `lib/global/prompt.go`, including
+  the `init` that sets the survey templates. It needs a terminal, so tests
+  cover argument validation only (`prompt()` and `prompt(1)` fail with the
+  stub sentinels).
+
+Handoff notes (Phase 3): _to be filled by the tech lead._
+
+### Phase 4: cleanup and documentation
+
+Sequential: P4-T1, then P4-T2.
+
+- [ ] **P4-T1 Remove the legacy scaffolding.**
+  - `lib/lib.go`: delete `GlobalPackage`, `BufPackage`, `CoPackage`,
+    `MathPackage`; only `BuiltinRegistry` and `RegisterAll` remain.
+  - Move `lib/exec_test.go` to `lib/exec/` and `lib/close_test.go` to
+    `lib/global/`, on `btesting`. The exec tests run
+    `go run ./testexec/testexec.go` relative to the test's directory: fix the
+    path.
+  - Delete `lib/util.go`, `lib/util_test.go` and the empty files
+    (`lib/lib_test.go`, `lib/next_test.go`, `lib/user_home_dir.go`). Nothing
+    but `lib.go`, `exports_test.go` and `testdata/` may remain directly under
+    `lib/`.
+  - Delete what became unused in `lib/core`.
+  - Check: `grep -rn "nRet int) (\[\]vm.Value, error)" lib` finds only
+    iterator `Next` methods, callable values (`WriterBase.Call`) and generated
+    files; no export table outside `*.stubgen.go` except the `$exec` alias.
+
+- [ ] **P4-T2 Documentation.**
+  - `CLAUDE.md`: the "Builtin library" section and the last bullet of
+    "Conventions" describe an ongoing migration, `lib/lib.go`'s
+    `GlobalPackage` and a `lib/SPEC.md` that does not exist. Rewrite them for
+    the end state: every package is stubgen, `lib/intrinsic` holds the
+    `$`-prefixed builtins, how to add a builtin, the meaning of `// REVISIT`.
+    Add `buf`, `co`, `math` to the package list.
+  - `internal/stub/README.md`: it shows `#` comments that the lexer does not
+    support and a `nitro` import path; correct both.
+  - Fill section 8 of this file with the final `REVISIT` inventory
+    (`grep -rn REVISIT lib`).
+  - Final check: section 6.1's three commands, and the export-surface golden
+    unchanged since P1-T1.
+
+Handoff notes (Phase 4): _to be filled by the tech lead._
+
+## 8. REVISIT inventory
+
+_Filled by P4-T2: each loose function and what stubgen would need to express
+it._
+
+## 9. Stubgen change log
+
+Changes made to stubgen while executing this plan, beyond P1-T3 to P1-T5.
+
+_None yet. For each: the function that needed it, the syntax added, the
+commit._
