@@ -6,10 +6,11 @@ import (
 	gosort "sort"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 type sortExpr struct {
-	pathExpr *PathExpr
+	pathExpr *core.PathExpr
 	desc     bool
 }
 
@@ -135,7 +136,7 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			for _, arg := range args[1:] {
 				sortExpr := new(sortExpr)
 				var extra string
-				sortExpr.pathExpr, extra, err = ParsePathExpr(arg)
+				sortExpr.pathExpr, extra, err = core.ParsePathExpr(arg)
 				if err != nil {
 					return nil, err
 				}

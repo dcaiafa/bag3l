@@ -1,6 +1,9 @@
 package lib
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
+)
 
 func unique(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if err := expectArgCount(args, 1, 2); err != nil {
@@ -12,10 +15,10 @@ func unique(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, err
 	}
 
-	var keyFn *PathExpr
+	var keyFn *core.PathExpr
 	if len(args) == 2 {
 		var err error
-		keyFn, _, err = ParsePathExpr(args[1])
+		keyFn, _, err = core.ParsePathExpr(args[1])
 		if err != nil {
 			return nil, err
 		}
