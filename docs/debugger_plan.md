@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4, T6.1–T6.4, E4. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4, T6.1–T6.4, E4, T7.1–T7.8, E5. Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -154,8 +154,28 @@ every spike and task; the task texts were not).
 - The root disk filled up during the sixth session. Build with `GOCACHE`
   on another file system if it is still full.
 - `go vet`'s one finding is at `cmd/bag3l/main.go:200`.
-- Ready to start (dependencies merged): Phase 7, from T7.1 (check each
-  task's `Deps` and `Parallel`).
+- Seventh session: T7.1 (as T7.1a to T7.1e, with an independent review
+  of the shell and its fixes), T7.4, T7.3 (as T7.3a, T7.3b), T7.2, T7.5
+  (as T7.5a, T7.5b), T7.6, T7.7 (as T7.7a, T7.7b), E5, and T7.8 for
+  what E5 found. **Phase 7 is complete.** Merge commits:
+  `git log --merges a810a39..b2826b2`. E5's report is
+  `docs/debugger_notes/E5.md` (91 rows: 80 work, 4 broken of which 2
+  are fixed by T7.8 and 2 are T8.2's, 2 unreliable under tmux and now
+  in spec 16.3, 3 untestable, 2 not run; its "Resolution" section says
+  how each finding was settled). Only the shell of T7.1a and T7.1b was
+  reviewed line by line by a fresh agent
+  (`docs/debugger_notes/T7.1-review.md`). T7.1c, T7.1d, T7.1e, every
+  pane, T7.7a, T7.7b and T7.8 were read by the tech lead in part (the
+  reports, the golden frames, `cmd/bag3l/tuisession.go`, the hunks of
+  `env.go` and `app.go`; not the panes line by line, not the tests)
+  and exercised by E5 against the built binary, not by an independent
+  agent.
+- Known flake besides `TestDebugEvalStress`:
+  `TestConsoleWritesEachStopOnceInARealProgram` in `tui` (about 1 run
+  in 500).
+- Ready to start (dependencies merged): Phase 8 (check each task's
+  `Deps` and `Parallel`). The notes "From T7.7a", "From T7.7b", "From
+  E5" and "From T7.8" list what Phase 7 left open for it.
 
 ### Decisions the user made during the run
 
@@ -702,6 +722,17 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   stdout and stderr of a launched program can swap order in Output.
   No terminal emulator was on the machine, so what emulators do with
   `F10`, `F11`, `Ctrl-w` is still unknown.
+- **From T7.8, for T8.** `Env.Prompt`, `Env.PromptWith` and `Env.Focus`
+  now return nil: the request is recorded and the root applies it
+  before the `Update` that made it returns (`App.applyRequests`), so
+  keys typed ahead go to the prompt. This replaces "return every
+  command `Env` makes" of T7.1d for these three; it still holds for
+  `Async` and `Call`. `PromptMsg` and `FocusMsg` sent as messages
+  still work. The status bar keeps the search indicator beside a hint
+  (a pane's search hint must start with "/"). Open:
+  `TestConsoleWritesEachStopOnceInARealProgram` (`tui`) fails about
+  once in 500 runs, on the branch before T7.8 too; it is probably the
+  double write of the start stop noted under T7.7a.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -2084,7 +2115,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   unreliable in this terminal. Broken items become fix tasks; unreliable
   keys get the S6 substitutes and a spec update.
 
-### - [ ] T7.8 — Fixes for what E5 found
+### - [x] T7.8 — Fixes for what E5 found
 
 - **Deps:** E5. Added by the tech lead in the seventh session.
 - **Spec:** 16.3.
