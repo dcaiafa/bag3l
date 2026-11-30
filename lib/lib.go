@@ -8,6 +8,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/export"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	libbool "github.com/dcaiafa/bag3l/lib/bool"
+	"github.com/dcaiafa/bag3l/lib/co"
 	"github.com/dcaiafa/bag3l/lib/crypto"
 	"github.com/dcaiafa/bag3l/lib/encoding/base64"
 	libcsv "github.com/dcaiafa/bag3l/lib/encoding/csv"
@@ -83,11 +84,6 @@ var BufPackage = export.Exports{
 	{N: "unread_byte", T: export.Func, F: bufUnreadByte},
 }
 
-var CoPackage = export.Exports{
-	{N: "run_with_timeout", T: export.Func, F: runWithTimeout},
-	{N: "start", T: export.Func, F: start},
-}
-
 var MathPackage = export.Exports{
 	{N: "trunc", T: export.Func, F: mathTrunc},
 }
@@ -105,7 +101,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("$global", globalPackage)
 	registry.RegisterBuiltins("bool", libbool.Exports)
 	registry.RegisterBuiltins("buf", BufPackage)
-	registry.RegisterBuiltins("co", CoPackage)
+	registry.RegisterBuiltins("co", co.Exports)
 	registry.RegisterBuiltins("crypto", crypto.Exports)
 	registry.RegisterBuiltins("encoding/base64", base64.Exports)
 	registry.RegisterBuiltins("encoding/csv", libcsv.Exports)
