@@ -2,11 +2,9 @@ package lib
 
 import (
 	"cmp"
-	"os"
 	"slices"
 
 	"github.com/dcaiafa/bag3l/internal/export"
-	"github.com/dcaiafa/bag3l/internal/vm"
 	libbool "github.com/dcaiafa/bag3l/lib/bool"
 	"github.com/dcaiafa/bag3l/lib/buf"
 	"github.com/dcaiafa/bag3l/lib/crypto"
@@ -19,6 +17,7 @@ import (
 	"github.com/dcaiafa/bag3l/lib/float"
 	"github.com/dcaiafa/bag3l/lib/global"
 	libint "github.com/dcaiafa/bag3l/lib/int"
+	"github.com/dcaiafa/bag3l/lib/intrinsic"
 	"github.com/dcaiafa/bag3l/lib/io"
 	"github.com/dcaiafa/bag3l/lib/list"
 	"github.com/dcaiafa/bag3l/lib/maps"
@@ -30,11 +29,6 @@ import (
 )
 
 var GlobalPackage = export.Exports{
-	{N: "$close_iter", T: export.Func, F: close_iter},
-	{N: "$concat", T: export.Func, F: concat},
-	{N: "$exec", T: export.Func, F: exec.Exec},
-	{N: "$format", T: export.Func, F: format},
-	{N: "$home", T: export.Func, F: internalHomeDir},
 	{N: "avg", T: export.Func, F: avg},
 	{N: "count", T: export.Func, F: count},
 	{N: "first", T: export.Func, F: first},
@@ -88,6 +82,17 @@ type BuiltinRegistry interface {
 
 func RegisterAll(registry BuiltinRegistry) {
 	globalPackage := slices.Concat(GlobalPackage, global.Exports)
+
+	// The builtins that only the compiler's rewrites call: those of
+	// lib/intrinsic, named with a $ prefix, and $exec, which backs exec
+	// literals. A program cannot name them.
+	for _, e := range intrinsic.Exports {
+		e.N = "$" + e.N
+		globalPackage = append(globalPackage, e)
+	}
+	globalPackage = append(globalPackage,
+		export.Export{N: "$exec", T: export.Func, F: exec.Exec})
+
 	slices.SortFunc(globalPackage, func(a, b export.Export) int {
 		return cmp.Compare(a.N, b.N)
 	})
@@ -114,12 +119,4 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("runtime", libruntime.Exports)
 	registry.RegisterBuiltins("str", str.Exports)
 	registry.RegisterBuiltins("time", libtime.Exports)
-}
-
-func internalHomeDir(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-	dir, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	return []vm.Value{vm.NewString(dir)}, nil
 }

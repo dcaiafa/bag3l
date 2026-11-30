@@ -1,0 +1,8 @@
+package "intrinsic"
+
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
+func close_iter(iter Iterator, throw_on_error Bool)
+func concat(args ...Any) Str
+func format(v Any?, f Str) Str
+func home() Str
