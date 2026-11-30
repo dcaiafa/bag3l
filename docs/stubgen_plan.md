@@ -389,7 +389,7 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
   - Document it in both READMEs. Check: `go generate ./lib/...` leaves no
     diff.
 
-- [ ] **P1-T6 Shared helpers to `lib/core`, and tidy `global.stubgen`.** No
+- [x] **P1-T6 Shared helpers to `lib/core`, and tidy `global.stubgen`.** No
   bag3l-visible change.
   - Move `lib/path_expr.go` to `lib/core/path_expr.go` (`PathExpr`,
     `ParsePathExpr`).
@@ -440,6 +440,25 @@ Handoff notes (Phase 1):
   `stubtest_test.go` through the helper
   `call(t, name, nret, args []vm.Value)`. `parser.gen.go` is never merged by
   hand: take either side and run `lox .` in `internal/stub/parser2`.
+
+- **P1-T6.** In `lib/core`:
+  `ParsePathExpr(v vm.Value) (*PathExpr, string, error)` and
+  `(*PathExpr).Eval(m, v) (vm.Value, error)` (`path_expr.go`);
+  `ListFromIter(m *vm.VM, v vm.Value) (*vm.List, error)`, which returns a
+  list argument itself, not a copy; `EvalCmpOp(op vm.Op, a, b vm.Value)
+  (bool, error)`; `ReadString(r vm.Reader, count int64) (string, error)`.
+  `ReadString` closes the reader only when `count < 0`. With `count > 0` and
+  a reader already at EOF it returns `io.EOF` as an error (legacy behavior,
+  kept: `read(buf.new(""), 3)` fails). One change: legacy `read` took only
+  `-1` as "to EOF" and crashed with a Go panic on any other negative count;
+  every negative count now reads to EOF. The generator sorts functions,
+  structs and `Exports` by name, so the order of declarations in a
+  `.stubgen` file never changes the generated file.
+- **Legacy bugs found, not fixed (no "Fix:" names them).** For P3-T3:
+  `sort(list, fn)` panics with a Go "interface conversion" when `fn` does
+  not return a Bool (`res[0].(vm.Bool)` in `sorter.Less`), e.g.
+  `sort([{a: 2}, {a: 1}], .a)`. Existing tests barely cover `sort`,
+  `shuffle`, `unique`, `max` and `min`; D5 applies to them in Phase 3.
 
 ### Phase 2: new packages and the simple global functions
 
