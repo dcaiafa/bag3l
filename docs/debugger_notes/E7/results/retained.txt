@@ -1,0 +1,28 @@
+== base
+retained_bytes=724680 retained_objects=2603
+packages=23 fns=595
+sizeof_Fn=80 fn_structs_bytes=47600
+instrs=25608 instrs_cap=36932 sizeof_Instr=8 instrs_bytes=295456
+pos_entries=6902 pos_entries_cap=9222 sizeof_Location=32 pos_table_bytes=295104
+fn_debug_bytes=0 pkg_debug_bytes=0
+== cur
+retained_bytes=1563192 retained_objects=4430
+packages=23 fns=595
+sizeof_Fn=336 fn_structs_bytes=199920 sizeof_fnDebug=216
+instrs=25608 instrs_cap=36932 sizeof_Instr=8 instrs_bytes=295456
+pos_entries=11055 (stmt starts 3309) pos_entries_cap=15563 sizeof_Location=48 pos_table_bytes=747024
+fn_debug: params_cap=799 (x64 B) locals_cap=1532 (x80 B) captures_cap=314 (x40 B) implicit_catches_cap=245 blockStarts_cap=0 dynamic_bytes=188216
+fn_debug_bytes=340536 (fnDebug struct and emitter fields inside Fn: 152320, slices: 188216) pkg_debug_bytes=2712
+retained_bytes=75992 retained_objects=186
+packages=24 fns=22
+sizeof_Fn=80 fn_structs_bytes=1760
+instrs=537 instrs_cap=734 sizeof_Instr=8 instrs_bytes=5872
+pos_entries=176 pos_entries_cap=235 sizeof_Location=32 pos_table_bytes=7520
+fn_debug_bytes=0 pkg_debug_bytes=0
+retained_bytes=106040 retained_objects=231
+packages=24 fns=22
+sizeof_Fn=336 fn_structs_bytes=7392 sizeof_fnDebug=216
+instrs=537 instrs_cap=734 sizeof_Instr=8 instrs_bytes=5872
+pos_entries=285 (stmt starts 102) pos_entries_cap=384 sizeof_Location=48 pos_table_bytes=18432
+fn_debug: params_cap=17 (x64 B) locals_cap=65 (x80 B) captures_cap=6 (x40 B) implicit_catches_cap=2 blockStarts_cap=0 dynamic_bytes=6544
+fn_debug_bytes=12176 (fnDebug struct and emitter fields inside Fn: 5632, slices: 6544) pkg_debug_bytes=3056

@@ -1,0 +1,6 @@
+bag3l-baseline               wall 2.30 s, 112 GCs, mark wall total 485 ms (21% of the run), median mark 4.4 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB
+bag3l-646a777                wall 2.11 s, 114 GCs, mark wall total 427 ms (20% of the run), median mark 4.1 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB
+bag3l-current                wall 2.68 s, 133 GCs, mark wall total 1271 ms (47% of the run), median mark 10.0 ms, heap at start of GC median 3 MB, after GC median 1 MB (max 1), goal median 4 MB, globals 0 MB, stacks 0 MB
+bag3l-baseline               wall 2.32 s, 114 GCs, mark wall total 594 ms (26% of the run), median mark 5.3 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB
+bag3l-646a777                wall 2.13 s, 114 GCs, mark wall total 452 ms (21% of the run), median mark 4.2 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB
+bag3l-current                wall 2.66 s, 133 GCs, mark wall total 1240 ms (47% of the run), median mark 10.0 ms, heap at start of GC median 3 MB, after GC median 1 MB (max 1), goal median 4 MB, globals 0 MB, stacks 0 MB
