@@ -1,10 +1,10 @@
-package lib
+package global
 
 import (
 	"fmt"
-	"math/rand"
 	gosort "sort"
 
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
 )
@@ -108,12 +108,11 @@ func (s *sorter) Swap(i, j int) {
 	s.arr.Put(j, t)
 }
 
-func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) < 1 {
-		return nil, errNotEnoughArgs
-	}
-
-	arr, err := core.ListFromIter(m, args[0])
+// REVISIT: stubgen cannot express a variadic parameter (the path expressions)
+// that shares its position with another overload (the callable); arguments
+// are dispatched by hand.
+func sort0(m *vm.VM, v vm.Value, args []vm.Value) (*vm.List, error) {
+	arr, err := core.ListFromIter(m, v)
 	if err != nil {
 		return nil, err
 	}
@@ -123,17 +122,17 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		arr: arr,
 	}
 
-	if len(args) >= 2 {
-		switch arg2 := args[1].(type) {
+	if len(args) >= 1 {
+		switch arg1 := args[0].(type) {
 		case vm.Callable:
-			s.less = arg2
-			if len(args) != 2 {
-				return nil, errTooManyArgs
+			s.less = arg1
+			if len(args) != 1 {
+				return nil, stub.ErrTooManyArgs
 			}
 
 		case vm.String:
-			s.exprs = make([]*sortExpr, 0, len(args)-1)
-			for _, arg := range args[1:] {
+			s.exprs = make([]*sortExpr, 0, len(args))
+			for _, arg := range args {
 				sortExpr := new(sortExpr)
 				var extra string
 				sortExpr.pathExpr, extra, err = core.ParsePathExpr(arg)
@@ -158,24 +157,5 @@ func sort(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, s.err
 	}
 
-	return []vm.Value{arr}, nil
-}
-
-func shuffle(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) < 1 {
-		return nil, errNotEnoughArgs
-	}
-
-	arr, err := core.ListFromIter(m, args[0])
-	if err != nil {
-		return nil, err
-	}
-
-	rand.Shuffle(arr.Len(), func(i, j int) {
-		t := arr.Get(i)
-		arr.Put(i, arr.Get(j))
-		arr.Put(j, t)
-	})
-
-	return []vm.Value{arr}, nil
+	return arr, nil
 }

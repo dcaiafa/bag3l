@@ -34,13 +34,9 @@ var GlobalPackage = export.Exports{
 	{N: "avg", T: export.Func, F: avg},
 	{N: "count", T: export.Func, F: count},
 	{N: "hist", T: export.Func, F: hist},
-	{N: "map_reduce", T: export.Func, F: mapReduce},
 	{N: "max", T: export.Func, F: max},
 	{N: "min", T: export.Func, F: min},
-	{N: "shuffle", T: export.Func, F: shuffle},
-	{N: "sort", T: export.Func, F: sort},
 	{N: "sum", T: export.Func, F: sum},
-	{N: "unique", T: export.Func, F: unique},
 }
 
 type BuiltinRegistry interface {

@@ -1,8 +1,9 @@
-package lib
+package global
 
 import (
 	"fmt"
 
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
 )
@@ -49,25 +50,18 @@ func (s *mapReduceSpec) Convert(v vm.Value) error {
 
 // map_reduce(iter, map_expr, []{ reduce: func, pick: func })
 
-func mapReduce(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) != 3 {
-		return nil, errInvalidNumberOfArgs
-	}
-
-	iter, err := vm.MakeIterator(m, args[0])
-	if err != nil {
-		return nil, fmt.Errorf("invalid argument 1: %w", err)
-	}
+func map_reduce0(
+	m *vm.VM,
+	iter vm.Iterator,
+	mapExprValue vm.Value,
+	specsValue *vm.List,
+) (*vm.Map, error) {
+	iter = stub.IterOrEmpty(m, iter)
 	defer m.IterClose(iter)
 
-	mapExpr, _, err := core.ParsePathExpr(args[1])
+	mapExpr, _, err := core.ParsePathExpr(mapExprValue)
 	if err != nil {
 		return nil, fmt.Errorf("invalid argument 2: %w", err)
-	}
-
-	specsValue, err := getListArg(args, 2)
-	if err != nil {
-		return nil, err
 	}
 
 	specs := make([]*mapReduceSpec, specsValue.Len())
@@ -97,7 +91,8 @@ func mapReduce(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		}
 
 		var accumList *vm.List
-		if accum, ok := res.Get(mapKey); ok && accum != nil {
+		accum, ok := res.Get(mapKey)
+		if ok && accum != nil {
 			accumList = accum.(*vm.List)
 		} else {
 			accumList = vm.NewListWithSlice(make([]vm.Value, len(specs)))
@@ -140,5 +135,5 @@ func mapReduce(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, fmt.Errorf("final reduce failed: %w", err)
 	}
 
-	return []vm.Value{res}, nil
+	return res, nil
 }
