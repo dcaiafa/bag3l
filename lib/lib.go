@@ -45,7 +45,6 @@ var GlobalPackage = export.Exports{
 	{N: "map_reduce", T: export.Func, F: mapReduce},
 	{N: "max", T: export.Func, F: max},
 	{N: "min", T: export.Func, F: min},
-	{N: "narg", T: export.Func, F: narg},
 	{N: "next", T: export.Func, F: next},
 	{N: "prompt", T: export.Func, F: prompt},
 	{N: "range", T: export.Func, F: range_},

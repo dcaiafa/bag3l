@@ -451,6 +451,20 @@ func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _narg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) > 0 {
+		return nil, _p1.ErrTooManyArgs
+	}
+	{
+		_r0, err := narg0(vm)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_p2.NewInt(_r0)}, nil
+	}
+}
 func _print(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -549,6 +563,7 @@ var Exports = _p0.Exports{
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
 	{N: "mod", T: _p0.Func, F: _mod},
+	{N: "narg", T: _p0.Func, F: _narg},
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
