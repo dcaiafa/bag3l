@@ -1093,6 +1093,24 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   ("source.inline_values", key `v` in Source). **`debugger.yaml` has
   no setting for them yet.** Open: globals are not shown inline; `gd`
   does not follow an import alias that differs from the package name.
+- **From E6, for T8.3, E7 and the user.** Report:
+  `docs/debugger_notes/E6.md`; scripts and transcripts in
+  `docs/debugger_notes/E6/` (`run.sh` fetches nvim-dap into a scratch
+  directory). The bar is met: 710 frames of the replayed VS Code
+  sequence and 497 frames of ten headless nvim-dap sessions validate
+  against the DAP schema (`cmd/bag3l/dapschema_test.go`,
+  `TestDebuggeeAgainstTheDAPSchema`; the validator is
+  `dapserver/daptest/dapschema`, the schema is vendored in its
+  `testdata/`). VS Code itself was not run. Spec 13.6 is rewritten
+  and no longer "to be verified" (the snippet needed
+  `vim.filetype.add`). Not fixed, for the user to decide: F1 a program
+  started with a relative path reports relative `Source.path`s, which
+  nvim-dap cannot show (workarounds: an absolute path, or
+  `sourceReferences = true`); F2 is N12 of E3 met by a real client,
+  and a fix of F1 fixes it; F4 `:DapPause` after attaching to a
+  running program offers no thread (the debuggee could send `thread`
+  events at attach). The note "setExceptionBreakpoints unregistered"
+  above is out of date.
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2218,7 +2236,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   package map, the fourth place a new opcode touches: the disassembler);
   add a user-facing quick start to the top of `docs/debugger.md`.
 
-### - [ ] E6 — Third-party client interoperability
+### - [x] E6 — Third-party client interoperability
 
 - **Deps:** T6.4. **Parallel:** T8.x.
 - **Spec:** 13, 13.6.
