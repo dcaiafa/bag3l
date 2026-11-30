@@ -944,7 +944,9 @@ safepoints, events and the locks), and what it does with each of them.
 `id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
 debugger's thread id: positive, unique, never reused, not necessarily
 consecutive. The main coroutine is 1. A coroutine that cannot start (the
-callable of `co.start` is not a function) still takes an id.
+callable of `co.start` is a native function) still takes an id. A value
+that is not callable at all is rejected before `StartCoroutine` runs, as an
+argument error, and takes none.
 
 **During a debugger evaluation** (`DebugEval`; `VM.DebugEvaluating()` is true) the
 debugger is using the stopped program and the hooks hold off, for the scratch
