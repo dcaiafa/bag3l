@@ -33,4 +33,6 @@ func skip(iter Iter?, n Int) Iter
 func skip(r Reader, n Int) Reader
 func skip_until(iter Iter?, fn Callable) Iter
 func skip_while(iter Iter?, fn Callable) Iter
+func take(iter Iter?, n Int) Iter
+func take(r Reader, n Int) Reader
 func type(v Any?) Str
