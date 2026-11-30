@@ -1457,10 +1457,20 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
 
 ### 13.6 Using another client
 
-Example `nvim-dap` setup, to be verified and kept in this document once
-implemented:
+Evaluation E6 (`docs/debugger_notes/E6.md`) tried two clients that are not ours. The
+requests that VS Code sends were replayed with the test client, and everything the debuggee
+wrote was checked against the DAP JSON schema (`go test ./cmd/bag3l -run
+TestDebuggeeAgainstTheDAPSchema`); VS Code itself was not run. Neovim 0.12.6 with `nvim-dap`
+(commit `cfa2d58`) was run headless in ten scripted sessions
+(`docs/debugger_notes/E6/run.sh`), with this setup:
 
 ```lua
+local dap = require("dap")
+
+-- nvim has no filetype for .b3 files, and nvim-dap offers the configurations of
+-- the filetype of the buffer.
+vim.filetype.add({ extension = { b3 = "bag3l" } })
+
 dap.adapters.bag3l = { type = "server", host = "127.0.0.1", port = 4711 }
 dap.configurations.bag3l = {{
   type = "bag3l", request = "attach", name = "Attach",
@@ -1468,6 +1478,27 @@ dap.configurations.bag3l = {{
   stopOnEntry = true, forwardOutput = true,
 }}
 ```
+
+Run `bag3l --debug-listen=4711 /absolute/path/prog.b3`, open the file in nvim, set
+breakpoints and `:DapContinue`: it asks for the token that the debuggee printed. Without the
+`vim.filetype.add` line `:DapContinue` in a `.b3` buffer says "No configuration found".
+
+- Name the script by an absolute path. The paths of the frames and the sources are the ones
+  the compiler recorded, which are relative when the program was started with a relative
+  path. nvim-dap takes every path for an absolute one, and cannot show where the program
+  stopped in a file with a relative path ("Invalid cursor line"); with
+  `sourceReferences = true` in the configuration it shows the stop in a buffer of the
+  debuggee's text instead. The same relative paths make a breakpoint in `p/main.b3` of a
+  program that also has `main.b3` ambiguous (9.1).
+- Through nvim-dap these work: attach and the token, source breakpoints, continue and the
+  three steps, the stack, scopes and variables (with paging), evaluate in the debug console,
+  on hover and as a watch, `setVariable`, the stop at an error and `exceptionInfo`, stops in a
+  coroutine (a thread), `disconnect`, `terminate` and attaching again. Over a Unix socket
+  (`type = "pipe"`, `--debug-listen=unix:PATH`) attach, a stop at an error and `terminate` were
+  tried.
+- `:DapPause` right after attaching to a program that is running offers no thread, because
+  nvim-dap asks for the threads only after a `stopped` or a `thread` event:
+  `require("dap").pause(1)` does it.
 
 ## 14. Debugger client: common behavior
 

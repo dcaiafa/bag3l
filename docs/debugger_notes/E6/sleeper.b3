@@ -1,0 +1,7 @@
+// sleeper.b3 writes a line and waits for ever: a program that is running when a client attaches to it.
+import "time"
+
+func main() {
+  print("ready")
+  sleep(3600 * time.SECOND)
+}

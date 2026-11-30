@@ -1,0 +1,80 @@
+# dapproxy: listening on /run/user/1000/e6u.8p7aLN/proxy.sock, forwarding to unix:/run/user/1000/e6u.8p7aLN/debuggee.sock
++  0.066s # client @ connected
++  0.066s >> {"command":"initialize","type":"request","arguments":{"clientID":"neovim","clientName":"neovim","adapterID":"nvim-dap","pathFormat":"path","columnsStartAt1":true,"linesStartAt1":true,"supportsRunInTerminalRequest":true,"supportsVariableType":true,"supportsProgressReporting":true,"supportsStartDebuggingRequest":true,"locale":"C.UTF-8"},"seq":1}
++  0.066s << {"seq":1,"type":"response","request_seq":1,"success":true,"command":"initialize","body":{"supportsConfigurationDoneRequest":true,"supportsFunctionBreakpoints":true,"supportsEvaluateForHovers":true,"exceptionBreakpointFilters":[{"filter":"runtime","label":"Runtime errors","default":true},{"filter":"uncaught","label":"Uncaught throws","default":true},{"filter":"throw","label":"All throws"}],"supportsSetVariable":true,"supportsCompletionsRequest":true,"supportedChecksumAlgorithms":["SHA256"],"supportsValueFormattingOptions":true,"supportsExceptionInfoRequest":true,"supportTerminateDebuggee":true,"supportsDelayedStackTraceLoading":true,"supportsLoadedSourcesRequest":true,"supportsSetExpression":true,"supportsTerminateRequest":true,"supportsDataBreakpoints":true,"supportsDisassembleRequest":true,"supportsBreakpointLocationsRequest":true,"supportsClipboardContext":true,"supportsSteppingGranularity":true,"supportsInstructionBreakpoints":true}}
++  0.067s >> {"command":"attach","type":"request","arguments":{"name":"Attach","type":"bag3l","token":"<token>","request":"attach","stopOnEntry":true,"forwardOutput":true},"seq":2}
++  0.067s << {"seq":2,"type":"response","request_seq":2,"success":true,"command":"attach"}
++  0.067s << {"seq":3,"type":"event","event":"initialized"}
++  0.067s >> {"command":"setExceptionBreakpoints","type":"request","arguments":{"filters":["runtime","uncaught"]},"seq":3}
++  0.067s << {"seq":4,"type":"response","request_seq":3,"success":true,"command":"setExceptionBreakpoints","body":{"breakpoints":[{"verified":true},{"verified":true}]}}
++  0.068s >> {"command":"configurationDone","type":"request","seq":4}
++  0.068s << {"seq":5,"type":"response","request_seq":4,"success":true,"command":"configurationDone"}
++  0.068s << {"seq":6,"type":"event","event":"stopped","body":{"reason":"entry","threadId":1,"allThreadsStopped":true}}
++  0.068s >> {"command":"threads","type":"request","seq":5}
++  0.068s << {"seq":7,"type":"response","request_seq":5,"success":true,"command":"threads","body":{"threads":[{"id":1,"name":"main"}]}}
++  0.068s >> {"command":"stackTrace","type":"request","arguments":{"startFrame":0,"threadId":1},"seq":6}
++  0.069s << {"seq":8,"type":"response","request_seq":6,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"main","source":{"name":"fail.b3","path":"<work>/ws/unix/fail.b3","checksums":[{"algorithm":"SHA256","checksum":"2496c476c4ae7f1ce520df73536a70c1a135bae41dbdc5582476a8b22492e59f"}]},"line":5,"column":3,"instructionPointerReference":"0x0016000001000001"},{"id":2,"name":"\u003cprogram\u003e","line":0,"column":0,"instructionPointerReference":"0x0016000005000004"}],"totalFrames":2}}
++  0.069s >> {"command":"scopes","type":"request","arguments":{"frameId":1},"seq":7}
++  0.069s << {"seq":9,"type":"response","request_seq":7,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":3,"expensive":false},{"name":"Captures","variablesReference":4,"expensive":false},{"name":"Globals","variablesReference":5,"expensive":false},{"name":"IL Stack","presentationHint":"registers","variablesReference":6,"namedVariables":2,"expensive":true},{"name":"Registers","presentationHint":"registers","variablesReference":7,"namedVariables":9,"expensive":true}]}}
++  0.069s >> {"command":"variables","type":"request","arguments":{"variablesReference":3},"seq":8}
++  0.070s >> {"command":"variables","type":"request","arguments":{"variablesReference":4},"seq":9}
++  0.070s >> {"command":"variables","type":"request","arguments":{"variablesReference":5},"seq":10}
++  0.070s << {"seq":10,"type":"response","request_seq":8,"success":true,"command":"variables","body":{"variables":[]}}
++  0.070s << {"seq":11,"type":"response","request_seq":9,"success":true,"command":"variables","body":{"variables":[]}}
++  0.070s << {"seq":12,"type":"response","request_seq":10,"success":true,"command":"variables","body":{"variables":[]}}
++  0.070s >> {"command":"continue","type":"request","arguments":{"threadId":1,"granularity":"statement"},"seq":11}
++  0.070s << {"seq":13,"type":"response","request_seq":11,"success":true,"command":"continue","body":{"allThreadsContinued":true}}
++  0.070s << {"seq":14,"type":"event","event":"output","body":{"category":"stdout","output":"before\n"}}
++  0.070s << {"seq":15,"type":"event","event":"continued","body":{"threadId":1,"allThreadsContinued":true}}
++  0.070s << {"seq":16,"type":"event","event":"stopped","body":{"reason":"exception","description":"runtime error","threadId":1,"text":"divide by zero","allThreadsStopped":true}}
++  0.071s >> {"command":"stackTrace","type":"request","arguments":{"startFrame":0,"threadId":1},"seq":12}
++  0.071s << {"seq":17,"type":"response","request_seq":12,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":8,"name":"main","source":{"name":"fail.b3","path":"<work>/ws/unix/fail.b3","checksums":[{"algorithm":"SHA256","checksum":"2496c476c4ae7f1ce520df73536a70c1a135bae41dbdc5582476a8b22492e59f"}]},"line":8,"column":1,"instructionPointerReference":"0x001600000100000d"},{"id":9,"name":"\u003cprogram\u003e","line":0,"column":0,"instructionPointerReference":"0x0016000005000004"}],"totalFrames":2}}
++  0.072s >> {"command":"exceptionInfo","type":"request","arguments":{"threadId":1},"seq":13}
++  0.072s << {"seq":18,"type":"response","request_seq":13,"success":true,"command":"exceptionInfo","body":{"exceptionId":"runtime","description":"divide by zero","breakMode":"unhandled","details":{"message":"divide by zero","typeName":"runtime error","evaluateName":"$error","stackTrace":"<work>/ws/unix/fail.b3:8  main\n\u003cprogram\u003e"}}}
++  0.074s >> {"command":"scopes","type":"request","arguments":{"frameId":8},"seq":14}
++  0.074s << {"seq":19,"type":"response","request_seq":14,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":10,"namedVariables":3,"expensive":false},{"name":"Captures","variablesReference":11,"expensive":false},{"name":"Globals","variablesReference":12,"expensive":false},{"name":"IL Stack","presentationHint":"registers","variablesReference":13,"namedVariables":5,"expensive":true},{"name":"Registers","presentationHint":"registers","variablesReference":14,"namedVariables":9,"expensive":true}]}}
++  0.075s >> {"command":"variables","type":"request","arguments":{"variablesReference":10},"seq":15}
++  0.075s >> {"command":"variables","type":"request","arguments":{"variablesReference":11},"seq":16}
++  0.075s >> {"command":"variables","type":"request","arguments":{"variablesReference":12},"seq":17}
++  0.075s << {"seq":20,"type":"response","request_seq":15,"success":true,"command":"variables","body":{"variables":[{"name":"$error","value":"divide by zero","type":"error","presentationHint":{"attributes":["readOnly"]},"evaluateName":"$error","variablesReference":15,"namedVariables":2},{"name":"total","value":"3","type":"Int","evaluateName":"total","variablesReference":0},{"name":"zero","value":"0","type":"Int","evaluateName":"zero","variablesReference":0}]}}
++  0.075s << {"seq":21,"type":"response","request_seq":16,"success":true,"command":"variables","body":{"variables":[]}}
++  0.075s << {"seq":22,"type":"response","request_seq":17,"success":true,"command":"variables","body":{"variables":[]}}
++  0.075s >> {"command":"terminate","type":"request","arguments":{},"seq":18}
++  0.075s << {"seq":23,"type":"response","request_seq":18,"success":true,"command":"terminate"}
++  0.075s << {"seq":24,"type":"event","event":"continued","body":{"threadId":1,"allThreadsContinued":true}}
++  0.075s << {"seq":25,"type":"event","event":"thread","body":{"reason":"exited","threadId":1}}
++  0.075s << {"seq":26,"type":"event","event":"exited","body":{"exitCode":1}}
++  0.075s << {"seq":27,"type":"event","event":"terminated","body":{}}
++  0.075s # client @ disconnected
+# summary: 18 frames from the client, 27 from the debuggee, 0 with a problem
+# checked against the schema:
+#   kind      name                       checked against                  count  bad
+#   request   attach                     AttachRequest                        1    0
+#   request   configurationDone          ConfigurationDoneRequest             1    0
+#   request   continue                   ContinueRequest                      1    0
+#   request   exceptionInfo              ExceptionInfoRequest                 1    0
+#   request   initialize                 InitializeRequest                    1    0
+#   request   scopes                     ScopesRequest                        2    0
+#   request   setExceptionBreakpoints    SetExceptionBreakpointsRequest       1    0
+#   request   stackTrace                 StackTraceRequest                    2    0
+#   request   terminate                  TerminateRequest                     1    0
+#   request   threads                    ThreadsRequest                       1    0
+#   request   variables                  VariablesRequest                     6    0
+#   response  attach                     AttachResponse                       1    0
+#   response  configurationDone          ConfigurationDoneResponse            1    0
+#   response  continue                   ContinueResponse                     1    0
+#   response  exceptionInfo              ExceptionInfoResponse                1    0
+#   response  initialize                 InitializeResponse                   1    0
+#   response  scopes                     ScopesResponse                       2    0
+#   response  setExceptionBreakpoints    SetExceptionBreakpointsResponse      1    0
+#   response  stackTrace                 StackTraceResponse                   2    0
+#   response  terminate                  TerminateResponse                    1    0
+#   response  threads                    ThreadsResponse                      1    0
+#   response  variables                  VariablesResponse                    6    0
+#   event     continued                  ContinuedEvent                       2    0
+#   event     exited                     ExitedEvent                          1    0
+#   event     initialized                InitializedEvent                     1    0
+#   event     output                     OutputEvent                          1    0
+#   event     stopped                    StoppedEvent                         2    0
+#   event     terminated                 TerminatedEvent                      1    0
+#   event     thread                     ThreadEvent                          1    0

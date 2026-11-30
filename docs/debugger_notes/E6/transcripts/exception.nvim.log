@@ -1,0 +1,22 @@
+[nvim  0.004s] PASS  the buffer has the filetype bag3l
+token: ********************************[nvim  0.011s] stopped: reason=entry thread=1 frame=main line=5
+[nvim  0.011s] PASS  the entry stop arrives
+[nvim  0.017s] stopped: reason=exception thread=1 frame=main line=8
+[nvim  0.017s] PASS  the program stopped for an exception
+[nvim  0.017s] PASS  the stop says what the error is
+[nvim  0.017s] PASS  nvim-dap showed the stop on the line of the error
+[nvim  0.017s] PASS  nvim-dap asked for exceptionInfo on its own, and got it
+[nvim  0.017s] --- continue: the program ends with the error
+[nvim  0.017s] PASS  nvim-dap was told that the program exited with status 1
+[nvim  0.017s] PASS  the session ended by itself, on terminated
+[nvim  0.017s] PASS  the output of the program reached the debug console
+[nvim  0.017s] PASS  the report of the error reached the debug console
+[nvim  0.017s] --- the debug console
+before
+divide by zero
+ <work>/ws/exception/fail.b3:8  main
+ <builtin>  $main
+coroutine "main" ended with an error: divide by zero
+
+dap> 
+[nvim  0.018s] exception: all checks passed

@@ -1,0 +1,9 @@
+// fail.b3 ends with a runtime error, which the debuggee stops at (the exception filter "runtime").
+// session.lua finds the line by its text: "print(10 / zero)".
+
+func main() {
+  var total = 3
+  var zero = total - total
+  print("before")
+  print(10 / zero)
+}
