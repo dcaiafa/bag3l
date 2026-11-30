@@ -79,6 +79,19 @@ func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _avg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := avg0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -129,6 +142,19 @@ func _close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := count0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
 	}
 }
 func _deep_equal(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -458,6 +484,19 @@ func _has(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _hist(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := hist0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -616,6 +655,32 @@ func _map_reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := max0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
+func _min(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := min0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
 	}
 }
 func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -1216,6 +1281,19 @@ func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _sum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := sum0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1434,8 +1512,10 @@ func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 
 var Exports = _p0.Exports{
 	{N: "args", T: _p0.Func, F: _args},
+	{N: "avg", T: _p0.Func, F: _avg},
 	{N: "batch", T: _p0.Func, F: _batch},
 	{N: "close", T: _p0.Func, F: _close},
+	{N: "count", T: _p0.Func, F: _count},
 	{N: "deep_equal", T: _p0.Func, F: _deep_equal},
 	{N: "discard", T: _p0.Func, F: _discard},
 	{N: "do", T: _p0.Func, F: _do},
@@ -1447,12 +1527,15 @@ var Exports = _p0.Exports{
 	{N: "flatten", T: _p0.Func, F: _flatten},
 	{N: "group", T: _p0.Func, F: _group},
 	{N: "has", T: _p0.Func, F: _has},
+	{N: "hist", T: _p0.Func, F: _hist},
 	{N: "in", T: _p0.Func, F: _in},
 	{N: "iterate", T: _p0.Func, F: _iterate},
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
 	{N: "map", T: _p0.Func, F: _map},
 	{N: "map_reduce", T: _p0.Func, F: _map_reduce},
+	{N: "max", T: _p0.Func, F: _max},
+	{N: "min", T: _p0.Func, F: _min},
 	{N: "mod", T: _p0.Func, F: _mod},
 	{N: "narg", T: _p0.Func, F: _narg},
 	{N: "next", T: _p0.Func, F: _next},
@@ -1472,6 +1555,7 @@ var Exports = _p0.Exports{
 	{N: "sleep", T: _p0.Func, F: _sleep},
 	{N: "sort", T: _p0.Func, F: _sort},
 	{N: "stream", T: _p0.Func, F: _stream},
+	{N: "sum", T: _p0.Func, F: _sum},
 	{N: "take", T: _p0.Func, F: _take},
 	{N: "take_until", T: _p0.Func, F: _take_until},
 	{N: "take_while", T: _p0.Func, F: _take_while},

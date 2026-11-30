@@ -1,6 +1,7 @@
-package lib
+package global
 
 import (
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
@@ -30,11 +31,15 @@ func (a *histogramAccum) ToResult() *vm.Map {
 	return r
 }
 
-func hist(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
+// REVISIT: stubgen cannot express hist's two forms, hist(iter) and
+// hist(accum, v), as overloads: both take nil as their first argument, and at
+// most one overload may accept nil at a position; arguments are dispatched by
+// hand.
+func hist0(m *vm.VM, args []vm.Value) (vm.Value, error) {
 	if len(args) > 2 {
-		return nil, errTooManyArgs
+		return nil, stub.ErrTooManyArgs
 	} else if len(args) < 1 {
-		return nil, errNotEnoughArgs
+		return nil, stub.ErrInsufficientArgs
 	}
 
 	if len(args) == 2 {
@@ -45,21 +50,21 @@ func hist(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 			var ok bool
 			accum, ok = args[0].(*histogramAccum)
 			if !ok {
-				return nil, errExpectedArg(0, args[0], "hist")
+				return nil, stub.InvalidArg(args, 0)
 			}
 		}
 
 		if args[1] == nil {
-			return []vm.Value{accum.ToResult()}, nil
+			return accum.ToResult(), nil
 		}
 
 		accum.Process(args[1])
-		return []vm.Value{accum}, nil
+		return accum, nil
 	}
 
-	iter, err := getIterArg(m, args, 0)
+	iter, err := vm.MakeIterator(m, args[0])
 	if err != nil {
-		return nil, err
+		return nil, stub.InvalidArg(args, 0)
 	}
 
 	accum := newHistAccum()
@@ -75,5 +80,5 @@ func hist(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 		accum.Process(v[0])
 	}
 
-	return []vm.Value{accum.ToResult()}, nil
+	return accum.ToResult(), nil
 }

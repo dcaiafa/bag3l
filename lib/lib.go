@@ -30,14 +30,7 @@ import (
 	libtime "github.com/dcaiafa/bag3l/lib/time"
 )
 
-var GlobalPackage = export.Exports{
-	{N: "avg", T: export.Func, F: avg},
-	{N: "count", T: export.Func, F: count},
-	{N: "hist", T: export.Func, F: hist},
-	{N: "max", T: export.Func, F: max},
-	{N: "min", T: export.Func, F: min},
-	{N: "sum", T: export.Func, F: sum},
-}
+var GlobalPackage = export.Exports{}
 
 type BuiltinRegistry interface {
 	RegisterBuiltins(pkgName string, exports export.Exports)
