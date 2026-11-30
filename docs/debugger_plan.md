@@ -1058,6 +1058,30 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   wall time is not evidence: layout alone moves it by about 3%. E1
   measured commit `8219aac`; T5.2 and everything after it are not in its
   numbers.
+- **From T8.1a, for T8.1b and T8.3.** Package
+  `internal/debugger/config` (its `doc.go` and spec 14.1 are the
+  reference; it imports `client` and `cmdlang`, never `tui`):
+  `LoadDefault()`, `Load(path)`, `Parse(file, data)` give a `*Config`
+  with `Keys []Binding`, `Colors map[string]Look`, `Layout`,
+  `ErrorFilters`, `Startup`; every mistake is listed as
+  `FILE:LINE: KEYS: msg` (`*config.Error`; `Pos.Errorf` makes one, so
+  T8.1b's errors read alike; `Binding.KeyPos` / `ActionPos` are there
+  for them). `keys` is a list of entries (group, panes, keys, action,
+  arg, help, may_decline), so a path reads `keys[2].keys[0]`. An entry
+  replaces the default bindings of the same (group, action, arg);
+  `keys: []` unbinds. Action names, key syntax and `KeyMap.Validate`
+  conflicts are **not** checked yet (T8.1b); `config.Groups()`,
+  `Panes()`, `LayoutNames()`, `ColorRoles()` are copies of `tui`'s
+  names with no test that they agree (T8.1b adds it). History:
+  `LoadHistory(path)`, `History.Lines` / `Add` / `Err`, 1,000 entries,
+  mode 0600; `linemode.Config.History` and `tui.Config.History` take
+  it. `cmd/bag3l/userconfig.go` has the wiring; `userCfg` is in scope
+  in `runAttach` and `runDebugCommand` and is not yet passed into
+  `tuiConfig`. Startup commands run before `--init` and not with
+  `--exec` / `--json`; in the TUI they travel as one `tui.ScriptMsg`.
+  An invalid file ends `attach` / `debug` with status 2 before the
+  connection. Open: two debuggers that rewrite the history file can
+  lose each other's newer lines.
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2145,7 +2169,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   (temp XDG dirs).
 - **Split** (eighth session, for size). Both parts may run alongside
   T8.2:
-  - [ ] **T8.1a — Configuration file and history** (Deps: T7.7): a new
+  - [x] **T8.1a — Configuration file and history** (Deps: T7.7): a new
     package `internal/debugger/config` that finds, reads and validates
     `debugger.yaml` (every section, including the key, color and layout
     sections as data: names and values are checked as far as the
