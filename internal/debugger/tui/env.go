@@ -10,7 +10,7 @@ import (
 )
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
-// to ask, the theme to draw with, what the application was made with (PromptText, Launched), which
+// to ask, the theme to draw with, what the application was made with (PromptText, Launched, History), which
 // panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
 // the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus,
 // EditLine), each of which is a command for the pane to return, but for Prompt, PromptWith and Focus,
@@ -26,6 +26,7 @@ type Env struct {
 	// What the application was made with (Config), and where the panes are: the root gives visible.
 	prompt   string
 	launched bool
+	history  History // Nil if the lines typed at the console are not kept between runs.
 	visible  func(PaneID) bool
 
 	// life is the context of the life of the application: App.Close cancels it, and every request
@@ -51,8 +52,8 @@ type Env struct {
 	requests []tea.Msg
 }
 
-func newEnv(s Session, e Executor, th *Theme, prompt string, launched bool) *Env {
-	env := &Env{session: s, executor: e, theme: th, prompt: SanitizeText(prompt), launched: launched}
+func newEnv(s Session, e Executor, th *Theme, prompt string, launched bool, history History) *Env {
+	env := &Env{session: s, executor: e, theme: th, prompt: SanitizeText(prompt), launched: launched, history: history}
 	env.life, env.endLife = context.WithCancel(context.Background())
 	env.ctx, env.cancel = context.WithCancel(env.life)
 	return env
@@ -74,6 +75,10 @@ func (e *Env) PromptText() string { return e.prompt }
 // Launched says that the debugger started the debuggee (Config.Launched) and did not attach to it:
 // only then is there a standard input that it can write to (spec 14, launch-mode extras).
 func (e *Env) Launched() bool { return e.launched }
+
+// History returns where the lines typed at the console are kept between runs (Config.History), or nil
+// if they are not.
+func (e *Env) History() History { return e.history }
 
 // Visible reports whether a pane is drawn now: it is the front of a slot of the layout at this size
 // of the terminal, which no zoom covers. A pane is told about itself with AreaMsg, when that changes;

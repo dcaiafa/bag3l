@@ -190,7 +190,7 @@ literally named `debug` or `attach` is run with `bag3l ./debug`.
 | `--token=T`, `--token-file=PATH` | attach | Session token. If neither is given, prompt for it (no echo). |
 | `--no-tui` | both | Line mode. Implied when stdin or stdout is not a terminal, and by `--exec` and `--json`. |
 | `--exec=CMDS`, `-x CMDS` | both | Line mode: run `;`-separated debugger commands after connecting. Repeatable. |
-| `--init=FILE` | both | Run commands from a file after connecting (before `--exec`). In the TUI they run in the console. |
+| `--init=FILE` | both | Run commands from a file after connecting (before `--exec`, after the `startup` commands of the configuration, 14.1). In the TUI they run in the console. |
 | `--json` | both | Line mode only: one JSON object per command result / event. |
 | `--no-stop` | both | Do not stop at entry. |
 | `--stdin=FILE` | debug | Connect the debuggee's stdin to `FILE`. |
@@ -1505,7 +1505,8 @@ Shared by the TUI and line mode (`internal/debugger/client`).
   locations again.
 - **Persistence.** Command history in `$XDG_STATE_HOME/bag3l/debug_history`.
   Configuration in `$XDG_CONFIG_HOME/bag3l/debugger.yaml`: key bindings,
-  colors, layout, default error filters, startup commands.
+  colors, layout, default error filters, startup commands. Section 14.1 has
+  the format of both.
 - **After exit.** The client stays open showing the exit code and output;
   `restart` is available in launch mode.
 - **Reconnection.** In attach mode, a connection that is lost (or that `detach`
@@ -1514,6 +1515,167 @@ Shared by the TUI and line mode (`internal/debugger/client`).
   attaches the session to the debuggee, which kept its state (spec 5): a program
   that was stopped is stopped again, and the breakpoints are sent to it, as a
   restart sends them to a new program.
+
+### 14.1 The configuration file and the history file
+
+Both are in the user's directories of the XDG specification, which a variable can move:
+
+| File | Where | If the variable is not set, is empty or is not an absolute path |
+| --- | --- | --- |
+| Configuration | `$XDG_CONFIG_HOME/bag3l/debugger.yaml` | `~/.config/bag3l/debugger.yaml` |
+| History | `$XDG_STATE_HOME/bag3l/debug_history` | `~/.local/state/bag3l/debug_history` |
+
+Without a home directory there is neither file. `bag3l debug` and `bag3l attach` read the
+configuration, and no other command does.
+
+**Reading the file.** The file is read first, before the program is launched or the connection is
+made, before the token is asked for and before the terminal is touched. A file that does not exist is
+not a mistake: it is the same as an empty one. One that cannot be read, is not YAML, or says something
+that cannot work ends the command with status 2 and a message on the standard error for each mistake,
+in the order of the file, of the form
+
+```
+FILE:LINE: KEYS: what is wrong
+```
+
+where `KEYS` is the path of keys that leads to the value: `keys[2].keys[0]` is the first key sequence
+of the third entry of `keys`, `colors.match.fg` the color of the role `match`, `startup[0]` the first
+startup command (lists count from 0). There is no `LINE` where the YAML parser gives none.
+
+The file is a mapping of sections, and every section is optional:
+
+```yaml
+keys: []            # the key bindings
+colors: {}          # the colors of the roles of the theme
+layout: default     # the layout that the TUI starts with
+error_filters: []   # the error filters that a session starts with
+startup: []         # commands to run when the debugger starts
+```
+
+Everything in it is checked. A field that is not one described here (so a misspelled name is an error,
+and not a setting that does nothing), one that is given twice, an alias (`*name`) and a value of
+another kind than the one that is described are mistakes. A section with nothing in it (`keys:` with
+its entries commented out) is not there. YAML reads some text as other than a string: write in quotes a
+key sequence such as `":"`, `"?"`, `"#"`, `"] c"` and `"1"`, and a color that starts with `#`. The
+message of a value of the wrong kind says so.
+
+An example that uses every section:
+
+```yaml
+keys:
+  # The breakpoint also on x. The keys that an entry gives are all that the action has.
+  - {group: global, action: breakpoint.toggle, keys: [f9, b, x]}
+  # Delete in Watch and Breakpoints, and also with the Delete key.
+  - group: pane
+    panes: [watch, breakpoints]
+    action: item.delete
+    keys: [d, delete]
+  # Take the keys of an action away.
+  - {group: global, action: view.redraw, keys: []}
+colors:
+  accent: {fg: bright_cyan}
+  match: {fg: "#ffcc00", bold: true, underline: false}
+layout: data
+error_filters: [runtime, uncaught, throw]
+startup:
+  - break main
+  - -focus variables
+```
+
+**`keys`.** The key map is the one of spec 16.3. The section is a list of entries, each of which says
+the keys of one action, and replaces the bindings of the default map that have the same `group`,
+`action` and `arg`: what the file does not say stays as it is, and several entries with the same group,
+action and arg replace those bindings together, so that one action can have other keys in other panes.
+An entry whose group, action and arg are not those of any binding of the default map is a mistake: the
+actions are fixed, and an entry can only change their keys. The key map that results must work: a binding
+that conflicts with another (a key sequence that is the start of a longer one, one that two actions have
+in the same pane, one that starts with a digit from 1 to 9, which is a count) is refused, and the message
+names the key sequences and the entries.
+
+| Field | Meaning |
+| --- | --- |
+| `group` | Required: `global` (the debugger carries the action out, whichever pane has the focus), `navigation` (offered to the focused pane, whichever it is) or `pane` (offered to the panes that `panes` lists). |
+| `panes` | For `pane` only, and then required: a list of `source`, `disassembly`, `variables`, `watch`, `ilstack`, `stack`, `coroutines`, `breakpoints`, `output`, `console`. |
+| `action` | Required: the name of the action, one of those below. |
+| `arg` | The argument of the action, where it has one: the direction of `focus.dir` and the number of `focus.number`. |
+| `keys` | Required: the key sequences that trigger the action, as a list; `[]` leaves it with none. |
+| `help` | The text of the help overlay for these keys. Without it, the text of the binding that the entry replaces. |
+| `may_decline` | `true` if the pane may decline the action and the next binding of the same keys then runs; the one of the default map is kept if the field is not there. |
+
+A key sequence is the names of keys separated by blanks: `j`, `ctrl+w h`, `] c`, `f10`, `shift+f11`. A
+key is a character, or one of `enter`, `tab`, `backspace`, `esc`, `space`, `up`, `down`, `left`,
+`right`, `insert`, `delete`, `pgup`, `pgdown`, `home`, `end`, `f1` to `f24`; `ctrl+`, `alt+`, `shift+`,
+`meta+`, `hyper+` and `super+` come before the name. The capital letter that shift makes is written as
+the capital (`G`, not `shift+g`), and a letter with another modifier in lower case (`ctrl+w`). The help
+overlay shows the keys of the map that is in force, whatever the file says.
+
+The actions, by group (the panes are those where a `pane` action is in force by default):
+
+- `global`: `command.open`, `run.continue`, `run.step_over`, `run.step_into`, `run.step_out`,
+  `run.pause`, `run.restart`, `breakpoint.toggle`, `breakpoint.enable`, `view.mode`, `frame.up`,
+  `frame.down`, `coroutine.next`, `coroutine.prev`, `view.exec_point`, `focus.next`, `focus.prev`,
+  `focus.dir` (`arg`: `left`, `down`, `up` or `right`), `focus.number` (`arg`: `1` to `9`), `view.zoom`,
+  `help.toggle`, `view.redraw`, `app.quit`.
+- `navigation`: `nav.down`, `nav.up`, `nav.left`, `nav.right`, `nav.half_down`, `nav.half_up`,
+  `nav.page_down`, `nav.page_up`, `nav.top`, `nav.bottom`, `nav.center`, `search.start`, `search.next`,
+  `search.prev`, `cancel`.
+- `pane`: `source.open_file` and `source.goto_definition` (source), `disasm.browse` (disassembly),
+  `value.print` and `watch.add_cursor` (source, variables), `tree.toggle` and `value.edit` (variables,
+  watch, ilstack), `value.data_breakpoint` and `value.copy` (variables), `watch.add` (watch),
+  `item.delete` (watch, breakpoints), `item.select` (stack, coroutines), `item.goto` (breakpoints),
+  `breakpoint.enable` (breakpoints), `output.stdin` (output).
+
+The keys of the console line (Up, Down, `Ctrl-r`, Tab) and the keys that answer a question are not in
+the map, and cannot be changed.
+
+**`colors`.** A mapping from the name of a role of the theme to what the file changes of how the role
+looks: `fg`, the color of the text, and the attributes `bold`, `faint`, `italic`, `reverse` and
+`underline`, each `true` or `false`. A role that the file names changes only in the fields that it
+gives; the others stay as they are by default, so that `{fg: magenta}` leaves the attributes alone. The
+roles are `border`, `border_focus`, `title`, `title_focus`, `tab_active`, `tab_inactive` (the chrome),
+`dim`, `bold`, `reverse`, `match`, `error`, `warning`, `success`, `accent`, `stderr` (the text of the
+panes) and `keyword`, `string`, `number`, `comment` (the tokens of the source). A color is one of: the 16
+ANSI colors by name (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, and each of
+them with `bright_` before it), which the terminal's own theme sets, as the default theme does; a number
+from 0 to 255, which is an entry of the palette of 256 colors; `"#rrggbb"`; or `default`, the color that
+the terminal uses for text. With `NO_COLOR` the colors are dropped and the attributes are kept (spec
+16.4), those of the file too.
+
+**`layout`.** The name of the layout that the TUI starts with: `default`, `il`, `wide` or `data`
+(spec 16.1), in any case. Without it the layout is that of the mode of the session.
+
+**`error_filters`.** The error filters that a session starts with, as a list of `runtime`, `uncaught`
+and `throw` (spec 9.4): the ones that are listed are on and the others are off, so that `[]` turns all of
+them off. Without the section the defaults are in force (`runtime` and `uncaught`). They are applied
+before the program is started, in both front ends, and the `catch` command changes them afterwards.
+
+**`startup`.** Commands of the command language (spec 15), as a list: one line each, which may have
+several commands separated by `;`. They are parsed when the file is read, and a command that is not one
+is a mistake. They run once, when the debugger starts, before the commands of `--init`, in the way that
+those run (spec 17, 16.3): once the program is stopped at its entry and the stop is shown (nothing is
+waited for if it is running), without a prompt, with what asks for confirmation taken as agreed, and
+the first command that fails ends them, and `--init` with them (line mode ends with status 3 as it does
+for `--init`; the TUI shows the error and goes on), unless it starts with `-`. A command that works in
+one front end only (`layout`, `focus`) fails in the other, so it is written with the `-`. A run with
+`--exec` or `--json` is a script's or a tool's, and does not run them: its results, the transcript or the
+objects of spec 17.1, are what its own commands make. The `error_filters` are in force in it all the same.
+
+**The history.** One file for line mode and for the console of the TUI, the lines that the user typed to
+run commands, the oldest first, one to a line. Nothing else goes in it: not what the debuggee wrote, not
+the answers to questions, not a line that a key asked the console to run (`p` for `print`), and not the
+commands of `--init`, `--exec` or `startup`. A blank line, one that is the same as the one before, one
+that is longer than 4,096 bytes, one that is not UTF-8 and one that has a control character are not
+kept, and are left out when the file is read. The debugger reads it when it starts, for the editor of
+line mode (only when it reads the commands from a terminal, and not with `--json`) and for the console
+of the TUI, which start with its entries; each line typed is added to the file when it is typed, so that a
+debugger that is killed has lost nothing, and the file is shared by the debuggers that run together.
+It keeps 1,000 entries, the last ones, and the file has at most 2,000 lines: when it would have more, it is
+written again with the entries that are kept, in a new file that takes the place of the old. It can hold
+what was typed in a command, a password in an expression, so the file is made with mode `0600` and its
+directory with `0700` (and a file that is written again has `0600`). A history that cannot be read or
+written is never an error of the debugger: it is a warning on the standard error (before the terminal is
+taken, or after it is given back, for what fails while the TUI is up), and the history of the run is kept
+in memory.
 
 ## 15. Command language
 
@@ -1772,8 +1934,8 @@ and console are shown. Smaller than 30×8 the screen shows `too small: need
 
 - Output: scrollback (default 10,000 lines), stderr tinted, searchable,
   follows the tail unless scrolled.
-- Console: command prompt with history (`↑`/`↓`, `Ctrl-r` search), Tab
-  completion, results and stop notices.
+- Console: command prompt with history (`↑`/`↓`, `Ctrl-r` search), kept
+  between runs (14.1), Tab completion, results and stop notices.
 
 **Status bar**: run state and stop reason (`STOPPED breakpoint 2`,
 `STOPPED runtime error: divide by zero`, `STOPPED watch 3: n 0 → 4`,
@@ -1942,9 +2104,10 @@ generated from the active map.
   instruction in IL mode), then `display` expressions.
 - Debuggee output (launch mode) is interleaved, prefixed `out|` / `err|`
   when stdout is not a terminal.
-- `--exec` / `--init` commands run first; if stdin is not a terminal and
-  the commands are exhausted, the client exits with the debuggee's exit
-  code (launch) or detaches (attach).
+- `--exec` / `--init` commands run first (after the `startup` commands of the
+  configuration, 14.1, which a run with `--exec` or `--json` does not have);
+  if stdin is not a terminal and the commands are exhausted, the client exits
+  with the debuggee's exit code (launch) or detaches (attach).
 - A failing command in `--exec`/`--init` aborts with exit status 3 unless
   prefixed with `-`.
 - `--json`: every command result and every event is one JSON object per
@@ -1973,8 +2136,8 @@ command writes it.
 Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
 
 - When input and output are both terminals (and not with `--json`) the
-  commands are read with a line editor: Tab completion, in-memory history
-  (1,000 lines), the usual editing keys. The terminal is in raw mode only
+  commands are read with a line editor: Tab completion, history (1,000
+  lines, kept between runs in the history file, 14.1), the usual editing keys. The terminal is in raw mode only
   while the prompt is up, so Ctrl-C during a command is still SIGINT; at
   the prompt it prints `^C` and pauses a running program. Output that
   arrives while a line is being typed is written above it.
@@ -1989,7 +2152,8 @@ Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
 
 - The file of `--init` is read before the debuggee is started or the
   connection is made, and one that cannot be read ends the command with
-  status 2. Its commands run first, wherever the flag is written, and then
+  status 2. Its commands run first (but for the `startup` commands of the
+  configuration, which come before), wherever the flag is written, and then
   those of each `--exec`, in the order those flags were given. They run as the
   commands of `source` do: without a
   prompt, and with what asks for confirmation taken as agreed. `-x` takes

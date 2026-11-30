@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -63,12 +65,16 @@ type tuiConfig struct {
 	// session.
 	Output *tui.OutputSink
 
+	// Startup are the startup commands of the configuration, which run in the console before those of
+	// Init. A command that fails ends them, and so the file of Init is not run.
+	Startup []string
+
 	// Init is the file of --init, whose commands run in the console, before the user types: "" if there
 	// is none.
 	Init string
 
 	// AwaitStop says that the program is about to stop (at its entry, or it is stopped already), which
-	// the commands of Init wait for: they need the stop to be there.
+	// the commands of Startup and Init wait for: they need the stop to be there.
 	AwaitStop bool
 }
 
@@ -103,11 +109,17 @@ var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 // the end of ctx (cancelOnTermination), so that the debuggee is ended and its directory removed after the
 // terminal is back.
 func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
+	// The console keeps the commands that are typed in the history file (spec 14.1). A line that could not
+	// be written is said when the screen is gone, which is when this function returns.
+	hist := openHistory()
+	defer warnAboutHistory(hist)
+
 	app, err := tui.NewApp(tui.Config{
 		Session:  cfg.Session,
 		Executor: cfg.Executor,
 		Addr:     cfg.Addr,
 		Launched: cfg.Launched,
+		History:  hist,
 	})
 	if err != nil {
 		return cmds.Quit{}, err
@@ -140,12 +152,12 @@ func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
 	if cfg.Output != nil {
 		wg.Go(func() { cfg.Output.Attach(program) })
 	}
-	if cfg.Init != "" {
+	if cfg.Init != "" || len(cfg.Startup) > 0 {
 		wg.Go(func() {
 			if cfg.AwaitStop {
 				awaitSettled(running, cfg.Session)
 			}
-			program.Send(tui.ExecMsg{Line: "source " + cfg.Init, Confirmed: true})
+			program.Send(initMessage(cfg.Startup, cfg.Init))
 		})
 	}
 	wg.Go(func() {
@@ -178,6 +190,20 @@ func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
 		cfg.Output.Detach()
 	}
 	return app.QuitResult(), err
+}
+
+// initMessage returns the message that has the console run the commands that the debugger starts with: the
+// source command for the file of --init, as it runs it alone, or, when there are startup commands, one script of
+// them and of that command, so that the file is not run if one of them fails.
+func initMessage(startup []string, init string) tea.Msg {
+	if len(startup) == 0 {
+		return tui.ExecMsg{Line: "source " + init, Confirmed: true}
+	}
+	lines := slices.Clone(startup)
+	if init != "" {
+		lines = append(lines, "source "+init)
+	}
+	return tui.ScriptMsg{Name: startupScriptName, Text: strings.Join(lines, "\n")}
 }
 
 // awaitSettled waits until the program of the session has stopped and the stop has been fetched, or has

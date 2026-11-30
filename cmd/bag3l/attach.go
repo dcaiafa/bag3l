@@ -10,6 +10,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/config"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
 	"golang.org/x/term"
@@ -33,6 +34,9 @@ import (
 // The front end is the TUI when the standard input and output are terminals and none of
 // --no-tui, --exec and --json is given (spec 4): attachTUI has the statuses above but 3, and
 // also 128 plus the number of the signal if SIGTERM or SIGHUP ended the debugger.
+//
+// The configuration file is read first (spec 14.1): one that is wrong ends the command with 2, before
+// the token is asked for or the connection is made.
 func runAttach(args []string) int {
 	flags := NewFlags()
 	flagToken := flags.AddFlag(&Flag{Name: "token", Desc: "Session token of the debuggee", Value: new(string)})
@@ -54,6 +58,10 @@ func runAttach(args []string) int {
 	}
 	addr := rest[0]
 
+	userCfg, err := config.LoadDefault()
+	if err != nil {
+		return attachFailed(err)
+	}
 	token, err := attachToken(flagToken, flagTokenFile)
 	if err != nil {
 		return attachFailed(err)
@@ -81,13 +89,18 @@ func runAttach(args []string) int {
 		return attachFailed(err)
 	}
 	defer sess.Close()
+	err = applyErrorFilters(ctx, sess, userCfg)
+	if err != nil {
+		return attachFailed(err)
+	}
 	// A program that waited for this client stops at its entry, and one that had stopped
 	// or ended tells so: the commands that need a stop fail until that has been shown.
 	// One that runs says nothing.
 	entry := status.State == dapwire.StateWaiting && !noStop
 	stopComing := entry || status.State == dapwire.StateStopped || status.State == dapwire.StateExited
+	startup := lineFlags.StartupCommands(userCfg)
 	if lineFlags.useTUI() {
-		return attachTUI(ctx, sess, connCfg, stopComing, scripts)
+		return attachTUI(ctx, sess, connCfg, stopComing, startup, scripts)
 	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, Reconnect: reconnector(sess, connCfg), JSON: lineFlags.JSON()})
 	if err != nil {
@@ -107,7 +120,7 @@ func runAttach(args []string) int {
 		}
 	}
 
-	end, err := ls.Run(ctx, scripts)
+	end, err := ls.Run(ctx, withStartup(startup, scripts))
 	var failed *linemode.ScriptError
 	switch {
 	case errors.As(err, &failed):
@@ -129,7 +142,7 @@ func runAttach(args []string) int {
 // command of --init that fails is shown in the console, and the user goes on. The connection that is lost
 // does not end it: the status bar says so, and reconnect (the R key) connects again, with what the first
 // connection was made with (cfg).
-func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, stopComing bool, scripts []script) int {
+func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, stopComing bool, startup []string, scripts []script) int {
 	// SIGTERM and SIGHUP end the debugger, with the terminal given back first.
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -139,7 +152,7 @@ func attachTUI(ctx context.Context, sess *client.Session, cfg client.Config, sto
 	if err != nil {
 		return attachFailed(err)
 	}
-	tcfg := tuiConfig{Session: sess, Executor: ex, Addr: cfg.Addr, AwaitStop: stopComing}
+	tcfg := tuiConfig{Session: sess, Executor: ex, Addr: cfg.Addr, Startup: startup, AwaitStop: stopComing}
 	if len(scripts) > 0 {
 		tcfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
 	}

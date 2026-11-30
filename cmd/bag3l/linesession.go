@@ -9,6 +9,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/config"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
 	"github.com/fatih/color"
 	"golang.org/x/term"
@@ -99,6 +100,7 @@ type lineSession struct {
 	Front *linemode.Frontend
 
 	interrupts chan os.Signal
+	history    *config.History // Nil unless the line editor, which keeps one, reads the commands.
 }
 
 // lineSessionConfig is the input to newLineSession. It is not retained.
@@ -149,17 +151,24 @@ func newLineSession(cfg lineSessionConfig) (*lineSession, error) {
 	if inTerm {
 		feCfg.Prompt = linePrompt // A prompt is for a person: a script has no use for it.
 	}
+	var hist *config.History
 	if inTerm && outTerm {
 		// The front end reads the commands with its line editor, which needs the terminal
 		// in raw mode while it does.
 		feCfg.TTY = stdTTY{in: int(os.Stdin.Fd()), out: int(os.Stdout.Fd())}
+		if !cfg.JSON {
+			// The editor keeps the commands that are typed in the history file (spec 14.1): a
+			// run that nobody types to has no use for it, and does not read or write it.
+			hist = openHistory()
+			feCfg.History = hist
+		}
 	}
 	fe, err := linemode.New(feCfg)
 	if err != nil {
 		signal.Stop(interrupts)
 		return nil, err
 	}
-	return &lineSession{Front: fe, interrupts: interrupts}, nil
+	return &lineSession{Front: fe, interrupts: interrupts, history: hist}, nil
 }
 
 // Run runs the scripts, and then reads commands from the input, until the user quits or
@@ -177,10 +186,14 @@ func (s *lineSession) Run(ctx context.Context, scripts []script) (linemode.End, 
 	return s.Front.Run(ctx)
 }
 
-// Close ends what newLineSession set up. It does not close the session.
+// Close ends what newLineSession set up. It does not close the session. It says if the commands that were
+// typed could not be kept in the history file.
 func (s *lineSession) Close() {
 	s.Front.Close()
 	signal.Stop(s.interrupts)
+	if s.history != nil {
+		warnAboutHistory(s.history)
+	}
 }
 
 // printSubcommandUsage shows the usage of a subcommand, and ends the command, as

@@ -78,7 +78,13 @@ func (p *ConsolePane) onRead(read *consoleRead, m ResponseMsg) tea.Cmd {
 		return p.scriptFailed()
 	}
 	text, _ := m.Value.(string)
-	p.scripts = append(p.scripts, &consoleScript{name: read.file, cmds: cmdlang.ParseScript(text)})
+	return p.runText(read.file, text)
+}
+
+// runText makes the commands of a text the script that runs now, as those of a file that was read
+// are (ScriptMsg is the way to it for a text that does not come from a file).
+func (p *ConsolePane) runText(name, text string) tea.Cmd {
+	p.scripts = append(p.scripts, &consoleScript{name: name, cmds: cmdlang.ParseScript(text)})
 	return p.scriptAdvance()
 }
 

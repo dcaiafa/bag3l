@@ -25,6 +25,20 @@ type TTY interface {
 	Size() (width, height int, err error)
 }
 
+// History is where the lines that the user typed are kept from one run of the debugger to the next
+// (cmd/bag3l gives the file that spec 14.1 describes). The editor starts its own history with the
+// lines that Lines returns, and passes on each line that it adds to its own, which is the line
+// of a command that was typed: not an answer to a question, not a blank line, not a repeat of the
+// line before.
+type History interface {
+	// Lines returns the lines that were typed before, the oldest first.
+	Lines() []string
+
+	// Add keeps a line that was typed. It does not fail the editor: what cannot be kept is the
+	// History's to tell.
+	Add(line string)
+}
+
 // This file is the line editor of line mode (spec 15: Tab completes). It is
 // golang.org/x/term's Terminal over the input and the output, which edits the line, keeps
 // a history, and calls the completion for the key that the user typed; what this file adds
@@ -61,9 +75,10 @@ type editor struct {
 	tab    tabState // What the last Tab did.
 }
 
-// newEditor returns an editor that reads keys from in and writes to out.
-func newEditor(in io.Reader, out io.Writer, tty TTY, completer cmdlang.ArgCompleter) *editor {
-	e := &editor{out: &syncWriter{w: out}, tty: tty, completer: completer, keys: &keyReader{in: in}, hist: &history{}, width: 80}
+// newEditor returns an editor that reads keys from in and writes to out. Its history starts with the
+// lines of keep, which may be nil: the history is that of the editor alone then.
+func newEditor(in io.Reader, out io.Writer, tty TTY, completer cmdlang.ArgCompleter, keep History) *editor {
+	e := &editor{out: &syncWriter{w: out}, tty: tty, completer: completer, keys: &keyReader{in: in}, hist: newHistory(keep), width: 80}
 	e.term = e.newTerminal()
 	return e
 }
@@ -257,10 +272,25 @@ const maxHistory = 1000
 
 // history is the lines that the arrow keys go through, the most recent first (the
 // interface of term.Terminal). It leaves out the blank lines, the line that is the same
-// as the one before, and, when off, what answers a question.
+// as the one before, and, when off, what answers a question. What it keeps it hands to keep
+// as well, if there is one, so that the next run of the debugger has it.
 type history struct {
 	entries []string
 	off     bool
+	keep    History // Nil: the history is not kept after the editor.
+}
+
+// newHistory returns a history that starts with the lines of keep, the oldest of which are
+// dropped if there are more than the history keeps.
+func newHistory(keep History) *history {
+	h := &history{keep: keep}
+	if keep != nil {
+		lines := keep.Lines()
+		for i := len(lines) - 1; i >= 0 && len(h.entries) < maxHistory; i-- {
+			h.entries = append(h.entries, lines[i])
+		}
+	}
+	return h
 }
 
 func (h *history) Add(entry string) {
@@ -270,6 +300,9 @@ func (h *history) Add(entry string) {
 	h.entries = slices.Insert(h.entries, 0, entry)
 	if len(h.entries) > maxHistory {
 		h.entries = h.entries[:maxHistory]
+	}
+	if h.keep != nil {
+		h.keep.Add(entry)
 	}
 }
 

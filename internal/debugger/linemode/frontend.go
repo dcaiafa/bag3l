@@ -65,6 +65,11 @@ type Config struct {
 	// asks the session, cmds.NewCompleter(Executor, 0). It is only for the editor.
 	Completer cmdlang.ArgCompleter
 
+	// History keeps the lines that are typed at the editor between runs of the debugger: the
+	// editor starts with its lines and adds to it. Nil is a history that lasts as long as the
+	// front end. It is only for the editor.
+	History History
+
 	// JSON makes the front end write what it shows as JSON objects, one on each line, and
 	// nothing else (spec 17.1): no prompt, and no question to answer, whatever the input is.
 	// OutputIsTerminal and Prompt are not looked at.
@@ -168,7 +173,7 @@ func New(cfg Config) (*Frontend, error) {
 		if completer == nil {
 			completer = cmds.NewCompleter(cfg.Executor, 0)
 		}
-		f.ed = newEditor(in, cfg.Out, cfg.TTY, completer)
+		f.ed = newEditor(in, cfg.Out, cfg.TTY, completer, cfg.History)
 		f.out = f.ed
 	}
 	return f, nil

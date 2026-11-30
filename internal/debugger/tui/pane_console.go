@@ -45,7 +45,8 @@ import (
 //
 //   - Up and Down go through the history, which is the lines that the user typed (not the ones
 //     that a pane asked to run, and not an empty line, nor the one that was typed twice in a row),
-//     1,000 of them, in memory; the line that was being typed comes back after the newest.
+//     1,000 of them, which are those of the history file of the previous runs when there is one
+//     (Config.History); the line that was being typed comes back after the newest.
 //   - Ctrl-r looks for the line that has the text on the console line in it, from the newest
 //     backwards, and again for the next older one while the line is the one that it put there
 //     (case is not looked at unless the text has a capital, as the search of a pane).
@@ -59,7 +60,8 @@ import (
 // The source command (the result cmds.RunScript) is carried out here: the file is read, and its
 // commands are run one at a time with Env.ExecConfirmed, each when the one before has ended, with
 // what asks for confirmation taken as agreed, as spec 17 says of line mode, and it ends at the
-// first command that fails, unless the command starts with "-" (consoleScript).
+// first command that fails, unless the command starts with "-" (consoleScript). The commands of a
+// text that is not a file run the same way (ScriptMsg).
 //
 // Where spec 16 is silent: the text of an answer is line mode's, with no prefix on the lines of a
 // stop, and the command line is echoed after the prompt of the console line (Env.PromptText, which
@@ -119,6 +121,7 @@ func NewConsolePane(env *Env) *ConsolePane {
 	if ok {
 		p.completer = cmds.NewCompleter(ex, 0)
 	}
+	p.hist.KeepIn(env.History())
 	return p
 }
 
@@ -191,6 +194,8 @@ func (p *ConsolePane) Update(msg tea.Msg) tea.Cmd {
 		return p.onResponse(msg)
 	case ResyncMsg:
 		return p.resynced(msg)
+	case ScriptMsg:
+		return p.runText(msg.Name, msg.Text)
 
 	case client.Stopped:
 		return p.stopped(msg)

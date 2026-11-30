@@ -57,6 +57,11 @@ type Config struct {
 	// DefaultPanes are the rest.
 	Panes map[PaneID]PaneFactory
 
+	// History keeps the lines that the user types at the console between runs of the debugger: the
+	// console starts with its lines, and adds to it. Nil is a history that lasts as long as the
+	// application.
+	History History
+
 	// NoMouse turns the mouse off (spec 16.3 has it on by default): the terminal is not asked to
 	// report it, so that its own selection and wheel work, and the mouse messages that do come are
 	// ignored.
@@ -177,7 +182,7 @@ func NewApp(cfg Config) (*App, error) {
 	a.parser = NewKeyParser(a.km)
 	a.helpHint = helpHintOf(a.km)
 	a.againKey = againKeyOf(a.km)
-	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
+	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched, cfg.History)
 	a.env.visible = a.isVisible
 
 	// Subscribe first, and then read the session: a change in between is delivered too.

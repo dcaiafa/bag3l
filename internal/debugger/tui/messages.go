@@ -136,6 +136,18 @@ type ExecMsg struct {
 	Confirmed bool
 }
 
+// ScriptMsg asks the Console pane to run the commands of a script, as it runs those of a file that
+// the source command names (spec 15, 17): one at a time, each when the one before has ended, with what
+// asks for confirmation taken as agreed, and ending at the first command that fails, unless it starts
+// with "-". A line that the user types ends it. Name is what the script is called in the messages
+// about it ("startup:2: ..." is the second line of Text), and Text is the commands, separated by
+// newlines and by ";". It is broadcast like any message that the root does not know, and only the
+// console takes it.
+type ScriptMsg struct {
+	Name string
+	Text string
+}
+
 // FocusMsg asks the root to give the focus to a pane, which brings its tab to the front and
 // leaves the zoom if the pane is not in the zoomed area. Env.Focus does not deliver it, as
 // Env.Prompt does not deliver a PromptMsg: the root takes the request before the next message.
