@@ -34,4 +34,5 @@ func range(start Int, end Int, step Int) Iter
 func read(r Reader?, n Int = `-1`) Str
 func regex(s Str) Regex
 func sha1(r Reader?) Str
+func stream(iter Iter?) Reader
 func type(v Any?) Str
