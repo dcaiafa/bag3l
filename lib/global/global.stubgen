@@ -12,6 +12,7 @@ func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
 func has(c Any?, v Any?) Bool
 func in(v Any?, rest ...Any) Bool
+func len(v Any?) Int
 func log(args ...Any)
 func print(args ...Any)
 
