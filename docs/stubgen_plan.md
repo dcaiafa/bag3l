@@ -565,7 +565,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   cycle); the `synctest` rule applies to the `sleep` test, with the same
   fallback as P2-T3.
 
-- [ ] **P2-T6 The skip / take family.** `skip`, `skip_until`, `skip_while`,
+- [x] **P2-T6 The skip / take family.** `skip`, `skip_until`, `skip_while`,
   `take`, `take_until`, `take_while`. `LimitedReader` moves with `take`. Move
   the four legacy tests (`lib/skip_until_test.go`, `skip_while_test.go`,
   `take_until_test.go`, `take_while_test.go`); they use
@@ -612,6 +612,15 @@ Handoff notes (Phase 2):
   compile; `mod(1, 0)` fails with a catchable "divide by zero", unlike `/`;
   `type` names differ in case (`Int`, `Bool`, `Func`, `Regex` but `float`,
   `str`, `list`, `map`).
+- **P2-T6.** `skip`, `skip_until`, `skip_while`, `take`, `take_until` and
+  `take_while` are in `lib/global`, declared as in section 5. The
+  `Iter?` / `Reader` overload pair works as the legacy dispatch did: `nil`
+  and a list take the iterator form, a reader and a string the reader form
+  (`TestSkip`, `TestTake`). `LimitedReader` became the unexported
+  `limitedReader` in `lib/global/take.go`; nothing else used it. Newly
+  rejected: the third argument that `skip_until`, `skip_while` and
+  `take_until` ignored. Legacy quirk, kept: `take(it, -1)` takes everything
+  while `take(reader, -1)` takes nothing; `skip(x, -1)` skips nothing.
 - **Flaky test, again.** `TestConsoleWritesEachStopOnceInARealProgram`
   failed in 2 of the 6 `make test` runs of this phase's Wave A merges, and
   passes 200 times in a row when its package runs alone: it fails when the
