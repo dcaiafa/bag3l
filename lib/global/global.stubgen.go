@@ -626,6 +626,41 @@ func _probe(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _prompt(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p2.Map:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := prompt1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := prompt0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _range(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1138,6 +1173,7 @@ var Exports = _p0.Exports{
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
+	{N: "prompt", T: _p0.Func, F: _prompt},
 	{N: "range", T: _p0.Func, F: _range},
 	{N: "read", T: _p0.Func, F: _read},
 	{N: "regex", T: _p0.Func, F: _regex},

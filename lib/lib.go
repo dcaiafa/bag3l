@@ -41,7 +41,6 @@ var GlobalPackage = export.Exports{
 	{N: "max", T: export.Func, F: max},
 	{N: "min", T: export.Func, F: min},
 	{N: "next", T: export.Func, F: next},
-	{N: "prompt", T: export.Func, F: prompt},
 	{N: "reduce", T: export.Func, F: reduce},
 	{N: "shuffle", T: export.Func, F: shuffle},
 	{N: "sort", T: export.Func, F: sort},
