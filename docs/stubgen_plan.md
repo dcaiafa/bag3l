@@ -24,6 +24,8 @@ When the plan is done:
 - The set of exported names of every bag3l package is exactly what it is
   today (task P1-T1 adds a test that enforces this).
 - Valid programs behave as before. What may change is listed in section 3.
+- Every builtin converted by this plan has adequate tests (D5), including the
+  ones that had none or too few before.
 
 Stubgen references: `internal/stub/stubgen/README.md` (syntax, how to write
 `nameN` functions) and `internal/stub/analysis/analysis.go` (the generator).
@@ -37,6 +39,7 @@ Stubgen references: `internal/stub/stubgen/README.md` (syntax, how to write
 | D2 | The compiler-internal builtins (`$close_iter`, `$concat`, `$format`, `$home`) go to a new stubgen package `lib/intrinsic` under plain names. `RegisterAll` adds the `$` prefix when it merges them into `$global`. `$exec` stays an alias of `exec.Exec`, which stubgen already generates. |
 | D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. |
 | D4 | A converted builtin keeps accepting `nil` wherever the legacy code did: use `Iter?`, `Reader?`, `Any?`. Functions converted before this plan are left as they are. |
+| D5 | Every builtin this plan converts ends with adequate tests, whether it had tests before or not (requested by the user after Phase 1 started). Adequate means a case for: each call form (section 4.1, step 1); `nil` wherever it is accepted; the empty input (empty list, iterator, reader or string) where there is one; each error the implementation itself returns; each "Fix:" item; and each argument form the conversion newly rejects. A legacy test that misses some of these is extended. It does not mean exhaustive case matrices, fuzzing or timing. Where a task limits the tests for a stated reason (`prompt` needs a terminal, `shuffle` is random), the limit stands. Builtins converted before this plan are not audited. |
 
 Two stubgen extensions are known to be needed and are built in Phase 1:
 
@@ -65,14 +68,17 @@ cannot be zero", ...) keep their text and their recoverability.
 
 1. Read the legacy implementation. List every call form it accepts: argument
    counts, types, where `nil` is accepted, how many values it returns.
-2. Make sure a test covers each call form **before** converting. Tests go in
-   the target package as `<fn>_test.go`, in package `<pkg>_test`, and run
-   bag3l snippets through `internal/btesting` (`RunSubO`, `RunSubErr`; see
-   `lib/global/*_test.go`). They run against whatever implementation is
-   registered, so they must pass against the legacy one first. If a legacy
-   test exists under `lib/`, move it (`git mv`) and adapt it instead of
-   writing a new one. Keep tests small: one case per call form, plus the cases
-   the task lists.
+2. Make the function's tests adequate (D5) **before** converting: look for
+   its existing tests (under `lib/` and in `tests/`), and add what is missing.
+   Tests go in the target package as `<fn>_test.go`, in package `<pkg>_test`,
+   and run bag3l snippets through `internal/btesting` (`RunSubO`, `RunSubErr`;
+   see `lib/global/*_test.go`). They run against whatever implementation is
+   registered, so they must pass against the legacy one first; only the cases
+   for a "Fix:" item or a newly rejected argument form are added with the
+   conversion itself. If a legacy test exists under `lib/`, move it (`git mv`)
+   and extend it instead of writing a new one. One case per item of D5, plus
+   the cases the task lists; no more. If a test shows a legacy bug that no
+   "Fix:" names, do not fix it: keep the behavior, and report it.
 3. Add the declaration(s) to the package's `.stubgen` file, keeping `func`
    declarations in alphabetical order.
 4. Move the implementation to `lib/<pkg>/<fn>.go` (`git mv` when the file
@@ -88,7 +94,9 @@ cannot be zero", ...) keep their text and their recoverability.
    implementation, test, `lib/lib.go` line), using the `git-commit` skill.
 
 At the end of the task run `make test` once (both passes) and report the
-result. Test output is noisy by design; judge by `FAIL` / `ok` lines.
+result. Test output is noisy by design; judge by `FAIL` / `ok` lines. Also
+report, per function, whether it had no test, an inadequate one or an
+adequate one before, and what you added.
 
 ### 4.2 Choosing the signature
 
@@ -252,8 +260,11 @@ parallel (at most 4 juniors). Finish, merge and get green a whole wave before
 starting the next.
 
 Give each junior: its worktree path, this file's path, its task ID, an
-instruction to read sections 3, 4 and 5 and its task definition, and the risks
+instruction to read sections 2 to 5 and its task definition, and the risks
 the task names. Do not paste from this file.
+
+At review, check each converted function's tests against D5, not only that
+the tests pass.
 
 ### 6.3 Merging (expect conflicts in three files)
 
@@ -405,9 +416,10 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   its name, and `{N: "$exec", F: exec.Exec}`; then sorts by name as today.
   Delete `lib/close_iter.go`, `lib/concat.go`, `lib/format.go` and
   `internalHomeDir`. Tests: these are reached only through language
-  constructs, which existing tests already cover (`for`, format expressions
-  and f-strings in `tests/`; exec literals and `~` in `lib/exec_test.go`); add
-  no new ones beyond a `close_iter` argument check through `Exports`.
+  constructs (`for`, format expressions and f-strings in `tests/`; exec
+  literals and `~` in `lib/exec_test.go`). Check that those tests are adequate
+  (D5) and add the missing cases to the same files; also add a `close_iter`
+  argument check through `Exports`.
   Risk: `$close_iter` must keep rejecting a non-iterator, and must keep
   swallowing the close error when `throw_on_error` is false.
 
@@ -426,7 +438,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
 
 - [ ] **P2-T4 Global scalars.** `has`, `in`, `len`, `mod`, `narg`, `regex`,
   `sha1`, `type`. `tests/std_test.go` already covers `len` and `narg`; leave
-  those tests where they are.
+  those tests where they are, and add what D5 still asks for in `lib/global`.
 
 - [ ] **P2-T5 Global sources and readers.** `range`, `iterate`, `read`,
   `stream`, `sleep`, `group`. `iterReader` moves with `stream`.
