@@ -1775,11 +1775,11 @@ in, the globals and functions of the frame's package, its package-scope imports,
   runs and from any goroutine, and the code of an evaluation is garbage once the
   closure is gone. Errors are `*compiler.EvalError` values with the positions
   within the text; nothing is logged.
-- `$ret` and `$error` can be typed through the lexer's `DBGVAR` token (`$name`), which
-  `ParseEvalUnit` turns into an identifier for the pseudo-variables of the stop and
-  into an error for any other. A program's `$name` is the lexical error it was before
-  the token existed: the lexer's state machine refuses a `$` that starts a token
-  unless the text is a debugger expression.
+- `$ret` and `$error` can be typed because the lexer's grammar lets an identifier
+  start with `$`. The lexer wrapper (`internal/parser/lexer.go`) keeps `$name` an
+  identifier only in a debugger expression (`ParseEvalUnit`) and only for the
+  pseudo-variables of the stop; any other is an error, and in a program every
+  `$name` is the lexical error `unexpected character '$'`.
 
 ## Bugs and quirks
 

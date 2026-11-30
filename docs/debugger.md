@@ -1011,10 +1011,11 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
   imports, the `global` package. Any frame of any coroutine can be the
   scope, including frames below native frames and frames of blocked
   coroutines.
-- `$` is not valid in Bag3l identifiers. The lexer has a token for
-  `$name` that is turned into an identifier only when compiling a debugger
-  expression and only for the pseudo-variable names in scope; in ordinary
-  programs it remains the same lexical error as before.
+- `$` is not valid in Bag3l identifiers. The lexer's grammar
+  lets an identifier start with `$`, and the lexer wrapper keeps `$name` an
+  identifier only when compiling a debugger expression and only for the
+  pseudo-variable names in scope; in ordinary programs it remains the same
+  lexical error as before.
 - A closure captures only what its body references, so a variable of an
   enclosing function that the selected frame's function never mentions is
   not available in that frame.

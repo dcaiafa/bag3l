@@ -63,25 +63,24 @@ const (
 	EXPAND              int = 59
 	NUMBER              int = 60
 	ID                  int = 61
-	DBGVAR              int = 62
-	REGEX               int = 63
-	NEWLINE             int = 64
-	CHAR                int = 65
-	SHEBANG             int = 66
-	FORMAT              int = 67
-	STRING              int = 68
-	RAW_STRING          int = 69
-	FSTR_OPEN           int = 70
-	FBSTR_LITERAL       int = 71
-	FBSTR_ESC_LITERAL   int = 72
-	FSTR_CLOSE          int = 73
-	EXEC_OPEN           int = 74
-	EXEC_WS             int = 75
-	EXEC_HOME           int = 76
-	EXEC_LITERAL        int = 77
-	EXEC_CLOSE          int = 78
-	EXEC_DQUOTE_LITERAL int = 79
-	EXEC_SQUOTE_LITERAL int = 80
+	REGEX               int = 62
+	NEWLINE             int = 63
+	CHAR                int = 64
+	SHEBANG             int = 65
+	FORMAT              int = 66
+	STRING              int = 67
+	RAW_STRING          int = 68
+	FSTR_OPEN           int = 69
+	FBSTR_LITERAL       int = 70
+	FBSTR_ESC_LITERAL   int = 71
+	FSTR_CLOSE          int = 72
+	EXEC_OPEN           int = 73
+	EXEC_WS             int = 74
+	EXEC_HOME           int = 75
+	EXEC_LITERAL        int = 76
+	EXEC_CLOSE          int = 77
+	EXEC_DQUOTE_LITERAL int = 78
+	EXEC_SQUOTE_LITERAL int = 79
 )
 
 func _TokenToString(t int) string {
@@ -210,8 +209,6 @@ func _TokenToString(t int) string {
 		return "NUMBER"
 	case ID:
 		return "ID"
-	case DBGVAR:
-		return "DBGVAR"
 	case REGEX:
 		return "REGEX"
 	case NEWLINE:

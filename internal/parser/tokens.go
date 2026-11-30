@@ -24,7 +24,7 @@ type Span struct {
 // lexing: Tokens returns the spans before it, and the error, which says where it is.
 func Tokens(text []byte) ([]Span, error) {
 	file := gotoken.NewFileSet().AddFile("", -1, len(text))
-	lexer := simplelexer.New(simplelexer.Config{StateMachine: &stateMachine{}, File: file, Input: text})
+	lexer := simplelexer.New(simplelexer.Config{StateMachine: new(_LexerStateMachine), File: file, Input: text})
 	var spans []Span
 	for {
 		t, _ := lexer.ReadToken()
@@ -33,6 +33,10 @@ func Tokens(text []byte) ([]Span, error) {
 			return spans, nil
 		case ERROR:
 			return spans, fmt.Errorf("offset %d: %w", file.Offset(t.Pos), t.Err)
+		case ID:
+			if isDollarID(t) {
+				return spans, fmt.Errorf("offset %d: %w", file.Offset(t.Pos), errDollar)
+			}
 		}
 		start := file.Offset(t.Pos)
 		spans = append(spans, Span{Type: t.Type, Start: start, End: start + len(t.Str)})

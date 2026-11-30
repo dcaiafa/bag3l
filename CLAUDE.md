@@ -37,9 +37,10 @@ Pipeline from source to execution:
    (`lexer.gen.go`, `parser.gen.go`) consumes `.b3` source and produces an AST
    in `internal/ast`. Grammar lives in `parser.lox` / `lexer.lox`; regenerate
    with `go generate`. `$` is not valid in an identifier and is a lexical error in
-   a program. Only `parser.ParseEvalUnit`, which parses a debugger expression, makes
-   the lexer's `DBGVAR` token (`$name`), and turns the names it is given (`$ret`,
-   `$error`) into identifiers.
+   a program. The lexer's grammar does let an `ID` start with `$`, and the
+   hand-written wrapper (`lexer.go`) rejects it everywhere except in a debugger
+   expression (`parser.ParseEvalUnit`), for the names it is given (`$ret`,
+   `$error`).
 2. **Compile** (`internal/compiler`): Resolves imports via `internal/mod`
    (package resolver) and `internal/fs` (pluggable filesystem), runs scope
    analysis (`internal/scope`, `internal/symbol`), and emits bytecode using

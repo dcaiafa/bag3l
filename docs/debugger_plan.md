@@ -222,7 +222,7 @@ The reference for every API below is its doc comments, not this plan.
 | Debug tables | `internal/vm/location.go`, `debuginfo.go`, `pkgdebuginfo.go`, `program.go` | `Fn.Locations`, `Fn.DebugInfo`, `CompiledPackage.DebugInfo`, `Fns`, `Program.MainFn` |
 | Disassembly | `internal/vm/disasm.go`, `address.go` | `Disassemble`, `DisasmLine`, address encode / decode / format / parse, `Program.AddrOf` / `FnAt` |
 | Scheduler | `internal/fiber/scheduler.go` | `Hold`, `Release`, `RunExclusive`, `Snapshot`, `Fiber.ID` |
-| Eval compile | `internal/compiler/eval.go`, `eval_resolver.go`; `internal/parser` | `CompileEval(EvalScope, text)`, `ParseEvalUnit`, the `DBGVAR` token; `Compiler.SetRetainSources` |
+| Eval compile | `internal/compiler/eval.go`, `eval_resolver.go`; `internal/parser` | `CompileEval(EvalScope, text)`, `ParseEvalUnit`, `$name` identifiers (`lexer.go`); `Compiler.SetRetainSources` |
 | Engine | `internal/debugger/engine*.go`, `events.go` | States, stop protocol, `Start`, `Continue`, `Pause`, `Terminate`, `AtSafepoint`, `WhileStopped`, events. **Read the package doc at the top of `engine.go` first.** |
 | Program index | `internal/debugger/index*.go` | `Engine.Index()`: file and line resolution, function lookup, `EntryIP`, `LocationOf`, addresses |
 | Breakpoints | `internal/debugger/breakpoints*.go` | Set / add / delete / enable, `OriginalInstr`, `Stopped.HitBreakpointIDs` |

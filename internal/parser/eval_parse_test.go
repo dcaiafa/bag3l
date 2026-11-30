@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tests in this file are about the `$name` token (DBGVAR): the debugger
+// The tests in this file are about the `$name` identifier: the debugger
 // pseudo-variables a debugger expression may name, and the lexical error `$name`
 // is everywhere else.
 
@@ -43,7 +43,7 @@ func parseEval(text string, pseudoVars ...string) (*ast.Unit, []string, error) {
 
 // TestDollarIsStillALexicalErrorInOrdinaryPrograms pins what the parser says
 // about a `$name` in a program. These are the messages and positions the parser
-// had before the DBGVAR token existed, taken from the compiler of that time: only
+// had before the grammar had `$name`, taken from the compiler of that time: only
 // the first error is ever reported, whether it is a lexical error or a syntax
 // error, and a lexical error is at the `$` and has the same text for every name.
 func TestDollarIsStillALexicalErrorInOrdinaryPrograms(t *testing.T) {
