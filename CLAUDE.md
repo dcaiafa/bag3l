@@ -14,6 +14,7 @@ under `lib/` and is largely generated from `.stubgen` specs.
 - Run a script: `go run ./cmd/bag3l path/to/program.b3`
 - Run an inline command: `go run ./cmd/bag3l -c "<bag3l code>"`
 - CPU profile a run: `go run ./cmd/bag3l -p cpu.prof program.b3`
+- Time the benchmark programs: `make bench`
 - Debug a program: `go run ./cmd/bag3l debug program.b3` (the TUI at a terminal;
   `--no-tui -x 'break main; continue; bt'` for line mode). `bag3l --debug-listen=0
   program.b3` makes a program a debuggee and `bag3l attach ADDR` attaches to it
@@ -126,10 +127,14 @@ says how to add a case.
   prints the error and its stack trace to stderr, so a passing run contains
   lines like "divide by zero". Judge a run by `FAIL` / `ok` lines, not by
   error text.
-- There are no benchmarks. To back a performance claim about the VM, build
-  the CLI before and after the change and time the same `.b3` script with
-  both binaries (a call-heavy one such as recursive `fib`, and one that
-  exercises the feature being changed).
+- There are no Go benchmarks. `make bench` builds the CLI and times the
+  `.b3` programs of `bench/` (`fib` is call-heavy, `loops`, `natcall` and
+  `gen` allocate); `bench/run.sh` documents `RUNS`, `PREFIX` (e.g.
+  `PREFIX="taskset -c 0"`) and `BAG3L` (time another binary). To back a
+  performance claim about the VM, time the same programs with a binary built
+  before the change and one built after it, plus a program that exercises
+  the feature being changed. One build's wall time moves by about 3% with
+  code layout alone; `docs/debugger_notes/E7/` has the full harness.
 
 ## Conventions
 
