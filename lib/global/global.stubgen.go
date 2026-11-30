@@ -546,6 +546,29 @@ func _probe(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := regex0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 
 var Exports = _p0.Exports{
 	{N: "args", T: _p0.Func, F: _args},
@@ -567,4 +590,5 @@ var Exports = _p0.Exports{
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
+	{N: "regex", T: _p0.Func, F: _regex},
 }

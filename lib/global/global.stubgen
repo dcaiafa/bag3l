@@ -27,3 +27,4 @@ struct PrintTableOptions {
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
 func probe(args ...Any) Any
+func regex(s Str) Regex
