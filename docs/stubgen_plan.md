@@ -7,7 +7,7 @@ handoff notes of the phases before it.
 
 ## 1. Goal and end state
 
-Today 55 builtins are still hand-written native functions
+Today 52 builtins are still hand-written native functions
 (`func(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error)`) registered
 through four tables in `lib/lib.go`: `GlobalPackage` (41), `BufPackage` (8),
 `CoPackage` (2) and `MathPackage` (1). They parse their own arguments with the
@@ -328,13 +328,13 @@ your instructions).
 
 Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
 
-- [ ] **P1-T1 Export-surface test.** Add `lib/exports_test.go` (package
+- [x] **P1-T1 Export-surface test.** Add `lib/exports_test.go` (package
   `lib_test`): call `lib.RegisterAll` with a recording registry and compare
   the sorted lines `<package> <name> <func|value>` with the golden file
   `lib/testdata/exports.golden`, rewritten with `-update` like the other
   goldens of the repository. Commit the golden generated from today's code.
 
-- [ ] **P1-T2 Test harness.** Add `is_iter_closed(iter)` to the `harness`
+- [x] **P1-T2 Test harness.** Add `is_iter_closed(iter)` to the `harness`
   package that `internal/btesting` registers (copy it from
   `lib/util_test.go`), with one test in `internal/btesting`. The legacy tests
   that will move to `lib/global` use it.
@@ -403,7 +403,20 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
     alphabetically, keeping `struct PrintTableOptions` next to `print_table`.
     The generated file must not change.
 
-Handoff notes (Phase 1): _to be filled by the tech lead._
+Handoff notes (Phase 1):
+
+- **P1-T1.** `TestExportsGolden` in `lib/exports_test.go` compares with
+  `lib/testdata/exports.golden` (183 lines: 176 funcs, 7 values, 22
+  packages; `$global` 55, `buf` 8, `co` 2, `math` 1). On failure it prints
+  `- ` lines (in the golden only: dropped or renamed) and `+ ` lines (exported
+  only). Rewrite with `go test ./lib -run TestExportsGolden -update`, which
+  Phases 2 to 4 must never need.
+- **P1-T2.** `harness.is_iter_closed(it)` is available to every `btesting`
+  snippet, no import needed. Its argument must be an iterator value: a list
+  or a missing argument panics the test binary. `btesting.RunO` / `RunSubO`
+  trim only the whole output, while the legacy `RunO` of `lib` also trims
+  every line: a moved test whose expected output is indented needs
+  `lib/global`'s `runSubO` helper or a dedent.
 
 ### Phase 2: new packages and the simple global functions
 
