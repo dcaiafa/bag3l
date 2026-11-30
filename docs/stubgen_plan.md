@@ -126,6 +126,18 @@ your report.
   did. At most one overload may accept `nil` at a position.
 - A variadic parameter cannot share its position with another overload. That,
   and Int|Float variadics, is what makes a function "too polymorphic" (D1).
+- Overloads must differ in their parameters. Two overloads with the same
+  parameters (or that both accept a call once defaults are applied) are
+  accepted silently and only the first one declared is ever called.
+- Declare a shorter overload before a longer one that shares its prefix
+  (`range(end)`, then `range(start, end)`, then `range(start, end, step)`).
+  The other order panics the generator ("remaining parameters must have
+  defaults").
+- When the generator fails (panic or error) it leaves an empty
+  `<pkg>.stubgen.go`, which breaks the build of the package: restore it with
+  `git checkout -- <pkg>.stubgen.go`, fix the declaration, and regenerate.
+- Do not name a function `p0`, `p1`, ...: it collides with the import aliases
+  of the generated file.
 
 ### 4.3 Loose signatures (D1)
 
@@ -402,6 +414,23 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
   - Sort the `func` declarations of `lib/global/global.stubgen`
     alphabetically, keeping `struct PrintTableOptions` next to `print_table`.
     The generated file must not change.
+
+- [ ] **P1-T7 Follow-up of the independent review of `internal/stub`.**
+  Added by the tech lead after the review of P1-T3 to P1-T5, which found no
+  bug in the generator but these gaps:
+  - No test runs the generator: `stubtest` only calls the committed
+    `stubtest.stubgen.go`. Add a test that runs parse, Check and Emit in
+    process on `stubtest.stubgen` and compares the result with the committed
+    file, so a generator regression or a stale generated file fails.
+  - `stubtest` has no variadic-return function that returns a number of
+    values different from `nret`, so "returned unchanged" is not tested. Add
+    one (it always returns three values).
+  - READMEs: `func`, `nil` and `import` are accepted as function names but a
+    bag3l program cannot call them (`pkg.func()` does not parse); overloads
+    must differ in their parameters, not only in return shape, and a shorter
+    overload must be declared before a longer one that shares its prefix; the
+    three argument errors are non-recoverable; `stub.IterOrEmpty` /
+    `stub.ReaderOrEmpty` for `Iter?` / `Reader?` parameters.
 
 Handoff notes (Phase 1):
 
