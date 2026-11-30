@@ -50,3 +50,4 @@ func take(r Reader, n Int) Reader
 func take_until(iter Iter?, fn Callable) Iter
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 func type(v Any?) Str
+func unique(iter Iter?, key Any? = `nil`) List

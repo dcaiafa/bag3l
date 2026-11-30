@@ -1,24 +1,18 @@
-package lib
+package global
 
 import (
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-func unique(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if err := expectArgCount(args, 1, 2); err != nil {
-		return nil, err
-	}
-
-	e, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
+func unique0(m *vm.VM, iter vm.Iterator, keyExpr vm.Value) (*vm.List, error) {
+	iter = stub.IterOrEmpty(m, iter)
 
 	var keyFn *core.PathExpr
-	if len(args) == 2 {
+	if keyExpr != nil {
 		var err error
-		keyFn, _, err = core.ParsePathExpr(args[1])
+		keyFn, _, err = core.ParsePathExpr(keyExpr)
 		if err != nil {
 			return nil, err
 		}
@@ -27,7 +21,7 @@ func unique(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	set := make(map[vm.Value]vm.Value)
 
 	for {
-		v, err := m.IterNext(e, 1)
+		v, err := m.IterNext(iter, 1)
 		if err != nil {
 			return nil, err
 		}
@@ -50,5 +44,5 @@ func unique(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		arr.Add(v)
 	}
 
-	return []vm.Value{arr}, nil
+	return arr, nil
 }
