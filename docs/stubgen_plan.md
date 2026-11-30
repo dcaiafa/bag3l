@@ -668,7 +668,7 @@ Handoff notes (Phase 2):
 
 Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
 
-- [ ] **P3-T1 Iterator consumers.** `first`, `next`, `flatten`, `map`,
+- [x] **P3-T1 Iterator consumers.** `first`, `next`, `flatten`, `map`,
   `reduce`. Move `lib/flatten_test.go`.
   Risks: `next` on a list must fail; `a, b, ok = next(it)` and a bare
   `next(it)` both work; `first` of an empty iterator yields `nil` for every
@@ -694,6 +694,21 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
 
 Handoff notes (Phase 3):
 
+- **P3-T1.** `first`, `flatten`, `map`, `next` and `reduce` are in
+  `lib/global`, declared as in section 5 (`lib/imap.go` became
+  `lib/global/map.go`). `global.stubgen` now declares
+  `type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator`, and
+  `next([1, 2])` fails with `stub.ErrInvalidArg` (`TestNext`). The 8 frame
+  assertions under `tests/` now say `[global._next]`, and `docs/debugger.md`
+  names `global.(*mapIter).Next-fm`; no golden file changed.
+  `errReduceUsage` is gone: the usage errors of `reduce` are the stub's, so
+  `try` no longer catches them (D3). Legacy behavior kept, no "Fix:" names
+  it: a bare `next(it)` or `var ok = next(it)` over `enumerate(...)` panics
+  with a Go "slice bounds out of range [:-1]" (`enumerate`'s `Next` asks its
+  input for `nret-1` values; `enumerate` was converted before this plan);
+  `var a, b = first([1])` fails with "expected at least 2 values" while
+  `first([])` gives nils; `reduce` and `flatten` ask for one value per step,
+  so a multi-value iterator gives only its first value.
 - **P3-T4.** `prompt` is in `lib/global/prompt.go`, declared as in section 5
   (`prompt0` for a Str, `prompt1` for a Map, both on `runPrompt`); the "Fix:"
   is done but untested, since it needs a terminal (and with survey v2.3.7 the
