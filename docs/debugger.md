@@ -1,8 +1,9 @@
 # Debugger
 
-Status: **implemented** (phases 0 to 8 of `docs/debugger_plan.md`); the final
-sign-off, evaluation E7, is still to run. Sections 20 and 21 say what is done
-and what is open. This document specifies the Bag3l debugger: the debug
+Status: **implemented** (phases 0 to 8 of `docs/debugger_plan.md`). The final
+sign-off, evaluation E7, ran, and one part of its bar is not met: without the
+debug flag, an allocating program on one CPU is slower than before the debugger
+(section 18). Sections 20 and 21 say what is done and what is open. This document specifies the Bag3l debugger: the debug
 information the compiler emits, the hooks the VM exposes, the remote debug API,
 and the debugger client built into the `bag3l` CLI (a TUI and a scriptable line
 mode). Where the implementation settled something that the design left open, the
@@ -2587,7 +2588,8 @@ an `output` and a `coroutine` object that follow each other can be swapped.
   E4 measured it for an attached debugger: within 0.2% where the collector
   does not run, and 1.32x for an allocating program with the default
   collector on one CPU (1.03x on all CPUs), because the debuggee's live
-  heap is larger. E7 measures this case again.
+  heap is larger. E7 measured 0.99x to 1.04x, on one CPU as well: by then
+  the run without a debugger had itself become slower there (below).
 - **Stepping / watchpoints active**: one hook call per instruction;
   accepted. E4 measured about 100 cycles per VM instruction with one
   watchpoint (the factors are in section 9.5).
@@ -2607,6 +2609,25 @@ code layouts and on retired instructions, not on one build's wall time.
 And the module's `go` directive is itself a variable: moving it to 1.26
 changed the runtime's default settings and costs about 50 microseconds per
 process start, independently of the debugger.
+
+Evaluation E7 (`docs/debugger_notes/E7.md`) measured the finished debugger
+against the baseline, and **the flag-absent bar is not met in one case**. An
+allocating program that has one CPU (`taskset`, `GOMAXPROCS=1`, a container
+with a quota of one CPU) and the default collector is slower than the
+baseline: +15.5% on the loop-heavy script, +30.6% on one that calls native
+functions, +12.4% on one that runs generators. The interpreter is not slower:
+the call-heavy script is 12.4% faster, and every script is faster than the
+baseline with `GOGC=off` or with two or more CPUs (1% to 6%). The step is at
+the commit that made the TUI the front end of `bag3l debug` and `bag3l attach`
+(`3517a6f`): since then the TUI's packages are linked into every `bag3l`
+process, and their initializers allocate about 64 KB more at start. E7 read
+the cause from the collector's trace and did not prove it: with one CPU the
+mark phase of a collection goes from about 4 ms to 10 ms, and the program runs
+with the write barrier on for 47% of its time instead of 21%. The same linking
+costs every process 0.7 ms at start (1.1 ms to 1.8 ms for `print(1)`), 6.2 MB
+of resident memory, and takes the CLI from 11.0 MB to 19.9 MB; the peak RSS of
+a one-shot compile is 34% to 39% above the baseline. What to do about it is
+not decided (section 21).
 
 Verification follows the repo rule for VM performance claims: build the CLI
 before and after, and time the same scripts with both binaries — a
@@ -2692,9 +2713,10 @@ the spikes that came before). What is still open is at the end of section 21.
    schema; VS Code itself was not run), user documentation (the quick start at
    the top, and the packages and commands in `CLAUDE.md`). Done.
 
-The final sign-off, **E7**, is not done: it reruns the performance measurements
-and the race detector, repeats E2's listener checks, and walks the goals of
-section 1 and the tests of section 19.
+The final sign-off, **E7** (`docs/debugger_notes/E7.md`), ran: the race
+detector, E2's listener checks and the walk of the goals of section 1 and the
+tests of section 19 meet its bar, and the performance without the flag does
+not, on one CPU (sections 18 and 21).
 
 ## 21. Risks and open points
 
@@ -2756,12 +2778,15 @@ Each risk says where it stands. What is still open is the last list.
 Still open. The plan's "Notes for the remaining tasks", the ones marked "Open",
 and the reports have the details; this is the short list.
 
-- **E7, the final sign-off, has not run.** It repeats the measurements of E1
-  and E4 against the baseline (E1 measured an early commit: the scratch-coroutine
-  executor of T5.2 and everything after it is not in its numbers), runs
-  `make test` and the race detector over `internal/fiber`, `internal/vm` and
-  `internal/debugger`, repeats E2's listener checks, and walks the goals of
-  section 1 and the tests of section 19.
+- **Without the flag, an allocating program on one CPU is slower than
+  before the debugger** (E7, finding F1): 12% to 31% with the default
+  collector, against a bar of 2%. It is faster than before with two or more
+  CPUs, with `GOGC=off`, and when it does not allocate. Not decided: section
+  18 has the numbers and the cause that E7 found.
+- **E7's coverage walk** found no test that an environment variable, the
+  configuration file or an argument of the script cannot turn the listener
+  on (checked by reading the code and by probing the binary), and no run
+  with a debugger on another machine.
 - **Defects filed against the debugger:** #46 (`Terminate` at an error stop), #47 (a
   watchpoint stop shown at the declaration line of the function), #48
   (`TestDebugEvalStress` is flaky; `TestConsoleWritesEachStopOnceInARealProgram` in
