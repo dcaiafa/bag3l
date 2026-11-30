@@ -558,7 +558,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   `sha1`, `type`. `tests/std_test.go` already covers `len` and `narg`; leave
   those tests where they are, and add what D5 still asks for in `lib/global`.
 
-- [ ] **P2-T5 Global sources and readers.** `range`, `iterate`, `read`,
+- [x] **P2-T5 Global sources and readers.** `range`, `iterate`, `read`,
   `stream`, `sleep`, `group`. `iterReader` moves with `stream`.
   Risks: `range` with an explicit step of 0 must still fail while an omitted
   step is automatic; `sleep` imports `lib/time` (check there is no import
@@ -575,6 +575,40 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
 
 Handoff notes (Phase 2):
 
+- **State at the end of Phase 2.** All six tasks are merged on branch
+  `stubgen`; `make test` is green on both passes,
+  `go generate ./lib/... ./internal/stub/...` leaves no diff, and
+  `lib/testdata/exports.golden` is unchanged since P1-T1. `BufPackage`,
+  `CoPackage` and `MathPackage` are gone. `GlobalPackage` holds the 16
+  functions of Phase 3: `avg`, `count`, `first`, `flatten`, `hist`, `map`,
+  `map_reduce`, `max`, `min`, `next`, `prompt`, `reduce`, `shuffle`, `sort`,
+  `sum`, `unique`. No section 5 declaration needed a fallback and nothing was
+  `STUBGEN-BLOCKED`; section 9 stays empty.
+- **Review.** Phase 2 changed nothing under `internal/stub` and added no
+  component that later tasks build on, so there was no independent review:
+  the tech lead read every implementation against the legacy code, and
+  checked the tests against D5 by their case names (the test bodies of
+  `lib/buf` only).
+- **Native frame names are asserted by tests (for P3-T1).** A converted
+  function's native frame is named after the generated wrapper:
+  `lib.sleep` became `global._sleep`, `lib.start` became `co._start`. Tests
+  under `tests/` and `internal/debugger` assert these names and were updated
+  with `sleep` and `co.start`. Converting `next` changes `[lib.next]` to
+  `[global._next]` in 8 assertions of `tests/debugger_inspect_test.go` and
+  `tests/debugger_inspect_synctest_test.go`: update them in the same commit.
+- **For P4-T1.** `newIterReader` in `lib/global/stream.go` is unused (it was
+  before the move too): delete it.
+- **P2-T5.** `range` (three overloads), `iterate`, `read`, `stream`, `sleep`
+  (two overloads) and `group` are in `lib/global`, declared as in section 5.
+  `global.stubgen` now declares
+  `type Duration "github.com/dcaiafa/bag3l/lib/time".Duration`, and
+  `lib/global` imports `lib/time` without a cycle.
+  `` group(accum List?, v Any? = `nil`) `` generates as written, so `unique`
+  (P3-T3) can use the same form. `group` left `lib/stat.go`; `iterReader`
+  moved to `lib/global/stream.go`. `lib/global/sleep_test.go` runs the VM in
+  `synctest.Test`. Legacy bugs kept, no "Fix:" names them: `range(5, 1, 1)`
+  returns an empty iterator, not an error (its "step must be negative" check
+  is dead code); `range(-2)` yields `0 -1`.
 - **P2-T1.** `lib/intrinsic` is a stubgen package with `close_iter`,
   `concat`, `format` and `home`, declared as in section 5. `RegisterAll`
   appends each `intrinsic.Exports` entry with `"$"` prepended, and
@@ -584,9 +618,7 @@ Handoff notes (Phase 2):
   generates `case vm.Iterator:`, which rejects a list and `nil`
   (`TestCloseIterArguments`): P3-T1 copies it for `next`.
   `lib/intrinsic/util_test.go` has a helper that calls a wrapper through
-  `Exports` with hand-built arguments. Native frame names in tracebacks
-  change with every conversion (`lib.close_iter` becomes
-  `intrinsic._close_iter`); no test or golden depends on them.
+  `Exports` with hand-built arguments.
 - **P2-T3.** `lib/co` (`co.Exports`) and `lib/math` (imported as `libmath`
   in `lib/lib.go`) are stubgen packages; `CoPackage` and `MathPackage` are
   gone. Deviation from section 5, as its remark allows: `start(fn Callable)`,
@@ -622,7 +654,7 @@ Handoff notes (Phase 2):
   `take_until` ignored. Legacy quirk, kept: `take(it, -1)` takes everything
   while `take(reader, -1)` takes nothing; `skip(x, -1)` skips nothing.
 - **Flaky test, again.** `TestConsoleWritesEachStopOnceInARealProgram`
-  failed in 2 of the 6 `make test` runs of this phase's Wave A merges, and
+  failed in 2 of the 8 `make test` runs of this phase's tech lead, and
   passes 200 times in a row when its package runs alone: it fails when the
   whole suite loads the machine. Re-run `make test`.
 - **P2-T2.** `lib/buf` is a stubgen package (`buf.Exports`), declared as in
