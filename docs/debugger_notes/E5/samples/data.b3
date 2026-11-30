@@ -1,0 +1,10 @@
+// Values for the Variables and Watch panes: numbers, a list, a map, nesting.
+func main() {
+  var n = 42
+  var xs = [10, 20, [30, 40], {a: 5}]
+  var m = {name: "bob", k: [1, 2, 3]}
+  var s = "text"
+  n = n + 1
+  n = n + 1
+  print(n, xs, m, s)
+}

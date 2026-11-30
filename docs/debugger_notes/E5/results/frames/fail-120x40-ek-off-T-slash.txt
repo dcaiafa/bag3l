@@ -1,0 +1,41 @@
+# 120x40-ek-off T-slash: /line 77 typed in one burst: the search is for "line 77" (the status bar shows /line 77 [1/4])
+┌ 1 Source  big.b3 ───────────────────────────────────────────────────────┬ 2 Variables ───────────────────────────────┐
+│    756    s = "line 756 of the generated file"                          │   Locals                                   │
+│    757    x = square(1)                                                 │   Captures                                 │
+│    758    if x > 100000000 { print("never", x, s) }                     │   Globals                                  │
+│    759    x = x + 759                                                   │ ▸ Registers                                │
+│    760    x = x + 1  // line 760                                        │                                            │
+│    761    s = "line 761 of the generated file"                          │                                            │
+│    762    x = square(6)                                                 │                                            │
+│    763    if x > 100000000 { print("never", x, s) }                     │                                            │
+│    764    x = x + 764                                                   │                                            │
+│    765    x = x + 1  // line 765                                        │                                            │
+│    766    s = "line 766 of the generated file"                          │                                            │
+│    767    x = square(4)                                                 │                                            │
+│    768    if x > 100000000 { print("never", x, s) }                     │                                            │
+│    769    x = x + 769                                                   ├ 3 Watch ───────────────────────────────────┤
+│    770    x = x + 1  // line 770                                        │ no watch expressions: a adds one           │
+│    771    s = "line 771 of the generated file"                          │                                            │
+│    772    x = square(2)                                                 │                                            │
+│    773    if x > 100000000 { print("never", x, s) }                     ├ 4 Stack  5 Coroutines  6 Breakpoints ──────┤
+│    774    x = x + 774                                                   │ ▶ main       big.b3:8                      │
+│    775    x = x + 1  // line 775                                        │   <program>                                │
+│    776    s = "line 776 of the generated file"                          │                                            │
+│    777    x = square(0)                                                 │                                            │
+│    778    if x > 100000000 { print("never", x, s) }                     │                                            │
+│    779    x = x + 779                                                   │                                            │
+│    780    x = x + 1  // line 780                                        │                                            │
+│    781    s = "line 781 of the generated file"                          │                                            │
+│    782    x = square(5)                                                 │                                            │
+│    783    if x > 100000000 { print("never", x, s) }                     │                                            │
+│    784    x = x + 784                                                   │                                            │
+├ 7 Console  8 Output ────────────────────────────────────────────────────┴────────────────────────────────────────────┤
+│Entry, main () at big.b3:8                                                                                            │
+│8      var x = 0                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ (b3db)                                                                                                               │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ STOPPED entry │ main │ big.b3:8 │ source │ launched                                           /ine 77 [1/4]  F1 help │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,52 @@
+realclient-120x40-ek-off	RC-attached	PASS	a client is attached to the session (the window follows it: 120x40)
+realclient-120x40-ek-off	RC-start	PASS	100G typed through the client: Ln 100: 100
+realclient-120x40-ek-off	RC-ctrl-b	PASS	Ctrl-b (page up) typed alone: swallowed by tmux's prefix, the cursor does not move: 100
+realclient-120x40-ek-off	RC-ctrl-b-next	PASS	the key after the prefix (n: next-window in tmux, which the TUI would take as step over) goes to tmux, not to the TUI (still Ln 100, still STOPPED entry): 100
+realclient-120x40-ek-off	RC-ctrl-b-next2	PASS	the status bar still says STOPPED entry: n did not step the program
+realclient-120x40-ek-off	RC-ctrl-b-ctrl-b	PASS	Ctrl-b Ctrl-b: tmux sends one Ctrl-b to the program: a page up (Ln about 71)
+realclient-120x40-ek-off	RC-pgup	PASS	PgDn then PgUp: page keys do not need the prefix (back to the same line)
+realclient-120x40-ek-off	RC-F10	PASS	F10 as an xterm sends it (ESC[21~): steps over (line 9)
+realclient-120x40-ek-off	RC-F11	PASS	F11 (ESC[23~): steps into (line 10)
+realclient-120x40-ek-off	RC-F1	PASS	F1 (ESC O P): the help overlay opens
+realclient-120x40-ek-off	RC-esc	PASS	a lone Esc closes the overlay
+realclient-120x40-ek-off	RC-F5	PASS	F5 (ESC[15~): continues to the end (EXITED 0)
+realclient-120x40-ek-off	RC-paste-prompt	PASS	a bracketed paste of 'line 77' into the open search prompt: the whole text is in the prompt
+realclient-120x40-ek-off	RC-paste-search	PASS	Enter: the search is for line 77 (status bar /line 77 [1/4])
+realclient-120x40-ek-off	RC-burst	FAIL	the same text as a burst of keys written to the client in one write (F1): the prompt has /line 77
+realclient-120x40-ek-off	RC-paste-normal	PASS	a bracketed paste of qc in Normal state does nothing (no quit question, no continue: STOPPED entry)
+realclient-120x40-ek-off	RC-mouse-click	PASS	a click sent to tmux as an xterm sends it reaches the TUI (Source cursor on line 22)
+realclient-120x40-ek-off	RC-mouse-gutter	PASS	a gutter click through tmux sets a breakpoint (● on line 22)
+realclient-120x40-ek-off	RC-mouse-wheel	PASS	the wheel through tmux scrolls the Source pane
+realclient-120x40-ek-off	RC-esc-time	PASS	a lone Esc through a real client, until the overlay is gone: n=20 min=72.6 median=77.6 mean=77.8 p90=80.1 max=81.9 ms
+realclient-120x40-ek-off	RC-osc52-default	FAIL	y with the default set-clipboard (external): the terminal of the client receives OSC 52 (ESC ] 52 ;)
+realclient-120x40-ek-off	RC-osc52-buffer	PASS	tmux paste buffer after y with set-clipboard external: ''
+realclient-120x40-ek-off	RC-osc52-on	PASS	y with set-clipboard on: the terminal receives OSC 52
+realclient-120x40-ek-off	RC-osc52-buffer2	PASS	tmux paste buffer after y with set-clipboard on: '42'
+realclient-120x40-ek-on	RC-attached	PASS	a client is attached to the session (the window follows it: 120x40)
+realclient-120x40-ek-on	RC-start	PASS	100G typed through the client: Ln 100: 100
+realclient-120x40-ek-on	RC-ctrl-b	PASS	Ctrl-b (page up) typed alone: swallowed by tmux's prefix, the cursor does not move: 100
+realclient-120x40-ek-on	RC-ctrl-b-next	PASS	the key after the prefix (n: next-window in tmux, which the TUI would take as step over) goes to tmux, not to the TUI (still Ln 100, still STOPPED entry): 100
+realclient-120x40-ek-on	RC-ctrl-b-next2	PASS	the status bar still says STOPPED entry: n did not step the program
+realclient-120x40-ek-on	RC-ctrl-b-ctrl-b	PASS	Ctrl-b Ctrl-b: tmux sends one Ctrl-b to the program: a page up (Ln about 71)
+realclient-120x40-ek-on	RC-pgup	PASS	PgDn then PgUp: page keys do not need the prefix (back to the same line)
+realclient-120x40-ek-on	RC-F10	PASS	F10 as an xterm sends it (ESC[21~): steps over (line 9)
+realclient-120x40-ek-on	RC-F11	PASS	F11 (ESC[23~): steps into (line 10)
+realclient-120x40-ek-on	RC-F1	PASS	F1 (ESC O P): the help overlay opens
+realclient-120x40-ek-on	RC-esc	PASS	a lone Esc closes the overlay
+realclient-120x40-ek-on	RC-F5	PASS	F5 (ESC[15~): continues to the end (EXITED 0)
+realclient-120x40-ek-on	RC-paste-prompt	PASS	a bracketed paste of 'line 77' into the open search prompt: the whole text is in the prompt
+realclient-120x40-ek-on	RC-paste-search	PASS	Enter: the search is for line 77 (status bar /line 77 [1/4])
+realclient-120x40-ek-on	RC-burst	FAIL	the same text as a burst of keys written to the client in one write (F1): the prompt has /line 77
+realclient-120x40-ek-on	RC-paste-normal	PASS	a bracketed paste of qc in Normal state does nothing (no quit question, no continue: STOPPED entry)
+realclient-120x40-ek-on	RC-mouse-click	PASS	a click sent to tmux as an xterm sends it reaches the TUI (Source cursor on line 22)
+realclient-120x40-ek-on	RC-mouse-gutter	PASS	a gutter click through tmux sets a breakpoint (● on line 22)
+realclient-120x40-ek-on	RC-mouse-wheel	PASS	the wheel through tmux scrolls the Source pane
+realclient-120x40-ek-on	RC-esc-time	PASS	a lone Esc through a real client, until the overlay is gone: n=20 min=75.5 median=77.8 mean=78.0 p90=79.5 max=80.5 ms
+realclient-120x40-ek-on	RC-osc52-default	FAIL	y with the default set-clipboard (external): the terminal of the client receives OSC 52 (ESC ] 52 ;)
+realclient-120x40-ek-on	RC-osc52-buffer	PASS	tmux paste buffer after y with set-clipboard external: ''
+realclient-120x40-ek-on	RC-osc52-on	PASS	y with set-clipboard on: the terminal receives OSC 52
+realclient-120x40-ek-on	RC-osc52-buffer2	PASS	tmux paste buffer after y with set-clipboard on: '42'
+realclient-120x40-ek-on	RC-ek-ctrl-c	PASS	extended-keys on: Ctrl-c as modifyOtherKeys sends it (ESC[27;5;99~) pauses
+realclient-120x40-ek-on	RC-ek-ctrl-c2	PASS	extended-keys on: a plain Ctrl-c byte (0x03) from a terminal that ignores the request pauses too
+realclient-120x40-ek-on	RC-ek-ctrl-w	PASS	extended-keys on: Ctrl-w 2 with Ctrl-w as ESC[27;5;119~: focus on Variables
+realclient-120x40-ek-on	RC-ek-btab	PASS	extended-keys on: Shift-Tab as ESC[27;2;9~ moves the focus back (to Source)

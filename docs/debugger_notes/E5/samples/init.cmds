@@ -1,0 +1,4 @@
+# --init file for the TUI: the second command fails and ends the script.
+print 1 + 1
+nosuchcommand
+print 2 + 2
