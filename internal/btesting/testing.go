@@ -18,6 +18,13 @@ func harnessCall(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	return m.Call(callable, args, nRet)
 }
 
+// isIterClosed is harness.is_iter_closed(iter): it returns whether the iterator
+// iter is closed.
+func isIterClosed(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+	iter := args[0].(vm.Iterator)
+	return []vm.Value{vm.NewBool(iter.IsClosed())}, nil
+}
+
 // MainFile is the name CompileSource gives the program it compiles, and the
 // name the positions of its code carry.
 const MainFile = "main.b3"
@@ -39,6 +46,7 @@ func compileFiles(
 
 	var harnessPackage = export.Exports{
 		{N: "call", T: export.Func, F: harnessCall},
+		{N: "is_iter_closed", T: export.Func, F: isIterClosed},
 	}
 	c.RegisterBuiltins("harness", harnessPackage)
 
