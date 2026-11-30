@@ -31,6 +31,7 @@ func probe(args ...Any) Any
 func range(end Int) Iter
 func range(start Int, end Int) Iter
 func range(start Int, end Int, step Int) Iter
+func read(r Reader?, n Int = `-1`) Str
 func regex(s Str) Regex
 func sha1(r Reader?) Str
 func type(v Any?) Str
