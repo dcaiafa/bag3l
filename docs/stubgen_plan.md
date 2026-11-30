@@ -374,7 +374,7 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
   - Document the rule in both READMEs under `internal/stub`.
   - Check: `go generate ./lib/...` leaves no diff.
 
-- [ ] **P1-T5 Variadic return.** Depends on P1-T4.
+- [x] **P1-T5 Variadic return.** Depends on P1-T4.
   - Syntax: `func next(iter Iterator) ...Any`. Only `...Any` is allowed, and
     it cannot be combined with other return types. Overloads of one function
     may differ in return shape.
@@ -441,6 +441,19 @@ Handoff notes (Phase 1):
   `call(t, name, nret, args []vm.Value)`. `parser.gen.go` is never merged by
   hand: take either side and run `lox .` in `internal/stub/parser2`.
 
+- **P1-T5.** `func name(...) ...Any` is the third production of `func_rets`.
+  `(Int, ...Any)` is a syntax error; `...Str` and `...Any?` are rejected by
+  the Check pass ("a variadic return must be ...Any"). The implementation is
+  `func name0(m *vm.VM, nret int, <params>) ([]vm.Value, error)`: the
+  wrapper passes its own `nret` and returns the slice unchanged (no padding,
+  truncation or length check). The VM rejects fewer than `nret` values and
+  drops the extra ones. `nret` is 0 when the call's result is discarded
+  (`next(it)` as a statement), so `next0` keeps the legacy
+  `if nret == 0 { nret = 1 }` and `first0` returns `make([]vm.Value, nret)`
+  for an empty iterator. Overloads of one function may mix a fixed and a
+  variadic return (`shape` in `stubtest`). Not yet tested: that
+  `next(iter Iterator)` with the declared `Iterator` type rejects a list
+  (P3-T1 tests it).
 - **P1-T6.** In `lib/core`:
   `ParsePathExpr(v vm.Value) (*PathExpr, string, error)` and
   `(*PathExpr).Eval(m, v) (vm.Value, error)` (`path_expr.go`);
