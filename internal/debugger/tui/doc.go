@@ -155,10 +155,11 @@
 // # The configuration file
 //
 // Config.UserConfig takes the user's configuration file as package config read it (spec 14.1), and NewApp makes
-// of it the key map, the theme and the layout to start with. An entry of the keys section takes the place of
-// the bindings of the key map that have its group, action and argument (the actions are fixed, and an entry
-// changes their keys only; Config.KeyMap, or DefaultKeyMap, is the map it is applied to), so that the help
-// overlay, which is generated from the map, lists the keys in force. The colors section is laid over the
+// of it the key map, the theme, the layout to start with and whether the inline values of the Source pane are
+// shown from the start (its setting inline_values sets Config.InlineValues). An entry of the keys section takes
+// the place of the bindings of the key map that have its group, action and argument (the actions are fixed, and
+// an entry changes their keys only; Config.KeyMap, or DefaultKeyMap, is the map it is applied to), so that the
+// help overlay, which is generated from the map, lists the keys in force. The colors section is laid over the
 // default looks of the roles (themeRoles has them), changing the fields that it says; NO_COLOR is stronger
 // than the file, which loses its colors and keeps its attributes. The layout is the one to start with, unless
 // Config.Layout names another.

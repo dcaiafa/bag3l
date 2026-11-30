@@ -25,8 +25,8 @@ type decoder struct {
 	errs []*Error
 }
 
-// topFields are the sections of the file.
-var topFields = []string{"keys", "colors", "layout", "error_filters", "startup"}
+// topFields are the sections of the file, and its one setting that is not a section, inline_values.
+var topFields = []string{"keys", "colors", "layout", "inline_values", "error_filters", "startup"}
 
 // Config reads the top of the file, a mapping of sections. What is wrong is in Err.
 func (d *decoder) Config(root *yaml.Node) *Config {
@@ -49,6 +49,11 @@ func (d *decoder) Config(root *yaml.Node) *Config {
 			cfg.Colors = d.colors(value)
 		case "layout":
 			cfg.Layout = d.layout(value)
+		case "inline_values":
+			on := d.flag(value, "inline_values")
+			if on != nil {
+				cfg.InlineValues = *on
+			}
 		case "error_filters":
 			cfg.ErrorFilters = d.errorFilters(value)
 		case "startup":

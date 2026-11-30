@@ -36,6 +36,10 @@ type Config struct {
 	// Layout is the layout that the TUI starts with.
 	Layout Layout
 
+	// InlineValues says that the Source pane of the TUI shows the inline values from the start (spec
+	// 16.2). It is false if the file does not say, which is the same as saying false.
+	InlineValues bool
+
 	// ErrorFilters are the error filters that a session starts with.
 	ErrorFilters ErrorFilters
 
