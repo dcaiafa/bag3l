@@ -25,13 +25,6 @@ type iterReader struct {
 	buf bytequeue.ByteQueue
 }
 
-func newIterReader(m *vm.VM, iter vm.Iterator) *iterReader {
-	return &iterReader{
-		m: m,
-		e: iter,
-	}
-}
-
 func (r *iterReader) String() string    { return "<reader>" }
 func (r *iterReader) Type() string      { return "reader" }
 func (r *iterReader) Traits() vm.Traits { return vm.TraitNone }
