@@ -31,7 +31,6 @@ import (
 )
 
 var GlobalPackage = export.Exports{
-	{N: "count", T: export.Func, F: count},
 	{N: "first", T: export.Func, F: first},
 	{N: "flatten", T: export.Func, F: flatten},
 	{N: "hist", T: export.Func, F: hist},

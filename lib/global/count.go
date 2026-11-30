@@ -1,13 +1,10 @@
-package lib
+package global
 
 import (
 	"errors"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
-
-var errSumUsage = errors.New(
-	"invalid usage. Expected: sum(int|float...) or sum(iter)")
 
 type countAccum struct {
 	count int
@@ -20,8 +17,13 @@ func (a *countAccum) Traits() vm.Traits { return vm.TraitNone }
 var errCountUsage = errors.New(
 	`invalid usage. Expected count(accum, any) or count(iter) or count(any...)`)
 
-func count(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+// REVISIT: stubgen cannot express count's three forms (an accumulator, an
+// iterator and values) as overloads: they are told apart by the value of the
+// first argument, which may be nil, and a variadic cannot share its position
+// with another overload; arguments are dispatched by hand.
+func count0(m *vm.VM, args []vm.Value) (vm.Value, error) {
 	if len(args) == 0 {
+		// Legacy quirk, kept: count() reports the usage of sum.
 		return nil, errSumUsage
 	}
 
@@ -35,10 +37,10 @@ func count(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			accum = new(countAccum)
 		}
 		if len(args) == 1 || args[1] == nil {
-			return []vm.Value{vm.NewInt(int64(accum.count))}, nil
+			return vm.NewInt(int64(accum.count)), nil
 		}
 		accum.count++
-		return []vm.Value{accum}, nil
+		return accum, nil
 	}
 
 	if args[0] != nil {
@@ -58,7 +60,7 @@ func count(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 				}
 				c++
 			}
-			return []vm.Value{vm.NewInt(int64(c))}, nil
+			return vm.NewInt(int64(c)), nil
 		}
 	}
 
@@ -69,5 +71,5 @@ func count(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		}
 		c++
 	}
-	return []vm.Value{vm.NewInt(int64(c))}, nil
+	return vm.NewInt(int64(c)), nil
 }

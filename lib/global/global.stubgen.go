@@ -144,6 +144,19 @@ func _close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := count0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _deep_equal(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1173,6 +1186,7 @@ var Exports = _p0.Exports{
 	{N: "avg", T: _p0.Func, F: _avg},
 	{N: "batch", T: _p0.Func, F: _batch},
 	{N: "close", T: _p0.Func, F: _close},
+	{N: "count", T: _p0.Func, F: _count},
 	{N: "deep_equal", T: _p0.Func, F: _deep_equal},
 	{N: "discard", T: _p0.Func, F: _discard},
 	{N: "do", T: _p0.Func, F: _do},
