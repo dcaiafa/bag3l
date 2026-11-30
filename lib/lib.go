@@ -48,7 +48,6 @@ var GlobalPackage = export.Exports{
 	{N: "read", T: export.Func, F: read},
 	{N: "reduce", T: export.Func, F: reduce},
 	{N: "shuffle", T: export.Func, F: shuffle},
-	{N: "skip_while", T: export.Func, F: skipWhile},
 	{N: "sleep", T: export.Func, F: sleep},
 	{N: "sort", T: export.Func, F: sort},
 	{N: "stream", T: export.Func, F: stream},
