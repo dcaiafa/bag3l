@@ -40,6 +40,7 @@ func range(end Int) Iter
 func range(start Int, end Int) Iter
 func range(start Int, end Int, step Int) Iter
 func read(r Reader?, n Int = `-1`) Str
+func reduce(iter Iter?, fn Callable) Any
 func regex(s Str) Regex
 func sha1(r Reader?) Str
 func skip(iter Iter?, n Int) Iter
