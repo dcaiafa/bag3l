@@ -2143,6 +2143,27 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Tests:** remapped key takes effect and appears in the help overlay;
   invalid config reports the offending key; history persists across runs
   (temp XDG dirs).
+- **Split** (eighth session, for size). Both parts may run alongside
+  T8.2:
+  - [ ] **T8.1a — Configuration file and history** (Deps: T7.7): a new
+    package `internal/debugger/config` that finds, reads and validates
+    `debugger.yaml` (every section, including the key, color and layout
+    sections as data: names and values are checked as far as the
+    package can without importing `tui`) and reads and writes the
+    history file; `cmd/bag3l` loads it for `attach` and `debug` and
+    applies what is front-end independent: default error filters,
+    startup commands (before `--init`), history in the line editor and
+    in the TUI console. The file format goes into a new subsection of
+    spec 14. Tests: an invalid config reports the offending key;
+    history persists across runs (temp XDG dirs); a startup command
+    runs.
+  - [ ] **T8.1b — Keys, colors and layout in the TUI** (Deps: T8.1a):
+    the TUI takes its key map, theme and default layout from the
+    loaded configuration (`KeyMap.Validate` at load, S6.md section
+    9.2); errors name the offending key. Tests: a remapped key takes
+    effect and appears in the help overlay; a binding that
+    `KeyMap.Validate` refuses is reported with its key; a color and a
+    layout from the file show in a golden frame.
 
 ### - [ ] T8.2 — Source-pane extras
 
