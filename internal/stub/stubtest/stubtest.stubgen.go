@@ -4,6 +4,64 @@ import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
 
+func _repeat(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_rs, err := repeat0(vm, nret, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return _rs, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _shape(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Int:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).Int64()
+			_r0, err := shape0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewInt(_r0)}, nil
+		}
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_rs, err := shape1(vm, nret, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return _rs, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -55,6 +113,8 @@ func _upper(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 }
 
 var Exports = _p0.Exports{
+	{N: "repeat", T: _p0.Func, F: _repeat},
+	{N: "shape", T: _p0.Func, F: _shape},
 	{N: "type", T: _p0.Func, F: _type},
 	{N: "upper", T: _p0.Func, F: _upper},
 }

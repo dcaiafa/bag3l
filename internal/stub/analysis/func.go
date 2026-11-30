@@ -100,6 +100,10 @@ func (s *Func) DFA() *FuncDFA {
 type Signature struct {
 	Params []Param
 	Rets   []Type
+	// VarRet is set for a function declared as returning "...Any": it returns
+	// as many values as it likes, at least what the caller asked for (nret).
+	// Rets is empty then.
+	VarRet bool
 }
 
 func (s *Signature) String() string {
@@ -108,7 +112,9 @@ func (s *Signature) String() string {
 		paramStrs[i] = fmt.Sprintf("%v %v", param.Name, param.Type.String())
 	}
 	sigStr := "(" + strings.Join(paramStrs, ", ") + ")"
-	if len(s.Rets) == 1 {
+	if s.VarRet {
+		sigStr += " ...Any"
+	} else if len(s.Rets) == 1 {
 		sigStr += " " + s.Rets[0].String()
 	} else if len(s.Rets) > 1 {
 		retStrs := make([]string, len(s.Rets))

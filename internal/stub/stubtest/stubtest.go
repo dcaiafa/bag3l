@@ -12,6 +12,29 @@ import (
 
 //go:generate go run ../stubgen stubtest.stubgen
 
+// Nothing ends a declaration in stubtest.stubgen, so the order of the
+// declarations is part of what the package tests: a variadic return ("...Any")
+// is followed by another func (repeat by shape, shape by type) and must still
+// parse.
+
+// repeat0 returns v as many times as the caller needs values (nret).
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+	res := make([]vm.Value, nret)
+	for i := range res {
+		res[i] = vm.NewString(v)
+	}
+	return res, nil
+}
+
+// shape is overloaded with a fixed return (Int) and a variadic one (Str).
+func shape0(m *vm.VM, n int64) (int64, error) {
+	return n + 1, nil
+}
+
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error) {
+	return repeat0(m, nret, s)
+}
+
 func type0(m *vm.VM, v vm.Value) (string, error) {
 	return vm.TypeName(v), nil
 }

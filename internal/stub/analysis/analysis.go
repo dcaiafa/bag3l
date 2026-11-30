@@ -377,6 +377,12 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 						i, a.toConvenienceType(fmt.Sprintf("_a%d", i), param.Type))
 				}
 			}
+			// A variadic return (sig.VarRet) has no fixed return types: the
+			// implementation gets nret right after the VM and returns the
+			// []vm.Value that the wrapper returns unchanged.
+			if sig.VarRet {
+				fmt.Fprintf(w, "_rs, ")
+			}
 			for i := range sig.Rets {
 				if i != 0 {
 					fmt.Fprintf(w, ", ")
@@ -390,6 +396,9 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 			fmt.Fprintf(w, "err := ")
 
 			fmt.Fprintf(w, "%s%d(vm", fn.Name, fn.GetSignatureIndex(sig))
+			if sig.VarRet {
+				fmt.Fprintf(w, ", nret")
+			}
 			for i := range sig.Params {
 				fmt.Fprintf(w, ", _ta%d", i)
 			}
@@ -397,15 +406,19 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 			fmt.Fprintf(w, "if err != nil {\n")
 			fmt.Fprintf(w, "  return nil, err\n")
 			fmt.Fprintf(w, "}\n")
-			fmt.Fprintf(w, "return []%s.Value{", vmAlias)
-			for i, ret := range sig.Rets {
-				if i != 0 {
-					fmt.Fprintf(w, ", ")
+			if sig.VarRet {
+				fmt.Fprintf(w, "return _rs, nil\n")
+			} else {
+				fmt.Fprintf(w, "return []%s.Value{", vmAlias)
+				for i, ret := range sig.Rets {
+					if i != 0 {
+						fmt.Fprintf(w, ", ")
+					}
+					retVar := fmt.Sprintf("_r%d", i)
+					fmt.Fprint(w, a.fromConvenienceType(retVar, ret))
 				}
-				retVar := fmt.Sprintf("_r%d", i)
-				fmt.Fprint(w, a.fromConvenienceType(retVar, ret))
+				fmt.Fprintf(w, "}, nil\n")
 			}
-			fmt.Fprintf(w, "}, nil\n")
 			fmt.Fprintf(w, "}\n")
 
 			if isCond {

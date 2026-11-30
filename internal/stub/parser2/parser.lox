@@ -81,6 +81,7 @@ func_param_default = '=' const_value
 
 func_rets = '(' @list(type_ref, ',') ')'
           | type_ref
+          | '...' type_ref
 
 type_ref = ID '?'?
 

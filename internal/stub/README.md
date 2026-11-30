@@ -114,6 +114,13 @@ struct fields, types, constants and import aliases must be identifiers.
 - **Single return**: `func foo() Type`
 - **Multiple returns**: `func foo() (Type1, Type2)`
 - **No return**: `func foo()`
+- **Variadic return**: `func foo() ...Any` (the function decides how many
+  values it returns; see "Variadic Return" below)
+
+A variadic return is for a function whose number of results depends on the
+call. Only `...Any` is allowed (not `...Any?`, not another type), and it cannot
+be combined with other return types: `func f() (Int, ...Any)` is a syntax
+error.
 
 ### Function Overloading
 
@@ -129,6 +136,14 @@ func replace(s Str, old Regex, rep Callable) Str
 ```
 
 The generated code dispatches to the correct implementation based on argument types at runtime.
+
+The overloads of one function may differ in return shape, e.g. a fixed return
+and a variadic one:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
 
 ### Built-in Types
 
@@ -173,6 +188,41 @@ Rules:
 2. Overloads are numbered starting from 0
 3. Return an error as the last return value
 4. The VM types are converted to Go types (e.g., `Str` becomes `string`)
+5. A function with a variadic return also takes `nret int` right after the VM,
+   and returns a `[]vm.Value` (see "Variadic Return")
+
+### Variadic Return
+
+For a function declared with a variadic return, such as
+`func repeat(v Str) ...Any`, the implementation is
+`func name0(m *vm.VM, nret int, <params...>) ([]vm.Value, error)`. `nret` is
+the number of values that the call site needs (`a, b = f()` is 2; a call whose
+results are discarded is 0):
+
+```go
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+    res := make([]vm.Value, nret)
+    for i := range res {
+        res[i] = vm.NewString(v)
+    }
+    return res, nil
+}
+```
+
+The generated wrapper passes `nret` and returns the slice unchanged. The slice
+must hold at least `nret` values: the VM rejects fewer with a non-recoverable
+error, and drops the ones beyond `nret`.
+
+Each overload has its own return shape. For
+`func shape(n Int) Int` and `func shape(s Str) ...Any`:
+
+```go
+func shape0(m *vm.VM, n int64) (int64, error)
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
+```
+
+The package `internal/stub/stubtest` declares `repeat` and `shape` and tests
+them.
 
 ## Generated Code
 
