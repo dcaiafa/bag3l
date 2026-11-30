@@ -339,7 +339,7 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
   `lib/util_test.go`), with one test in `internal/btesting`. The legacy tests
   that will move to `lib/global` use it.
 
-- [ ] **P1-T3 Non-recoverable stub errors and nil helpers.** In
+- [x] **P1-T3 Non-recoverable stub errors and nil helpers.** In
   `internal/stub/stub.go`:
   - Wrap the sentinels `ErrInsufficientArgs`, `ErrTooManyArgs` and
     `ErrInvalidArg` with `vm.MakeNonRecoverableError`. `InvalidArg` and
@@ -417,6 +417,20 @@ Handoff notes (Phase 1):
   trim only the whole output, while the legacy `RunO` of `lib` also trims
   every line: a moved test whose expected output is indented needs
   `lib/global`'s `runSubO` helper or a dedent.
+- **P1-T3.** `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
+  `stub.ErrInvalidArg` are `vm.MakeNonRecoverableError(errors.New(...))` with
+  their old texts; `errors.Is` against them works, also for what
+  `stub.InvalidArg` / `stub.InvalidArgErr` build. No existing test caught an
+  argument error. `stub.IterOrEmpty(m, it)` and `stub.ReaderOrEmpty(m, r)`
+  exist. The legacy `lib/close_iter.go` and `lib/next.go` already return
+  `stub.InvalidArg`, so they are uncatchable today. The `tests` package does
+  not use `btesting`: it has its own `RunSubO` / `RunSubErr`
+  (`tests/util_test.go`), with the same semantics.
+- **Flaky tests, not caused by this plan.**
+  `TestConsoleWritesEachStopOnceInARealProgram` (`internal/debugger/tui`)
+  fails about once in 400 runs on the base commit 86acab4 ("expected: 5,
+  actual: 4"). `TestDebugEvalStress` (`tests`) failed once for two juniors
+  while the machine was loaded. Re-run before blaming a merge.
 - **P1-T4.** Grammar rule `func_name` (`ID` or any of the seven keywords) in
   `parser2/parser.lox`; only function names may be keywords. For
   `func type(v Any?) Str` the wrapper is `_type` and the implementation is
