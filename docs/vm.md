@@ -8,6 +8,13 @@ iterators, exceptions, `defer`, and cooperative coroutines.
 This document describes the runtime architecture: the data structures, the
 calling convention, the instruction set, and how the moving parts fit together.
 
+The debugger (`docs/debugger.md`) lives outside the VM, and the VM has what it needs
+in the places where it belongs: the host stack links of a generator body's frame under
+"Frames", the scheduler's hold under "Hold and exclusive execution", the bits of the
+interrupt word, the hooks, `OpBreak`, the inspection API and the evaluation on a scratch
+coroutine under "Interrupts and shutdown", and the debug tables, the disassembler and
+the instruction addresses after "Stack traces". The file map says which file has what.
+
 ## File map
 
 | File | Role |
@@ -32,9 +39,11 @@ calling convention, the instruction set, and how the moving parts fit together.
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debuginfo.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkgdebuginfo.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
-| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`) |
+| `debug.go` | The `Debugger` hook interface, the bits of the interrupt word, `SetDebugger`, `SetDebugTrap`, `SetNativeCallHook`, `DebugCurrent`, `DebugWillCatch`, and the patching API for breakpoints (`PatchBreak`, `RestoreInstr`, `Instrs`, `InstrAt`) |
 | `debug_hold.go` | `DebugHold` and `DebugRelease`: the scheduler's hold, for the debugger engine, which cannot reach the unexported scheduler. See "Hold and exclusive execution" |
+| `code_errlogger.go` | `(*VM).SetErrLogger`: replaces the function that logs the error a coroutine ended with (the standard error, by default). It is how the debugger sends what the program reports through the same writers as the rest of its output |
 | `inspect.go` | The inspection API of the debugger: the coroutines, frames, slots, variables, captures, globals and generators of a program that is stopped. See "Inspection API" |
+| `debug_values.go` | `(*Closure).DebugFn` and `DebugCaptures`: read-only accessors of the inspection API, for the function and the capture boxes of a closure value |
 | `debug_eval.go` | `DebugEval`, which runs the debugger's expressions on a scratch coroutine while the program is stopped, `DebugEvaluating`, and the state of an evaluation that its abort shares with the interpreter. See "Debugger evaluation" |
 | `eval.go` | What the debugger's expression evaluation needs: `NewClosure` and `(*CompiledPackage).AliasGlobals`. See "Expressions in the scope of a frame" below |
 | `disasm.go` | The names of the opcodes and of the operators (`OpCode.String`, `Op.String`) with the shape of each opcode's operands (`opInfos`), and `Disassemble`, which decodes bytecode into `DisasmLine`s. See "Disassembler and instruction addresses" |

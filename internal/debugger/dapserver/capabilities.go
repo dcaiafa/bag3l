@@ -5,14 +5,13 @@ import (
 )
 
 // capabilities returns what the debuggee tells a client in the response to
-// initialize (spec 13.2). Every flag that the spec lists as supported is set, and
-// one more: supportsClipboardContext, which 13.2 does not list, and which the
-// evaluate request honors, since 13.3 gives it the context clipboard. No other is:
-// the flags that go-dap has for what the debugger does not do
-// (conditional breakpoints, hit conditions, log points, step back, restart
-// frame, goto targets, restart request, modules, memory reads and writes,
-// single-thread execution, step-in targets) stay false, and so absent from the
-// JSON. A golden test pins the whole object.
+// initialize (spec 13.2). Every flag that the spec lists as supported is set,
+// supportsClipboardContext among them, which the evaluate request honors: 13.3
+// gives it the context clipboard. No other is set: the flags that go-dap has
+// for what the debugger does not do (conditional breakpoints, hit conditions,
+// log points, step back, restart frame, goto targets, restart request,
+// modules, memory reads and writes, single-thread execution, step-in targets)
+// stay false, and so absent from the JSON. A golden test pins the whole object.
 func capabilities() dap.Capabilities {
 	return dap.Capabilities{
 		SupportsConfigurationDoneRequest:   true,

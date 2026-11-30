@@ -14,6 +14,10 @@ under `lib/` and is largely generated from `.stubgen` specs.
 - Run a script: `go run ./cmd/bag3l path/to/program.b3`
 - Run an inline command: `go run ./cmd/bag3l -c "<bag3l code>"`
 - CPU profile a run: `go run ./cmd/bag3l -p cpu.prof program.b3`
+- Debug a program: `go run ./cmd/bag3l debug program.b3` (the TUI at a terminal;
+  `--no-tui -x 'break main; continue; bt'` for line mode). `bag3l --debug-listen=0
+  program.b3` makes a program a debuggee and `bag3l attach ADDR` attaches to it
+  (see "Debugger" below).
 - All tests: `make test` (runs `go test ./...` normally and again with
   `-tags bag3ldebug`, which enables per-instruction VM assertions)
 - Tests for one package: `go test ./tests` or `go test ./lib`
@@ -78,6 +82,38 @@ historical `lib/lib.go` `GlobalPackage` registry is being migrated function by
 function into `lib/global` using stubgen (see `lib/SPEC.md` for the migration
 plan and in-progress checklist; functions that can't be expressed in stubgen
 are marked `// REVISIT`).
+
+### Debugger
+
+`bag3l debug PROGRAM` launches a program under the debugger, and `bag3l attach ADDR`
+attaches to one started with `bag3l --debug-listen=ADDR PROGRAM` (the only way to turn
+the debug API on; it speaks DAP). Both open the TUI at a terminal and line mode
+otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` is the spec
+(its quick start is the user's view), `docs/debugger_plan.md` the plan and, under
+"Status and handoff", the record of every deviation from the spec, and
+`docs/debugger_notes/` the spike and evaluation reports (`S*`, `E*`). The VM side
+(hooks, `OpBreak`, inspection, evaluation, debug tables) is in `docs/vm.md`.
+
+Packages under `internal/debugger` (the debuggee side, `.` and `dapserver`, must not
+import `tui`):
+
+- `.`: the engine (stop/resume, breakpoints, stepping, variables, evaluation,
+  watchpoints); read the package doc in `engine.go` first
+- `dapserver`, `dapwire`: the debuggee's DAP server; the framing and codec it shares
+  with `client`
+- `client`: the DAP connection and the session model that both front ends use
+- `cmdlang`: parsing, completion and help of the command language; `cmds`: its executor
+- `linemode`, `tui`: the two front ends; `launch`: starts the debuggee for `bag3l debug`
+- `config`: `debugger.yaml` and the history file; `filematch`, `sanitize`: leaf helpers
+- test support only: `dbgtest`, `dapserver/daptest` (with `dapschema`), `tui/tuitest`
+
+The flags and subcommands are wired in `cmd/bag3l` (`debug.go`, `debugcmd.go`,
+`attach.go`, `tuisession.go`). Golden files (transcripts, frames, help text,
+disassembly) are rewritten by running their test with `-update`, e.g. `go test
+./tests/debugger -update` (also `./internal/debugger/tui`, `linemode` and `cmdlang`, and
+`go test ./tests -run TestDisassembleGolden -update`); read the diff before committing.
+`tests/debugger` runs end-to-end transcripts through the built binary: its `README.md`
+says how to add a case.
 
 ### Tests
 

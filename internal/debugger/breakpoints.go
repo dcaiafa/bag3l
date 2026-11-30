@@ -131,8 +131,8 @@ const (
 	BreakpointData
 )
 
-// String returns the lower case name of the kind: "source", "function" or
-// "instruction".
+// String returns the lower case name of the kind: "source", "function",
+// "instruction" or "data".
 func (k BreakpointKind) String() string {
 	switch k {
 	case BreakpointSource:

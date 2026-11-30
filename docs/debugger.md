@@ -1,11 +1,77 @@
 # Debugger
 
-Status: **design spec, not implemented.** This document specifies the Bag3l
-debugger: the debug information the compiler emits, the hooks the VM exposes,
-the remote debug API, and the debugger client built into the `bag3l` CLI
-(a TUI and a scriptable line mode).
+Status: **implemented** (phases 0 to 8 of `docs/debugger_plan.md`); the final
+sign-off, evaluation E7, is still to run. Sections 20 and 21 say what is done
+and what is open. This document specifies the Bag3l debugger: the debug
+information the compiler emits, the hooks the VM exposes, the remote debug API,
+and the debugger client built into the `bag3l` CLI (a TUI and a scriptable line
+mode). Where the implementation settled something that the design left open, the
+section says so under "Details fixed by the implementation".
 
-It assumes familiarity with `docs/vm.md`.
+The quick start below is for people who use the debugger. The rest is the
+specification, and assumes familiarity with `docs/vm.md`.
+
+## Quick start
+
+**Debug a program.** `bag3l debug prog.b3 [args...]` (or `bag3l debug -c 'code'`)
+runs the program under the debugger and stops at its first statement; `--no-stop`
+runs it at once. In a terminal this opens the full-screen interface (section 16):
+Source, Variables, Watch and Stack panes, and a Console and an Output pane below (what
+the program prints is in Output). `?` or `F1` lists every key. The first ones:
+
+| Key | Does |
+| --- | --- |
+| `n`, `s`, `o` | Step over, into, out (`F10`, `F11`, `Shift-F11`) |
+| `c`, `Ctrl-c` | Continue (`F5`); pause a running program |
+| `j`, `k`, `12G` | Move the cursor in Source; go to line 12 |
+| `b` | Set or clear a breakpoint at the cursor's line (`F9`) |
+| `p`, `w` | Print, or add to Watch, the identifier at the cursor |
+| `:` | The command prompt (`Esc` leaves it), for any command of section 15: `break count`, `break wc.b3:12`, `print xs[0]`, `set n = 5`, `watch n`, `catch throw on`, `bt`, `locals`, `help` |
+| `Tab`, `Ctrl-w 1`..`9` | Next pane; a pane by the number in its title |
+| `q` | Quit |
+
+The program of `bag3l debug` has no terminal: the command `stdin TEXT` (the key `i` in
+Output, or `--stdin=FILE`) gives it what it reads. A program that needs a terminal is
+debugged with two, as follows.
+
+**Attach to a program that is running.** The debug flag is the only way to turn the
+debugger on. The program then waits for a debugger before it runs anything:
+
+```
+$ bag3l --debug-listen=4711 prog.b3
+bag3l: debugger listening on 127.0.0.1:4711 token=3f9c…e1
+
+$ bag3l attach 4711        # asks for the token (not echoed), or --token=T, --token-file=PATH
+```
+
+`PORT` listens on the loopback interface only, and `unix:PATH` on a socket that only
+its owner can open. Another address (`0.0.0.0:4711`) is allowed, with a warning: there is no
+TLS, so the token and the session cross the network in clear. On a shared host prefer
+`unix:PATH`, or an SSH tunnel to one (section 5). Anybody who can read the debuggee's stderr has the
+token: where that is logged, give `--debug-token-file=PATH` (a file only you can read)
+instead. `--debug-nowait` starts the program at once, to attach to it later. Quitting an
+attach session leaves the program running.
+
+**Scripts and CI** (line mode). `--no-tui` selects it, and it is what a run gets when stdin
+or stdout is not a terminal, and with `--exec` or `--json`:
+
+```
+$ bag3l debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt   # section 17
+```
+
+`-x CMDS` (`--exec`) runs `;`-separated commands once connected, `--init FILE` those of a file
+(one to a line, `#` starts a comment, a line that starts with `-` may fail), and `--json` writes
+one JSON object for each result and event (section 17.1). When the commands are used up and stdin
+is not a terminal, the debugger ends a program it launched and leaves an attached one running. A
+command that fails ends the script with status 3.
+
+**Configuration.** `$XDG_CONFIG_HOME/bag3l/debugger.yaml` (`~/.config/bag3l/debugger.yaml`)
+remaps keys, sets colors and the start layout, and lists commands to run at start (section 14.1).
+The history of the commands is in `$XDG_STATE_HOME/bag3l/debug_history`. Only `bag3l debug` and
+`bag3l attach` read them.
+
+**Other clients.** The debuggee speaks the Debug Adapter Protocol, so an editor can attach to it:
+section 13.6 has a setup for nvim-dap.
 
 ## Contents
 
@@ -109,17 +175,26 @@ client could not use.
 
 | Package | Role |
 | --- | --- |
-| `internal/vm` | New `debug.go`: hook points, trap flag, `OpBreak`, and an inspection API over coroutines, frames and stacks (needs access to unexported state). Debug-info types. |
-| `internal/compiler`, `internal/ast` | Emit debug information; compile eval units. |
+| `internal/vm` | The hook points, trap flag and `OpBreak` (`debug.go`), the inspection API over coroutines, frames and stacks (`inspect.go`), evaluation on a scratch coroutine (`debug_eval.go`), the debug tables, the disassembler and instruction addresses. They need access to unexported state; `docs/vm.md` has the file map. |
+| `internal/fiber` | The scheduler's `Hold` / `Release`, `RunExclusive` and `Snapshot` (7.5). |
+| `internal/compiler`, `internal/ast`, `internal/parser` | Emit the debug tables. `compiler.CompileEval` compiles an expression in the scope of a stopped frame (`parser.ParseEvalUnit` parses it); `parser.Tokens` is the lexer's entry point for source highlighting. |
 | `internal/debugger` | The engine: breakpoint table, stepping state machine, stop/resume protocol, variable handles, watchpoints, eval. No network or DAP types. |
 | `internal/debugger/dapserver` | Listener, authentication, DAP request/response/event mapping onto the engine. |
 | `internal/debugger/dapwire` | Shared by `dapserver` and `client`: size-bounded `Content-Length` framing, the `bag3l/*` message types, the go-dap codec extended with them, helpers that stamp and address messages. |
 | `internal/debugger/filematch` | Shared by the engine's program index and `client`: which file of the program a name stands for (spec 9.1: exact, the same path written differently, or a suffix on whole path components). Imports nothing of the debugger. |
+| `internal/debugger/sanitize` | Makes text that comes from the debuggee fit to be shown on a terminal (16.4). A leaf package that both front ends use. |
 | `internal/debugger/client` | DAP client and the session model shared by both front ends. |
-| `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent. |
-| `internal/debugger/tui` | Bubble Tea front end. |
+| `internal/debugger/cmdlang` | Command parsing, abbreviation, completion, help. Front-end independent; imports no other debugger package. |
+| `internal/debugger/cmds` | The executor of the command language: runs a parsed command against the session and answers with a structured result, which line mode and the TUI show and `--json` marshals. Imports no UI package. |
+| `internal/debugger/config` | `debugger.yaml` and the history file (14.1). Reads and checks plain data; imports `client` and `cmdlang`, never `tui`. |
+| `internal/debugger/launch` | Starts the debuggee for `bag3l debug` and attaches to it: the private directory, the child process and its pipes, `restart`, `signal`, `stdin`. Imports no UI package. |
 | `internal/debugger/linemode` | Line-oriented front end. |
-| `cmd/bag3l` | `--debug-*` flags, `debug` and `attach` subcommands. |
+| `internal/debugger/tui` | Bubble Tea front end. |
+| `internal/debugger/dbgtest` | Test support only: runs a program under an engine and drives it. |
+| `internal/debugger/dapserver/daptest`, `.../daptest/dapschema` | Test support only: a DAP test client, a recorder of the wire and an in-memory listener; a validator of messages against the DAP JSON schema (E6). |
+| `internal/debugger/tui/tuitest` | Test support only: a fake session and executor, a harness with no terminal, golden frames, a real Bubble Tea program for the few tests that need one. |
+| `cmd/bag3l` | `--debug-*` flags, the `debug` and `attach` subcommands, and the wiring of the front ends. |
+| `tests/debugger` | End-to-end transcripts: `bag3l debug --no-tui` run through the built binary against golden files (19). |
 
 New dependencies: `github.com/google/go-dap` v0.12.0 (message types and
 JSON codec; framing is our own, in `dapwire`, because go-dap's reader
@@ -130,8 +205,11 @@ v1 cannot decode `Shift-F11` or the modern key encodings). The module is
 on Go 1.26, so the TUI uses the current v2 releases that spike S6 checked
 on its upgrade path (bubbletea v2.2.0, lipgloss v2.1.1, bubbles v2.2.2 or
 newer), not the older set the spike pinned for Go 1.24
-(`docs/debugger_notes/S6.md` sections 3.5 and 3.6). The debuggee side must
-not import any TUI package.
+(`docs/debugger_notes/S6.md` sections 3.5 and 3.6). The front ends also use
+`github.com/charmbracelet/x/ansi` (a fixed release: see 21),
+`github.com/charmbracelet/colorprofile` and `golang.org/x/term`; `gopkg.in/yaml.v3`,
+which the module had already, reads `debugger.yaml`. The debuggee side (`internal/debugger`,
+`dapserver`, `dapwire`) must not import any TUI package, and does not.
 
 Note: the existing `bag3ldebug` build tag (per-instruction stack assertions)
 is unrelated to this feature.
@@ -174,6 +252,20 @@ listener, and does not execute any instruction until a client has attached
 and sent `configurationDone`. Compile errors are reported and the process
 exits as usual before the listener opens.
 
+Details fixed by the implementation (`cmd/bag3l/debug.go`):
+
+- With the flag, SIGINT and SIGTERM end the program through the engine, as `terminate`
+  does, whether it waits at the start, is stopped or runs: a program that waits for a client
+  would otherwise never see the error that the ordinary handler injects. Without the flag
+  they do what they always did.
+- After the program has ended the process stays up for at most 2 s, for an attached client
+  to read the end of the session (`exited`, `terminated`) and leave: closing the listener at
+  once could lose what is still in the TCP buffers.
+- The packages of the debugger are linked into every `bag3l`, and nothing of them runs
+  without `--debug-listen` or one of the subcommands. Linking `net` made the default build
+  dynamically linked (the C library's resolver); `CGO_ENABLED=0` or `-tags netgo` gives a
+  static binary again. Which the default build should be is not decided (21).
+
 ### Debugger subcommands
 
 ```
@@ -201,7 +293,8 @@ The TUI (section 16) is the front end when stdin and stdout are both terminals a
 ### Launch (`bag3l debug`)
 
 1. Create a private directory (`0700`) under `$XDG_RUNTIME_DIR` (fallback:
-   the OS temp dir) containing a token file (`0600`, 128 random bits) and a
+   the OS temp dir, then `/tmp`: the first whose path is short enough for a
+   Unix socket) containing a token file (`0600`, 128 random bits) and a
    socket path.
 2. Spawn `bag3l --debug-listen=unix:<dir>/sock --debug-token-file=<dir>/token
    <program and args>` in its own process group, with stdout and stderr
@@ -219,6 +312,26 @@ Limitation: the launched debuggee has no terminal. Scripts that need one
 (e.g. `prompt`) should be debugged with two terminals: `--debug-listen` in
 one, `bag3l attach` in the other.
 
+Details fixed by the implementation (`internal/debugger/launch`, `cmd/bag3l`, whose
+documentation is the reference):
+
+- `Pdeathsig` is Linux only: on other Unix systems the child has only the pipe of its stdin to
+  tell it that the debugger has gone, so a debugger killed with SIGKILL leaves the debuggee,
+  and Windows is not supported (`launch` fails with `errors.ErrUnsupported`). On every system
+  a debugger killed with SIGKILL cannot remove its directory, and the processes that the
+  debuggee started outlive it.
+- The debugger does not ask the debuggee to forward its output: the pipes carry all of it,
+  including what the processes that the program starts write on the file descriptors.
+- Exit status of `bag3l debug` (`bag3l attach` has the same ones that apply). The program's
+  exit code if it ended: 0, or 1 for an error, which ending it with `kill` is. 0 if the
+  debugger ended a program that was alive (`quit`, or the end of the input). 3 if a command of
+  `--init` or `--exec` failed (17). 128 plus the number of the signal if SIGTERM or SIGHUP
+  ended the debugger, which gives the terminal back, ends the debuggee and removes the
+  directory first. 2 if the debugger could not start (a flag, the configuration file, the token,
+  the connection), or the debuggee ended before the debugger attached to it (a compile error,
+  with the debuggee's own status, which is 2 as for `bag3l`). 1 if the session ended in an
+  error.
+
 ## 5. Transport and security
 
 The debug API can read and rewrite program state and evaluate arbitrary
@@ -227,8 +340,12 @@ code. Reaching it is equivalent to controlling the process.
 - **No flag, no listener.** Without `--debug-listen` no socket is opened, no
   debugger goroutine is started, and the VM's debugger pointer is nil.
 - **Token.** Random 128 bits, hex-encoded, generated at startup unless read
-  from `--debug-token-file` (must be non-empty; trailing newline trimmed;
-  the debuggee refuses a token file readable by group/other).
+  from `--debug-token-file`. That file must be a regular file (a symbolic link is
+  followed, and its target is the one that is checked) that group and others can neither
+  read nor write, of at most 4 KiB. The token is its content without one trailing
+  newline, and must be valid UTF-8 and not empty. The debuggee refuses any other file,
+  and its messages never contain the token. The length of a token is not checked
+  (`docs/debugger_notes/E2.md`, I1): a short one in a token file is a weak one.
 - **Authentication** happens in the DAP `attach` (or `launch`) request
   arguments: `{"token": "…"}`. Before a successful attach the server
   answers only `initialize`; anything else, a wrong token, or a pre-auth
@@ -258,7 +375,14 @@ code. Reaching it is equivalent to controlling the process.
   - Connection lost without `disconnect`: state is preserved (a stopped
     program stays stopped, breakpoints stay set) until a client re-attaches.
 - Remote use: bind a non-loopback address explicitly on a trusted network,
-  or keep loopback and use `ssh -L`.
+  or keep loopback and use `ssh -L`. There is no TLS: the token and the session cross a
+  non-loopback network in clear. The startup line prints a generated token on stderr, so
+  anybody who can read the debuggee's stderr (a log file, a CI log) has it: give
+  `--debug-token-file` where stderr is logged. A client that connects to a fixed port
+  while the debuggee is not up sends its token to whoever listens there (the debuggee
+  refuses to start on a port that is taken), so prefer port `0` or `unix:PATH` to a fixed
+  port. On a shared host forward to a Unix socket: a tunnel to a TCP port on the remote
+  loopback is open to every user of that host.
 
 Details fixed by the implementation (`internal/debugger/dapserver`, whose
 package documentation is the reference):
@@ -954,14 +1078,18 @@ re-evaluates to it (`xs[3].name`).
 Details fixed by the implementation (`internal/debugger/values*.go`,
 `scopes*.go`, `frames*.go`):
 
-- Each name appears once in Locals, innermost first: a local hides a
-  parameter of the same name, and an inner local hides an outer one. A
-  hidden variable has no `evaluateName`, and neither do extra arguments,
+- Each name appears once in Locals: the innermost variable of that name (a
+  local hides a parameter of the same name, and an inner local hides an outer
+  one). The list is in declaration order, parameters first, and not in the order
+  of that lookup. A hidden variable has no `evaluateName`, and neither do extra arguments,
   IL slots, registers, or map entries whose key has no literal form (a list,
   NaN, an infinity: `nil` and the floats, ints, bools and strings have one).
 - Frame names: `<lambda>` for a function literal, `<init>` for a package
   initializer, `<program>` for the program's entry function, the exported
-  name for a native function (`str.fields`, `print`).
+  name for a native function (`str.fields`, `print`). A native function that no
+  package exports, such as the `next` of the iterator that `map` returns, has the
+  name of its Go function, as a stack trace shows it (`lib.(*mapIter).Next-fm`;
+  E3, N1).
 - A frame at an instruction that the compiler synthesized (where `finish` stops
   after a generator body, a callback of a `for`, or a deferred call) has no
   position of its own: it shows the nearest earlier position of its function,
@@ -1125,15 +1253,18 @@ Details fixed by the implementation (`internal/debugger/eval.go`):
 ### 12.1 Coroutines
 
 - Each coroutine is a DAP thread; the thread id is the fiber id. Names:
-  `main`, or `co <id>: <entry function>`.
+  `main`, or `co <id>: <entry function>`. That is the name on the wire and in
+  `--json`; the text of line mode shows the entry function next to the id
+  (`<lambda>`), without the `co <id>:`.
 - States: `running` (the one that hit the stop), `ready`, `blocked` (with
   the native function it is blocked in), `exited`. A blocked coroutine can
   become ready during a stop, when its native operation completes: the
   hold stops dispatch, not the operation.
 - Every coroutine's call stack, scopes and variables are inspectable while
   stopped, and usable as an evaluation scope.
-- `thread` events report start and exit; an exit caused by an error carries
-  the message.
+- `thread` events report start and exit. DAP's `thread` event has no field for
+  an error, so an exit caused by one is told by an `output` event of category
+  `console` that comes first, with the message (13.5).
 - Selecting a coroutine in the client changes which stack is shown; it does
   not change which coroutine runs next (scheduling is not controllable).
 
@@ -1307,6 +1438,10 @@ bits 47..24  function literal index within the package (24 bits, the
 bits 23..0   ip
 ```
 
+The package index is the package's position in the program's list of packages (the
+main package is the last), not `CompiledPackage.Index`, which is 0 for every builtin
+package.
+
 `disassemble` returns, per instruction: address, mnemonic with decoded
 operands, `symbol` (function name at ip 0), and source location when the
 position table has an entry starting there. Operands are symbolized:
@@ -1320,9 +1455,11 @@ instructions. Patched instructions are shown as the original.
 `initialized`, `stopped` (reasons: `entry`, `step`, `breakpoint`, `function
 breakpoint`, `instruction breakpoint`, `data breakpoint`, `exception`,
 `pause`; always `allThreadsStopped: true`; `hitBreakpointIds` filled),
-`continued`, `thread`, `breakpoint` (binding changed or watchpoint
-auto-removed), `output` (categories `stdout`, `stderr`, `console` for
-debugger notices), `exited`, `terminated`.
+`continued`, `thread`, `breakpoint` (only for a watchpoint that the debuggee
+removed by itself, reason `removed`, 9.5: the other breakpoints are bound, or
+not, when their request is answered, since every package is compiled before the
+program runs), `output` (categories `stdout`, `stderr`, `console` for debugger
+notices), `exited`, `terminated`.
 
 ### 13.5 Custom requests
 
@@ -1539,7 +1676,9 @@ Shared by the TUI and line mode (`internal/debugger/client`).
   colors, layout, default error filters, startup commands. Section 14.1 has
   the format of both.
 - **After exit.** The client stays open showing the exit code and output;
-  `restart` is available in launch mode.
+  `restart` is available in launch mode. `break`, `delete`, `enable`, `disable` and
+  `clear` go on working, also when the debuggee has gone: they change the client's
+  list, which a restart sends to the new program.
 - **Reconnection.** In attach mode, a connection that is lost (or that `detach`
   ended) leaves the client open with the last state it had. `reconnect`
   connects again with the address and the token of the first connection and
@@ -1763,6 +1902,18 @@ package documentation is the full reference):
   connection as busy, which the client tries again for a few seconds. The command
   answers once connected, without waiting for the program: what the debuggee is
   doing comes as the events of the session.
+- The executor (`internal/debugger/cmds`, whose `doc.go` lists the choices made where this
+  section is silent) has three that a user meets. `finish` steps out of the innermost frame
+  of the selected coroutine, not of the selected frame: a step out has no frame to choose
+  (8). `globals PKG` answers for the package of the selected frame only, which is the only
+  one whose globals the debuggee can read (an expression names what the file of the frame
+  imports); any other package fails as "not available yet", and `info packages` has the
+  names of the globals of every package. A `break *FUNC+IP` whose function does not exist
+  or whose ip is out of it is an error and makes no breakpoint, where a hex address that
+  binds nothing, and a function name that is not found, are breakpoints that are listed
+  unbound (9).
+- A column in a location counts UTF-16 code units, as the debuggee reports them (bytes, for
+  ASCII text).
 
 ### Locations
 
@@ -1980,8 +2131,10 @@ and console are shown. Smaller than 30×8 the screen shows `too small: need
 
 **Output / Console**
 
-- Output: scrollback (default 10,000 lines), stderr tinted, searchable,
-  follows the tail unless scrolled.
+- Output: scrollback (default 10,000 lines), stderr tinted and marked with `!` in the
+  gutter, searchable, follows the tail unless scrolled. A launched program's stdout and
+  stderr are read from two pipes, so between two stops the pane can show them in another
+  order than the program wrote them (17).
 - Console: command prompt with history (`↑`/`↓`, `Ctrl-r` search), kept
   between runs (14.1), Tab completion, results and stop notices.
 
@@ -2130,7 +2283,10 @@ Rules that resolve overlaps between the tables (found by spike S6,
   multiplexers claim some keys (`F11` toggles fullscreen in many, `Ctrl-b`
   is tmux's default prefix), so `PgUp` is the portable page-up. Under tmux
   with the default prefix `Ctrl-b` has to be typed twice (E5 saw both).
-- Alt combinations are not bound by default.
+- Alt combinations are not bound by default. A terminal sends `Alt-n` as `Esc` and `n`,
+  and the input reader waits about 50 ms after an `Esc` for the rest of an escape
+  sequence, so a key that follows `Esc` that closely is read as an Alt chord and
+  ignored. Only input typed by a program is that fast (E5, O1).
 - The keys that arrive together with the key that opens a one-shot
   prompt (`/`, `a`, `e`, `i`) belong to the prompt: typing ahead is safe.
 - On a status bar too narrow for both, the active search takes the place
@@ -2172,7 +2328,8 @@ generated from the active map.
   discarded.
 - A stop repaints within 50 ms of the client receiving the `stopped` event
   on a local session, with at least the location; scopes and stacks fill
-  in as they arrive.
+  in as they arrive. E5 measured a median of 15 ms and a worst case of 35 ms
+  after a stop on a 5,000-line file.
 - While the program runs the Output pane keeps updating and navigation
   keeps working.
 - Connection loss is shown in the status bar; the client offers reconnect
@@ -2240,6 +2397,10 @@ Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
   while the prompt is up, so Ctrl-C during a command is still SIGINT; at
   the prompt it prints `^C` and pauses a running program. Output that
   arrives while a line is being typed is written above it.
+- Ctrl-C ends the wait of a command that runs the program (`continue`, a step) by pausing
+  the program, unless it stopped by then. The first one waits until the program has left the
+  stop that the command began at, so that the resume it asks for is not dropped (E3, F8); a
+  second one ends the command at once, and leaves the program as it is.
 - Tab completes command names and fixed keywords, expressions (through
   `completions`, only at a stop), locations (the program's files as
   `FILE:` and its named functions), and for `source` the debugger's own
@@ -2325,7 +2486,7 @@ end, is an object of its own without one.
 | `type` | Written when | Members |
 | --- | --- | --- |
 | `result` | A command answered, other than by a stop or the exit | `command`, `kind`, and the members of the kind |
-| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `error` at an error stop (`filter`, `message`, `catchable`, `willBeCaught`), `changes` at a stop at watchpoints (`breakpoint`, `expr`, `old` and `new`: `value` and `type`, or `absent` for a location that has no value), `frame` if known, `ret` if `finish` has it, then `function`, `file` and `line` of the frame, and the members of a frame below |
+| `stopped` | The program stopped | `command` if a command waited for the stop, `reason`, `description` and `text` if any, `coroutine`, `breakpoints` if any, `error` at an error stop (`filter`, `message`, `catchable`, `willBeCaught`), `changes` at a stop at watchpoints (`breakpoint`, `expr`, `old` and `new`: `value` and `type`, or `absent` for a location that has no value), `frame` if known, `ret` if `finish` has it, `displays` if the session has display expressions (as in the result of `display`, below), then `function`, `file` and `line` of the frame, and the members of a frame below |
 | `exited` | The program ended | `command` if a command waited for it, `exitCode` |
 | `error` | A command failed | `command` if it is known, `where` in a script (`FILE:LINE`), `message` |
 | `output` | The debuggee wrote | `stream` (`stdout`, `stderr`, or `console` for a notice of the debuggee), `text` |
@@ -2372,6 +2533,11 @@ The kinds of `result` (`Kind()` of the Go type; the type has the members):
 | `mode` | `mode` | `mode` |
 | `help` | `help` | `topic` if the help is of a command, `text` |
 | `filters` | `catch` | `filters`: `name`, `on` (the filters the command was about, as they are after it) |
+| `value` | `print` | `expr`, `value`: `value` (the summary), `type` if known, `raw` and `note` for a string asked for with `-r`, `total` (how many parts the value has) and `children` (the parts that `print` read, each with `name` and the same members) |
+| `assigned` | `set` | `value`: `name`, `value`, `type` if known (what the location holds afterwards) |
+| `type` | `whatis` | `expr`, `typeName` |
+| `display` | `display` | `display`: `id`, `expr`, and `value` and `type`, or `error`; none of the three for an expression that was added while the program was not stopped |
+| `undisplayed` | `undisplay` | `ids` |
 | `detached` | `detach` | none |
 | `reconnected` | `reconnect` | none |
 | `signaled` | `signal` | `signal` |
@@ -2385,6 +2551,9 @@ One example of each type (the long ones cut with `…`):
 {"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":8,"function":"count","selected":true,"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"function":"count","file":"wc.b3","line":11,"args":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"source":"  var n = 0"}
 {"type":"result","command":"break","kind":"breakpoint","breakpoint":{"id":1,"target":{"kind":"function","function":"count"},"enabled":true,"verified":true,"bound":{"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"inFunction":"count","hits":0}}
 {"type":"result","command":"args","kind":"variables","scope":"Arguments","frame":{…},"variables":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"total":1}
+{"type":"result","command":"print","kind":"value","expr":"path","value":{"value":"\"notes.txt\"","type":"str"}}
+{"type":"result","command":"display","kind":"display","display":{"id":1,"expr":"path","value":"\"notes.txt\"","type":"str"}}
+{"type":"stopped","command":"next","reason":"step","coroutine":1,"frame":{…},"function":"count","file":"wc.b3","line":12,"args":[…],"source":"  for line in file.open(path) | str.lines() {","displays":[{"id":1,"expr":"path","value":"\"notes.txt\"","type":"str"}]}
 {"type":"stopped","command":"finish","reason":"step","coroutine":1,"frame":{…},"ret":[{"name":"$ret[0]","value":"3","type":"Int"}],"function":"main","file":"wc.b3","line":21,"args":[],"source":"  var total = count(notes)"}
 {"type":"output","stream":"stdout","text":"3\n"}
 {"type":"coroutine","event":"exited","id":1}
@@ -2447,90 +2616,173 @@ measurable regression without the flag (within run-to-run noise).
 
 ## 19. Testing
 
-- **Engine tests** (`internal/debugger`): compile snippets with the
-  `internal/btesting` helpers, drive the engine in-process, assert stop
+- **Engine tests** (`internal/debugger`): a session of `internal/debugger/dbgtest`
+  compiles a snippet, runs it under an engine in-process and hands the test the
+  events (the tests of the program index use `internal/btesting`); they assert stop
   locations, scopes and values. One test per stepping rule in section 8
   (native callbacks, generators, coroutine switches, step-out values) and
   per breakpoint kind.
-- **Debug-info tests**: statement starts, variable scope ranges, synthesized
-  wrapper mapping, for every statement kind.
-- **Protocol tests** (`dapserver`): a Go DAP client over `net.Pipe`
-  covering the handshake, authentication failures, every request in 13.3,
-  re-attach, and connection loss while stopped.
+- **VM and debug-info tests** (`tests/`, `internal/vm`): the hooks, the inspection
+  API, evaluation and the `OpBreak` patches against a recording fake `Debugger`
+  (`tests/debugger_*_test.go`, `tests/eval_*_test.go`); statement starts, variable
+  scope ranges and synthesized wrapper mapping, for every statement kind
+  (`position_table`, `function_debug_info`, `package_debug_info`); the disassembler
+  and its golden file (`tests/disasm_test.go`); and that the interrupt check still
+  inlines (`internal/vm/zero_cost_test.go`).
+- **Protocol tests** (`dapserver`, `client`): a Go DAP client over an in-memory
+  connection (`dapserver/daptest`) covering the handshake, authentication failures,
+  every request in 13.3, re-attach, and connection loss while stopped; fuzz tests of
+  the framing and of what a peer can send before it has attached; and the requests
+  that VS Code sends, replayed against the built binary and checked against the DAP
+  JSON schema (`cmd/bag3l`, `TestDebuggeeAgainstTheDAPSchema`, E6).
 - **Eval tests**: reads and writes of locals, lifted variables, captures
   and globals; calls; blocking calls; errors and stack overflow inside an
-  evaluation leaving the debuggee intact; cancellation.
-- **End-to-end**: line-mode transcripts (`--exec` scripts against sample
-  programs, golden output), including launch-mode output capture and
-  `--json`.
-- **TUI**: Bubble Tea's `teatest` for key handling and pane state against a
-  fake session; golden frames for the default layouts.
+  evaluation leaving the debuggee intact; cancellation (`tests/eval_*_test.go`,
+  `tests/debugger_eval_test.go`, `internal/debugger/eval_test.go`).
+- **End-to-end**: line-mode transcripts (`--exec` and `--init` scripts against
+  sample programs, golden output), including launch-mode output capture and
+  `--json`: `tests/debugger` runs them through the built binary, and its
+  `README.md` says how to add a case. The subprocess tests of `cmd/bag3l` run the
+  subcommands and the flags.
+- **TUI**: the harness of `internal/debugger/tui/tuitest` for key handling and pane
+  state against a fake session, golden frames for the layouts, a real Bubble Tea
+  program (`teatest`) for the few tests that need one, and tests of the built binary
+  in a pseudo-terminal (`cmd/bag3l/tui_linux_test.go`, `pty_linux_test.go`). E5 drove
+  it under tmux.
 - **Security**: no listener without the flag (process has no listening
   socket); `:PORT` binds loopback only; token-file permission check.
 - Everything runs under `make test`, i.e. also with `-tags bag3ldebug`,
   which validates stack bounds with `OpBreak` patched in.
+- A golden file is rewritten by running its test with `-update` (`go test ./tests/debugger
+  -update`, the same in `internal/debugger/tui`, `linemode` and `cmdlang`, and `go test ./tests
+  -run TestDisassembleGolden -update`). Read the difference before committing it: the test says only
+  that the output is as it was.
 
 ## 20. Milestones
 
+All eight are done: phases 0 to 8 of `docs/debugger_plan.md`, which has the tasks
+and, under "Status and handoff", the record of what changed on the way. Most were
+checked by an evaluation, whose report is in `docs/debugger_notes/` (S1 to S6 are
+the spikes that came before). What is still open is at the end of section 21.
+
 1. **Debug info and VM hooks.** Position table with columns and statement
    flags, function/package tables, trap flag, `OpBreak`, hook interface,
-   inspection API, scheduler hold. Performance check.
+   inspection API, scheduler hold. Performance check. Done; E1 measured it
+   (the interpreter is not slower without the flag, 18).
 2. **Engine.** Stop/resume, safepoints, source/function/instruction
    breakpoints, stepping at all granularities, scopes and variables,
-   coroutines.
+   coroutines. Done.
 3. **DAP server and flags.** `--debug-listen`, token, handshake, requests
-   and events for everything in milestone 2, disassembly, sources.
+   and events for everything in milestone 2, disassembly, sources. Done; E2
+   audited the listener and the wire.
 4. **Line-mode client.** `attach`, `debug` (launch), command language,
    `--exec`/`--init`/`--json`. From here the feature is testable end to
-   end.
+   end. Done; E3 checked sections 8 to 10 and 12.1 against it, and its
+   findings were fixed.
 5. **Evaluation and mutation.** `CompileEval`, scratch coroutine,
    `evaluate`, `setVariable`, `setExpression`, completions, watch
-   expressions.
-6. **Error and data breakpoints**, generator inspection, `$ret`/`$error`.
-7. **TUI.**
-8. **Polish.** Configuration file, key remapping, third-party client
-   verification (nvim-dap), user documentation.
+   expressions. Done.
+6. **Error and data breakpoints**, generator inspection, `$ret`/`$error`,
+   and breakpoints on native functions. Done; E4 measured the cost of a
+   watchpoint.
+7. **TUI.** Done; E5 drove it in tmux, and what it found was fixed.
+8. **Polish.** Configuration file, key remapping, history, the Source pane's
+   extras (`gf`, `gd`, inline values), third-party client verification
+   (E6: nvim-dap was run, and VS Code's requests were replayed against the DAP
+   schema; VS Code itself was not run), user documentation (the quick start at
+   the top, and the packages and commands in `CLAUDE.md`). Done.
+
+The final sign-off, **E7**, is not done: it reruns the performance measurements
+and the race detector, repeats E2's listener checks, and walks the goals of
+section 1 and the tests of section 19.
 
 ## 21. Risks and open points
+
+Each risk says where it stands. What is still open is the last list.
 
 - **Eval on a scratch coroutine** depends on `Scheduler.RunExclusive` and on
   `m.co` being safely swappable while the stopped fiber is parked.
   Reviewed by spike S1 (`docs/debugger_notes/S1.md`): it is safe provided
   the evaluation restores `m.co` before control returns to the parked
-  fiber. The spike also found that `SignalError` captured a stack trace
-  from the signalling goroutine, a data race with the interpreter that
-  predates the debugger; it is fixed as part of the trap-flag work.
-- **Eval package linking.** Resolved by spike S3: aliasing the frame
-  package's globals and reaching its functions through a dependency slot
-  works without changes to `ast`, `symbol` or emit code. The fallback of
-  appending literals to the frame's own package was rejected (it grows the
-  package on every evaluation and races with a running program).
+  fiber, which `VM.DebugEval` does (11.2). The spike also found that
+  `SignalError` captured a stack trace from the signalling goroutine, a data
+  race with the interpreter that predates the debugger; it is fixed as part of
+  the trap-flag work.
+- **Eval package linking.** Resolved by spike S3 and built as it says
+  (`compiler.CompileEval`): aliasing the frame package's globals and reaching
+  its functions through a dependency slot works without changes to `ast`,
+  `symbol` or emit code. The fallback of appending literals to the frame's own
+  package was rejected (it grows the package on every evaluation and races with
+  a running program).
 - **Closures created by an evaluation** that outlive it belong to the eval
   package, which has no debug tables; if one is later stepped into, the
-  engine treats its frame as opaque.
+  engine treats its frame as opaque, and a step never stops in it (8).
 - **"Uncaught" prediction** is exact for pure Bag3l stacks and best-effort
   when native frames sit between the raise site and a `try`.
 - **Native errors and catchability.** The pending audit in `docs/vm.md`
   (which native errors are runtime faults) affects which filter a native
   error falls under. The debugger classifies by the `Recoverable` flag at
-  raise time, so it follows whatever the audit decides.
-- **Watchpoint cost** is per-instruction. If it is too slow in practice,
-  the alternative is write barriers in the store opcodes and in
-  `List`/`Map` mutation paths, which is faster but touches the hot path.
+  raise time, so it follows whatever the audit decides. The audit is still
+  to be done.
+- **Watchpoint cost** is per-instruction. E4 (`docs/debugger_notes/E4.md`)
+  measured it (9.5, 18): 3.0x to 5.9x for a global, and up to 13.8x for a local
+  of the running frame in a store-heavy loop, against a bar of 20x. The
+  alternative, write barriers in the store opcodes and in `List`/`Map` mutation
+  paths, which is faster but touches the hot path, is not recommended. E4 also
+  named two cheap inefficiencies in the hook, 17% to 31% of the time that a
+  watchpoint adds, and left them as they are.
 - **Terminal renderer and hostile text.** Spike S6 found that a CSI
   sequence with more than 32 parameters in displayed text panics the
   renderer of Bubble Tea v2.0.2 with `x/ansi` before v0.11.10, leaving the
-  terminal in the alternate screen. The TUI pins a fixed `x/ansi` and
+  terminal in the alternate screen. The TUI pins a fixed `x/ansi` (v0.12.0) and
   sanitizes all debuggee text (16.4).
-- **Key bindings were verified in a pseudo-terminal only.** S6 had no tmux
-  or terminal emulator available; the per-terminal key table in its report
-  is partly from documentation. E5 must check it in real terminals.
+- **Key bindings** were first verified in a pseudo-terminal only: S6 had no tmux
+  or terminal emulator, and the per-terminal key table in its report is partly
+  from documentation. E5 ran every key of 16.3 under tmux 3.8, at 120x40 and
+  80x24, with `extended-keys` off and on (`docs/debugger_notes/E5.md`): of 91 rows
+  80 work, 4 were broken and have been fixed, 2 are unreliable under tmux
+  (`Ctrl-b` and `y`; 16.3 says what to use), and 5 could not be run. It had no
+  terminal emulator, so what emulators do with `F10`, `F11`, `Ctrl-w` and
+  `Alt-1`..`9` is still unknown, which is why every action has a letter key.
 - **Launched debuggee has no TTY.** A pty-backed launch would fix
   interactive scripts; deferred.
 - **Subcommand names** `debug` / `attach` shadow scripts with those exact
   names as the first argument.
 - **Windows.** Unix sockets and process groups in launch mode need an
-  equivalent (loopback TCP plus token file); not designed here.
+  equivalent (loopback TCP plus token file); not designed here. `bag3l debug`
+  fails there with `errors.ErrUnsupported`. Nothing of the debugger was run on
+  Windows or macOS, which only cross-build.
+
+Still open. The plan's "Notes for the remaining tasks", the ones marked "Open",
+and the reports have the details; this is the short list.
+
+- **E7, the final sign-off, has not run.** It repeats the measurements of E1
+  and E4 against the baseline (E1 measured an early commit: the scratch-coroutine
+  executor of T5.2 and everything after it is not in its numbers), runs
+  `make test` and the race detector over `internal/fiber`, `internal/vm` and
+  `internal/debugger`, repeats E2's listener checks, and walks the goals of
+  section 1 and the tests of section 19.
+- **Defects filed against the debugger:** #46 (`Terminate` at an error stop), #47 (a
+  watchpoint stop shown at the declaration line of the function), #48
+  (`TestDebugEvalStress` is flaky; `TestConsoleWritesEachStopOnceInARealProgram` in
+  `tui` is too, about once in 500 runs). Bugs of the language found on the way are
+  filed too (#30 to #41, #44 and #45) and are not the debugger's to fix.
+- **For the user to decide:** whether the default build of the CLI stays dynamically
+  linked (4); a relative `Source.path`, which editors cannot show, and which makes an
+  absolute path that ends like two recorded paths ambiguous (13.6, 9.1; E6 F1, F2,
+  E3 N12); the idle unauthenticated peer that can keep a client from attaching (5;
+  E2 F3, accepted for now) and E2's other hardening notes (no minimum token length,
+  the owner of a token file and the directory of a Unix socket are not checked).
+- **Not verified:** VS Code itself and every client but nvim-dap (E6, section 7);
+  the terminal emulators (above); anything on macOS or Windows.
+- **Known limits.** The line editor has no SIGWINCH handling, misaligns its candidate
+  list for wide characters and leaves bracketed paste off (T5.4c). E5's observations
+  O2 (at 120x40 the execution line is the last row of Source), O6 (in IL mode at 80x24
+  Source has 3 rows) and O7 (16.2). The handle table of the engine gains an entry for
+  each `evaluate` that gives a collection, with no cap until the program next runs,
+  and `pause` cannot cut a long compile short (T5.4a). SIGINT and SIGTERM do not end the
+  debuggee while a long safepoint function runs, which the cap of 10,000 breakpoints in
+  a request bounds (E2).
 
 ## 22. Future work
 
