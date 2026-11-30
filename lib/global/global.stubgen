@@ -18,6 +18,7 @@ func in(v Any?, rest ...Any) Bool
 func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
+func map_reduce(iter Iter?, map_expr Any, specs List) Map
 func mod(a Any?, b Any?) Any
 func narg() Int
 func print(args ...Any)
