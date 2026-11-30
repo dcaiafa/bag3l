@@ -233,7 +233,7 @@ The reference for every API below is its doc comments, not this plan.
 | Stepping | `internal/debugger/step*.go` | `Engine.StepInto` / `StepOver` / `StepOut(coroutineID, StepGranularity)`, `GranularityStatement` / `Line` / `Instruction`, `StopStep`, `ErrNoSuchCoroutine`, `ErrInvalidGranularity`; `$ret` in `step_ret.go`; `vm.(*Fn).InstrAt` |
 | Coroutine list | `internal/debugger/coroutines.go` | `Engine.Coroutines()` (only at a stop): id, name, state, `BlockedIn`, `Entry`, `Top` frame with a frame id that `Scopes` takes |
 | Engine test harness | `internal/debugger/dbgtest` | Sessions, `Expect[T]`, `dbg.tick` / `block` / `nap` natives, goroutine-leak check |
-| Command language | `internal/debugger/cmdlang` | Parsing only; 49 commands; package doc is the reference |
+| Command language | `internal/debugger/cmdlang` | Parsing only; 50 commands; package doc is the reference |
 | DAP wire | `internal/debugger/dapwire` | Bounded framing, `Conn`, codec with `bag3l/status`, `ErrorTo` |
 | DAP server | `internal/debugger/dapserver` (+ `daptest`) | Listener, auth, lifecycle, `Register`, `OnAttach` / `OnDetach` / `OnConnectionLost`, `EventSink`. `doc.go` is the reference. |
 | CLI wiring | `cmd/bag3l/debug.go` | `addDebugFlags`, `debugFlags.Validate`, `runDebugged(debugConfig)`: engine, sink and server are created there and only with `--debug-listen`. Handler groups register at the boxed comment in `runDebugged`. Subprocess tests in `debug_test.go` (binary built once in `TestMain`). |
@@ -1090,8 +1090,8 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   first). `gd` resolves the identifier that `p` / `w` take through
   `bag3l/functions`. Inline values: `tui.Config.InlineValues` (off by
   default), `Env.InlineValues()`, action `ActInlineValues`
-  ("source.inline_values", key `v` in Source). **`debugger.yaml` has
-  no setting for them yet.** Open: globals are not shown inline; `gd`
+  ("source.inline_values", key `v` in Source). `debugger.yaml` got
+  its setting, `inline_values`, with T8.1b. Open: globals are not shown inline; `gd`
   does not follow an import alias that differs from the package name.
 - **From E6, for T8.3, E7 and the user.** Report:
   `docs/debugger_notes/E6.md`; scripts and transcripts in
@@ -1122,6 +1122,14 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   top-level boolean `inline_values` (`config.Config.InlineValues`).
   Spec 14.1 has all of it. The pty helper of `cmd/bag3l` now waits
   for the terminal to drain after an exit (`atATerminal.drained`).
+- **From T8.3, for E7.** The spec has a quick start at its top, a
+  status line, a full package table (spec 3), and sections 20 and 21
+  say what is done and what is open; `CLAUDE.md` has a "Debugger"
+  part. Left as they are: `help globals` promises the globals of any
+  package and `help quit` does not say that the confirmation is
+  attach only (help strings; spec 15 says what happens). Not verified
+  anywhere: terminal emulators (`F10`, `F11`, `Ctrl-w`), VS Code
+  itself, macOS and Windows.
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2237,7 +2245,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   functions (via `bag3l/functions`).
 - **Tests:** golden frame with inline values; picker filtering; `gd` jumps.
 
-### - [ ] T8.3 — Documentation
+### - [x] T8.3 — Documentation
 
 - **Deps:** T8.1, T8.2, E3, E5. **Parallel:** E6.
 - **Do:** update `docs/debugger.md` (status line, every deviation recorded
