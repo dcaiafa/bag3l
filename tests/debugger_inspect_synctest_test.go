@@ -317,7 +317,7 @@ func TestInspectCoroutineBlockedInsideAGeneratorBody(t *testing.T) {
 			assert.Equal(t, vm.CoroutineBlocked, info.State)
 			assert.Equal(t, "worker", info.Entry.NameForTest())
 			assert.Equal(t, "global._sleep", calleeName(info.BlockedIn))
-			assert.Equal(t, []string{"[global._sleep]", "$anon", "[lib.next]", "worker"}, frameNames(worker))
+			assert.Equal(t, []string{"[global._sleep]", "$anon", "[global._next]", "worker"}, frameNames(worker))
 
 			body := mustFrame(worker, 1)
 			bodyInfo := mustInfo(body)

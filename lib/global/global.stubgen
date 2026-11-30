@@ -1,6 +1,7 @@
 package "global"
 
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
 func args() Any
 func batch(iter Iter, n Int) Iter
@@ -23,6 +24,7 @@ func log(args ...Any)
 func map(iter Iter?, fn Callable) Iter
 func mod(a Any?, b Any?) Any
 func narg() Int
+func next(iter Iterator) ...Any
 func print(args ...Any)
 
 struct PrintTableOptions {
