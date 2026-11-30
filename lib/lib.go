@@ -30,14 +30,13 @@ import (
 	libtime "github.com/dcaiafa/bag3l/lib/time"
 )
 
-var GlobalPackage = export.Exports{}
-
 type BuiltinRegistry interface {
 	RegisterBuiltins(pkgName string, exports export.Exports)
 }
 
 func RegisterAll(registry BuiltinRegistry) {
-	globalPackage := slices.Concat(GlobalPackage, global.Exports)
+	// A copy: the code below appends to the slice and sorts it in place.
+	globalPackage := slices.Clone(global.Exports)
 
 	// The builtins that only the compiler's rewrites call: those of
 	// lib/intrinsic, named with a $ prefix, and $exec, which backs exec
