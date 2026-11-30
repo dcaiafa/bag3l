@@ -318,6 +318,32 @@ func _filter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _first(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_rs, err := first0(vm, nret, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return _rs, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _group(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1127,6 +1153,7 @@ var Exports = _p0.Exports{
 	{N: "enumerate", T: _p0.Func, F: _enumerate},
 	{N: "env", T: _p0.Func, F: _env},
 	{N: "filter", T: _p0.Func, F: _filter},
+	{N: "first", T: _p0.Func, F: _first},
 	{N: "group", T: _p0.Func, F: _group},
 	{N: "has", T: _p0.Func, F: _has},
 	{N: "in", T: _p0.Func, F: _in},
