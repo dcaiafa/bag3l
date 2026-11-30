@@ -187,5 +187,7 @@
 // colorprofile.Ascii then, so that nothing is drawn in a color and the attributes stay. The text that a
 // launched debuggee writes comes on the pipes of its process, and goes to the Output pane through an
 // OutputSink. The commands of --init are run in the console with an ExecMsg (source FILE), once the stop that
-// they need has been fetched.
+// they need has been fetched; when the configuration has startup commands (spec 14.1) they come first, and
+// the script is a ScriptMsg that has them and the source command. The lines that the user types at the
+// console are the History of the Config, which cmd/bag3l makes of the history file.
 package tui

@@ -610,6 +610,27 @@ func TestConsoleSourceTakesWhatNeedsConsentAsAgreed(t *testing.T) {
 	require.Equal(t, tuitest.Executed{Name: "delete", Raw: "delete", Confirmed: true}, h.Executor.Executed()[4])
 }
 
+// The commands of a script that is given as text, as the startup commands of the configuration are, which
+// are not in a file, run as those of a source command do: one after the other, with what asks for consent
+// taken as agreed, ending at the first that fails unless it starts with "-", and an error says the line of the
+// text that it is on.
+func TestConsoleRunsAScriptThatIsGivenAsText(t *testing.T) {
+	h := consoleNew(t, nil)
+	h.Executor.On("print", cmds.Printed{Value: cmds.ValueNode{Value: "1"}}, nil)
+	h.Executor.On("step", nil, errors.New("boom"))
+
+	h.Send(tui.ScriptMsg{Name: "startup", Text: "print a\n-step\nprint b\nstep\nprint c\n"})
+	require.Equal(t, []tuitest.Executed{
+		{Name: "print", Raw: "print a", Confirmed: true},
+		{Name: "step", Raw: "-step", Confirmed: true},
+		{Name: "print", Raw: "print b", Confirmed: true},
+		{Name: "step", Raw: "step", Confirmed: true},
+	}, h.Executor.Executed(), "the failure of -step is ignored, and print c never runs")
+	text := strings.Join(consoleLines(h), "\n")
+	require.Contains(t, text, "Error: startup:2: boom")
+	require.Contains(t, text, "Error: startup:4: boom")
+}
+
 // The command is echoed after the prompt of the console line, which is the one that the config gave.
 func TestConsoleEchoesCommandsAfterThePromptOfTheConfig(t *testing.T) {
 	h := consoleNewWith(t, tui.Config{Prompt: "dbg> "}, nil)

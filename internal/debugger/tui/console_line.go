@@ -43,12 +43,25 @@ const consoleMaxHistory = 1000
 // a new one.
 type consoleHistory struct {
 	entries []string // The oldest first.
+	keep    History  // Where the entries are kept between runs: nil if they are not.
 
 	browsing bool   // The user is going through the entries, or searching them.
 	at       int    // The entry that is on the line: len(entries) is the line that was being typed.
 	shown    string // What the pane put on the line last.
 	draft    string // The line that was being typed before the first Up, which comes back after the newest entry.
 	pattern  string // What Ctrl-r looks for, once it has been pressed.
+}
+
+// KeepIn starts the history with the lines that keep has, the oldest of which are dropped if there
+// are more than the history keeps, and has what is added from now on go to keep as well. keep may
+// be nil, and then nothing is kept after the run.
+func (h *consoleHistory) KeepIn(keep History) {
+	if keep == nil {
+		return
+	}
+	h.keep = keep
+	lines := keep.Lines()
+	h.entries = slices.Clone(lines[max(0, len(lines)-consoleMaxHistory):])
 }
 
 // add keeps a line that was run. A line that is blank, and one that is the same as the one before
@@ -66,6 +79,9 @@ func (h *consoleHistory) add(line string) {
 		h.entries = slices.Delete(h.entries, 0, 1)
 	}
 	h.entries = append(h.entries, line)
+	if h.keep != nil {
+		h.keep.Add(line)
+	}
 }
 
 // start makes the line the one that the user goes through the history from, unless the line is

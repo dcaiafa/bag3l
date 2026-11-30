@@ -15,6 +15,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/config"
 	"github.com/dcaiafa/bag3l/internal/debugger/launch"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
@@ -58,6 +59,9 @@ import (
 // The front end is the TUI when the standard input and output are terminals and none of
 // --no-tui, --exec and --json is given (spec 4): debugTUI has the statuses above but 3,
 // since a command of --init that fails is shown in the console and the user goes on.
+//
+// The configuration file is read first (spec 14.1): one that is wrong ends the command with 2, before
+// the program is launched.
 func runDebugCommand(args []string) int {
 	// SIGTERM and SIGHUP end the debugger, which has to end the debuggee and remove its
 	// directory first. Until the program is started, so does Ctrl-C.
@@ -91,6 +95,10 @@ func runDebugCommand(args []string) int {
 	case len(rest) == 0:
 		return endedWith(ctx, 2, errors.New("debug needs a program to run: bag3l debug [flags] program.b3 [program-args...]"))
 	}
+	userCfg, err := config.LoadDefault()
+	if err != nil {
+		return endedWith(ctx, 2, err)
+	}
 	scripts, err := lineFlags.Scripts()
 	if err != nil {
 		return endedWith(ctx, 2, err)
@@ -123,9 +131,14 @@ func runDebugCommand(args []string) int {
 	}
 	defer l.Close()
 	sess := l.Session()
+	err = applyErrorFilters(ctx, sess, userCfg)
+	if err != nil {
+		return endedWith(ctx, 1, err)
+	}
 
+	startup := lineFlags.StartupCommands(userCfg)
 	if useTUI {
-		return debugTUI(ctx, l, sink, lineFlags.NoStop(), scripts)
+		return debugTUI(ctx, l, sink, lineFlags.NoStop(), startup, scripts)
 	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, Launch: l, JSON: lineFlags.JSON(), Settle: l.Settle})
 	if err != nil {
@@ -147,7 +160,7 @@ func runDebugCommand(args []string) int {
 			return endedWith(ctx, 1, err)
 		}
 	}
-	end, err := ls.Run(ctx, scripts)
+	end, err := ls.Run(ctx, withStartup(startup, scripts))
 	var failed *linemode.ScriptError
 	aborted := errors.As(err, &failed) && ctx.Err() == nil // A failure has been shown. A signal is not one.
 	if err != nil && !aborted {
@@ -170,14 +183,14 @@ func runDebugCommand(args []string) int {
 // command, which is the one of runDebugCommand: the program's exit code if it ended, 0 if the debugger ended a
 // program that was alive, 128 plus the number of the signal if one ended the debugger, and 1 if the TUI failed.
 // There is no 3 here: a command of --init that fails is shown in the console, and the user goes on.
-func debugTUI(ctx context.Context, l *launch.Launcher, sink *tui.OutputSink, noStop bool, scripts []script) int {
+func debugTUI(ctx context.Context, l *launch.Launcher, sink *tui.OutputSink, noStop bool, startup []string, scripts []script) int {
 	sess := l.Session()
 	ex, err := cmds.New(cmds.Config{Session: sess, Launch: l})
 	if err != nil {
 		return endedWith(ctx, 2, err)
 	}
 	sink.Hold() // The program starts as the screen is made, and its output is for the screen.
-	cfg := tuiConfig{Session: sess, Executor: ex, Addr: "launched", Launched: true, Output: sink, AwaitStop: !noStop}
+	cfg := tuiConfig{Session: sess, Executor: ex, Addr: "launched", Launched: true, Output: sink, Startup: startup, AwaitStop: !noStop}
 	if len(scripts) > 0 {
 		cfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
 	}

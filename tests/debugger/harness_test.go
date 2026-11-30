@@ -52,6 +52,17 @@ func runTests(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "building the bag3l command: %v\n%s", err, out)
 		return 1
 	}
+
+	// A transcript must not depend on whoever runs the tests: the debugger reads a configuration file and
+	// writes a history file of the user, and the processes that the tests start have places of their own
+	// for both.
+	for name, sub := range map[string]string{"XDG_CONFIG_HOME": "config", "XDG_STATE_HOME": "state"} {
+		err = os.Setenv(name, filepath.Join(dir, sub))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
 	return m.Run()
 }
 
