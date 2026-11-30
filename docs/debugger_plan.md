@@ -109,7 +109,7 @@ every spike and task; the task texts were not).
 - `go vet ./...` reports exactly one finding, at `cmd/bag3l/main.go:179`
   (unbuffered signal channel, issue #40; the line is now 189). It predates this work. Judge vet
   by "no new findings".
-- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4, T6.1–T6.4, E4, T7.1–T7.8, E5. Their merge commits are `git log --merges dc90a13..debugger`.
+- Done: S1–S6, T1.1–T1.9, E1, T2.1–T2.6, T3.1–T3.4, E2, T4.1–T4.5, E3, T5.1–T5.4, T6.1–T6.4, E4, T7.1–T7.8, E5, T8.1–T8.3, E6. E7 ran; its bar is not met (part A). Their merge commits are `git log --merges dc90a13..debugger`.
 - Second session: reviewed the engine independently and fixed what the
   review confirmed, then T2.4 and T2.6. **Phase 2 is complete.** T2.4 and
   T2.6 themselves were read by the tech lead (`step.go`, `step_hooks.go`,
@@ -173,9 +173,26 @@ every spike and task; the task texts were not).
 - Known flake besides `TestDebugEvalStress`:
   `TestConsoleWritesEachStopOnceInARealProgram` in `tui` (about 1 run
   in 500).
-- Ready to start (dependencies merged): Phase 8 (check each task's
-  `Deps` and `Parallel`). The notes "From T7.7a", "From T7.7b", "From
-  E5" and "From T7.8" list what Phase 7 left open for it.
+- Eighth session: T8.1 (as T8.1a, T8.1b), T8.2, E6, T8.3 and E7.
+  Every task of the plan has run. Merge commits:
+  `git log --merges 318dcb4..debugger`. **E7's bar is not met in one
+  part, and the run stopped there for the user to decide** (see "From
+  E7" below): without the debug flag, an allocating program on one
+  CPU with the default collector is 12% to 31% slower than the
+  baseline, since the TUI was linked into the CLI (T7.7b, commit
+  `3517a6f`). The other parts of E7 are met. No component of this
+  phase was reviewed line by line by an independent agent: the tech
+  lead read `config/history.go`, the `cmd/bag3l` wiring and the hunks
+  in files that existed before, the golden frames and the reports;
+  not `config`'s decoder, `tui/userconfig_*.go`,
+  `tui/source_extras_*.go` or the tests.
+- Flakes E7 counted beyond the two known ones:
+  `TestRestartAfterTheProgramExited` (about 1 run in 190),
+  `TestRealSession` and `TestLaunchCtrlCPausesAndSignal` (under load
+  only). About 1 run of the whole suite in 8 had a red test on E7's
+  loaded machine.
+- Ready to start: nothing. Open: the decision on E7's finding F1, and
+  the open points of spec 21.
 
 ### Decisions the user made during the run
 
@@ -1130,6 +1147,28 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   attach only (help strings; spec 15 says what happens). Not verified
   anywhere: terminal emulators (`F10`, `F11`, `Ctrl-w`), VS Code
   itself, macOS and Windows.
+- **From E7, for the user.** Report: `docs/debugger_notes/E7.md`;
+  harness, probes, coverage map and data in `docs/debugger_notes/E7/`
+  (its README says how to rerun). Part A, the bar (no slowdown above
+  2% without the flag): **not met** by E1's method (one CPU, default
+  collector): `loops` +15.5%, `natcall` +30.6%, `gen` +12.4%; `fib`
+  is 12.4% faster, and with `GOGC=off`, or with two or more CPUs,
+  every script is faster than the baseline. A bisection puts the step
+  at `3517a6f` (T7.7b, the TUI wired into `debug` and `attach`): the
+  TUI's packages are linked into every `bag3l` process, their
+  initializers allocate 64 KB more, and on one CPU the collector's
+  mark phase goes from 4.4 ms to 10 ms (47% of the run with the write
+  barrier on). The mechanism is read from the GC trace, not proved.
+  Also: process start 1.1 ms to 1.8 ms, the CLI 11.0 MB to 19.9 MB,
+  peak RSS of a one-shot compile +34% to +39%. Attached and running
+  freely: 0.99x to 1.04x. Part B: `make test` green, no race in
+  `fiber`, `vm`, `debugger`; the races E7 found in `cmd/bag3l`'s pty
+  helper (added in this session) are fixed. Part C: E2's listener
+  checks 155 pass, 0 fail. Part D: 58 claims of spec 1 and 19, 53
+  covered, 1 partial, 4 gaps (no second host; no test that an
+  environment variable, `debugger.yaml` or a script argument cannot
+  turn the listener on: checked by grep and probe only). Spec 18 and
+  the spec's status line say what E7 found.
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2269,7 +2308,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   say so plainly in the report: that part is then **not verified** and the
   nvim-dap snippet in spec 13.6 keeps its "to be verified" note.
 
-### - [ ] E7 — Final sign-off
+### - [ ] E7 — Final sign-off (ran in the eighth session; the bar is not met: see "From E7")
 
 - **Deps:** everything.
 - **Spec:** 1, 18, 19.
