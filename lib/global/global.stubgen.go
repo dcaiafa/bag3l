@@ -432,6 +432,19 @@ func _has(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _hist(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := hist0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1196,6 +1209,7 @@ var Exports = _p0.Exports{
 	{N: "filter", T: _p0.Func, F: _filter},
 	{N: "group", T: _p0.Func, F: _group},
 	{N: "has", T: _p0.Func, F: _has},
+	{N: "hist", T: _p0.Func, F: _hist},
 	{N: "in", T: _p0.Func, F: _in},
 	{N: "iterate", T: _p0.Func, F: _iterate},
 	{N: "len", T: _p0.Func, F: _len},

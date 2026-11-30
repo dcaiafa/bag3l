@@ -33,7 +33,6 @@ import (
 var GlobalPackage = export.Exports{
 	{N: "first", T: export.Func, F: first},
 	{N: "flatten", T: export.Func, F: flatten},
-	{N: "hist", T: export.Func, F: hist},
 	{N: "map", T: export.Func, F: imap},
 	{N: "map_reduce", T: export.Func, F: mapReduce},
 	{N: "next", T: export.Func, F: next},
