@@ -22,6 +22,7 @@ import (
 	"github.com/dcaiafa/bag3l/lib/io"
 	"github.com/dcaiafa/bag3l/lib/list"
 	"github.com/dcaiafa/bag3l/lib/maps"
+	libmath "github.com/dcaiafa/bag3l/lib/math"
 	ospkg "github.com/dcaiafa/bag3l/lib/os"
 	"github.com/dcaiafa/bag3l/lib/path/filepath"
 	libruntime "github.com/dcaiafa/bag3l/lib/runtime"
@@ -84,10 +85,6 @@ var BufPackage = export.Exports{
 	{N: "unread_byte", T: export.Func, F: bufUnreadByte},
 }
 
-var MathPackage = export.Exports{
-	{N: "trunc", T: export.Func, F: mathTrunc},
-}
-
 type BuiltinRegistry interface {
 	RegisterBuiltins(pkgName string, exports export.Exports)
 }
@@ -114,7 +111,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("io", io.Exports)
 	registry.RegisterBuiltins("list", list.Exports)
 	registry.RegisterBuiltins("maps", maps.Exports)
-	registry.RegisterBuiltins("math", MathPackage)
+	registry.RegisterBuiltins("math", libmath.Exports)
 	registry.RegisterBuiltins("os", ospkg.Exports)
 	registry.RegisterBuiltins("path/filepath", filepath.Exports)
 	registry.RegisterBuiltins("runtime", libruntime.Exports)
