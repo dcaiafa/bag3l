@@ -527,7 +527,7 @@ Handoff notes (Phase 1):
 
 Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
 
-- [ ] **P2-T1 `lib/intrinsic`.** New stubgen package with `close_iter`,
+- [x] **P2-T1 `lib/intrinsic`.** New stubgen package with `close_iter`,
   `concat`, `format`, `home` (section 5). In `lib/lib.go`, `RegisterAll`
   builds `$global` from `global.Exports`, the legacy `GlobalPackage` while it
   still has entries, each `intrinsic.Exports` entry with `"$"` prepended to
@@ -575,6 +575,18 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
 
 Handoff notes (Phase 2):
 
+- **P2-T1.** `lib/intrinsic` is a stubgen package with `close_iter`,
+  `concat`, `format` and `home`, declared as in section 5. `RegisterAll`
+  appends each `intrinsic.Exports` entry with `"$"` prepended, and
+  `{N: "$exec", F: exec.Exec}`, to the `$global` list before sorting it; the
+  five `$` lines and `internalHomeDir` are gone from `lib/lib.go`. The
+  declaration `type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator`
+  generates `case vm.Iterator:`, which rejects a list and `nil`
+  (`TestCloseIterArguments`): P3-T1 copies it for `next`.
+  `lib/intrinsic/util_test.go` has a helper that calls a wrapper through
+  `Exports` with hand-built arguments. Native frame names in tracebacks
+  change with every conversion (`lib.close_iter` becomes
+  `intrinsic._close_iter`); no test or golden depends on them.
 - **P2-T2.** `lib/buf` is a stubgen package (`buf.Exports`), declared as in
   section 5; `BufPackage` is gone. `buf.Buffer` and the unexported
   `newBuffer` live in `lib/buf/buf.go`; nothing else used them. The three
