@@ -541,7 +541,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   Risk: `$close_iter` must keep rejecting a non-iterator, and must keep
   swallowing the close error when `throw_on_error` is false.
 
-- [ ] **P2-T2 `lib/buf`.** New stubgen package from `lib/buf.go` (section 5,
+- [x] **P2-T2 `lib/buf`.** New stubgen package from `lib/buf.go` (section 5,
   including the three "Fix:" items). `Buffer` and `newBuffer` move with it.
   Register it in `RegisterAll` in place of `BufPackage`. Move
   `lib/buf_test.go` to `lib/buf/buf_test.go` and add one case per function.
@@ -573,7 +573,14 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   Risk: the `Iter` / `Reader` overloads. Test `skip` and `take` with a list,
   an iterator, a reader and `nil`.
 
-Handoff notes (Phase 2): _to be filled by the tech lead._
+Handoff notes (Phase 2):
+
+- **P2-T2.** `lib/buf` is a stubgen package (`buf.Exports`), declared as in
+  section 5; `BufPackage` is gone. `buf.Buffer` and the unexported
+  `newBuffer` live in `lib/buf/buf.go`; nothing else used them. The three
+  "Fix:" items are done. The non-EOF error paths of `read_byte` and
+  `read_rune` are not tested: `bytes.Buffer` only fails with `io.EOF`. Kept
+  as it was: `buf.read_from` does not close the reader.
 
 ### Phase 3: iterators with variadic returns, aggregators, prompt
 
