@@ -3,6 +3,7 @@ package global
 import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
+import _p3 "github.com/dcaiafa/bag3l/lib/time"
 
 type PrintTableOptions struct {
 	Alignright bool
@@ -724,6 +725,41 @@ func _sha1(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _sleep(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p3.Duration:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			err := sleep0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	case _p2.Int:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).Int64()
+			err := sleep1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -802,6 +838,7 @@ var Exports = _p0.Exports{
 	{N: "read", T: _p0.Func, F: _read},
 	{N: "regex", T: _p0.Func, F: _regex},
 	{N: "sha1", T: _p0.Func, F: _sha1},
+	{N: "sleep", T: _p0.Func, F: _sleep},
 	{N: "stream", T: _p0.Func, F: _stream},
 	{N: "type", T: _p0.Func, F: _type},
 }

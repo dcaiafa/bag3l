@@ -130,7 +130,7 @@ func main() {
 		require.Equal(t, vm.CoroutineBlocked, info.State)
 		native, ok := info.BlockedIn.(*vm.NativeFn)
 		require.True(t, ok, "%T", info.BlockedIn)
-		require.Equal(t, "lib.sleep", native.Name())
+		require.Equal(t, "global._sleep", native.Name())
 		require.Equal(t, []string{"[native]", "main", "$main"}, names)
 		require.Equal(t, "main-local", tag.String())
 		require.Equal(t, "start\n", s.Output(), "the program has not gone on")
@@ -233,7 +233,7 @@ func main() {
 		require.Equal(t, vm.CoroutineBlocked, infos[1].State)
 		native, ok := infos[1].BlockedIn.(*vm.NativeFn)
 		require.True(t, ok)
-		require.Equal(t, "lib.sleep", native.Name())
+		require.Equal(t, "global._sleep", native.Name())
 
 		require.NoError(t, e.Continue())
 		dbgtest.Expect[debugger.Continued](s)

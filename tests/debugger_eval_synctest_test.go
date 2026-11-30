@@ -605,7 +605,7 @@ func TestSignalErrorWhileStoppedBeforeBlocking(t *testing.T) {
 
 		{"OnNativeCall", sleeper, func(t *testing.T, r *evalRig, st *stopper) {
 			r.d.onNativeCall = func(m *vm.VM, fn vm.Callable) {
-				if calleeName(fn) == "lib.sleep" {
+				if calleeName(fn) == "global._sleep" {
 					st.stop(m)
 				}
 			}

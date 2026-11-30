@@ -55,10 +55,10 @@ func TestInspectCoroutineBlockedInSleep(t *testing.T) {
 		// The native function the coroutine is blocked in.
 		native, ok := info.BlockedIn.(*vm.NativeFn)
 		require.True(t, ok, "%T", info.BlockedIn)
-		require.Equal(t, "lib.sleep", native.Name())
+		require.Equal(t, "global._sleep", native.Name())
 
 		// Its frames: the native function, with its argument, then main, at the call.
-		require.Equal(t, []string{"[lib.sleep]", "main", "$main"}, frameNames(co))
+		require.Equal(t, []string{"[global._sleep]", "main", "$main"}, frameNames(co))
 		top := mustFrame(co, 0)
 		topInfo := mustInfo(top)
 		require.True(t, topInfo.Native == info.BlockedIn)
@@ -139,7 +139,7 @@ func requireThreeCoroutines(t *testing.T, all []vm.DebugCoroutine) {
 		// is ready, not blocked, so it has no BlockedIn.
 		{1, vm.CoroutineReady, "$main", "", []string{"[co._start]", "main", "$main"}},
 		// slow is blocked in sleep.
-		{2, vm.CoroutineBlocked, "slow", "lib.sleep", []string{"[lib.sleep]", "slow"}},
+		{2, vm.CoroutineBlocked, "slow", "global._sleep", []string{"[global._sleep]", "slow"}},
 		// stopper is the one that hit the stop.
 		{3, vm.CoroutineRunning, "stopper", "", []string{"stopper"}},
 	}, got)
@@ -316,8 +316,8 @@ func TestInspectCoroutineBlockedInsideAGeneratorBody(t *testing.T) {
 			assert.Equal(t, uint32(2), info.ID)
 			assert.Equal(t, vm.CoroutineBlocked, info.State)
 			assert.Equal(t, "worker", info.Entry.NameForTest())
-			assert.Equal(t, "lib.sleep", calleeName(info.BlockedIn))
-			assert.Equal(t, []string{"[lib.sleep]", "$anon", "[lib.next]", "worker"}, frameNames(worker))
+			assert.Equal(t, "global._sleep", calleeName(info.BlockedIn))
+			assert.Equal(t, []string{"[global._sleep]", "$anon", "[lib.next]", "worker"}, frameNames(worker))
 
 			body := mustFrame(worker, 1)
 			bodyInfo := mustInfo(body)
