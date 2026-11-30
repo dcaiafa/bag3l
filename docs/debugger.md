@@ -1868,7 +1868,8 @@ Rules that resolve overlaps between the tables (found by spike S6,
 - The function keys are aliases: every action has a letter key, which is
   the primary binding, and the help overlay lists both. Terminals and
   multiplexers claim some keys (`F11` toggles fullscreen in many, `Ctrl-b`
-  is tmux's default prefix), so `PgUp` is the portable page-up.
+  is tmux's default prefix), so `PgUp` is the portable page-up. Under tmux
+  with the default prefix `Ctrl-b` has to be typed twice (E5 saw both).
 - Alt combinations are not bound by default.
 
 Pane-specific:
@@ -1883,7 +1884,7 @@ Pane-specific:
 | Variables, Watch, IL Stack | `Enter`, `Space` | Expand / collapse |
 | Variables, Watch, IL Stack | `e` | Edit value |
 | Variables | `W` | Set a data breakpoint on the entry |
-| Variables | `y` | Copy value (OSC 52); the status bar says `copied N bytes`, since delivery cannot be confirmed |
+| Variables | `y` | Copy value (OSC 52); the status bar says `copied N bytes`, since delivery cannot be confirmed. Under tmux nothing is copied unless `set -g set-clipboard on` is set; `p` prints the value instead |
 | Watch | `a`, `d` | Add, delete |
 | Stack, Coroutines | `Enter` | Select |
 | Breakpoints | `Enter`, `Space`, `d` | Go to, toggle, delete |
