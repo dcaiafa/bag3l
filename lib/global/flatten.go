@@ -1,16 +1,12 @@
-package lib
+package global
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
 
-func flatten(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-	if len(args) > 1 {
-		return nil, errTooManyArgs
-	}
-
-	inIter, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
+func flatten0(m *vm.VM, inIter vm.Iterator) (vm.Iterator, error) {
+	inIter = stub.IterOrEmpty(m, inIter)
 
 	flattenIter := &flattenIter{
 		first: inIter,
@@ -18,7 +14,7 @@ func flatten(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 
 	outIter := vm.NewIterator(flattenIter.Next, flattenIter.Close, 1)
 
-	return []vm.Value{outIter}, nil
+	return outIter, nil
 }
 
 type flattenIter struct {
