@@ -15,7 +15,7 @@ import (
 //
 // Locals, for a frame past the end of its prologue (FnDebugInfo.PrologueEnd):
 //
-//  1. (the debugger's own $ret and $error go first, when a later task adds them: see
+//  1. (the debugger's own $ret and $error go first, when the stop has them: see
 //     pseudoVars)
 //  2. for the body of a generator and the thunk of a defer, the captures that
 //     stand for parameters of the function they are part of, as parameters, in the

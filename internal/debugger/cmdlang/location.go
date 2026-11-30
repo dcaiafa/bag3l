@@ -58,8 +58,9 @@ type Location struct {
 	// Line is the 1-based line of LocLine and LocFileLine.
 	Line int
 
-	// Col is the 1-based byte column of LocFileLine. It is 0 when the location
-	// has no column.
+	// Col is the 1-based column of LocFileLine, as it was written: nothing here
+	// converts it. The debuggee counts UTF-16 code units (spec 13.3), which are
+	// bytes for ASCII text. It is 0 when the location has no column.
 	Col int
 
 	// Offset is the signed distance of LocOffset: "+3" is 3, "-3" is -3.
