@@ -1,0 +1,12 @@
+package "buf"
+
+type Buffer *Buffer
+
+func cap(b Buffer) Int
+func len(b Buffer) Int
+func new(init Str = `""`) Buffer
+func read(r Reader?, n Int = `-1`) Str
+func read_byte(b Buffer) Any
+func read_from(b Buffer, r Reader?)
+func read_rune(b Buffer) (Any, Any)
+func unread_byte(b Buffer)
