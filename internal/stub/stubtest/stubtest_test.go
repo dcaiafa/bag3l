@@ -88,3 +88,19 @@ func TestVariadicReturnOverload(t *testing.T) {
 		require.Equal(t, []vm.Value{vm.NewString("x"), vm.NewString("x")}, res)
 	})
 }
+
+// The wrapper of a variadic return returns the slice of the implementation
+// unchanged: it neither pads it to nret nor truncates it. three always returns
+// three values whatever nret is: more than nret 0 and 1 ask for, fewer than
+// nret 5. The wrapper does not check nret either: the VM does (it rejects fewer
+// values than nret).
+func TestVariadicReturnUnchanged(t *testing.T) {
+	want := []vm.Value{vm.NewInt(1), vm.NewInt(2), vm.NewInt(3)}
+	for _, nret := range []int{0, 1, 5} {
+		t.Run(fmt.Sprintf("nret_%d", nret), func(t *testing.T) {
+			res, err := call(t, "three", nret, nil)
+			require.NoError(t, err)
+			require.Equal(t, want, res)
+		})
+	}
+}

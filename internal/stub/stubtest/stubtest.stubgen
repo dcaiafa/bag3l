@@ -3,5 +3,6 @@ package "stubtest"
 func repeat(v Str) ...Any
 func shape(n Int) Int
 func shape(s Str) ...Any
+func three() ...Any
 func type(v Any?) Str
 func upper(s Str) Str
