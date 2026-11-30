@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 type avgAccum struct {
@@ -141,7 +142,7 @@ func max(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 					maxV = v[0]
 					continue
 				}
-				isGT, err := evalCmpOp(vm.OpGT, v[0], maxV)
+				isGT, err := core.EvalCmpOp(vm.OpGT, v[0], maxV)
 				if err != nil {
 					return nil, err
 				}
@@ -162,7 +163,7 @@ func max(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			maxV = arg
 			continue
 		}
-		isGT, err := evalCmpOp(vm.OpGT, arg, maxV)
+		isGT, err := core.EvalCmpOp(vm.OpGT, arg, maxV)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +201,7 @@ func min(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 					minV = v[0]
 					continue
 				}
-				isGT, err := evalCmpOp(vm.OpLT, v[0], minV)
+				isGT, err := core.EvalCmpOp(vm.OpLT, v[0], minV)
 				if err != nil {
 					return nil, err
 				}
@@ -221,7 +222,7 @@ func min(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 			minV = arg
 			continue
 		}
-		isGT, err := evalCmpOp(vm.OpLT, arg, minV)
+		isGT, err := core.EvalCmpOp(vm.OpLT, arg, minV)
 		if err != nil {
 			return nil, err
 		}
