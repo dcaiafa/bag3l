@@ -687,6 +687,21 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   Variables say "exited" (the session clears the stop); the panic
   path was checked by hand only; `source FILE` cannot take a path
   with `;` or `#`. The pty tests are `cmd/bag3l/tui_linux_test.go`.
+- **From E5, for T8.** Report: `docs/debugger_notes/E5.md`; the driver
+  and the samples are in `docs/debugger_notes/E5/` (its README says how
+  to rerun and lists the traps of driving tmux). 91 rows: 80 work, 4
+  broken, 2 unreliable, 3 untestable, 2 not run; no row differs between
+  `extended-keys` off and on or between 120x40 and 80x24. Repaint after
+  a stop on a 5,000-line file: median 15 ms, worst 35 ms. Broken: `gf`
+  and `gd` in Source (T8.2), F1 and F5 (T7.8). Unreliable: `Ctrl-b`
+  under tmux's prefix and `y` under tmux's default `set-clipboard`;
+  spec 16.3 now says both. Left for T8, none against a spec sentence:
+  O1 a key within 50 ms of `Esc` is read as an Alt chord; O2 at 120x40
+  the execution line sits on the last row of Source (no lines of
+  context below it); O6 in IL mode at 80x24 Source has 3 rows; O7
+  stdout and stderr of a launched program can swap order in Output.
+  No terminal emulator was on the machine, so what emulators do with
+  `F10`, `F11`, `Ctrl-w` is still unknown.
 - **T4.1 (client).** `dapserver/daptest` has a DAP test client built on
   `dapwire`; it is the seed of the real client.
 - **From T4.1a, for T4.1b and every user of `client.Conn`.** `Connect`
@@ -2056,7 +2071,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
   - **T7.7b — Wiring** (Deps: T7.7a): the rest of T7.7 as written
     above (the mouse is done in T7.1c).
 
-### - [ ] E5 — TUI evaluation
+### - [x] E5 — TUI evaluation
 
 - **Deps:** T7.7.
 - **Spec:** 16.
@@ -2068,6 +2083,19 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 - **Bar:** report a table of binding/requirement → works / broken /
   unreliable in this terminal. Broken items become fix tasks; unreliable
   keys get the S6 substitutes and a spec update.
+
+### - [ ] T7.8 — Fixes for what E5 found
+
+- **Deps:** E5. Added by the tech lead in the seventh session.
+- **Spec:** 16.3.
+- **Do:** `docs/debugger_notes/E5.md` section 8: F1 (a key typed in the
+  same burst as the key that opens a one-shot prompt is handled in
+  Normal state), F5 (the status bar loses the search indicator after a
+  wrap and once the program has ended), O3 (the screen shows through
+  the margin of the help overlay).
+- **Tests:** a pty test that writes `/abc` and Enter in one write; one
+  for `a` in Watch; a prompt that never arrives does not swallow keys;
+  the two status bar cases.
 
 ---
 
