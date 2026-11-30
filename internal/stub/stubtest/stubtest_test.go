@@ -1,6 +1,7 @@
 package stubtest_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/stub"
@@ -54,4 +55,36 @@ func TestFuncAfterKeywordFuncName(t *testing.T) {
 	res, err := call(t, "upper", 1, []vm.Value{vm.NewString("abc")})
 	require.NoError(t, err)
 	require.Equal(t, []vm.Value{vm.NewString("ABC")}, res)
+}
+
+// A function declared with a variadic return ("...Any") gets the nret of the
+// call and returns the values it builds, as many as the call needs. nret is 0
+// for a call whose results are discarded.
+func TestVariadicReturn(t *testing.T) {
+	for _, nret := range []int{0, 1, 3} {
+		t.Run(fmt.Sprintf("nret_%d", nret), func(t *testing.T) {
+			res, err := call(t, "repeat", nret, []vm.Value{vm.NewString("x")})
+			require.NoError(t, err)
+			require.Len(t, res, nret)
+			for _, v := range res {
+				require.Equal(t, vm.NewString("x"), v)
+			}
+		})
+	}
+}
+
+// The overloads of one function may differ in return shape: shape(Int)
+// returns one value, shape(Str) as many as the call needs.
+func TestVariadicReturnOverload(t *testing.T) {
+	t.Run("fixed", func(t *testing.T) {
+		res, err := call(t, "shape", 1, []vm.Value{vm.NewInt(7)})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewInt(8)}, res)
+	})
+
+	t.Run("variadic", func(t *testing.T) {
+		res, err := call(t, "shape", 2, []vm.Value{vm.NewString("x")})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewString("x"), vm.NewString("x")}, res)
+	})
 }

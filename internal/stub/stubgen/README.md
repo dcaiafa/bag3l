@@ -115,6 +115,7 @@ const HOUR Duration = `NewDuration(#gotime.Hour)`
 func name(param Type) ReturnType
 func name(p1 Type, p2 Type) (Ret1, Ret2)
 func name()
+func name(param Type) ...Any
 ```
 
 **Names:** a function name is an identifier or any keyword of the language
@@ -158,6 +159,26 @@ func replace(s Str, old Regex, rep Callable) Str
 func stat(f File) Map
 func stat(name Str) Map
 ```
+
+**Variadic return:** `...Any` as the return declares a function that returns a
+variable number of values, for the builtins whose number of results depends on
+the call site:
+
+```
+func repeat(v Str) ...Any
+```
+
+Only `...Any` is allowed. `...Any?` and any other type after the `...` are
+errors reported by the generator, and the `...` cannot be combined with other
+return types: `func f() (Int, ...Any)` is a syntax error. The overloads of one
+function may differ in return shape:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
+
+See "Variadic return" under "Writing implementation functions".
 
 ## Built-in types
 
@@ -211,6 +232,7 @@ func name0(vm *vm.VM, <params...>) (<returns...>, error) {
 - Subsequent parameters use convenience types (see table above).
 - Last return value is always `error`.
 - If the stubgen declaration has no return type, only return `error`.
+- A variadic return (`...Any`) changes this: see "Variadic return" below.
 
 ### Examples
 
@@ -288,6 +310,49 @@ func foo0(m *vm.VM, x int64) (string, int64, error) {
 }
 ```
 
+### Variadic return
+
+```
+func repeat(v Str) ...Any
+```
+
+A function declared with `...Any` does not return values of fixed types. It
+takes `nret` right after the VM and returns a `[]vm.Value`:
+
+```go
+func name0(m *vm.VM, nret int, <params...>) ([]vm.Value, error)
+```
+
+`nret` is the number of values that the call site needs: `a, b = f()` is 2, and
+a call whose results are discarded is 0. Example:
+
+```go
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+    res := make([]vm.Value, nret)
+    for i := range res {
+        res[i] = vm.NewString(v)
+    }
+    return res, nil
+}
+```
+
+The slice is not converted: the values are `vm.Value`s already, and the wrapper
+returns the slice as it is. It must hold at least `nret` values (the VM rejects
+fewer with a non-recoverable error) and may hold more (the VM drops them). Each
+overload has its own return shape, so one function can have both kinds:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
+
+```go
+func shape0(m *vm.VM, n int64) (int64, error)
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
+```
+
+`internal/stub/stubtest` declares `repeat` and `shape` and tests them.
+
 ## Generated code
 
 For each function, stubgen generates a wrapper `_name` with the VM calling
@@ -308,6 +373,10 @@ The wrapper:
 6. Converts return values back to VM types.
 7. Returns `ErrInsufficientArgs`, `ErrTooManyArgs`, or `InvalidArg` for
    mismatches.
+
+For a variadic return, step 5 also passes `nret` (`name0(vm, nret, ...)`) and
+step 6 does nothing: the slice that the implementation returns is returned
+as it is.
 
 An `Exports` variable is generated at the end:
 

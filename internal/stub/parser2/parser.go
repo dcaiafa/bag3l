@@ -136,12 +136,23 @@ func (p *parser) on_simple_go_type(id Token) *ast.GoType {
 	}
 }
 
-func (p *parser) on_func_decl(_, n, _ Token, ps []*ast.FuncParam, _ Token, rets []*ast.TypeRef) *ast.FuncDecl {
-	return &ast.FuncDecl{
+// funcRets is what the func_rets rule produces: the types that a function
+// returns, and whether it returns any number of values ("...Any").
+type funcRets struct {
+	Types    []*ast.TypeRef
+	Variadic bool
+}
+
+func (p *parser) on_func_decl(_, n, _ Token, ps []*ast.FuncParam, _ Token, rets *funcRets) *ast.FuncDecl {
+	d := &ast.FuncDecl{
 		ID:     p.tokenToNitro(n),
 		Params: ps,
-		Rets:   rets,
 	}
+	if rets != nil {
+		d.Rets = rets.Types
+		d.VarRet = rets.Variadic
+	}
+	return d
 }
 
 func (p *parser) on_func_name(n Token) Token {
@@ -167,12 +178,16 @@ func (p *parser) on_func_param_default(_ Token, v *ast.ConstValue) *ast.FuncPara
 	}
 }
 
-func (p *parser) on_func_rets__multi(_ Token, rets []*ast.TypeRef, _ Token) []*ast.TypeRef {
-	return rets
+func (p *parser) on_func_rets__multi(_ Token, rets []*ast.TypeRef, _ Token) *funcRets {
+	return &funcRets{Types: rets}
 }
 
-func (p *parser) on_func_rets__single(ret *ast.TypeRef) []*ast.TypeRef {
-	return []*ast.TypeRef{ret}
+func (p *parser) on_func_rets__single(ret *ast.TypeRef) *funcRets {
+	return &funcRets{Types: []*ast.TypeRef{ret}}
+}
+
+func (p *parser) on_func_rets__variadic(_ Token, ret *ast.TypeRef) *funcRets {
+	return &funcRets{Types: []*ast.TypeRef{ret}, Variadic: true}
 }
 
 func (p *parser) on_type_ref(n Token, nilable Token) *ast.TypeRef {
