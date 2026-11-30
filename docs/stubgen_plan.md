@@ -687,12 +687,23 @@ Wave A (parallel): P3-T1, P3-T2, P3-T3, P3-T4.
   `sort`: no key, a callable, one and two path expressions with the `,d`
   qualifier. `shuffle`: only that the result has the same elements.
 
-- [ ] **P3-T4 `prompt`.** `lib/prompt.go` to `lib/global/prompt.go`, including
+- [x] **P3-T4 `prompt`.** `lib/prompt.go` to `lib/global/prompt.go`, including
   the `init` that sets the survey templates. It needs a terminal, so tests
   cover argument validation only (`prompt()` and `prompt(1)` fail with the
   stub sentinels).
 
-Handoff notes (Phase 3): _to be filled by the tech lead._
+Handoff notes (Phase 3):
+
+- **P3-T4.** `prompt` is in `lib/global/prompt.go`, declared as in section 5
+  (`prompt0` for a Str, `prompt1` for a Map, both on `runPrompt`); the "Fix:"
+  is done but untested, since it needs a terminal (and with survey v2.3.7 the
+  "no selection" branch looks unreachable). `TestPrompt` covers the three stub
+  errors and the errors `prompt` returns before it asks anything. Legacy bugs
+  kept, no "Fix:" names them: `prompt({validate: nil})` kills the process
+  with a Go panic in `core.Value2Structer` (`reflect.Value.Set` on a zero
+  Value, `lib/core/value_to_structer.go`); `wrapSurveyValidator` asserts
+  `ans.(string)`, which by reading would panic for a `validate` on "select"
+  and "multi-select".
 
 ### Phase 4: cleanup and documentation
 
