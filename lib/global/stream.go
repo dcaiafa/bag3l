@@ -1,28 +1,22 @@
-package lib
+package global
 
 import (
 	"io"
 
 	"github.com/dcaiafa/bag3l/internal/bytequeue"
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func stream(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) != 1 {
-		return nil, errInvalidNumberOfArgs
-	}
-
-	iter, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
+func stream0(m *vm.VM, iter vm.Iterator) (vm.Reader, error) {
+	iter = stub.IterOrEmpty(m, iter)
 
 	reader := &iterReader{
 		m: m,
 		e: iter,
 	}
 
-	return []vm.Value{reader}, nil
+	return reader, nil
 }
 
 type iterReader struct {

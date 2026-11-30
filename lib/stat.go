@@ -350,26 +350,3 @@ func count(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	}
 	return []vm.Value{vm.NewInt(int64(c))}, nil
 }
-
-var errGroupUsage = errors.New(
-	`invalid usage. Expected group(accum, any?)`)
-
-func group(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) != 1 && len(args) != 2 {
-		return nil, errGroupUsage
-	}
-
-	accum, ok := args[0].(*vm.List)
-	if !ok && args[0] != nil {
-		return nil, errGroupUsage
-	}
-
-	if accum == nil {
-		accum = vm.NewList()
-	}
-	if len(args) == 1 || args[1] == nil {
-		return []vm.Value{accum}, nil
-	}
-	accum.Add(args[1])
-	return []vm.Value{accum}, nil
-}

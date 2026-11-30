@@ -3,6 +3,7 @@ package global
 import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
+import _p3 "github.com/dcaiafa/bag3l/lib/time"
 
 type PrintTableOptions struct {
 	Alignright bool
@@ -317,6 +318,59 @@ func _filter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _group(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, *_p2.List:
+		if len(args) == 1 {
+			var _a1 _p2.Value = nil
+			{
+				var _ta0 *_p2.List
+				if _a0 != nil {
+					_ta0 = _a0.(*_p2.List)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := group0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case nil, _p2.Value:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 *_p2.List
+				if _a0 != nil {
+					_ta0 = _a0.(*_p2.List)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := group0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _has(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -372,6 +426,32 @@ func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				return nil, err
 			}
 			return []_p2.Value{_p2.NewBool(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _iterate(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := iterate0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
@@ -546,6 +626,109 @@ func _probe(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _range(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Int:
+		if len(args) == 1 {
+			{
+				_ta0 := (_a0).Int64()
+				_r0, err := range0(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) == 2 {
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_r0, err := range1(vm, _ta0, _ta1)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			}
+			switch _a2 := args[2].(type) {
+			case _p2.Int:
+				if len(args) > 3 {
+					return nil, _p1.ErrTooManyArgs
+				}
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_ta2 := (_a2).Int64()
+					_r0, err := range2(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Reader, _p2.Readable:
+		if len(args) == 1 {
+			var _a1 _p2.Int = _p2.NewInt(-1)
+			{
+				var _ta0 _p2.Reader
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeReader(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := read0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewString(_r0)}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Reader
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeReader(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := read0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewString(_r0)}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -704,6 +887,67 @@ func _skip_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 		default:
 			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _sleep(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p3.Duration:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			err := sleep0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	case _p2.Int:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).Int64()
+			err := sleep1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := stream0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
@@ -883,8 +1127,10 @@ var Exports = _p0.Exports{
 	{N: "enumerate", T: _p0.Func, F: _enumerate},
 	{N: "env", T: _p0.Func, F: _env},
 	{N: "filter", T: _p0.Func, F: _filter},
+	{N: "group", T: _p0.Func, F: _group},
 	{N: "has", T: _p0.Func, F: _has},
 	{N: "in", T: _p0.Func, F: _in},
+	{N: "iterate", T: _p0.Func, F: _iterate},
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
 	{N: "mod", T: _p0.Func, F: _mod},
@@ -892,11 +1138,15 @@ var Exports = _p0.Exports{
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
+	{N: "range", T: _p0.Func, F: _range},
+	{N: "read", T: _p0.Func, F: _read},
 	{N: "regex", T: _p0.Func, F: _regex},
 	{N: "sha1", T: _p0.Func, F: _sha1},
 	{N: "skip", T: _p0.Func, F: _skip},
 	{N: "skip_until", T: _p0.Func, F: _skip_until},
 	{N: "skip_while", T: _p0.Func, F: _skip_while},
+	{N: "sleep", T: _p0.Func, F: _sleep},
+	{N: "stream", T: _p0.Func, F: _stream},
 	{N: "take", T: _p0.Func, F: _take},
 	{N: "take_until", T: _p0.Func, F: _take_until},
 	{N: "take_while", T: _p0.Func, F: _take_while},
