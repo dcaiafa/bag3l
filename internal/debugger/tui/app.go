@@ -53,6 +53,12 @@ type Config struct {
 	// (Env.Launched). It is false by default, which is the attach mode.
 	Launched bool
 
+	// InlineValues shows the inline values of the Source pane from the start (spec 16.2): after a stop, the lines
+	// of the function that the selected frame is in that assign variables show their current values at their
+	// end, dimmed. It is false by default, and the key of ActInlineValues turns them on and off while the
+	// application runs.
+	InlineValues bool
+
 	// Panes replaces the pane of a PaneID with the one that its factory makes: the panes of
 	// DefaultPanes are the rest.
 	Panes map[PaneID]PaneFactory
@@ -179,6 +185,7 @@ func NewApp(cfg Config) (*App, error) {
 	a.againKey = againKeyOf(a.km)
 	a.env = newEnv(a.session, a.executor, a.theme, a.prompt, cfg.Launched)
 	a.env.visible = a.isVisible
+	a.env.inlineValues = cfg.InlineValues
 
 	// Subscribe first, and then read the session: a change in between is delivered too.
 	a.sub = a.subscribe()

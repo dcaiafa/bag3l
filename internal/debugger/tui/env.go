@@ -10,8 +10,8 @@ import (
 )
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
-// to ask, the theme to draw with, what the application was made with (PromptText, Launched), which
-// panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
+// to ask, the theme to draw with, what the application was made with (PromptText, Launched, InlineValues),
+// which panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
 // the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus,
 // EditLine), each of which is a command for the pane to return, but for Prompt, PromptWith and Focus,
 // which the root carries out itself, before the next message, and which return no command: they
@@ -24,9 +24,10 @@ type Env struct {
 	theme    *Theme
 
 	// What the application was made with (Config), and where the panes are: the root gives visible.
-	prompt   string
-	launched bool
-	visible  func(PaneID) bool
+	prompt       string
+	launched     bool
+	inlineValues bool
+	visible      func(PaneID) bool
 
 	// life is the context of the life of the application: App.Close cancels it, and every request
 	// is made under it, so that nothing that a pane asked for outlives the program.
@@ -74,6 +75,10 @@ func (e *Env) PromptText() string { return e.prompt }
 // Launched says that the debugger started the debuggee (Config.Launched) and did not attach to it:
 // only then is there a standard input that it can write to (spec 14, launch-mode extras).
 func (e *Env) Launched() bool { return e.launched }
+
+// InlineValues says that the application was made to show the inline values of the Source pane from the start
+// (Config.InlineValues). The pane keeps its own state after that: the key of ActInlineValues changes it.
+func (e *Env) InlineValues() bool { return e.inlineValues }
 
 // Visible reports whether a pane is drawn now: it is the front of a slot of the layout at this size
 // of the terminal, which no zoom covers. A pane is told about itself with AreaMsg, when that changes;

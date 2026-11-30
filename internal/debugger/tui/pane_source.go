@@ -39,7 +39,16 @@ import (
 // value.print ("p") and watch.add_cursor ("w") run print and display on a name of the cursor line: the
 // first identifier of it, or with a count the one at that column, or the first after it, taken with the
 // identifiers that are joined to it by dots before it (str.fields), as a person would read the
-// expression. source.open_file and source.goto_definition only say that they are not implemented.
+// expression.
+//
+// Three more keys are in the files source_extras_*.go. source.open_file ("gf") opens a file of the program with a
+// fuzzy picker: the one-shot prompt of the console line is where the user types, the pane lists the files
+// that match in place of the file while it is open, and Enter opens the first (source_extras_pick.go).
+// source.goto_definition ("gd") goes to the place where the function that the cursor line names is declared, found
+// among the functions that the debuggee lists, as p and w find the name; a name that is no function of the program,
+// and one that is several, are said on the status bar (source_extras_def.go). source.inline_values ("v") shows,
+// and hides, the current values of the variables that the lines of the selected frame's function assign, dimmed at
+// the end of each line; Config.InlineValues says whether they are shown from the start (source_extras_inline.go).
 //
 // What the console is told. The pane says to the executor which file it shows and which line the cursor is
 // on (Executor.SetView), when either changes, so that what the commands of the console leave to "the file that
@@ -72,6 +81,9 @@ type SourcePane struct {
 	native    bool       // It is a native function.
 
 	told cmds.View // What the executor was last told that the pane shows (tell).
+
+	picker *sourcePicker // The picker of gf, while it is open: it is drawn in place of the file. Nil if none is.
+	values sourceValues  // The inline values.
 }
 
 var (
@@ -85,6 +97,7 @@ func NewSourcePane(env *Env) *SourcePane {
 	p := &SourcePane{env: env, loading: make(map[string]bool)}
 	p.marks = newSourceMarks(nil, nil)
 	p.sc = NewScroller(ScrollerConfig{Env: env, Row: p.row, Text: p.text})
+	p.values.On = env.InlineValues()
 	return p
 }
 
@@ -133,9 +146,11 @@ func (p *SourcePane) Handle(a Action) (bool, tea.Cmd) {
 	case ActWatchCursor:
 		return p.identKey("display", a.Count)
 	case ActOpenFile:
-		return true, p.env.Flash("open a file: not implemented yet")
+		return true, p.openPicker()
 	case ActGotoDefinition:
-		return true, p.env.Flash("go to definition: not implemented yet")
+		return p.gotoDefinition(a.Count)
+	case ActInlineValues:
+		return true, p.toggleInline()
 	}
 	return p.sc.Handle(a)
 }
@@ -143,6 +158,9 @@ func (p *SourcePane) Handle(a Action) (bool, tea.Cmd) {
 // HandleMouse handles a click or a step of the wheel on the content of the pane (MouseHandler).
 func (p *SourcePane) HandleMouse(ev PaneMouse) tea.Cmd {
 	defer p.tell()
+	if p.picker != nil {
+		return nil // The files that match are in the place of the lines.
+	}
 	if ev.Delta != 0 {
 		p.sc.ScrollBy(ev.Delta)
 		return nil
@@ -159,8 +177,14 @@ func (p *SourcePane) HandleMouse(ev PaneMouse) tea.Cmd {
 }
 
 // Update handles the messages that are not actions: the notifications of the session, which say when
-// to read it, and the answers to the pane's own requests.
+// to read it, and the answers to the pane's own requests. The inline values and "gd" see them after the
+// rest of the pane does (extrasUpdate).
 func (p *SourcePane) Update(msg tea.Msg) tea.Cmd {
+	return tea.Batch(p.onMessage(msg), p.extrasUpdate(msg))
+}
+
+// onMessage is Update for the file that the pane shows, the frame that it follows and the breakpoints.
+func (p *SourcePane) onMessage(msg tea.Msg) tea.Cmd {
 	defer p.tell()
 	defer p.layout()
 	switch m := msg.(type) {

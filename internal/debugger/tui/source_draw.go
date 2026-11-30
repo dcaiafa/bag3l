@@ -58,6 +58,9 @@ func (p *SourcePane) View() string {
 	if p.w <= 0 || p.h <= 0 {
 		return ""
 	}
+	if p.picker != nil && !p.picker.Ended() {
+		return p.pickerView()
+	}
 	if !p.hasHead() {
 		return p.sc.View()
 	}
@@ -69,12 +72,12 @@ func (p *SourcePane) View() string {
 	return head + "\n" + body
 }
 
-// row draws row i of the file for the Scroller: the gutter and the code.
+// row draws row i of the file for the Scroller: the gutter, the code, and the inline values at the end of it.
 func (p *SourcePane) row(i, w int) string {
 	if p.file == nil || i < 0 || i >= p.file.Len() {
 		return ""
 	}
-	return p.gutter(i) + p.file.Code(i, p.marks.Inline(i+1))
+	return p.gutter(i) + p.file.Code(i, p.marks.Inline(i+1)) + p.inlineSuffix(i, w)
 }
 
 // text returns the text of row i for the search: the code as it is drawn, with no gutter.
