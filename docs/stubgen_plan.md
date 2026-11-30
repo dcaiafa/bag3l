@@ -186,8 +186,10 @@ mark it loose:
 
 Refactoring implementations beyond removing argument parsing, changing
 packages converted before this plan, renaming bag3l-visible functions, and
-`go generate ./...` at the repository root (it also runs the `lox` parser
-generators; regenerate only the package you changed).
+`go generate ./...` at the repository root (regenerate only the package you
+changed). Correction found by P4-T2: `go generate` does not run the `lox`
+parser generators, as this bullet first said; they are run by hand with
+`lox .`.
 
 ## 5. Target signatures
 
@@ -792,7 +794,7 @@ Sequential: P4-T1, then P4-T2.
     iterator `Next` methods, callable values (`WriterBase.Call`) and generated
     files; no export table outside `*.stubgen.go` except the `$exec` alias.
 
-- [ ] **P4-T2 Documentation.**
+- [x] **P4-T2 Documentation.**
   - `CLAUDE.md`: the "Builtin library" section and the last bullet of
     "Conventions" describe an ongoing migration, `lib/lib.go`'s
     `GlobalPackage` and a `lib/SPEC.md` that does not exist. Rewrite them for
@@ -823,6 +825,37 @@ Handoff notes (Phase 4):
   bullet finds 15 iterator `Next` methods and 3 callable values
   (`core.WriterBase.Call`, `file.File.Call`, `io`'s
   `fromCRLFReaderWriter.Call`); generated code spells the parameter `nret`.
+- **State at the end of Phase 4: the plan is done.** Both tasks are merged
+  on branch `stubgen`. `make test` is green on both passes,
+  `go generate ./lib/... ./internal/stub/...` leaves no diff, and
+  `lib/testdata/exports.golden` is unchanged since P1-T1. Nothing was
+  `STUBGEN-BLOCKED` in any phase; section 9 stays empty.
+- **Review.** Phase 4 changed nothing under `internal/stub` but its READMEs,
+  and added no component: there was no independent review. The tech lead
+  read both diffs in full.
+- **P4-T2.** `CLAUDE.md` describes the end state (package list equal to what
+  `RegisterAll` registers, `lib/intrinsic`, how to add a builtin,
+  `// REVISIT`, `TestExportsGolden`). `internal/stub/README.md`: a `.stubgen`
+  file has no comment syntax at all (the lexer skips only whitespace), so the
+  `#` comments of the examples are gone; the import path is `bag3l`'s. The
+  tech lead also corrected, in both READMEs, the `//go:generate` directive
+  (it is `go run ../../internal/stub/stubgen`, never a binary on `PATH`), an
+  example default that generated code that does not build
+  (`` n Int = `"-1"` ``), and the type table (`Float` and `List` were
+  missing). Section 8 is filled.
+- **Findings of section 8, not acted on (D1).** Only `count`, `max`, `min`
+  and `sum` need a generator change (try `Any` after `Iter`). `avg`, `hist`
+  and `sort` can be declared as typed overloads with stubgen as it is, at
+  the price of some usage errors becoming the stub's. The junior checked
+  both on throwaway code; the tech lead only confirmed that the declarations
+  of group B generate and read the generated dispatch of `sort` and `hist`.
+  The `// REVISIT:` comments of `avg.go`, `hist.go` and `sort.go` still say
+  that stubgen cannot express them, which is true of `args ...Any` only.
+- **Left as found, for the user.** `lib/crypto` and `lib/os` have a
+  `.stubgen` file but no `//go:generate` directive, so `go generate ./lib/...`
+  skips them (they predate this plan, section 4.6). Run by hand, the
+  generator leaves both generated files unchanged. `CLAUDE.md` gives the
+  command; once the directives exist, drop that sentence.
 
 ## 8. REVISIT inventory
 
@@ -910,7 +943,8 @@ Note on errors. The usage errors of the table (`ErrAvgUsage`, `errCountUsage`,
 Section 3 says both that a wrong argument count or type becomes the stub's
 error and that the errors an implementation itself returns, `errAvgUsage`
 among them, keep their recoverability. The typed forms above need the first to
-win for the calls that match no form, which is for the tech lead to decide.
+win for the calls that match no form: a decision to make when these
+functions are revisited. This plan does not make it (D1).
 
 ## 9. Stubgen change log
 
