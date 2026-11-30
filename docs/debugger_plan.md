@@ -1111,6 +1111,17 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   running program offers no thread (the debuggee could send `thread`
   events at attach). The note "setExceptionBreakpoints unregistered"
   above is out of date.
+- **From T8.1b, for T8.3.** `tui.Config.UserConfig *config.Config`;
+  `tui.CheckUserConfig(cfg)` checks what `config` cannot (action
+  names, key syntax, the pane of an action, `KeyMap.Validate`) and
+  `cmd/bag3l`'s `loadUserConfig` runs both for `attach` and `debug`,
+  line mode included (status 2). Files `tui/userconfig_*.go`;
+  `themeRoles` in `theme.go` is the one table of color roles.
+  `NO_COLOR` drops the file's colors and keeps its attributes. The
+  file's layout is only the start layout. Added after T8.2 merged: the
+  top-level boolean `inline_values` (`config.Config.InlineValues`).
+  Spec 14.1 has all of it. The pty helper of `cmd/bag3l` now waits
+  for the terminal to drain after an exit (`atATerminal.drained`).
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2185,7 +2196,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
 
 ## Phase 8 — Polish and sign-off
 
-### - [ ] T8.1 — Configuration, key remapping, history
+### - [x] T8.1 — Configuration, key remapping, history
 
 - **Deps:** T7.7. **Parallel:** T8.2.
 - **Spec:** 14 (persistence), 16.3 (last paragraph).
@@ -2210,7 +2221,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
     spec 14. Tests: an invalid config reports the offending key;
     history persists across runs (temp XDG dirs); a startup command
     runs.
-  - [ ] **T8.1b — Keys, colors and layout in the TUI** (Deps: T8.1a):
+  - [x] **T8.1b — Keys, colors and layout in the TUI** (Deps: T8.1a):
     the TUI takes its key map, theme and default layout from the
     loaded configuration (`KeyMap.Validate` at load, S6.md section
     9.2); errors name the offending key. Tests: a remapped key takes
