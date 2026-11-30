@@ -37,7 +37,6 @@ var GlobalPackage = export.Exports{
 	{N: "flatten", T: export.Func, F: flatten},
 	{N: "group", T: export.Func, F: group},
 	{N: "hist", T: export.Func, F: hist},
-	{N: "iterate", T: export.Func, F: iterate},
 	{N: "map", T: export.Func, F: imap},
 	{N: "map_reduce", T: export.Func, F: mapReduce},
 	{N: "max", T: export.Func, F: max},
