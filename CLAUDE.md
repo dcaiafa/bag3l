@@ -29,8 +29,7 @@ checks its arguments and registers it is generated from the spec.
   does all of them)
   - The directive of each `lib/<pkg>` (`//go:generate go run
     ../../internal/stub/stubgen <pkg>.stubgen`) runs the in-tree tool at
-    `internal/stub/stubgen` on its `<pkg>.stubgen`. `lib/crypto` and `lib/os`
-    have none: run `go run ./internal/stub/stubgen lib/<pkg>/<pkg>.stubgen`.
+    `internal/stub/stubgen` on its `<pkg>.stubgen`.
 - Regenerate parser/lexer: `lox .` inside `internal/parser` or
   `internal/stub/parser2` (`go generate` does not run it); the grammars are
   `parser.lox` and `lexer.lox` (loxlex toolchain — produces `*.gen.go`).

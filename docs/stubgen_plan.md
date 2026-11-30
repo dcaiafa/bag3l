@@ -851,11 +851,11 @@ Handoff notes (Phase 4):
   of group B generate and read the generated dispatch of `sort` and `hist`.
   The `// REVISIT:` comments of `avg.go`, `hist.go` and `sort.go` still say
   that stubgen cannot express them, which is true of `args ...Any` only.
-- **Left as found, for the user.** `lib/crypto` and `lib/os` have a
-  `.stubgen` file but no `//go:generate` directive, so `go generate ./lib/...`
-  skips them (they predate this plan, section 4.6). Run by hand, the
-  generator leaves both generated files unchanged. `CLAUDE.md` gives the
-  command; once the directives exist, drop that sentence.
+- **Directives of `lib/crypto` and `lib/os`.** Both had a `.stubgen` file
+  but no `//go:generate` directive, so `go generate ./lib/...` skipped them
+  (they predate this plan, section 4.6). Added at the user's request after
+  the phase closed; the generated files did not change. Every package under
+  `lib/` with a `.stubgen` file now has its directive.
 
 ## 8. REVISIT inventory
 
