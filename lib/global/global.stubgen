@@ -20,6 +20,7 @@ func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
 func max(args ...Any) Any
+func min(args ...Any) Any
 func mod(a Any?, b Any?) Any
 func narg() Int
 func print(args ...Any)

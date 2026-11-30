@@ -37,7 +37,6 @@ var GlobalPackage = export.Exports{
 	{N: "hist", T: export.Func, F: hist},
 	{N: "map", T: export.Func, F: imap},
 	{N: "map_reduce", T: export.Func, F: mapReduce},
-	{N: "min", T: export.Func, F: min},
 	{N: "next", T: export.Func, F: next},
 	{N: "prompt", T: export.Func, F: prompt},
 	{N: "reduce", T: export.Func, F: reduce},
