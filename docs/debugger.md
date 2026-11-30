@@ -1902,8 +1902,10 @@ and console are shown. Smaller than 30×8 the screen shows `too small: need
   point, `▷` the selected (non-top) frame's line. Inline breakpoints are
   marked inside the line at their column.
 - Follows the selected frame; scrolling away does not change the frame.
-- Optional inline values: after a stop, lines of the current function show
-  the current values of variables they assign, dimmed at end of line.
+- Optional inline values, off by default: after a stop, the lines of the
+  current function show the current values of the variables they assign,
+  dimmed at the end of the line (what they are and how they are found is in
+  16.3, "Details fixed by the implementation").
 - Shows a banner when a native frame is selected ("no source: native
   function `map`").
 
@@ -2016,6 +2018,54 @@ Details fixed by the implementation (`internal/debugger/tui`, `cmd/bag3l`):
 - What a launched program writes is shown in the Output pane, and not on the terminal; what it
   writes while there is no screen (the errors of a program that does not compile, what it
   writes as it ends after the debugger quit) is written to the terminal.
+- `gf` is a picker over the files that the program was compiled from (the session's list of sources). The
+  user types in the one-shot prompt of the console line, `open file: `, and while it is open the Source pane
+  draws, in place of the file, a line that counts the files that match and under it their paths, the best
+  first, with the characters that matched painted and the first one marked `›` and in reverse video: Enter
+  opens it. The match is fuzzy: the characters typed have to be in the path in that order, though not next
+  to each other; a character scores more if it follows the one before it, if it starts a part of the path
+  (after `/`, `.`, `_`, `-`, or at its start) or if it is in the name of the file and not in its
+  directories, and less for each character that is skipped. Of equal scores the shorter path comes first,
+  then the one that the session lists first, which is also the order with nothing typed. Typed blanks are
+  left out, and a capital makes the match case sensitive, as it does for a search. Enter opens the first
+  file at its first line (a file that is shown already keeps its cursor); text that no file matches is said
+  on the status bar and the prompt stays, with the text; with nothing typed Enter closes the picker, and so
+  does Esc, which leaves the pane as it was. A click anywhere but on the console ends the prompt too, as it
+  does for every prompt, and is not a click on the lines that the list covers. The prompt has no key to move
+  through the list, so a file that is not the first is reached by typing more of its path. Paths are made safe
+  to show (16.4). A program with no source files says so.
+- `gd` takes the identifier that `p` and `w` take (the first of the line, or the one at the column that a
+  count says, with the names before it that are joined to it by dots) and looks it up among the functions
+  that the debuggee lists (`bag3l/functions`, answered in any state of the program that has a connection).
+  A name without a dot is a function of the package of the file that is shown, or else of the main package;
+  `pkg.f` is the function `f` of the package that `pkg` names, or whose name ends in `/pkg` (9.2). A function
+  counts if it has a name that is written: declared at the top level of its package, or inside another
+  function (the named functions of a script are closures of its main); function literals, thunks, generator
+  bodies and the functions that the compiler makes do not. With one, the pane shows the line where it is
+  declared, in its file, as a go-to does (`.` goes back to the frame). With none (a variable, a name that
+  nothing declares, a native function, which has no source) or several (two helpers that different functions
+  declare), or if the request fails, the status bar says so (`no definition of map in the program`, `helper
+  is ambiguous: a.b3:20, a.b3:30`, three places at most) and the pane stays as it was. A package that an
+  import gave another name (`import g "greet"`, `g.hello`) is not found by that name.
+- The inline values (16.2) are off until the field `InlineValues` of the TUI's `Config` is set, or the key `v`
+  turns them on; `v` turns them off again. At a stop, and when another frame or coroutine is selected, the
+  Source pane reads the Locals and Captures scopes of the selected frame in one request (`scopes`, and
+  `variables` of each of the two that has variables, as the Variables pane asks for them; that pane keeps its
+  tree to itself, so they are asked for again). The request is dropped if the program runs or another frame is
+  selected before it is answered, and while the program runs no line has a value. A line shows, after two
+  spaces and a `»`, `name = value` for each variable that it assigns and that the frame has a value for, in
+  the order that they are written: so a `var` that has not run yet shows nothing, and a global, which is in
+  neither scope, is not shown. A statement that starts in the line assigns the names that it declares with
+  `var`, gives a value to with `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `++` or `--`, takes as the variables of a
+  `for`, or names after `catch`; `a.b = 1` and `a[0] = 1` assign none. Only the lines of the function that the
+  selected frame is in show values, since another function may use the same names for other variables. They
+  are found from the tokens of the file: the lines of the body of the function, between its braces, less the
+  lines of the functions that are declared inside it (the first line of such a function stays, since it may
+  be a statement of the outer one); at the top level of a script, the lines that no function has. A value is
+  the summary that the debuggee gives (10.2), made safe to show (16.4) and cut at 200 cells. The text of a
+  line is dimmed, and cut at the right edge of the pane, with `…`, if what the line leaves of the width is 20
+  cells or more, and else at the width of the pane, which scrolling to the right shows. They are shown in the
+  file of the frame only.
 
 Rules that resolve overlaps between the tables (found by spike S6,
 `docs/debugger_notes/S6.md` section 7.4):
@@ -2046,6 +2096,7 @@ Pane-specific:
 | --- | --- | --- |
 | Source | `gf` | Open a file from the program (fuzzy picker) |
 | Source | `gd` | Go to the definition of the function under the cursor |
+| Source | `v` | Show / hide the inline values (16.2): the current values of the variables that a line assigns, at its end |
 | Disassembly | `gd` | Show another function (prompt for its name) |
 | Source, Variables | `p` | Print the identifier / variable under the cursor in the console |
 | Source, Variables | `w` | Add it to Watch |

@@ -10,8 +10,9 @@ import (
 )
 
 // Env is what a pane has of the root model, given to its PaneFactory: the session and the executor
-// to ask, the theme to draw with, what the application was made with (PromptText, Launched, History), which
-// panes are on the screen (Visible), the requests that cost time (Async, Call), and the requests to
+// to ask, the theme to draw with, what the application was made with (PromptText, Launched, History,
+// InlineValues), which panes are on the screen (Visible), the requests that cost time (Async, Call), and
+// the requests to
 // the rest of the screen (Prompt, PromptWith, Flash, Echo, Exec, ExecConfirmed, Goto, Focus,
 // EditLine), each of which is a command for the pane to return, but for Prompt, PromptWith and Focus,
 // which the root carries out itself, before the next message, and which return no command: they
@@ -24,10 +25,11 @@ type Env struct {
 	theme    *Theme
 
 	// What the application was made with (Config), and where the panes are: the root gives visible.
-	prompt   string
-	launched bool
-	history  History // Nil if the lines typed at the console are not kept between runs.
-	visible  func(PaneID) bool
+	prompt       string
+	launched     bool
+	history      History // Nil if the lines typed at the console are not kept between runs.
+	inlineValues bool
+	visible      func(PaneID) bool
 
 	// life is the context of the life of the application: App.Close cancels it, and every request
 	// is made under it, so that nothing that a pane asked for outlives the program.
@@ -79,6 +81,10 @@ func (e *Env) Launched() bool { return e.launched }
 // History returns where the lines typed at the console are kept between runs (Config.History), or nil
 // if they are not.
 func (e *Env) History() History { return e.history }
+
+// InlineValues says that the application was made to show the inline values of the Source pane from the start
+// (Config.InlineValues). The pane keeps its own state after that: the key of ActInlineValues changes it.
+func (e *Env) InlineValues() bool { return e.inlineValues }
 
 // Visible reports whether a pane is drawn now: it is the front of a slot of the layout at this size
 // of the terminal, which no zoom covers. A pane is told about itself with AreaMsg, when that changes;

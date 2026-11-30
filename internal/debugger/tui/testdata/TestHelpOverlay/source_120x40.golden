@@ -3,6 +3,7 @@
   │ Keys of the Source pane                                                                                          │  
   │   g f                       Open a file from the program (fuzzy picker)                                          │  
   │   g d                       Go to the definition of the function under the cursor                                │  
+  │   v                         Show / hide the values of the variables a line assigns, at its end (inline values)   │  
   │   p                         Print the identifier / variable under the cursor in the console                      │  
   │   w                         Add it to Watch                                                                      │  
   │                                                                                                                  │  
@@ -35,6 +36,5 @@
   │   b, F9                     Toggle breakpoint at the cursor (a column with a count; an IL address in             │  
   │                             Disassembly)                                                                         │  
   │   B                         Enable / disable breakpoint at the cursor                                            │  
-  │   m, F4                     Toggle source / IL mode                                                              │  
-  └─ Esc, q, ?, F1 close ─────────────────────────────────────────────────────────────────────────────── 1-36 of 49 ─┘  
+  └─ Esc, q, ?, F1 close ─────────────────────────────────────────────────────────────────────────────── 1-36 of 50 ─┘  
                                                                                                                         

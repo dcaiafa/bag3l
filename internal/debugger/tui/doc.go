@@ -44,7 +44,8 @@
 // NewApp makes an App, a tea.Model, from a Config: the session and the executor, behind the interfaces
 // Session and Executor that a *client.Session and a *cmds.Executor satisfy, the key map, the theme, the
 // layout, the prompt of the console line, whether the debugger launched the program (Launched: only then
-// has it a stdin to write to), and the pane factories. It subscribes to the session at once. The App owns
+// has it a stdin to write to), whether the Source pane shows the values of the variables that a line assigns
+// from the start (InlineValues), and the pane factories. It subscribes to the session at once. The App owns
 // everything that is not the content of a pane: it places the layout, draws the borders, the titles and
 // the status bar with Compose, keeps the focus, the tab that is in front in each slot and the zoom, and
 // has three input states (InputState). In Normal, the keys go to the KeyParser, and the App carries out
@@ -98,7 +99,7 @@
 // A Pane (pane.go) draws only its content, in the size SetSize gave it, and gets an Action from Handle
 // and every other message from Update; it never sees a key and never calls the network on the goroutine
 // of the program. Env (env.go) is what it has of the application: the session and the executor, the
-// theme, what the application was made with (PromptText, Launched), which panes are on the screen
+// theme, what the application was made with (PromptText, Launched, InlineValues), which panes are on the screen
 // (Visible), Async and Call for what takes time, and Prompt, PromptWith, Flash, Echo, Exec,
 // ExecConfirmed, Goto, Focus and EditLine for what is the rest of the screen's. What changes where the
 // keys go (Prompt, PromptWith, Focus) is carried out by the root when the message that the pane was
@@ -121,7 +122,11 @@
 // ConsolePane (pane_console.go, console_*.go). Each has a constructor, NewSourcePane(env *Env) and so on,
 // which DefaultPanes calls; Config.Panes replaces the pane of a PaneID, and tuitest.TitlePanes makes the
 // factories of panes that only draw their title, which is how a test leaves out the panes that it does
-// not test.
+// not test. Three keys of the Source pane are in source_extras_*.go: gf opens a file of the program with a
+// fuzzy picker, made of the one-shot prompt and a list that the pane draws in place of the file; gd goes to
+// where the function that the cursor line names is declared, which the debuggee says (bag3l/functions); and
+// v shows or hides the inline values, the current values of the variables that the lines of the selected
+// frame's function assign (Config.InlineValues says whether they are shown from the start).
 //
 // # Rows
 //

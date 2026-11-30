@@ -429,8 +429,8 @@ func TestSourceLexFailureIsPlainText(t *testing.T) {
 	}
 }
 
-// "p" and "w" run print and display on a name of the cursor line, as a column of the count says; "gf" and "gd"
-// say that they are not implemented, and a line with no name is said.
+// "p" and "w" run print and display on a name of the cursor line, as a column of the count says, and a line with
+// no name is said.
 func TestSourceNames(t *testing.T) {
 	h := sourceNew(t, 100, 32, sourceText, 8) // for line in file.lines(path) {
 	executed := func() []string {
@@ -450,11 +450,6 @@ func TestSourceNames(t *testing.T) {
 	h.Key("2", "j", "p") // Line 10 has only a brace.
 	require.Contains(t, h.Status(), "no identifier on line 10")
 	require.Len(t, executed(), 4)
-
-	h.Key("g", "f")
-	require.Contains(t, h.Status(), "not implemented")
-	h.Key("g", "d")
-	require.Contains(t, h.Status(), "not implemented")
 }
 
 // A GotoMsg shows a place of the code: the file, which is read if it is not the one that is shown, and the

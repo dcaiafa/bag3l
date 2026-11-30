@@ -95,6 +95,7 @@ const (
 
 	ActOpenFile       ActionID = "source.open_file"       // Source: open a file of the program.
 	ActGotoDefinition ActionID = "source.goto_definition" // Source: go to the definition of the function under the cursor.
+	ActInlineValues   ActionID = "source.inline_values"   // Source: show or hide the values of the variables that a line assigns, at its end.
 	ActPrint          ActionID = "value.print"            // Source, Variables: print what is under the cursor in the console.
 	ActWatchCursor    ActionID = "watch.add_cursor"       // Source, Variables: add what is under the cursor to Watch.
 	ActTreeToggle     ActionID = "tree.toggle"            // Variables, Watch, IL Stack: expand or collapse the node.
@@ -546,6 +547,7 @@ func DefaultBindings() []Binding {
 		// Pane-specific keys (spec 16.3).
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource}, Keys: []string{"g f"}, Action: ActOpenFile, Help: "Open a file from the program (fuzzy picker)"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource}, Keys: []string{"g d"}, Action: ActGotoDefinition, Help: "Go to the definition of the function under the cursor"},
+		Binding{Group: GroupPane, Panes: []PaneID{PaneSource}, Keys: []string{"v"}, Action: ActInlineValues, Help: "Show / hide the values of the variables a line assigns, at its end (inline values)"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneDisassembly}, Keys: []string{"g d"}, Action: DisasmActionBrowse, Help: "Show another function (asks for its name, or *ADDR)"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource, PaneVariables}, Keys: []string{"p"}, Action: ActPrint, Help: "Print the identifier / variable under the cursor in the console"},
 		Binding{Group: GroupPane, Panes: []PaneID{PaneSource, PaneVariables}, Keys: []string{"w"}, Action: ActWatchCursor, Help: "Add it to Watch"},
