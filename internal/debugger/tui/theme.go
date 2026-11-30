@@ -108,35 +108,50 @@ func (l look) Compile(colors bool) Paint {
 	return NewPaint(st)
 }
 
+// themeRole is a role of the Theme: the name that the configuration file gives it (spec 14.1: the
+// name of the field in snake case), the field of a Theme that has its paint, and how it looks when the
+// file does not say.
+type themeRole struct {
+	Name  string
+	Field func(*Theme) *Paint
+	Look  look
+}
+
+// themeRoles are the roles of the Theme, in the order of its fields. It is the one place that has how
+// each looks by default: NewTheme makes the theme of it, and the colors of the configuration file are
+// laid over it (NewApp, Config.UserConfig).
+var themeRoles = []themeRole{
+	{"border", func(t *Theme) *Paint { return &t.Border }, look{faint: true}},
+	{"border_focus", func(t *Theme) *Paint { return &t.BorderFocus }, look{fg: lipgloss.BrightCyan, bold: true}},
+	{"title", func(t *Theme) *Paint { return &t.Title }, look{}},
+	{"title_focus", func(t *Theme) *Paint { return &t.TitleFocus }, look{fg: lipgloss.BrightCyan, bold: true, reverse: true}},
+	{"tab_active", func(t *Theme) *Paint { return &t.TabActive }, look{bold: true}},
+	{"tab_inactive", func(t *Theme) *Paint { return &t.TabInactive }, look{faint: true}},
+
+	{"dim", func(t *Theme) *Paint { return &t.Dim }, look{faint: true}},
+	{"bold", func(t *Theme) *Paint { return &t.Bold }, look{bold: true}},
+	{"reverse", func(t *Theme) *Paint { return &t.Reverse }, look{reverse: true}},
+	{"match", func(t *Theme) *Paint { return &t.Match }, look{fg: lipgloss.Yellow, bold: true, underline: true}},
+	{"error", func(t *Theme) *Paint { return &t.Error }, look{fg: lipgloss.Red, bold: true}},
+	{"warning", func(t *Theme) *Paint { return &t.Warning }, look{fg: lipgloss.Yellow}},
+	{"success", func(t *Theme) *Paint { return &t.Success }, look{fg: lipgloss.Green}},
+	{"accent", func(t *Theme) *Paint { return &t.Accent }, look{fg: lipgloss.Cyan}},
+	{"stderr", func(t *Theme) *Paint { return &t.Stderr }, look{fg: lipgloss.Red, italic: true}},
+
+	{"keyword", func(t *Theme) *Paint { return &t.Keyword }, look{fg: lipgloss.Magenta, bold: true}},
+	{"string", func(t *Theme) *Paint { return &t.String }, look{fg: lipgloss.Green}},
+	{"number", func(t *Theme) *Paint { return &t.Number }, look{fg: lipgloss.Cyan}},
+	{"comment", func(t *Theme) *Paint { return &t.Comment }, look{faint: true, italic: true}},
+}
+
 // NewTheme returns the theme of the TUI, in the 16 ANSI colors if colors is set, and with no
 // color if it is not.
 func NewTheme(colors bool) *Theme {
-	p := func(l look) Paint {
-		return l.Compile(colors)
+	th := new(Theme)
+	for _, r := range themeRoles {
+		*r.Field(th) = r.Look.Compile(colors)
 	}
-	return &Theme{
-		Border:      p(look{faint: true}),
-		BorderFocus: p(look{fg: lipgloss.BrightCyan, bold: true}),
-		Title:       p(look{}),
-		TitleFocus:  p(look{fg: lipgloss.BrightCyan, bold: true, reverse: true}),
-		TabActive:   p(look{bold: true}),
-		TabInactive: p(look{faint: true}),
-
-		Dim:     p(look{faint: true}),
-		Bold:    p(look{bold: true}),
-		Reverse: p(look{reverse: true}),
-		Match:   p(look{fg: lipgloss.Yellow, bold: true, underline: true}),
-		Error:   p(look{fg: lipgloss.Red, bold: true}),
-		Warning: p(look{fg: lipgloss.Yellow}),
-		Success: p(look{fg: lipgloss.Green}),
-		Accent:  p(look{fg: lipgloss.Cyan}),
-		Stderr:  p(look{fg: lipgloss.Red, italic: true}),
-
-		Keyword: p(look{fg: lipgloss.Magenta, bold: true}),
-		String:  p(look{fg: lipgloss.Green}),
-		Number:  p(look{fg: lipgloss.Cyan}),
-		Comment: p(look{faint: true, italic: true}),
-	}
+	return th
 }
 
 // NoColor reports whether the environment asks for no colors: NO_COLOR is set, and is not empty

@@ -1,0 +1,10 @@
+\e[1m┌\e[m \e[1m1 Source\e[m \e[1m────────────────────────────────┐\e[m
+\e[1m│\e[mSource                                    \e[m\e[1m│\e[m
+\e[1m│\e[m                                          \e[m\e[1m│\e[m
+\e[1m├\e[m \e[1;3m2 Console\e[m  \e[2m3 Output\e[m \e[1m─────────────────────┤\e[m
+│Console                                   \e[m│
+│                                          \e[m│
+│ \e[2m(b3db) \e[m                                  \e[m│
+├──────────────────────────────────────────┤
+│ STOPPED step\e[2m │ \e[mmain\e[2m │ \e[mwc.b3:12\e[2m │ \e[msource\e[2m …\e[m\e[m│
+└──────────────────────────────────────────┘

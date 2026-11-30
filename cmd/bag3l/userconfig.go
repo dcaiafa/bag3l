@@ -9,6 +9,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/config"
+	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
 // This file is what the debugger subcommands do with the configuration file and the history file of the
@@ -20,6 +21,24 @@ import (
 
 // startupScriptName is what the messages call the startup commands: "startup:2" is the second.
 const startupScriptName = "startup"
+
+// loadUserConfig reads the configuration file and checks all of it, which is the first thing that attach and
+// debug do. Package config checks what it can alone; what only the TUI can check (that an action exists, that a
+// key is one, that the key map the file makes has no conflict) is checked by tui.CheckUserConfig right after, and
+// for line mode as well: the file is one for both front ends, and a file that the TUI would refuse is not
+// accepted in silence because this run has no TUI. A mistake of either kind is a message for each, at the
+// line of the file, and ends the command with status 2.
+func loadUserConfig() (*config.Config, error) {
+	cfg, err := config.LoadDefault()
+	if err != nil {
+		return nil, err
+	}
+	err = tui.CheckUserConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
 
 // StartupCommands returns the commands of the startup section, which run before those of --init. A run with
 // --exec or --json is a script's or a tool's, whose results are what its own commands make: it has none.

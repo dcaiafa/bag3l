@@ -12,6 +12,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/config"
 )
 
 // Config is the input to NewApp. It is not retained.
@@ -39,6 +40,14 @@ type Config struct {
 	// Layout is the name of the layout to start with (LayoutNames). If it is empty the layout
 	// is that of the mode of the session: LayoutIL in IL mode, LayoutDefault otherwise.
 	Layout string
+
+	// UserConfig is the configuration file of the user as config.Load read it (spec 14.1), or nil if the
+	// application is to have no file's settings. Its keys section is applied to the key map (the one of
+	// KeyMap, or DefaultKeyMap), its colors section is laid over the default theme (Theme must be nil), and
+	// its layout is the one to start with if Layout is empty. NewApp refuses a file that the TUI cannot make
+	// these of, with the error that CheckUserConfig returns, which a command calls before it touches the
+	// terminal.
+	UserConfig *config.Config
 
 	// Prompt is the label of the console line in the Command state: "(b3db) " if empty. The console
 	// writes it before the commands that it echoes (Env.PromptText).
@@ -145,6 +154,10 @@ type App struct {
 func NewApp(cfg Config) (*App, error) {
 	if cfg.Session == nil || cfg.Executor == nil {
 		return nil, errors.New("tui: an application needs a session and an executor")
+	}
+	cfg, userErr := withUserConfig(cfg)
+	if userErr != nil {
+		return nil, userErr
 	}
 	subscribe := cfg.Subscribe
 	if subscribe == nil {

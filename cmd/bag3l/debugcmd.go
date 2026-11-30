@@ -95,7 +95,7 @@ func runDebugCommand(args []string) int {
 	case len(rest) == 0:
 		return endedWith(ctx, 2, errors.New("debug needs a program to run: bag3l debug [flags] program.b3 [program-args...]"))
 	}
-	userCfg, err := config.LoadDefault()
+	userCfg, err := loadUserConfig()
 	if err != nil {
 		return endedWith(ctx, 2, err)
 	}
@@ -138,7 +138,7 @@ func runDebugCommand(args []string) int {
 
 	startup := lineFlags.StartupCommands(userCfg)
 	if useTUI {
-		return debugTUI(ctx, l, sink, lineFlags.NoStop(), startup, scripts)
+		return debugTUI(ctx, l, sink, lineFlags.NoStop(), startup, scripts, userCfg)
 	}
 	ls, err := newLineSession(lineSessionConfig{Session: sess, Launch: l, JSON: lineFlags.JSON(), Settle: l.Settle})
 	if err != nil {
@@ -183,14 +183,14 @@ func runDebugCommand(args []string) int {
 // command, which is the one of runDebugCommand: the program's exit code if it ended, 0 if the debugger ended a
 // program that was alive, 128 plus the number of the signal if one ended the debugger, and 1 if the TUI failed.
 // There is no 3 here: a command of --init that fails is shown in the console, and the user goes on.
-func debugTUI(ctx context.Context, l *launch.Launcher, sink *tui.OutputSink, noStop bool, startup []string, scripts []script) int {
+func debugTUI(ctx context.Context, l *launch.Launcher, sink *tui.OutputSink, noStop bool, startup []string, scripts []script, userCfg *config.Config) int {
 	sess := l.Session()
 	ex, err := cmds.New(cmds.Config{Session: sess, Launch: l})
 	if err != nil {
 		return endedWith(ctx, 2, err)
 	}
 	sink.Hold() // The program starts as the screen is made, and its output is for the screen.
-	cfg := tuiConfig{Session: sess, Executor: ex, Addr: "launched", Launched: true, Output: sink, Startup: startup, AwaitStop: !noStop}
+	cfg := tuiConfig{Session: sess, Executor: ex, Addr: "launched", Launched: true, Output: sink, Startup: startup, AwaitStop: !noStop, UserConfig: userCfg}
 	if len(scripts) > 0 {
 		cfg.Init = scripts[0].name // Only --init: --exec asks for line mode.
 	}

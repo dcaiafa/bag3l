@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/config"
 	"github.com/dcaiafa/bag3l/internal/debugger/launch"
 	"github.com/dcaiafa/bag3l/internal/debugger/linemode"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
@@ -64,6 +65,10 @@ type tuiConfig struct {
 	// up. It is nil if the debugger did not launch the debuggee, which forwards its output through the
 	// session.
 	Output *tui.OutputSink
+
+	// UserConfig is the configuration file, whose keys, colors and layout the TUI takes (spec 14.1). It has
+	// been checked with loadUserConfig, before the terminal is touched.
+	UserConfig *config.Config
 
 	// Startup are the startup commands of the configuration, which run in the console before those of
 	// Init. A command that fails ends them, and so the file of Init is not run.
@@ -115,11 +120,12 @@ func runTUI(ctx context.Context, cfg tuiConfig) (cmds.Quit, error) {
 	defer warnAboutHistory(hist)
 
 	app, err := tui.NewApp(tui.Config{
-		Session:  cfg.Session,
-		Executor: cfg.Executor,
-		Addr:     cfg.Addr,
-		Launched: cfg.Launched,
-		History:  hist,
+		Session:    cfg.Session,
+		Executor:   cfg.Executor,
+		Addr:       cfg.Addr,
+		Launched:   cfg.Launched,
+		History:    hist,
+		UserConfig: cfg.UserConfig,
 	})
 	if err != nil {
 		return cmds.Quit{}, err
