@@ -1,5 +1,7 @@
 package os
 
+//go:generate go run ../../internal/stub/stubgen os.stubgen
+
 import (
 	"os"
 

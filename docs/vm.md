@@ -644,9 +644,14 @@ error comes from:
 > **TODO (audit pending).** The rule also applies to native functions: a
 > builtin that reports a runtime fault must not be catchable. This is a new
 > rule and `lib/` has not been audited against it, so today most such errors
-> are catchable by default. Which native errors count as runtime faults, and
-> how to enforce it (per call site with `MakeNonRecoverableError`, or by
-> flipping the default in `callExtFn`), is still to be decided.
+> are catchable by default. The argument errors of generated stubs are the
+> exception: `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
+> `stub.ErrInvalidArg` (which `stub.InvalidArg` and `stub.InvalidArgErr` wrap)
+> are `NonRecoverableError`s, so a stubgen function called with the wrong
+> number or types of arguments cannot be caught. The rest of the audit is still
+> pending: which other native errors count as runtime faults, and how to
+> enforce it (per call site with `MakeNonRecoverableError`, or by flipping the
+> default in `callExtFn`), is still to be decided.
 
 **`try` assumes an empty operand stack.** Entering the catch block resets
 `sp` to `bp + nLocals + 1`, discarding any temporaries the frame had pushed
@@ -939,7 +944,9 @@ safepoints, events and the locks), and what it does with each of them.
 `id` is the id of the coroutine's fiber (`fiber.Fiber.ID`), which is the
 debugger's thread id: positive, unique, never reused, not necessarily
 consecutive. The main coroutine is 1. A coroutine that cannot start (the
-callable of `co.start` is not a function) still takes an id.
+callable of `co.start` is a native function) still takes an id. A value
+that is not callable at all is rejected before `StartCoroutine` runs, as an
+argument error, and takes none.
 
 **During a debugger evaluation** (`DebugEval`; `VM.DebugEvaluating()` is true) the
 debugger is using the stopped program and the hooks hold off, for the scratch

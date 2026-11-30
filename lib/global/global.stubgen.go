@@ -3,6 +3,7 @@ package global
 import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
+import _p3 "github.com/dcaiafa/bag3l/lib/time"
 
 type PrintTableOptions struct {
 	Alignright bool
@@ -78,6 +79,19 @@ func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _avg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := avg0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -128,6 +142,19 @@ func _close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := count0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
 	}
 }
 func _deep_equal(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -317,6 +344,236 @@ func _filter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _first(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_rs, err := first0(vm, nret, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return _rs, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _flatten(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := flatten0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _group(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, *_p2.List:
+		if len(args) == 1 {
+			var _a1 _p2.Value = nil
+			{
+				var _ta0 *_p2.List
+				if _a0 != nil {
+					_ta0 = _a0.(*_p2.List)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := group0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case nil, _p2.Value:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 *_p2.List
+				if _a0 != nil {
+					_ta0 = _a0.(*_p2.List)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := group0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _has(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		switch _a1 := args[1].(type) {
+		case nil, _p2.Value:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Value
+				if _a0 != nil {
+					_ta0 = _a0
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := has0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewBool(_r0)}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _hist(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := hist0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
+func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := in0(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewBool(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _iterate(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := iterate0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _len(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := len0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewInt(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _log(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -328,6 +585,174 @@ func _log(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			return nil, err
 		}
 		return []_p2.Value{}, nil
+	}
+}
+func _map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := map0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _map_reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 3 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Value:
+			switch _a2 := args[2].(type) {
+			case *_p2.List:
+				if len(args) > 3 {
+					return nil, _p1.ErrTooManyArgs
+				}
+				{
+					var _ta0 _p2.Iterator
+					if _a0 != nil {
+						_ta0 = _p1.MustMakeIter(vm, _a0)
+					}
+					_ta1 := _a1
+					_ta2 := _a2
+					_r0, err := map_reduce0(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := max0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
+func _min(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := min0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
+func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		switch _a1 := args[1].(type) {
+		case nil, _p2.Value:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Value
+				if _a0 != nil {
+					_ta0 = _a0
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := mod0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _narg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) > 0 {
+		return nil, _p1.ErrTooManyArgs
+	}
+	{
+		_r0, err := narg0(vm)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_p2.NewInt(_r0)}, nil
+	}
+}
+func _next(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_rs, err := next0(vm, nret, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return _rs, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _print(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -411,11 +836,686 @@ func _probe(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _prompt(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p2.Map:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := prompt1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := prompt0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _range(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Int:
+		if len(args) == 1 {
+			{
+				_ta0 := (_a0).Int64()
+				_r0, err := range0(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) == 2 {
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_r0, err := range1(vm, _ta0, _ta1)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			}
+			switch _a2 := args[2].(type) {
+			case _p2.Int:
+				if len(args) > 3 {
+					return nil, _p1.ErrTooManyArgs
+				}
+				{
+					_ta0 := (_a0).Int64()
+					_ta1 := (_a1).Int64()
+					_ta2 := (_a2).Int64()
+					_r0, err := range2(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Reader, _p2.Readable:
+		if len(args) == 1 {
+			var _a1 _p2.Int = _p2.NewInt(-1)
+			{
+				var _ta0 _p2.Reader
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeReader(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := read0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewString(_r0)}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Reader
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeReader(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := read0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewString(_r0)}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := reduce0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := regex0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _sha1(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Reader, _p2.Readable:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Reader
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeReader(vm, _a0)
+			}
+			_r0, err := sha10(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewString(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _shuffle(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := shuffle0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _skip(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := skip0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	case _p2.Reader, _p2.Readable:
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta1 := (_a1).Int64()
+				_r0, err := skip1(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _skip_until(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := skip_until0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _skip_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := skip_while0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _sleep(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p3.Duration:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			err := sleep0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	case _p2.Int:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).Int64()
+			err := sleep1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _sort(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := sort0(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := stream0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _sum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := sum0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
+func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := (_a1).Int64()
+				_r0, err := take0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	case _p2.Reader, _p2.Readable:
+		switch _a1 := args[1].(type) {
+		case _p2.Int:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta1 := (_a1).Int64()
+				_r0, err := take1(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _take_until(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				_ta1 := _a1
+				_r0, err := take_until0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _take_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Callable:
+			if len(args) == 2 {
+				var _a2 _p2.Bool = _p2.NewBool(false)
+				{
+					var _ta0 _p2.Iterator
+					if _a0 != nil {
+						_ta0 = _p1.MustMakeIter(vm, _a0)
+					}
+					_ta1 := _a1
+					_ta2 := (_a2).Bool()
+					_r0, err := take_while0(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			}
+			switch _a2 := args[2].(type) {
+			case _p2.Bool:
+				if len(args) > 3 {
+					return nil, _p1.ErrTooManyArgs
+				}
+				{
+					var _ta0 _p2.Iterator
+					if _a0 != nil {
+						_ta0 = _p1.MustMakeIter(vm, _a0)
+					}
+					_ta1 := _a1
+					_ta2 := (_a2).Bool()
+					_r0, err := take_while0(vm, _ta0, _ta1, _ta2)
+					if err != nil {
+						return nil, err
+					}
+					return []_p2.Value{_r0}, nil
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := type0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewString(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) == 1 {
+			var _a1 _p2.Value = nil
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := unique0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case nil, _p2.Value:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0 = _p1.MustMakeIter(vm, _a0)
+				}
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
+				_r0, err := unique0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 
 var Exports = _p0.Exports{
 	{N: "args", T: _p0.Func, F: _args},
+	{N: "avg", T: _p0.Func, F: _avg},
 	{N: "batch", T: _p0.Func, F: _batch},
 	{N: "close", T: _p0.Func, F: _close},
+	{N: "count", T: _p0.Func, F: _count},
 	{N: "deep_equal", T: _p0.Func, F: _deep_equal},
 	{N: "discard", T: _p0.Func, F: _discard},
 	{N: "do", T: _p0.Func, F: _do},
@@ -423,8 +1523,42 @@ var Exports = _p0.Exports{
 	{N: "enumerate", T: _p0.Func, F: _enumerate},
 	{N: "env", T: _p0.Func, F: _env},
 	{N: "filter", T: _p0.Func, F: _filter},
+	{N: "first", T: _p0.Func, F: _first},
+	{N: "flatten", T: _p0.Func, F: _flatten},
+	{N: "group", T: _p0.Func, F: _group},
+	{N: "has", T: _p0.Func, F: _has},
+	{N: "hist", T: _p0.Func, F: _hist},
+	{N: "in", T: _p0.Func, F: _in},
+	{N: "iterate", T: _p0.Func, F: _iterate},
+	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
+	{N: "map", T: _p0.Func, F: _map},
+	{N: "map_reduce", T: _p0.Func, F: _map_reduce},
+	{N: "max", T: _p0.Func, F: _max},
+	{N: "min", T: _p0.Func, F: _min},
+	{N: "mod", T: _p0.Func, F: _mod},
+	{N: "narg", T: _p0.Func, F: _narg},
+	{N: "next", T: _p0.Func, F: _next},
 	{N: "print", T: _p0.Func, F: _print},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
+	{N: "prompt", T: _p0.Func, F: _prompt},
+	{N: "range", T: _p0.Func, F: _range},
+	{N: "read", T: _p0.Func, F: _read},
+	{N: "reduce", T: _p0.Func, F: _reduce},
+	{N: "regex", T: _p0.Func, F: _regex},
+	{N: "sha1", T: _p0.Func, F: _sha1},
+	{N: "shuffle", T: _p0.Func, F: _shuffle},
+	{N: "skip", T: _p0.Func, F: _skip},
+	{N: "skip_until", T: _p0.Func, F: _skip_until},
+	{N: "skip_while", T: _p0.Func, F: _skip_while},
+	{N: "sleep", T: _p0.Func, F: _sleep},
+	{N: "sort", T: _p0.Func, F: _sort},
+	{N: "stream", T: _p0.Func, F: _stream},
+	{N: "sum", T: _p0.Func, F: _sum},
+	{N: "take", T: _p0.Func, F: _take},
+	{N: "take_until", T: _p0.Func, F: _take_until},
+	{N: "take_while", T: _p0.Func, F: _take_while},
+	{N: "type", T: _p0.Func, F: _type},
+	{N: "unique", T: _p0.Func, F: _unique},
 }

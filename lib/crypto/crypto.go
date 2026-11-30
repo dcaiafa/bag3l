@@ -1,5 +1,7 @@
 package crypto
 
+//go:generate go run ../../internal/stub/stubgen crypto.stubgen
+
 import (
 	"crypto/rand"
 	"fmt"

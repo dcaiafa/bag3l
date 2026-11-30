@@ -9,8 +9,6 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-var typeValue = reflect.Indirect(reflect.ValueOf(new(vm.Value))).Type()
-
 type fieldMapping struct {
 	fieldIndex int
 	typ        reflect.Type

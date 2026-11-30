@@ -64,7 +64,16 @@ go_type = '*'? simple_go_type
 
 simple_go_type = string '.' ID | ID
 
-func_decl = 'func' ID '(' @list(func_param, ',')? ')' func_rets?
+func_decl = 'func' func_name '(' @list(func_param, ',')? ')' func_rets?
+
+func_name = ID
+          | 'const'
+          | 'func'
+          | 'import'
+          | 'nil'
+          | 'package'
+          | 'struct'
+          | 'type'
 
 func_param = ID '...'? type_ref func_param_default?
 
@@ -72,6 +81,7 @@ func_param_default = '=' const_value
 
 func_rets = '(' @list(type_ref, ',') ')'
           | type_ref
+          | '...' type_ref
 
 type_ref = ID '?'?
 

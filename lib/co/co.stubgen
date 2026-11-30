@@ -1,0 +1,6 @@
+package "co"
+
+type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+
+func run_with_timeout(fn Any?, timeout Duration)
+func start(fn Callable)

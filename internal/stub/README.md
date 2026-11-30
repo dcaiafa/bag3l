@@ -7,12 +7,21 @@ stubgen generates Go boilerplate code for writing bag3l builtin packages. It han
 Add a go:generate directive to your package:
 
 ```go
-//go:generate stubgen mypackage.stubgen
+//go:generate go run ../../internal/stub/stubgen mypackage.stubgen
 ```
 
 Then run `go generate` to create `mypackage.stubgen.go`.
 
+If the generator fails after the file parsed (a declaration that the check pass
+rejects, or a panic while emitting), it leaves `mypackage.stubgen.go` empty,
+which breaks the build of the package: restore it with
+`git checkout -- mypackage.stubgen.go`, fix the declaration, and run
+`go generate` again. A syntax error leaves the file as it was.
+
 ## Language Reference
+
+A `.stubgen` file has no comments: the lexer skips only whitespace, and a `#` or
+`//` outside a string is a lexical error (`unexpected character`).
 
 ### Package Declaration
 
@@ -38,15 +47,18 @@ The alias is used with the `#` prefix in constant expressions.
 Map a bag3l type name to a Go type:
 
 ```
-type File *File           # Pointer to local File struct
-type Time Time            # Local Time struct (non-pointer)
-type Duration Duration    # Local Duration struct
+type File *File
+type Time Time
+type Duration Duration
 ```
+
+Here `File` is a pointer to the package's own `File` struct, while `Time` and
+`Duration` are its own `Time` and `Duration` structs, not pointers.
 
 For external types, use the full package path:
 
 ```
-type Time "github.com/dcaiafa/nitro/lib/time".Time
+type Time "github.com/dcaiafa/bag3l/lib/time".Time
 ```
 
 ### Struct Declarations
@@ -85,6 +97,27 @@ func now() Time
 func parse(v Str, layout Str = `"2006-01-02T15:04:05Z07:00"`) Time
 ```
 
+#### Names
+
+A function name is an identifier or any keyword of the stubgen language
+(`const`, `func`, `import`, `nil`, `package`, `struct`, `type`):
+
+```
+func type(v Any?) Str
+```
+
+The generated Go names stay valid identifiers: the wrapper is `_type` and the
+implementation is `type0`. Only function names may be keywords; parameters,
+struct fields, types, constants and import aliases must be identifiers.
+
+Stubgen accepts all seven, but a bag3l program can call only `type`, `const`,
+`package` and `struct` through `pkg.name()`. `func`, `nil` and `import` are
+keywords of bag3l too and do not parse there (`pkg.func()` is a syntax error),
+so a program cannot call a function with one of those names.
+
+Do not name a function `p0`, `p1`, ...: its wrapper `_p0` collides with the
+import aliases of the generated file.
+
 #### Parameters
 
 - **Required**: `name Type`
@@ -95,11 +128,24 @@ func parse(v Str, layout Str = `"2006-01-02T15:04:05Z07:00"`) Time
   `Str`, `Int`, `Float`, `Bool` or varargs, and at most one overload may accept
   nil at the same argument position)
 
+For `Iter?` and `Reader?` the implementation receives a nil `vm.Iterator` or
+`vm.Reader` when the program passes `nil`. A builtin that treats `nil` as an
+empty iterator or reader, as `vm.MakeIterator(m, nil)` and
+`vm.MakeReader(m, nil)` do, starts with `iter = stub.IterOrEmpty(m, iter)` or
+`r = stub.ReaderOrEmpty(m, r)`.
+
 #### Return Types
 
 - **Single return**: `func foo() Type`
 - **Multiple returns**: `func foo() (Type1, Type2)`
 - **No return**: `func foo()`
+- **Variadic return**: `func foo() ...Any` (the function decides how many
+  values it returns; see "Variadic Return" below)
+
+A variadic return is for a function whose number of results depends on the
+call. Only `...Any` is allowed (not `...Any?`, not another type), and it cannot
+be combined with other return types: `func f() (Int, ...Any)` is a syntax
+error.
 
 ### Function Overloading
 
@@ -116,14 +162,34 @@ func replace(s Str, old Regex, rep Callable) Str
 
 The generated code dispatches to the correct implementation based on argument types at runtime.
 
+The overloads of one function may differ in return shape, e.g. a fixed return
+and a variadic one:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
+
+Two rules for overloads:
+
+- They must differ in their parameters, not only in return shape. Two overloads
+  with the same parameters (or that both accept a call once defaults are
+  applied) are accepted silently, and only the first one declared is ever
+  called.
+- Declare a shorter overload before a longer one that shares its prefix:
+  `range(end)`, then `range(start, end)`, then `range(start, end, step)`. The
+  other order panics the generator ("remaining parameters must have defaults").
+
 ### Built-in Types
 
 | stubgen Type | Go Type |
 |--------------|---------|
 | `Str` | `string` (converted from `vm.String`) |
 | `Int` | `int64` (converted from `vm.Int`) |
+| `Float` | `float64` (converted from `vm.Float`) |
 | `Bool` | `bool` (converted from `vm.Bool`) |
 | `Any` | `vm.Value` |
+| `List` | `*vm.List` |
 | `Map` | `*vm.Map` |
 | `Iter` | `vm.Iterator` |
 | `Reader` | `vm.Reader` |
@@ -159,6 +225,41 @@ Rules:
 2. Overloads are numbered starting from 0
 3. Return an error as the last return value
 4. The VM types are converted to Go types (e.g., `Str` becomes `string`)
+5. A function with a variadic return also takes `nret int` right after the VM,
+   and returns a `[]vm.Value` (see "Variadic Return")
+
+### Variadic Return
+
+For a function declared with a variadic return, such as
+`func repeat(v Str) ...Any`, the implementation is
+`func name0(m *vm.VM, nret int, <params...>) ([]vm.Value, error)`. `nret` is
+the number of values that the call site needs (`a, b = f()` is 2; a call whose
+results are discarded is 0):
+
+```go
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+    res := make([]vm.Value, nret)
+    for i := range res {
+        res[i] = vm.NewString(v)
+    }
+    return res, nil
+}
+```
+
+The generated wrapper passes `nret` and returns the slice unchanged. The slice
+must hold at least `nret` values: the VM rejects fewer with a non-recoverable
+error, and drops the ones beyond `nret`.
+
+Each overload has its own return shape. For
+`func shape(n Int) Int` and `func shape(s Str) ...Any`:
+
+```go
+func shape0(m *vm.VM, n int64) (int64, error)
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
+```
+
+The package `internal/stub/stubtest` declares `repeat` and `shape` and tests
+them.
 
 ## Generated Code
 
@@ -170,6 +271,12 @@ stubgen produces:
    - Apply default values for optional parameters
    - Convert between VM types and Go types
    - Call the user-implemented function
+
+   A call with the wrong number or types of arguments gets
+   `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` or an error that wraps
+   `stub.ErrInvalidArg` (`stub.InvalidArg`). All three are non-recoverable
+   (`vm.MakeNonRecoverableError`): a `try` / `catch` in a bag3l program does not
+   catch them. `errors.Is` against the three still works.
 
 2. **Struct types** with `FromMap` methods for struct declarations
 
@@ -206,7 +313,7 @@ package time
 
 import "time"
 
-//go:generate stubgen time.stubgen
+//go:generate go run ../../internal/stub/stubgen time.stubgen
 
 type Time struct {
     time time.Time

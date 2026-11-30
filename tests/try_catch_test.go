@@ -1,6 +1,10 @@
 package tests
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/stub"
+)
 
 func TestTryCatch(t *testing.T) {
 	RunSubO(t, "same_frame", `
@@ -102,4 +106,21 @@ boom
 	}`, `
 nope hi
 `)
+
+	// The argument errors of a generated stub are not recoverable.
+	RunSubErr(t, "stub_invalid_arg_not_caught", `
+	try {
+		str.to_upper(1)
+	} catch {
+		print("caught")
+	}
+	`, stub.ErrInvalidArg)
+
+	RunSubErr(t, "stub_insufficient_args_not_caught", `
+	try {
+		str.to_upper()
+	} catch {
+		print("caught")
+	}
+	`, stub.ErrInsufficientArgs)
 }

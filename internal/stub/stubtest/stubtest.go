@@ -1,0 +1,51 @@
+// Package stubtest is a real stubgen package that exists to test the
+// generator. Its declarations in stubtest.stubgen exercise generator features,
+// its implementations are trivial, and stubtest_test.go calls the generated
+// wrappers through Exports with hand-built arguments.
+package stubtest
+
+import (
+	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
+
+//go:generate go run ../stubgen stubtest.stubgen
+
+// Nothing ends a declaration in stubtest.stubgen, so the order of the
+// declarations is part of what the package tests: a variadic return ("...Any")
+// is followed by another func (repeat by shape, shape by three, three by type)
+// and must still parse.
+
+// repeat0 returns v as many times as the caller needs values (nret).
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+	res := make([]vm.Value, nret)
+	for i := range res {
+		res[i] = vm.NewString(v)
+	}
+	return res, nil
+}
+
+// shape is overloaded with a fixed return (Int) and a variadic one (Str).
+func shape0(m *vm.VM, n int64) (int64, error) {
+	return n + 1, nil
+}
+
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error) {
+	return repeat0(m, nret, s)
+}
+
+// three0 returns three values whatever nret is, so the test can tell that the
+// wrapper returns them unchanged. A call from a program that needs more than
+// three would be rejected by the VM.
+func three0(m *vm.VM, nret int) ([]vm.Value, error) {
+	return []vm.Value{vm.NewInt(1), vm.NewInt(2), vm.NewInt(3)}, nil
+}
+
+func type0(m *vm.VM, v vm.Value) (string, error) {
+	return vm.TypeName(v), nil
+}
+
+func upper0(m *vm.VM, s string) (string, error) {
+	return strings.ToUpper(s), nil
+}

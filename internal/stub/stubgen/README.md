@@ -115,7 +115,24 @@ const HOUR Duration = `NewDuration(#gotime.Hour)`
 func name(param Type) ReturnType
 func name(p1 Type, p2 Type) (Ret1, Ret2)
 func name()
+func name(param Type) ...Any
 ```
+
+**Names:** a function name is an identifier or any keyword of the stubgen
+language (`const`, `func`, `import`, `nil`, `package`, `struct`, `type`). The
+grammar rule is `func_name` in `parser2/parser.lox`. Only function names may be
+keywords; parameters, struct fields, types, constants and import aliases must
+be identifiers. The generated Go names stay valid identifiers: for
+`func type(v Any?) Str` the wrapper is `_type` and the implementation to write
+is `type0`.
+
+Stubgen accepts all seven, but a bag3l program can call only `type`, `const`,
+`package` and `struct` through `pkg.name()`. `func`, `nil` and `import` are
+keywords of bag3l too and do not parse there (`pkg.func()` is a syntax error),
+so a program cannot call a function with one of those names.
+
+Do not name a function `p0`, `p1`, ...: its wrapper `_p0` collides with the
+import aliases of the generated file.
 
 **Parameter features:**
 
@@ -143,13 +160,40 @@ parameter types. Each declaration becomes a separate signature and stubgen
 builds a DFA-based dispatcher:
 
 ```
-func replace(s Str, old Str, rep Str, n Int = `"-1"`) Str
+func replace(s Str, old Str, rep Str, n Int = "-1") Str
 func replace(s Str, old Regex, rep Str) Str
 func replace(s Str, old Regex, rep Callable) Str
 
 func stat(f File) Map
 func stat(name Str) Map
 ```
+
+Overloads must differ in their parameters, not only in return shape. Two
+overloads with the same parameters (or that both accept a call once defaults
+are applied) are accepted silently, and only the first one declared is ever
+called. Declare a shorter overload before a longer one that shares its prefix
+(`range(end)`, then `range(start, end)`, then `range(start, end, step)`): the
+other order panics the generator ("remaining parameters must have defaults").
+
+**Variadic return:** `...Any` as the return declares a function that returns a
+variable number of values, for the builtins whose number of results depends on
+the call site:
+
+```
+func repeat(v Str) ...Any
+```
+
+Only `...Any` is allowed. `...Any?` and any other type after the `...` are
+errors reported by the generator, and the `...` cannot be combined with other
+return types: `func f() (Int, ...Any)` is a syntax error. The overloads of one
+function may differ in return shape:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
+
+See "Variadic return" under "Writing implementation functions".
 
 ## Built-in types
 
@@ -185,6 +229,11 @@ generates the conversion code automatically:
   accepting both `Iterable` and `Iterator` values.
 - `Reader` parameters arrive as `vm.Reader` (via `stub.MustMakeReader()`),
   accepting both `Reader` and `Readable` values.
+- `Iter?` and `Reader?` also accept `nil`, and the implementation then receives
+  a nil `vm.Iterator` or `vm.Reader`. A builtin that treats `nil` as an empty
+  iterator or reader, as `vm.MakeIterator(m, nil)` and `vm.MakeReader(m, nil)`
+  do, starts with `iter = stub.IterOrEmpty(m, iter)` or
+  `r = stub.ReaderOrEmpty(m, r)`.
 - All other types pass through unchanged.
 
 ## Writing implementation functions
@@ -203,6 +252,7 @@ func name0(vm *vm.VM, <params...>) (<returns...>, error) {
 - Subsequent parameters use convenience types (see table above).
 - Last return value is always `error`.
 - If the stubgen declaration has no return type, only return `error`.
+- A variadic return (`...Any`) changes this: see "Variadic return" below.
 
 ### Examples
 
@@ -280,6 +330,49 @@ func foo0(m *vm.VM, x int64) (string, int64, error) {
 }
 ```
 
+### Variadic return
+
+```
+func repeat(v Str) ...Any
+```
+
+A function declared with `...Any` does not return values of fixed types. It
+takes `nret` right after the VM and returns a `[]vm.Value`:
+
+```go
+func name0(m *vm.VM, nret int, <params...>) ([]vm.Value, error)
+```
+
+`nret` is the number of values that the call site needs: `a, b = f()` is 2, and
+a call whose results are discarded is 0. Example:
+
+```go
+func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
+    res := make([]vm.Value, nret)
+    for i := range res {
+        res[i] = vm.NewString(v)
+    }
+    return res, nil
+}
+```
+
+The slice is not converted: the values are `vm.Value`s already, and the wrapper
+returns the slice as it is. It must hold at least `nret` values (the VM rejects
+fewer with a non-recoverable error) and may hold more (the VM drops them). Each
+overload has its own return shape, so one function can have both kinds:
+
+```
+func shape(n Int) Int
+func shape(s Str) ...Any
+```
+
+```go
+func shape0(m *vm.VM, n int64) (int64, error)
+func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
+```
+
+`internal/stub/stubtest` declares `repeat` and `shape` and tests them.
+
 ## Generated code
 
 For each function, stubgen generates a wrapper `_name` with the VM calling
@@ -298,8 +391,14 @@ The wrapper:
 4. Converts arguments from VM types to convenience types.
 5. Calls the numbered implementation function (e.g., `name0`, `name1`).
 6. Converts return values back to VM types.
-7. Returns `ErrInsufficientArgs`, `ErrTooManyArgs`, or `InvalidArg` for
-   mismatches.
+7. Returns `ErrInsufficientArgs`, `ErrTooManyArgs`, or `InvalidArg` (which wraps
+   `ErrInvalidArg`) for mismatches. The three errors are non-recoverable
+   (`vm.MakeNonRecoverableError`): a bag3l `try` / `catch` does not catch them.
+   `errors.Is` against the sentinels still works.
+
+For a variadic return, step 5 also passes `nret` (`name0(vm, nret, ...)`) and
+step 6 does nothing: the slice that the implementation returns is returned
+as it is.
 
 An `Exports` variable is generated at the end:
 
@@ -322,8 +421,14 @@ var Exports = export.Exports{
    go generate
    ```
 
-   This invokes the `//go:generate stubgen <file>.stubgen` directive in the
+   This invokes the `//go:generate` directive in the
    package's `.go` file, producing the updated `.stubgen.go`.
+
+   If the generator fails after the file parsed (a declaration that the Check
+   pass rejects, or a panic while emitting), it leaves the `.stubgen.go` empty,
+   which breaks the build of the package: restore it with
+   `git checkout -- <file>.stubgen.go`, fix the declaration, and regenerate. A
+   syntax error leaves the file as it was.
 
 3. **Implement the function.** Create or edit a `.go` file in the same package.
    Write the `name0` (and `name1`, `name2`, ... for overloads) functions
@@ -392,14 +497,12 @@ Every package that uses stubgen needs a `//go:generate` directive in one of its
 `.go` files (typically the main package file):
 
 ```go
-//go:generate stubgen mypackage.stubgen
+//go:generate go run ../../internal/stub/stubgen mypackage.stubgen
 ```
 
-If `stubgen` is not on your `PATH`, use a relative path to the tool:
-
-```go
-//go:generate go run ../../../internal/stub/stubgen mypackage.stubgen
-```
+It runs the generator of the checkout through a path relative to the package
+directory (`../../../internal/stub/stubgen` for a package one level deeper,
+such as `lib/encoding/csv`), never a `stubgen` binary on `PATH`.
 
 ## File organization
 

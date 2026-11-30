@@ -10,6 +10,9 @@ type FuncDecl struct {
 	ID     token.Token
 	Params []*FuncParam
 	Rets   []*TypeRef
+	// VarRet is set for a function declared as returning "...T". Rets then
+	// holds the one T, which must be Any.
+	VarRet bool
 }
 
 func (d *FuncDecl) RunPass(ctx *Context, pass Pass) {
@@ -50,8 +53,16 @@ func (d *FuncDecl) RunPass(ctx *Context, pass Pass) {
 			}
 			sig.Params = append(sig.Params, param)
 		}
-		for _, retAST := range d.Rets {
-			sig.Rets = append(sig.Rets, retAST.Type)
+		if d.VarRet {
+			if len(d.Rets) != 1 || d.Rets[0].ID.Str != "Any" || d.Rets[0].Nilable {
+				ctx.Failf(d.ID.Pos, "Function %q: a variadic return must be ...Any", d.ID.Str)
+				return
+			}
+			sig.VarRet = true
+		} else {
+			for _, retAST := range d.Rets {
+				sig.Rets = append(sig.Rets, retAST.Type)
+			}
 		}
 		fun := &analysis.Func{
 			Name:       d.ID.Str,

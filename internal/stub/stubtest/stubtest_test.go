@@ -1,0 +1,106 @@
+package stubtest_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/stub/stubtest"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
+)
+
+// call calls the generated wrapper exported as name, the way the VM calls a
+// native function. The implementations in stubtest never use the VM, so none
+// is given. To cover another generator feature: declare a function in
+// stubtest.stubgen, implement it trivially in stubtest.go, and call it here.
+func call(t *testing.T, name string, nret int, args []vm.Value) ([]vm.Value, error) {
+	t.Helper()
+	for _, e := range stubtest.Exports {
+		if e.N == name {
+			return e.F(nil, args, nret)
+		}
+	}
+	t.Fatalf("%q is not exported by stubtest", name)
+	return nil, nil
+}
+
+// type is a keyword of the stubgen language, and still names a function.
+func TestKeywordFuncName(t *testing.T) {
+	t.Run("value", func(t *testing.T) {
+		res, err := call(t, "type", 1, []vm.Value{vm.NewInt(1)})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewString("Int")}, res)
+	})
+
+	t.Run("nil", func(t *testing.T) {
+		res, err := call(t, "type", 1, []vm.Value{nil})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewString("nil")}, res)
+	})
+
+	t.Run("too_few_args", func(t *testing.T) {
+		_, err := call(t, "type", 1, []vm.Value{})
+		require.ErrorIs(t, err, stub.ErrInsufficientArgs)
+	})
+
+	t.Run("too_many_args", func(t *testing.T) {
+		_, err := call(t, "type", 1, []vm.Value{vm.NewInt(1), vm.NewInt(2)})
+		require.ErrorIs(t, err, stub.ErrTooManyArgs)
+	})
+}
+
+// A declaration after a keyword-named function in the same file still parses.
+func TestFuncAfterKeywordFuncName(t *testing.T) {
+	res, err := call(t, "upper", 1, []vm.Value{vm.NewString("abc")})
+	require.NoError(t, err)
+	require.Equal(t, []vm.Value{vm.NewString("ABC")}, res)
+}
+
+// A function declared with a variadic return ("...Any") gets the nret of the
+// call and returns the values it builds, as many as the call needs. nret is 0
+// for a call whose results are discarded.
+func TestVariadicReturn(t *testing.T) {
+	for _, nret := range []int{0, 1, 3} {
+		t.Run(fmt.Sprintf("nret_%d", nret), func(t *testing.T) {
+			res, err := call(t, "repeat", nret, []vm.Value{vm.NewString("x")})
+			require.NoError(t, err)
+			require.Len(t, res, nret)
+			for _, v := range res {
+				require.Equal(t, vm.NewString("x"), v)
+			}
+		})
+	}
+}
+
+// The overloads of one function may differ in return shape: shape(Int)
+// returns one value, shape(Str) as many as the call needs.
+func TestVariadicReturnOverload(t *testing.T) {
+	t.Run("fixed", func(t *testing.T) {
+		res, err := call(t, "shape", 1, []vm.Value{vm.NewInt(7)})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewInt(8)}, res)
+	})
+
+	t.Run("variadic", func(t *testing.T) {
+		res, err := call(t, "shape", 2, []vm.Value{vm.NewString("x")})
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewString("x"), vm.NewString("x")}, res)
+	})
+}
+
+// The wrapper of a variadic return returns the slice of the implementation
+// unchanged: it neither pads it to nret nor truncates it. three always returns
+// three values whatever nret is: more than nret 0 and 1 ask for, fewer than
+// nret 5. The wrapper does not check nret either: the VM does (it rejects fewer
+// values than nret).
+func TestVariadicReturnUnchanged(t *testing.T) {
+	want := []vm.Value{vm.NewInt(1), vm.NewInt(2), vm.NewInt(3)}
+	for _, nret := range []int{0, 1, 5} {
+		t.Run(fmt.Sprintf("nret_%d", nret), func(t *testing.T) {
+			res, err := call(t, "three", nret, nil)
+			require.NoError(t, err)
+			require.Equal(t, want, res)
+		})
+	}
+}

@@ -162,7 +162,7 @@ func main() {
 		require.NoError(t, err)
 		require.Zero(t, time.Since(start), "the safepoint waited for the sleep")
 		require.Equal(t, vm.CoroutineBlocked, state)
-		require.Equal(t, "lib.sleep", blockedIn)
+		require.Equal(t, "global._sleep", blockedIn)
 		require.Equal(t, "main-local", tag.String())
 
 		// Everything is blocked again, and the engine is Running: nothing is left of

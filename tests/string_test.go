@@ -20,6 +20,8 @@ func TestFormattedString(t *testing.T) {
 	RunSubO(t, "", `print(f"a{"b"}c")`, "abc")
 	RunSubO(t, "", `print(f"a\{1}c")`, `a{1}c`)
 	RunSubO(t, "", `print(f"a\{1\}c")`, `a{1}c`)
+	RunSubO(t, "nil", `print(f"x={nil}")`, "x=<nil>")
+	RunSubO(t, "values", `print(f"{1.5} {true} {[1, 2]}")`, "1.5 true [1 2]")
 }
 
 func TestStringSlice(t *testing.T) {

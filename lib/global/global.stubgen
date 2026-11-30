@@ -1,8 +1,13 @@
 package "global"
 
+type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
 func args() Any
+func avg(args ...Any) Any
 func batch(iter Iter, n Int) Iter
 func close(v Any)
+func count(args ...Any) Any
 func deep_equal(a Any, b Any) Bool
 func discard(v Any)
 func do(iter Iter, fn Callable)
@@ -10,8 +15,23 @@ func dont_close(iter Iter) Iter
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
+func first(iter Iter?) ...Any
+func flatten(iter Iter?) Iter
+func group(accum List?, v Any? = `nil`) List
+func has(c Any?, v Any?) Bool
+func hist(args ...Any) Any
+func in(v Any?, rest ...Any) Bool
+func iterate(iter Iter?) Iter
+func len(v Any?) Int
+func log(args ...Any)
+func map(iter Iter?, fn Callable) Iter
+func map_reduce(iter Iter?, map_expr Any, specs List) Map
+func max(args ...Any) Any
+func min(args ...Any) Any
+func mod(a Any?, b Any?) Any
+func narg() Int
+func next(iter Iterator) ...Any
 func print(args ...Any)
-func probe(args ...Any) Any
 
 struct PrintTableOptions {
   alignright Bool
@@ -21,4 +41,29 @@ struct PrintTableOptions {
 }
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
-func log(args ...Any)
+func probe(args ...Any) Any
+func prompt(message Str) Any
+func prompt(opts Map) Any
+func range(end Int) Iter
+func range(start Int, end Int) Iter
+func range(start Int, end Int, step Int) Iter
+func read(r Reader?, n Int = `-1`) Str
+func reduce(iter Iter?, fn Callable) Any
+func regex(s Str) Regex
+func sha1(r Reader?) Str
+func shuffle(v Any?) List
+func skip(iter Iter?, n Int) Iter
+func skip(r Reader, n Int) Reader
+func skip_until(iter Iter?, fn Callable) Iter
+func skip_while(iter Iter?, fn Callable) Iter
+func sleep(d Duration)
+func sleep(secs Int)
+func sort(v Any?, args ...Any) List
+func stream(iter Iter?) Reader
+func sum(args ...Any) Any
+func take(iter Iter?, n Int) Iter
+func take(r Reader, n Int) Reader
+func take_until(iter Iter?, fn Callable) Iter
+func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
+func type(v Any?) Str
+func unique(iter Iter?, key Any? = `nil`) List

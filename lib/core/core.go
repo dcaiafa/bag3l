@@ -2,7 +2,6 @@ package core
 
 import (
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -56,54 +55,4 @@ func CloseReader(r io.Reader) {
 	if c, ok := r.(io.Closer); ok {
 		c.Close()
 	}
-}
-
-var ErrNotEnoughArgs = errors.New("not enough arguments")
-var ErrTooManyArgs = errors.New("too many arguments")
-
-func CheckArgCount(args []vm.Value, min, max int) error {
-	if len(args) < min {
-		return ErrNotEnoughArgs
-	} else if len(args) > max {
-		return ErrTooManyArgs
-	}
-	return nil
-}
-
-func GetString(args []vm.Value, n int) (vm.String, error) {
-	arg, ok := args[n].(vm.String)
-	if !ok {
-		return vm.String{}, fmt.Errorf(
-			"arg %v: expected string, got %v",
-			n, vm.TypeName(args[n]))
-	}
-	return arg, nil
-}
-
-func GetInt(args []vm.Value, n int) (vm.Int, error) {
-	arg, ok := args[n].(vm.Int)
-	if !ok {
-		return vm.Int{}, fmt.Errorf(
-			"arg %v: expected int, got %v",
-			n, vm.TypeName(args[n]))
-	}
-	return arg, nil
-}
-
-func GetFloat(args []vm.Value, n int) (vm.Float, error) {
-	arg, ok := args[n].(vm.Float)
-	if !ok {
-		return vm.Float{}, fmt.Errorf(
-			"arg %v: expected float, got %v",
-			n, vm.TypeName(args[n]))
-	}
-	return arg, nil
-}
-
-func GetReader(m *vm.VM, args []vm.Value, n int) (vm.Reader, error) {
-	arg, err := vm.MakeReader(m, args[n])
-	if err != nil {
-		return nil, fmt.Errorf("arg %v: %w", n, err)
-	}
-	return arg, nil
 }
