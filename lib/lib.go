@@ -61,7 +61,6 @@ var GlobalPackage = export.Exports{
 	{N: "take", T: export.Func, F: take},
 	{N: "take_until", T: export.Func, F: takeUntil},
 	{N: "take_while", T: export.Func, F: takeWhile},
-	{N: "type", T: export.Func, F: typep},
 	{N: "unique", T: export.Func, F: unique},
 }
 
