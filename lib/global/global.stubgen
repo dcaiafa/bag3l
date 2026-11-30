@@ -10,7 +10,12 @@ func dont_close(iter Iter) Iter
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
+func has(c Any?, v Any?) Bool
+func in(v Any?, rest ...Any) Bool
+func len(v Any?) Int
 func log(args ...Any)
+func mod(a Any?, b Any?) Any
+func narg() Int
 func print(args ...Any)
 
 struct PrintTableOptions {
@@ -22,3 +27,6 @@ struct PrintTableOptions {
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
 func probe(args ...Any) Any
+func regex(s Str) Regex
+func sha1(r Reader?) Str
+func type(v Any?) Str
