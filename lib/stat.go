@@ -7,65 +7,6 @@ import (
 	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-var errMaxUsage = errors.New(
-	"invalid usage. Expected: max(int|float...) or max(iter)")
-
-func max(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) == 0 {
-		return nil, errMaxUsage
-	}
-
-	if args[0] != nil {
-		iter, err := vm.MakeIterator(m, args[0])
-		if err == nil {
-			var maxV vm.Value
-			for {
-				v, err := m.IterNext(iter, 1)
-				if err != nil {
-					return nil, err
-				}
-				if v == nil {
-					break
-				}
-				if v[0] == nil {
-					continue
-				}
-				if maxV == nil {
-					maxV = v[0]
-					continue
-				}
-				isGT, err := core.EvalCmpOp(vm.OpGT, v[0], maxV)
-				if err != nil {
-					return nil, err
-				}
-				if isGT {
-					maxV = v[0]
-				}
-			}
-			return []vm.Value{maxV}, nil
-		}
-	}
-
-	var maxV vm.Value
-	for _, arg := range args {
-		if arg == nil {
-			continue
-		}
-		if maxV == nil {
-			maxV = arg
-			continue
-		}
-		isGT, err := core.EvalCmpOp(vm.OpGT, arg, maxV)
-		if err != nil {
-			return nil, err
-		}
-		if isGT {
-			maxV = arg
-		}
-	}
-	return []vm.Value{maxV}, nil
-}
-
 var errMinUsage = errors.New(
 	"invalid usage. Expected: min(int|float...) or min(iter)")
 

@@ -509,6 +509,19 @@ func _log(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{}, nil
 	}
 }
+func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := max0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1147,6 +1160,7 @@ var Exports = _p0.Exports{
 	{N: "iterate", T: _p0.Func, F: _iterate},
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
+	{N: "max", T: _p0.Func, F: _max},
 	{N: "mod", T: _p0.Func, F: _mod},
 	{N: "narg", T: _p0.Func, F: _narg},
 	{N: "print", T: _p0.Func, F: _print},
