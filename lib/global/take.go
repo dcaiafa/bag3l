@@ -68,7 +68,8 @@ func (r *limitedReader) Read(buf []byte) (int, error) {
 }
 
 func (r *limitedReader) Close() error {
-	if closer, ok := r.baseReader.(io.Closer); ok {
+	closer, ok := r.baseReader.(io.Closer)
+	if ok {
 		return closer.Close()
 	}
 	return nil
