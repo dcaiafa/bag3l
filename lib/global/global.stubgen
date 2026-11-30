@@ -29,4 +29,12 @@ func print_table(iter Iter, opts PrintTableOptions = `nil`)
 func probe(args ...Any) Any
 func regex(s Str) Regex
 func sha1(r Reader?) Str
+func skip(iter Iter?, n Int) Iter
+func skip(r Reader, n Int) Reader
+func skip_until(iter Iter?, fn Callable) Iter
+func skip_while(iter Iter?, fn Callable) Iter
+func take(iter Iter?, n Int) Iter
+func take(r Reader, n Int) Reader
+func take_until(iter Iter?, fn Callable) Iter
+func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 func type(v Any?) Str

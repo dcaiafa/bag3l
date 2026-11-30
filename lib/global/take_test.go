@@ -1,0 +1,59 @@
+package global_test
+
+import (
+	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/btesting"
+)
+
+func TestTake(t *testing.T) {
+	btesting.RunSubO(t, "list", `
+		[1, 2, 3, 4] | take(2) | print
+	`, `
+1
+2
+`)
+
+	btesting.RunSubO(t, "iterator", `
+		var it = [1, 2, 3, 4] | iterate
+		it | take(2) | print
+	`, `
+1
+2
+`)
+
+	btesting.RunSubO(t, "reader", `
+		buf.new("abcdef") | take(2) | read | print
+	`, `ab`)
+
+	// A string is not iterable: take takes it as a reader.
+	btesting.RunSubO(t, "string", `
+		"abcdef" | take(2) | read | print
+	`, `ab`)
+
+	// nil is an empty iterator, as it is for every function that iterates.
+	btesting.RunSubO(t, "nil", `
+		print(nil | take(2) | list.into)
+	`, `[]`)
+
+	btesting.RunSubO(t, "empty", `
+		print([] | take(2) | list.into)
+		print(len(buf.new("") | take(2) | read))
+		print(len("" | take(2) | read))
+	`, `
+[]
+0
+0
+`)
+
+	// The source is closed once take has given what it was asked for.
+	btesting.RunSubO(t, "close", `
+		var it = [1, 2, 3, 4] | iterate
+		it | take(2) | print
+		print(f"iter_closed={harness.is_iter_closed(it)}")
+	`, `
+1
+2
+iter_closed=true
+`)
+}

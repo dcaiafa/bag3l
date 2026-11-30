@@ -1,28 +1,19 @@
-package lib
+package global
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
 
-func takeUntil(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if err := expectArgCount(args, 2, 3); err != nil {
-		return nil, err
-	}
-
-	inIter, err := getIterArg(m, args, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	untilFunc, err := getCallableArg(args, 1)
-	if err != nil {
-		return nil, err
-	}
+func take_until0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+	iter = stub.IterOrEmpty(m, iter)
 
 	takeIter := &takeUntilIterator{
-		inIter:    inIter,
-		untilFunc: untilFunc,
+		inIter:    iter,
+		untilFunc: fn,
 	}
 
-	return []vm.Value{vm.NewIterator(takeIter.Next, takeIter.Close, inIter.IterNRet())}, nil
+	return vm.NewIterator(takeIter.Next, takeIter.Close, iter.IterNRet()), nil
 }
 
 type takeUntilIterator struct {
