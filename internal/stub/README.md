@@ -20,6 +20,9 @@ which breaks the build of the package: restore it with
 
 ## Language Reference
 
+A `.stubgen` file has no comments: the lexer skips only whitespace, and a `#` or
+`//` outside a string is a lexical error (`unexpected character`).
+
 ### Package Declaration
 
 Every stubgen file must start with a package declaration:
@@ -44,15 +47,18 @@ The alias is used with the `#` prefix in constant expressions.
 Map a bag3l type name to a Go type:
 
 ```
-type File *File           # Pointer to local File struct
-type Time Time            # Local Time struct (non-pointer)
-type Duration Duration    # Local Duration struct
+type File *File
+type Time Time
+type Duration Duration
 ```
+
+Here `File` is a pointer to the package's own `File` struct, while `Time` and
+`Duration` are its own `Time` and `Duration` structs, not pointers.
 
 For external types, use the full package path:
 
 ```
-type Time "github.com/dcaiafa/nitro/lib/time".Time
+type Time "github.com/dcaiafa/bag3l/lib/time".Time
 ```
 
 ### Struct Declarations
