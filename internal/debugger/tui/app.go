@@ -44,9 +44,9 @@ type Config struct {
 	// UserConfig is the configuration file of the user as config.Load read it (spec 14.1), or nil if the
 	// application is to have no file's settings. Its keys section is applied to the key map (the one of
 	// KeyMap, or DefaultKeyMap), its colors section is laid over the default theme (Theme must be nil), and
-	// its layout is the one to start with if Layout is empty. NewApp refuses a file that the TUI cannot make
-	// these of, with the error that CheckUserConfig returns, which a command calls before it touches the
-	// terminal.
+	// its layout is the one to start with if Layout is empty, and its inline_values setting turns InlineValues
+	// on (a file that says false does not turn it off). NewApp refuses a file that the TUI cannot make these
+	// of, with the error that CheckUserConfig returns, which a command calls before it touches the terminal.
 	UserConfig *config.Config
 
 	// Prompt is the label of the console line in the Command state: "(b3db) " if empty. The console
@@ -64,8 +64,8 @@ type Config struct {
 
 	// InlineValues shows the inline values of the Source pane from the start (spec 16.2): after a stop, the lines
 	// of the function that the selected frame is in that assign variables show their current values at their
-	// end, dimmed. It is false by default, and the key of ActInlineValues turns them on and off while the
-	// application runs.
+	// end, dimmed. It is false by default, and is set by the inline_values setting of UserConfig; the key of
+	// ActInlineValues turns them on and off while the application runs.
 	InlineValues bool
 
 	// Panes replaces the pane of a PaneID with the one that its factory makes: the panes of

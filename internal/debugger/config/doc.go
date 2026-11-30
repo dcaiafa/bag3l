@@ -3,7 +3,8 @@
 //
 // The file has five optional sections: keys (the key map), colors (the theme), layout (the layout
 // the TUI starts with), error_filters (the error filters a session starts with) and startup
-// (commands to run first). Load reads it and Parse reads the text, and both return a Config, which is
+// (commands to run first), and one optional setting, inline_values (whether the Source pane of the
+// TUI shows its inline values from the start). Load reads it and Parse reads the text, and both return a Config, which is
 // plain data: nothing in it is a type of the TUI or of the session that applies it. The package does
 // not import the TUI, so that the code that applies a section is not the code that reads it, and each
 // value is checked as far as it can be checked here:

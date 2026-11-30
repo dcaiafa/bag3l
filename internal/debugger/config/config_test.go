@@ -87,7 +87,7 @@ func TestInvalidConfigNamesTheOffendingKey(t *testing.T) {
 		want []string // Each is part of the message.
 	}{
 		{"a section that does not exist", "layout: wide\ncolours: {}\n", []string{
-			"debugger.yaml:2: colours: unknown field (the fields here are keys, colors, layout, error_filters, startup)"}},
+			"debugger.yaml:2: colours: unknown field (the fields here are keys, colors, layout, inline_values, error_filters, startup)"}},
 		{"a field of a binding that does not exist", "keys:\n  - group: global\n    action: run.continue\n    keys: [c]\n    kyes: [d]\n", []string{
 			"debugger.yaml:5: keys[0].kyes: unknown field"}},
 		{"a binding without an action", "keys:\n  - {group: global, keys: [c]}\n  - {group: global, action: help.toggle, keys: [h]}\n", []string{
@@ -137,4 +137,28 @@ func TestInvalidConfigNamesTheOffendingKey(t *testing.T) {
 			require.True(t, errors.As(err, &found), "the error is an *config.Error, or has one: %v", err)
 		})
 	}
+}
+
+// The setting inline_values is a boolean, and is off if the file does not say. A value of another kind is a
+// mistake that names the key and the line.
+func TestInlineValuesSetting(t *testing.T) {
+	tests := []struct {
+		text string
+		want bool
+	}{
+		{"", false},
+		{"layout: wide\n", false},
+		{"inline_values: false\n", false},
+		{"inline_values:\n", false},
+		{"layout: wide\ninline_values: true\n", true},
+	}
+	for _, tc := range tests {
+		cfg, err := config.Parse("debugger.yaml", []byte(tc.text))
+		require.NoError(t, err, "%q", tc.text)
+		require.Equal(t, tc.want, cfg.InlineValues, "%q", tc.text)
+	}
+
+	cfg, err := config.Parse("debugger.yaml", []byte("layout: wide\ninline_values: yes\n"))
+	require.Nil(t, cfg)
+	require.EqualError(t, err, "debugger.yaml:2: inline_values: must be true or false, not a string")
 }

@@ -34,10 +34,11 @@ func CheckUserConfig(cfg *config.Config) error {
 	return err
 }
 
-// withUserConfig returns cfg with the KeyMap, the Theme and the Layout that its UserConfig makes: the
-// key map is that of cfg.KeyMap (the default one if nil) with the entries of the keys section applied,
-// the theme is the default one with the colors laid over it, and the layout is the one of the file if
-// cfg has none. What the file does not say is left as it is, and so is cfg if it has no UserConfig.
+// withUserConfig returns cfg with the KeyMap, the Theme, the Layout and the InlineValues that its UserConfig
+// makes: the key map is that of cfg.KeyMap (the default one if nil) with the entries of the keys section
+// applied, the theme is the default one with the colors laid over it, the layout is the one of the file if cfg
+// has none, and the inline values are on if the file says so (they stay on if cfg has them on). What the file
+// does not say is left as it is, and so is cfg if it has no UserConfig.
 func withUserConfig(cfg Config) (Config, error) {
 	user := cfg.UserConfig
 	if user == nil {
@@ -65,6 +66,9 @@ func withUserConfig(cfg Config) (Config, error) {
 	layout := userLayout(user.Layout, &probs)
 	if cfg.Layout == "" {
 		cfg.Layout = layout
+	}
+	if user.InlineValues {
+		cfg.InlineValues = true
 	}
 
 	return cfg, probs.Err()

@@ -1579,14 +1579,15 @@ checked in line mode as well, which has no keys of its own: the file is one for 
 it must not wait for the TUI to be run. Each step lists all the mistakes that it finds, and not only the first; the
 second runs once the file is right as far as the first can tell.
 
-The file is a mapping of sections, and every section is optional:
+The file is a mapping of sections and of one setting, and every one of them is optional:
 
 ```yaml
-keys: []            # the key bindings
-colors: {}          # the colors of the roles of the theme
-layout: default     # the layout that the TUI starts with
-error_filters: []   # the error filters that a session starts with
-startup: []         # commands to run when the debugger starts
+keys: []             # the key bindings
+colors: {}           # the colors of the roles of the theme
+layout: default      # the layout that the TUI starts with
+inline_values: false # whether the Source pane shows the values of variables at the end of its lines
+error_filters: []    # the error filters that a session starts with
+startup: []          # commands to run when the debugger starts
 ```
 
 Everything in it is checked. A field that is not one described here (so a misspelled name is an error,
@@ -1596,7 +1597,7 @@ its entries commented out) is not there. YAML reads some text as other than a st
 key sequence such as `":"`, `"?"`, `"#"`, `"] c"` and `"1"`, and a color that starts with `#`. The
 message of a value of the wrong kind says so.
 
-An example that uses every section:
+An example that uses all of it:
 
 ```yaml
 keys:
@@ -1613,6 +1614,7 @@ colors:
   accent: {fg: bright_cyan}
   match: {fg: "#ffcc00", bold: true, underline: false}
 layout: data
+inline_values: true
 error_filters: [runtime, uncaught, throw]
 startup:
   - break main
@@ -1658,9 +1660,9 @@ The actions, by group (the panes are those where a `pane` action is in force by 
 - `navigation`: `nav.down`, `nav.up`, `nav.left`, `nav.right`, `nav.half_down`, `nav.half_up`,
   `nav.page_down`, `nav.page_up`, `nav.top`, `nav.bottom`, `nav.center`, `search.start`, `search.next`,
   `search.prev`, `cancel`.
-- `pane`: `source.open_file` and `source.goto_definition` (source), `disasm.browse` (disassembly),
-  `value.print` and `watch.add_cursor` (source, variables), `tree.toggle` and `value.edit` (variables,
-  watch, ilstack), `value.data_breakpoint` and `value.copy` (variables), `watch.add` (watch),
+- `pane`: `source.open_file`, `source.goto_definition` and `source.inline_values` (source), `disasm.browse`
+  (disassembly), `value.print` and `watch.add_cursor` (source, variables), `tree.toggle` and `value.edit`
+  (variables, watch, ilstack), `value.data_breakpoint` and `value.copy` (variables), `watch.add` (watch),
   `item.delete` (watch, breakpoints), `item.select` (stack, coroutines), `item.goto` (breakpoints),
   `breakpoint.enable` (breakpoints), `output.stdin` (output).
 
@@ -1682,6 +1684,10 @@ the terminal uses for text. With `NO_COLOR` the colors are dropped and the attri
 
 **`layout`.** The name of the layout that the TUI starts with: `default`, `il`, `wide` or `data`
 (spec 16.1), in any case. Without it the layout is that of the mode of the session.
+
+**`inline_values`.** `true` or `false`: whether the Source pane shows the inline values (spec 16.2) from the
+start. Without it they are off, as with `false`; the key `v` shows and hides them whatever the file says. Line
+mode has no Source pane, and takes no notice of it.
 
 **`error_filters`.** The error filters that a session starts with, as a list of `runtime`, `uncaught`
 and `throw` (spec 9.4): the ones that are listed are on and the others are off, so that `[]` turns all of
@@ -1941,10 +1947,11 @@ and console are shown. Smaller than 30×8 the screen shows `too small: need
   point, `▷` the selected (non-top) frame's line. Inline breakpoints are
   marked inside the line at their column.
 - Follows the selected frame; scrolling away does not change the frame.
-- Optional inline values, off by default: after a stop, the lines of the
-  current function show the current values of the variables they assign,
-  dimmed at the end of the line (what they are and how they are found is in
-  16.3, "Details fixed by the implementation").
+- Optional inline values, off by default (the setting `inline_values` of the
+  configuration file, 14.1, or the key `v`, turns them on): after a stop, the
+  lines of the current function show the current values of the variables they
+  assign, dimmed at the end of the line (what they are and how they are found
+  is in 16.3, "Details fixed by the implementation").
 - Shows a banner when a native frame is selected ("no source: native
   function `map`").
 
@@ -2086,8 +2093,9 @@ Details fixed by the implementation (`internal/debugger/tui`, `cmd/bag3l`):
   declare), or if the request fails, the status bar says so (`no definition of map in the program`, `helper
   is ambiguous: a.b3:20, a.b3:30`, three places at most) and the pane stays as it was. A package that an
   import gave another name (`import g "greet"`, `g.hello`) is not found by that name.
-- The inline values (16.2) are off until the field `InlineValues` of the TUI's `Config` is set, or the key `v`
-  turns them on; `v` turns them off again. At a stop, and when another frame or coroutine is selected, the
+- The inline values (16.2) are off until the setting `inline_values` of the configuration file (14.1), which sets
+  the field `InlineValues` of the TUI's `Config`, is true, or the key `v` turns them on; `v` turns them off
+  again. At a stop, and when another frame or coroutine is selected, the
   Source pane reads the Locals and Captures scopes of the selected frame in one request (`scopes`, and
   `variables` of each of the two that has variables, as the Variables pane asks for them; that pane keeps its
   tree to itself, so they are asked for again). The request is dropped if the program runs or another frame is
