@@ -79,6 +79,19 @@ func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{_r0}, nil
 	}
 }
+func _avg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	var _a0 []_p2.Value = args[0:]
+	{
+		_ta0 := _a0
+		_r0, err := avg0(vm, _ta0)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1118,6 +1131,7 @@ func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 
 var Exports = _p0.Exports{
 	{N: "args", T: _p0.Func, F: _args},
+	{N: "avg", T: _p0.Func, F: _avg},
 	{N: "batch", T: _p0.Func, F: _batch},
 	{N: "close", T: _p0.Func, F: _close},
 	{N: "deep_equal", T: _p0.Func, F: _deep_equal},
