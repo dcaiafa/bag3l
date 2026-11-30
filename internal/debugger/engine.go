@@ -59,10 +59,10 @@
 //   - Waiting: the program is parked at the start gate (Config.WaitForStart), in
 //     OnCoroutineStart of the main coroutine, before it has run an instruction.
 //     Start opens the gate. The gate is a stop like the others (the scheduler is
-//     held, the fiber is parked, safepoints run in it) and needs no trap: S1 3.1
-//     item 9 predates OnCoroutineStart, the first hook of the first coroutine,
-//     which is called before its first instruction and once Run is live, so there
-//     is nothing to catch with a trap bit. No hold is taken before Run: it would
+//     held, the fiber is parked, safepoints run in it) and needs no trap:
+//     OnCoroutineStart, the first hook of the first coroutine, is called before
+//     its first instruction and once Run is live, so there is nothing to catch
+//     with a trap bit. No hold is taken before Run: it would
 //     be stale (see VM.DebugHold).
 //   - Running: the program runs, and the engine does nothing per instruction: the
 //     debug trap is clear and OnTrap is not called. While a step is in progress it is

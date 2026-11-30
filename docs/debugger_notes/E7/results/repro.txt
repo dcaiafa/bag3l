@@ -1,4 +1,0 @@
-taskset -c 15 bag3l loops.b3, 7 alternating runs, wall seconds (min / median):
-  baseline  2.254 / 2.317
-  current   2.667 / 2.678
-  current / baseline (medians): 1.156

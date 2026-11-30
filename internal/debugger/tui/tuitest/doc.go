@@ -69,7 +69,7 @@
 // application runs in a real tea.Program, through teatest, with a terminal of the size that the test
 // gives and no sleep anywhere. The test is on one goroutine and the application on another, so it
 // never reads the application directly. Key, Type and Send put messages in the queue; Settle
-// brings the program to rest (the barrier of the S6 spike: the program has received every
+// brings the program to rest (a barrier: the program has received every
 // notification that the fake session made, has handled everything that was sent before a message
 // that the application ignores, and App.Outstanding is zero); WaitFor and WaitForText wait for what
 // the program does on its own, such as the call that a step key makes on a goroutine; and Observe,

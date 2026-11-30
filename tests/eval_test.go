@@ -81,8 +81,8 @@ func requireCapturesMatchTable(t *testing.T, rec evalRecord) {
 	require.Equal(t, len(rec.Prog.Captures), len(rec.Prog.Fn.DebugInfo().Captures))
 }
 
-// gateProg is the program of the gate of the S3 spike (docs/debugger_notes/S3.md
-// 7.1). The function cl has a variable of each kind the expressions use, and the
+// gateProg is a program that exercises every kind of name an expression can
+// refer to. The function cl has a variable of each kind the expressions use, and the
 // package has a global, a function and an import:
 //
 //	x      a local that is not lifted

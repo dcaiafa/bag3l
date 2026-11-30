@@ -15,8 +15,7 @@ import (
 
 // This file compiles the expressions of the debugger: the text the user types to
 // print a value, assign to a variable or watch something, compiled in the scope
-// of a frame of the program being debugged. See docs/debugger.md section 11 and
-// docs/debugger_notes/S3.md, which this follows.
+// of a frame of the program being debugged. See docs/debugger.md section 11.
 //
 // CompileEval parses the text with the parser of programs, and compiles it as the
 // body of a function of its own, in a package of its own, the eval package. What

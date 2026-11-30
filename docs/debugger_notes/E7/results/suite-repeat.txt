@@ -1,5 +1,0 @@
-package runs: 40; failing tests:
-      2 --- FAIL: TestRestartAfterTheProgramExited
-      2 --- FAIL: TestRealSession
-      1 --- FAIL: TestLaunchCtrlCPausesAndSignal
-(done)

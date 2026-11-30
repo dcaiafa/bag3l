@@ -7,7 +7,7 @@
 // ReadBaseMessage, WriteProtocolMessage and WriteBaseMessage): go-dap's reader
 // cannot be bounded (a fixed 4 MiB cap, a body buffer allocated before the body
 // is read, an unbounded header line), and its writer makes two Write calls per
-// message. Reader and Conn replace them (docs/debugger_notes/S5.md section 4). A
+// message. Reader and Conn replace them. A
 // test keeps those identifiers out of the non-test sources of this package and
 // of dapserver.
 //

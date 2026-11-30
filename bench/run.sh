@@ -9,11 +9,11 @@
 #   RUNS    runs of each program (default 5). The minimum and the median of
 #           the wall time are printed.
 #   PREFIX  a command to run the binary under, e.g. PREFIX="taskset -c 0" for
-#           the one-CPU case of docs/debugger_notes/E7.md.
+#           the one-CPU case (docs/debugger.md section 18).
 #
-# One build's wall time moves by about 3% with the layout of the code alone
-# (docs/debugger_notes/E1.md): this is a quick look, and a claim needs the
-# harness of docs/debugger_notes/E7.
+# One build's wall time moves by about 3% with the layout of the code alone:
+# this is a quick look, and a claim needs comparisons over several code
+# layouts.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

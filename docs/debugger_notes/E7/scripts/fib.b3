@@ -1,9 +1,0 @@
-// Call-heavy benchmark: recursive fib(32), about 7 million calls.
-func fib(n) {
-	if n <= 1 {
-		return 1
-	} else {
-		return fib(n-2) + fib(n-1)
-	}
-}
-print(fib(32))

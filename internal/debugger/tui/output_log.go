@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 )
 
-// This file is the scrollback of the Output pane (T7.3b): the lines that the debuggee wrote, kept to the
+// This file is the scrollback of the Output pane: the lines that the debuggee wrote, kept to the
 // last ones, and the joining of what it wrote in pieces into lines. It knows nothing of the screen.
 
 const (

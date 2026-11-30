@@ -13,7 +13,7 @@ import (
 )
 
 // forbidden are the go-dap functions that the non-test code of the DAP stack must
-// never use (docs/debugger_notes/S5.md section 10, item 3): the reader cannot
+// never use: the reader cannot
 // be bounded (a fixed 4 MiB cap, a body allocated before it is read, an
 // unbounded header line), and the writer makes two Write calls per message.
 // dapwire.Reader and dapwire.Conn replace them.

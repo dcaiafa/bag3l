@@ -35,7 +35,7 @@ type probe struct {
 // The test is on one goroutine and the application on another, so the test never looks at the
 // application directly: Send, Key and Type put messages in the queue, Observe, Frame and WaitFor
 // run what the test asks on the goroutine of the program, and Finish gives the application back
-// when the program has ended. Nothing waits with a sleep: Settle is the barrier of the S6 spike, and
+// when the program has ended. Nothing waits with a sleep: Settle is the barrier, and
 // WaitFor asks again until what it waits for is true, with five seconds to turn a mistake into a
 // failure.
 type Program struct {
@@ -162,7 +162,7 @@ func (p *Program) spin(what string, cond func() bool) {
 }
 
 // Settle brings the program to rest, which is what a test does after it made something happen and
-// before it looks at what the panes show (the recipe of the S6 spike, section 8.4). First, the
+// before it looks at what the panes show. First, the
 // program has received the notifications that the fake session has made so far: the filter sees a
 // message before the application has handled it, so what the panes ask for in answer to a
 // notification is not asked for yet. Then a barrier: a message that the application ignores,

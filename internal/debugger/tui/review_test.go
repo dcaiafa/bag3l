@@ -19,9 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tests of the fixes that followed the review of the shell (docs/debugger_notes/T7.1-review.md):
-// one for each defect that the review confirmed, and for the decisions that changed what a pane
-// sees. The number of a test is that of the finding.
+// Tests of defects found in a review of the shell, one for each, and of the decisions that
+// changed what a pane sees.
 
 // 1. The Command state shows the console, and Esc leaves the slot of the console as it was: the
 // pane that has the focus is the one that is in front.

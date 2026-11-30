@@ -6,8 +6,8 @@ import (
 )
 
 // CheckServerFrame checks one frame body that a server sent against the rules
-// that the protocol and the pitfalls of go-dap (docs/debugger_notes/S5.md section
-// 7) impose, and returns what is wrong with it, or nil.
+// that the protocol and the pitfalls of go-dap impose, and returns what is wrong
+// with it, or nil.
 //
 //   - it is a JSON object, whose type is "response" or "event" (a server sends no
 //     requests);

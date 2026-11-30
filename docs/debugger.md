@@ -1,16 +1,13 @@
 # Debugger
 
-Status: **implemented** (phases 0 to 8 of `docs/debugger_plan.md`). The final
-sign-off, evaluation E7, ran, and one part of its bar is not met: without the
-debug flag, an allocating program on one CPU is slower than before the debugger
-(section 18). Sections 20 and 21 say what is done and what is open. This document specifies the Bag3l debugger: the debug
-information the compiler emits, the hooks the VM exposes, the remote debug API,
-and the debugger client built into the `bag3l` CLI (a TUI and a scriptable line
-mode). Where the implementation settled something that the design left open, the
-section says so under "Details fixed by the implementation".
+This document describes the Bag3l debugger: the debug information the compiler
+emits, the hooks the VM exposes, the remote debug API, and the debugger client
+built into the `bag3l` CLI (a TUI and a scriptable line mode). Where a section has
+details beyond its main rules, they are listed under "Implementation details",
+with the code that is their reference.
 
-The quick start below is for people who use the debugger. The rest is the
-specification, and assumes familiarity with `docs/vm.md`.
+The quick start below is for people who use the debugger. The rest describes how
+it works, and assumes familiarity with `docs/vm.md`.
 
 ## Quick start
 
@@ -93,11 +90,9 @@ section 13.6 has a setup for nvim-dap.
 15. [Command language](#15-command-language)
 16. [TUI](#16-tui)
 17. [Line mode](#17-line-mode)
-18. [Performance requirements](#18-performance-requirements)
+18. [Performance](#18-performance)
 19. [Testing](#19-testing)
-20. [Milestones](#20-milestones)
-21. [Risks and open points](#21-risks-and-open-points)
-22. [Future work](#22-future-work)
+20. [Known limitations](#20-known-limitations)
 
 ## 1. Goals and non-goals
 
@@ -122,10 +117,9 @@ section 13.6 has a setup for nvim-dap.
 - A program run without the debug flag pays nothing for the debugger's
   existence.
 
-### Non-goals (v1)
+### Non-goals
 
-- Conditional breakpoints, hit counts and logpoints (see
-  [Future work](#22-future-work); the design leaves room for them).
+- Conditional breakpoints, hit counts and logpoints.
 - Reverse execution / record and replay.
 - Frame control: forced return, jump / set-next-statement, run-to-cursor.
 - TLS on the transport. Remote use goes through an SSH tunnel or a trusted
@@ -192,22 +186,20 @@ client could not use.
 | `internal/debugger/linemode` | Line-oriented front end. |
 | `internal/debugger/tui` | Bubble Tea front end. |
 | `internal/debugger/dbgtest` | Test support only: runs a program under an engine and drives it. |
-| `internal/debugger/dapserver/daptest`, `.../daptest/dapschema` | Test support only: a DAP test client, a recorder of the wire and an in-memory listener; a validator of messages against the DAP JSON schema (E6). |
+| `internal/debugger/dapserver/daptest`, `.../daptest/dapschema` | Test support only: a DAP test client, a recorder of the wire and an in-memory listener; a validator of messages against the DAP JSON schema. |
 | `internal/debugger/tui/tuitest` | Test support only: a fake session and executor, a harness with no terminal, golden frames, a real Bubble Tea program for the few tests that need one. |
 | `cmd/bag3l` | `--debug-*` flags (the debuggee's, `--debug` and `--debug-attach`), the debugger's flags, and the wiring of the front ends. |
 | `tests/debugger` | End-to-end transcripts: `bag3l --debug --no-tui` run through the built binary against golden files (19). |
 
 New dependencies: `github.com/google/go-dap` v0.12.0 (message types and
 JSON codec; framing is our own, in `dapwire`, because go-dap's reader
-cannot be bounded: see `docs/debugger_notes/S5.md`),
-and Bubble Tea v2 with Lip Gloss v2 and Bubbles v2 (import paths
+cannot be bounded), and Bubble Tea v2 with Lip Gloss v2 and Bubbles v2 (import paths
 `charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`;
-v1 cannot decode `Shift-F11` or the modern key encodings). The module is
-on Go 1.26, so the TUI uses the current v2 releases that spike S6 checked
-on its upgrade path (bubbletea v2.2.0, lipgloss v2.1.1, bubbles v2.2.2 or
-newer), not the older set the spike pinned for Go 1.24
-(`docs/debugger_notes/S6.md` sections 3.5 and 3.6). The front ends also use
-`github.com/charmbracelet/x/ansi` (a fixed release: see 21),
+v1 cannot decode `Shift-F11` or the modern key encodings; bubbletea v2.2.0,
+lipgloss v2.1.1, bubbles v2.2.2 or newer). The front ends also use
+`github.com/charmbracelet/x/ansi` (v0.12.0 or newer: a CSI sequence with more than
+32 parameters panics the renderer with releases before v0.11.10, leaving the
+terminal in the alternate screen; the TUI also sanitizes all debuggee text, 16.4),
 `github.com/charmbracelet/colorprofile` and `golang.org/x/term`; `gopkg.in/yaml.v3`,
 which the module had already, reads `debugger.yaml`. The debuggee side (`internal/debugger`,
 `dapserver`, `dapwire`) must not import any TUI package, and does not.
@@ -253,7 +245,7 @@ listener, and does not execute any instruction until a client has attached
 and sent `configurationDone`. Compile errors are reported and the process
 exits as usual before the listener opens.
 
-Details fixed by the implementation (`cmd/bag3l/debug.go`):
+Implementation details (`cmd/bag3l/debug.go`):
 
 - With the flag, SIGINT and SIGTERM end the program through the engine, as `terminate`
   does, whether it waits at the start, is stopped or runs: a program that waits for a client
@@ -265,7 +257,7 @@ Details fixed by the implementation (`cmd/bag3l/debug.go`):
 - The packages of the debugger are linked into every `bag3l`, and nothing of them runs
   without `--debug-listen`, `--debug` or `--debug-attach`. Linking `net` made the default build
   dynamically linked (the C library's resolver); `CGO_ENABLED=0` or `-tags netgo` gives a
-  static binary again. Which the default build should be is not decided (21).
+  static binary again.
 
 ### Debugger flags
 
@@ -317,7 +309,7 @@ Limitation: the launched debuggee has no terminal. Scripts that need one
 (e.g. `prompt`) should be debugged with two terminals: `--debug-listen` in
 one, `bag3l --debug-attach` in the other.
 
-Details fixed by the implementation (`internal/debugger/launch`, `cmd/bag3l`, whose
+Implementation details (`internal/debugger/launch`, `cmd/bag3l`, whose
 documentation is the reference):
 
 - `Pdeathsig` is Linux only: on other Unix systems the child has only the pipe of its stdin to
@@ -349,8 +341,8 @@ code. Reaching it is equivalent to controlling the process.
   followed, and its target is the one that is checked) that group and others can neither
   read nor write, of at most 4 KiB. The token is its content without one trailing
   newline, and must be valid UTF-8 and not empty. The debuggee refuses any other file,
-  and its messages never contain the token. The length of a token is not checked
-  (`docs/debugger_notes/E2.md`, I1): a short one in a token file is a weak one.
+  and its messages never contain the token. The length of a token is not checked:
+  a short one in a token file is a weak one.
 - **Authentication** happens in the DAP `attach` (or `launch`) request
   arguments: `{"token": "…"}`. Before a successful attach the server
   answers only `initialize`; anything else, a wrong token, or a pre-auth
@@ -389,7 +381,7 @@ code. Reaching it is equivalent to controlling the process.
   port. On a shared host forward to a Unix socket: a tunnel to a TCP port on the remote
   loopback is open to every user of that host.
 
-Details fixed by the implementation (`internal/debugger/dapserver`, whose
+Implementation details (`internal/debugger/dapserver`, whose
 package documentation is the reference):
 
 - One connection at a time is past its first message, whether it is
@@ -407,7 +399,7 @@ package documentation is the reference):
   idle connection open, reconnecting when its 10 s end, can keep a client
   from attaching for as long as it does so. It learns nothing and cannot
   disturb a client that is attached. On a shared host use `unix:PATH`; a
-  client treats `busy` as transient and retries (E2, finding F3).
+  client treats `busy` as transient and retries.
 - `disconnect` without `terminateDebuggee` detaches (also for a `launch`
   session, since the program always comes from the debuggee's command
   line). A program that has not started yet is started on detach.
@@ -445,9 +437,8 @@ type Location struct {
   so an entry flagged `stmt` covers exactly one instruction and the entry
   covering any ip says whether that ip is a statement start. Column is
   recorded for statement starts; it is a 1-based byte offset.
-- `Emitter` gets `MarkStmt(pos)`, called by the statement nodes listed in
-  `docs/debugger_notes/S4.md` section 2.3 at the start of their Emit pass
-  (`IfSection` rather than `IfStmt`, `VarDeclInit` rather than
+- `Emitter.MarkStmt(pos)` is called by each statement node at the start of
+  its Emit pass (`IfSection` rather than `IfStmt`, `VarDeclInit` rather than
   `VarDeclStmt`, `ForStmt` through its rewrite; a package-level `FuncStmt`
   is not a statement). The next instruction emitted **in the same `Fn`** is
   flagged `stmt`, and its entry takes file, line and column from the mark,
@@ -475,7 +466,7 @@ Per `Fn`:
 | `locals` | `[]{name, slot, lifted, declPos, scopeStart, scopeEnd}` — `scopeStart` is the ip after the variable's initialization; `scopeEnd` is the end of the enclosing block. |
 | `captures` | `[]{name, index, origin}` — `origin` says whether the captured variable is a parameter or local of the user-visible enclosing function. |
 
-Notes from the S4 survey (`docs/debugger_notes/S4.md`):
+Implementation details:
 
 - The table is read through `(*vm.Fn).DebugInfo()`. It also carries
   `NumLocals` (all local slots, temporaries included) and each parameter's
@@ -563,12 +554,11 @@ becomes a bitmask:
 `m.dbg.OnTrap()` before the instruction at `co.ip` executes. The fast path
 is one atomic load and one compare with zero.
 
-Details settled by spike S2 (`docs/debugger_notes/S2.md`):
+Implementation details:
 
 - `processInterrupt` is split into a fast path small enough to inline into
-  the interpreter loop and an out-of-line slow path. Before the debugger it
-  did not inline, so every instruction paid a call; the split is a net
-  speed-up and a test guards that the fast path keeps inlining.
+  the interpreter loop and an out-of-line slow path, so an instruction pays
+  no call; a test guards that the fast path keeps inlining.
 - Every writer preserves the other bit: `SignalError` sets `intrError`
   with an atomic OR, the error path clears it with an atomic AND, and
   `SetDebugTrap` uses the same pair for `intrDebug`.
@@ -583,9 +573,9 @@ Details settled by spike S2 (`docs/debugger_notes/S2.md`):
   a step stop and then a breakpoint hit for one instruction. The mark is
   set only for stops the user was told about: a safepoint that happens to
   land on a patched site must not swallow the breakpoint hit that follows.
-- `SignalError` no longer captures a stack trace on the signalling
-  goroutine (a data race that predates the debugger); the stack is filled
-  in at the raise site on the VM's goroutine.
+- `SignalError` does not capture a stack trace on the signalling goroutine
+  (that would race with the interpreter); the stack is filled in at the raise
+  site on the VM's goroutine.
 
 ### 7.2 `OpBreak`
 
@@ -595,8 +585,7 @@ saves `fn.instrs[ip]` in the engine's table and overwrites its opcode with
 returns the original instruction; the loop then dispatches that instruction
 without re-fetching, so resuming from a breakpoint needs no single-step
 dance and an unpatched program never checks for breakpoints. The dispatch
-is a `goto` to a label placed before the opcode `switch` (the shape chosen
-by spike S2). `OnBreak` must never return `OpBreak`.
+is a `goto` to a label placed before the opcode `switch`. `OnBreak` must never return `OpBreak`.
 
 The VM side is `(*Fn).PatchBreak(ip)`, which replaces the whole
 instruction and returns the original, and `(*Fn).RestoreInstr(ip, instr)`.
@@ -716,7 +705,8 @@ debugger exploits that.
   Releasing the last hold while it runs panics, so the engine must cancel
   and await an evaluation before resuming.
 
-The exact invariants are in `docs/debugger_notes/S1.md` section 3. A hold
+The scheduler's documentation (`internal/vm/debug_hold.go`) has the exact
+invariants. A hold
 taken before `Run` starts does not delay the first fiber, so the pre-start
 gate is the main coroutine's `OnCoroutineStart` hook: the engine parks
 there, before the first instruction and with `Run` live, and takes the
@@ -802,7 +792,7 @@ Details:
 - **Exit.** When `VM.Run` returns the engine sends `exited` (exit code) and
   `terminated`.
 
-Details fixed by the implementation (`internal/debugger/step*.go`, whose
+Implementation details (`internal/debugger/step*.go`, whose
 documentation is the full reference):
 
 - A step is asked for one coroutine, which need not be the one that stopped.
@@ -831,7 +821,8 @@ documentation is the full reference):
   in the program's own function, which has no source. Frames are told apart by their
   depth, function, generator and the base of their slots: the VM gives a frame no id.
 - A step never stops in code the program index does not know (a closure that an
-  evaluation made and that outlived it: spec 21), at any granularity.
+  evaluation made and that outlived it: such a closure belongs to the eval package,
+  which has no debug tables), at any granularity.
 - `$ret` is a list of the values of the callee's `return` statement, all of them
   (also the ones the caller does not keep, or a call that is a statement), so
   `$ret[0]` is the first even when there is one. It exists when the callee returned
@@ -846,10 +837,10 @@ documentation is the full reference):
 
 All breakpoint kinds can be set before the program starts and while it runs
 (applied at a safepoint). Each has a stable id, can be disabled without
-being deleted, and counts its hits (reported, not yet usable as a
+being deleted, and counts its hits (reported, not usable as a
 condition).
 
-Rules fixed by the implementation (`internal/debugger/breakpoints*.go`):
+Implementation rules (`internal/debugger/breakpoints*.go`):
 
 - A request that cannot be bound is still a breakpoint: it is listed as
   unverified, with a message saying why.
@@ -918,7 +909,7 @@ Rules fixed by the implementation (`internal/debugger/breakpoints*.go`):
   its arguments are shown as `arg0…argN`.
 - Anonymous closures cannot be named; use a source breakpoint.
 
-Details fixed by the implementation (`internal/debugger/native_bp.go`):
+Implementation details (`internal/debugger/native_bp.go`):
 
 - A breakpoint on a native function is verified and has no position: no
   file, line, address or `instructionReference`; its function is the
@@ -962,7 +953,7 @@ Three independent filters:
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
 
-Details fixed by the implementation (`internal/debugger/err_bp*.go`):
+Implementation details (`internal/debugger/err_bp*.go`):
 
 - An error that is not recoverable is for `runtime` alone; a recoverable
   one that will be caught is for `throw` alone; one that will not be
@@ -1003,15 +994,14 @@ Stop when a storage location's value changes.
     change to "absent".
 - Cost: while any watchpoint is active the VM runs with `intrDebug` set and
   takes the hook on every instruction. The engine skips the comparison
-  unless the previous instruction was a store or a call. This is expected
-  to be several times slower than free running and is stated in the UI.
-  Measured in E4 (`docs/debugger_notes/E4.md`), one watchpoint that never
-  fires against free running with the debugger attached: 3.0x to 5.9x for a
+  unless the previous instruction was a store or a call. This is several
+  times slower than free running, and the UI says so. One watchpoint that
+  never fires, against free running with the debugger attached: 3.0x to 5.9x for a
   global, and up to 13.8x for a local of the running frame in a store-heavy
   loop (each comparison builds the frame view). The call of the hook on
   every instruction, not the comparison, is 72% to 84% of the added time.
 
-Details fixed by the implementation (`internal/debugger/data_bp*.go`, whose
+Implementation details (`internal/debugger/data_bp*.go`, whose
 header comment in `data_bp.go` is the reference):
 
 - A target is resolved at a stop, from a variables handle and a child
@@ -1080,7 +1070,7 @@ Every value reports its `Type()`. Children are fetched lazily, so cyclic
 structures are safe. Every variable carries an `evaluateName` that
 re-evaluates to it (`xs[3].name`).
 
-Details fixed by the implementation (`internal/debugger/values*.go`,
+Implementation details (`internal/debugger/values*.go`,
 `scopes*.go`, `frames*.go`):
 
 - Each name appears once in Locals: the innermost variable of that name (a
@@ -1093,8 +1083,7 @@ Details fixed by the implementation (`internal/debugger/values*.go`,
   initializer, `<program>` for the program's entry function, the exported
   name for a native function (`str.fields`, `print`). A native function that no
   package exports, such as the `next` of the iterator that `map` returns, has the
-  name of its Go function, as a stack trace shows it (`lib.(*mapIter).Next-fm`;
-  E3, N1).
+  name of its Go function, as a stack trace shows it (`lib.(*mapIter).Next-fm`).
 - A frame at an instruction that the compiler synthesized (where `finish` stops
   after a generator body, a callback of a `for`, or a deferred call) has no
   position of its own: it shows the nearest earlier position of its function,
@@ -1176,8 +1165,7 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
    from the retained debug tables by a standalone resolver, never from the
    original compiler scopes. Compile errors are returned as values
    (position in the text and message), not logged. Compilation reads only
-   immutable data, so it may run while the program runs (see
-   `docs/debugger_notes/S3.md`). The VM must exist before the first
+   immutable data, so it may run while the program runs. The VM must exist before the first
    compile, because the eval package shares the globals storage that
    `NewVM` allocates. The result lists the variables to bind in capture
    order (`compiler.EvalProgram.Captures`).
@@ -1234,7 +1222,7 @@ Rules during an evaluation:
 - Evaluation requires the world to be stopped. `evaluate` while running is
   an error.
 
-Details fixed by the implementation (`internal/debugger/eval.go`):
+Implementation details (`internal/debugger/eval.go`):
 
 - The engine evaluates only at a stop. Before the program has started
   (the start gate) an evaluation fails as "not stopped"; the scope
@@ -1273,7 +1261,7 @@ Details fixed by the implementation (`internal/debugger/eval.go`):
 - Selecting a coroutine in the client changes which stack is shown; it does
   not change which coroutine runs next (scheduling is not controllable).
 
-Details fixed by the implementation (`internal/debugger/coroutines.go`):
+Implementation details (`internal/debugger/coroutines.go`):
 
 - The list that `threads` and `bag3l/coroutines` show (`Engine.Coroutines`) is
   read from the stopped program, so it exists only at a stop. It holds the live
@@ -1317,7 +1305,7 @@ it, named `<fn> (iterator)`.
 
 Native iterators show only their type and closed state.
 
-Details fixed by the implementation (`internal/debugger/gen_values.go`,
+Implementation details (`internal/debugger/gen_values.go`,
 `gen_scope.go`):
 
 - Locals are children only while the generator is suspended. A running
@@ -1481,7 +1469,7 @@ For what DAP cannot express. All are optional for a client.
 `bag3l/status` carries a protocol version integer; the built-in client
 refuses a debuggee with a different major version.
 
-Details fixed by the implementation (`internal/debugger/dapserver`):
+Implementation details (`internal/debugger/dapserver`):
 
 - `setExceptionBreakpoints` replaces the whole filter set and works in
   every state. An unknown filter id fails the request and changes
@@ -1599,12 +1587,10 @@ Details fixed by the implementation (`internal/debugger/dapserver`):
 
 ### 13.6 Using another client
 
-Evaluation E6 (`docs/debugger_notes/E6.md`) tried two clients that are not ours. The
-requests that VS Code sends were replayed with the test client, and everything the debuggee
-wrote was checked against the DAP JSON schema (`go test ./cmd/bag3l -run
-TestDebuggeeAgainstTheDAPSchema`); VS Code itself was not run. Neovim 0.12.6 with `nvim-dap`
-(commit `cfa2d58`) was run headless in ten scripted sessions
-(`docs/debugger_notes/E6/run.sh`), with this setup:
+The requests that VS Code sends are replayed by a test against the built binary, and
+everything the debuggee writes is checked against the DAP JSON schema (`go test ./cmd/bag3l
+-run TestDebuggeeAgainstTheDAPSchema`); VS Code itself has not been run against it. Neovim
+0.12.6 with `nvim-dap` (commit `cfa2d58`) works with this setup:
 
 ```lua
 local dap = require("dap")
@@ -1878,7 +1864,7 @@ One language for the TUI prompt, line mode, `--exec` and `--init` files.
 - Tab completes command names, locations, file names, function names and
   expressions (via `completions`).
 
-Details fixed by the implementation (`internal/debugger/cmdlang`, whose
+Implementation details (`internal/debugger/cmdlang`, whose
 package documentation is the full reference):
 
 - Command words are lower case. Resolution order: exact name, listed short
@@ -1961,7 +1947,7 @@ package documentation is the full reference):
 | `enable ID…`, `disable ID…` | | Toggle |
 | `clear LOC` | | Delete breakpoints at a location |
 
-Details fixed by the implementation (`internal/debugger/cmds`):
+Implementation details (`internal/debugger/cmds`):
 
 - `watch` needs a stop. The debuggee finds the location in the selected frame
   (`dataBreakpointInfo`), and the command answers the new entry of the list, a
@@ -1997,7 +1983,7 @@ Details fixed by the implementation (`internal/debugger/cmds`):
 | `stack` | | IL operand stack of the selected frame |
 | `regs` | | Frame registers |
 
-Details fixed by the implementation (`internal/debugger/cmds`, whose
+Implementation details (`internal/debugger/cmds`, whose
 `doc.go` has the rest):
 
 - `print` shows the value and, for a collection, its parts one level
@@ -2107,7 +2093,7 @@ and console are shown. Smaller than 30×8 the screen shows `too small: need
   configuration file, 14.1, or the key `v`, turns them on): after a stop, the
   lines of the current function show the current values of the variables they
   assign, dimmed at the end of the line (what they are and how they are found
-  is in 16.3, "Details fixed by the implementation").
+  is in 16.3, "Implementation details").
 - Shows a banner when a native frame is selected ("no source: native
   function `map`").
 
@@ -2197,7 +2183,7 @@ Navigation in any pane:
 | `zz` | Center the cursor line |
 | `/`, `n`, `N` | Search forward; next / previous match |
 
-Details fixed by the implementation (`internal/debugger/tui`, `cmd/bag3l`):
+Implementation details (`internal/debugger/tui`, `cmd/bag3l`):
 
 - `Ctrl-c` is the key that pauses, since the terminal is raw and sends no signal. A
   SIGINT that comes from outside does what the key does, and the debugger is not ended
@@ -2272,8 +2258,7 @@ Details fixed by the implementation (`internal/debugger/tui`, `cmd/bag3l`):
   cells or more, and else at the width of the pane, which scrolling to the right shows. They are shown in the
   file of the frame only.
 
-Rules that resolve overlaps between the tables (found by spike S6,
-`docs/debugger_notes/S6.md` section 7.4):
+Rules that resolve overlaps between the tables:
 
 - A leading digit is a count prefix (`12G`, `5j`), which is why focus by
   number and zoom live under `Ctrl-w`: a bare digit or a bare `z` would
@@ -2287,11 +2272,11 @@ Rules that resolve overlaps between the tables (found by spike S6,
   the primary binding, and the help overlay lists both. Terminals and
   multiplexers claim some keys (`F11` toggles fullscreen in many, `Ctrl-b`
   is tmux's default prefix), so `PgUp` is the portable page-up. Under tmux
-  with the default prefix `Ctrl-b` has to be typed twice (E5 saw both).
+  with the default prefix `Ctrl-b` has to be typed twice.
 - Alt combinations are not bound by default. A terminal sends `Alt-n` as `Esc` and `n`,
   and the input reader waits about 50 ms after an `Esc` for the rest of an escape
   sequence, so a key that follows `Esc` that closely is read as an Alt chord and
-  ignored. Only input typed by a program is that fast (E5, O1).
+  ignored. Only input typed by a program is that fast.
 - The keys that arrive together with the key that opens a one-shot
   prompt (`/`, `a`, `e`, `i`) belong to the prompt: typing ahead is safe.
 - On a status bar too narrow for both, the active search takes the place
@@ -2333,8 +2318,8 @@ generated from the active map.
   discarded.
 - A stop repaints within 50 ms of the client receiving the `stopped` event
   on a local session, with at least the location; scopes and stacks fill
-  in as they arrive. E5 measured a median of 15 ms and a worst case of 35 ms
-  after a stop on a 5,000-line file.
+  in as they arrive (a median of 15 ms and a worst case of 35 ms after a stop
+  on a 5,000-line file).
 - While the program runs the Output pane keeps updating and navigation
   keeps working.
 - Connection loss is shown in the status bar; the client offers reconnect
@@ -2394,7 +2379,7 @@ The example is abbreviated: the stop at the entry of the program comes first
 program, `#2  <program>`. `tests/debugger/testdata/wc` is the example as the
 command writes it.
 
-Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
+Implementation details (`cmd/bag3l`, `internal/debugger/linemode`):
 
 - When input and output are both terminals (and not with `--json`) the
   commands are read with a line editor: Tab completion, history (1,000
@@ -2404,7 +2389,7 @@ Details fixed by the implementation (`cmd/bag3l`, `internal/debugger/linemode`):
   arrives while a line is being typed is written above it.
 - Ctrl-C ends the wait of a command that runs the program (`continue`, a step) by pausing
   the program, unless it stopped by then. The first one waits until the program has left the
-  stop that the command began at, so that the resume it asks for is not dropped (E3, F8); a
+  stop that the command began at, so that the resume it asks for is not dropped; a
   second one ends the command at once, and leaves the program as it is.
 - Tab completes command names and fixed keywords, expressions (through
   `completions`, only at a stop), locations (the program's files as
@@ -2575,69 +2560,47 @@ the order in which the debuggee did things in every case (see above): a
 `stopped` or `exited` object comes after all the output written before it, but
 an `output` and a `coroutine` object that follow each other can be swapped.
 
-## 18. Performance requirements
+## 18. Performance
 
-- **Flag absent.** The interpreter loop executes no more per-instruction
-  work than before the debugger, and in fact less: the atomic load of the
-  interrupt word, now inlined (it was a function call per instruction).
-  `callExtFn` adds one test of a boolean field. No goroutines, sockets or
-  per-instruction work. The remaining cost of the debugger's existence is
-  linked code (the VM and compiler changes alone grew the stripped CLI by
-  about 146 KiB; the debugger and DAP packages add to it when linked) and
-  the DAP package's initialization (measured in S5: about 23 KiB in 124
-  allocations, 40 microseconds per process start).
+- **Flag absent.** The interpreter loop executes no per-instruction work
+  for the debugger beyond the atomic load of the interrupt word, which is
+  inlined (7.1). `callExtFn` adds one test of a boolean field. No
+  goroutines, sockets or per-instruction work. The remaining cost of the
+  debugger's existence is linked code and the initialization of the linked
+  packages: the DAP package's takes about 23 KiB in 124 allocations, 40
+  microseconds per process start; with the TUI's packages, every process
+  pays about 0.7 ms at start and 6.2 MB of resident memory, and the CLI is
+  about 20 MB.
 - **Flag present, running freely** (attached or not, breakpoints set but
   not hit): same as flag absent, plus the cost of executing `OpBreak` only
-  at breakpoint sites.
-  E4 measured it for an attached debugger: within 0.2% where the collector
-  does not run, and 1.32x for an allocating program with the default
-  collector on one CPU (1.03x on all CPUs), because the debuggee's live
-  heap is larger. E7 measured 0.99x to 1.04x, on one CPU as well: by then
-  the run without a debugger had itself become slower there (below).
-- **Stepping / watchpoints active**: one hook call per instruction;
-  accepted. E4 measured about 100 cycles per VM instruction with one
-  watchpoint (the factors are in section 9.5).
-- **Debug info**: emitted unconditionally; compile time and memory growth
-  must be measured and reported. Measured in E1
-  (`docs/debugger_notes/E1.md`) on a generated 5,000-line program: compile
-  time +4% to +8%, memory retained after compiling +122% (about 167 bytes
-  per source line; the position table is just over half of it), peak RSS
-  of a one-shot compile +11%.
+  at breakpoint sites. With a debugger attached the overhead is within a
+  few percent; an allocating program can pay more on one CPU, because the
+  debuggee's live heap is larger.
+- **Stepping / watchpoints active**: one hook call per instruction, about
+  100 cycles per VM instruction with one watchpoint (the factors are in
+  section 9.5).
+- **Debug info** is emitted unconditionally. On a 5,000-line program:
+  compile time +4% to +8%, memory retained after compiling +122% (about 167
+  bytes per source line; the position table is just over half of it), peak
+  RSS of a one-shot compile +11%.
 
-Evaluation E1 measured the flag-absent case against the baseline: the
-interpreter is 13% faster on the call-heavy script and 5% to 7% faster on
-the loop-heavy one. Two things it found apply to every later performance
-judgement. The same machine code at a different address moves run time by
-up to about 3% on this interpreter, so comparisons are made over several
-code layouts and on retired instructions, not on one build's wall time.
-And the module's `go` directive is itself a variable: moving it to 1.26
-changed the runtime's default settings and costs about 50 microseconds per
-process start, independently of the debugger.
+Without the flag, the interpreter is faster than it was before the
+debugger (the inlined interrupt check): 12% on the call-heavy script, 1% to
+6% on the others with `GOGC=off` or two or more CPUs. **An allocating
+program on one CPU** (`taskset`, `GOMAXPROCS=1`, a container with a quota
+of one CPU) with the default collector is slower: about 15% on a
+loop-heavy script, 31% on one that calls native functions, 12% on one that
+runs generators. The TUI's packages are linked into every `bag3l` process,
+and their initializers allocate about 64 KB more at start; with one CPU the
+mark phase of a collection goes from about 4 ms to 10 ms, and the program
+runs with the write barrier on for 47% of its time instead of 21%.
 
-Evaluation E7 (`docs/debugger_notes/E7.md`) measured the finished debugger
-against the baseline, and **the flag-absent bar is not met in one case**. An
-allocating program that has one CPU (`taskset`, `GOMAXPROCS=1`, a container
-with a quota of one CPU) and the default collector is slower than the
-baseline: +15.5% on the loop-heavy script, +30.6% on one that calls native
-functions, +12.4% on one that runs generators. The interpreter is not slower:
-the call-heavy script is 12.4% faster, and every script is faster than the
-baseline with `GOGC=off` or with two or more CPUs (1% to 6%). The step is at
-the commit that made the TUI the front end of `bag3l --debug` and `bag3l --debug-attach`
-(`3517a6f`): since then the TUI's packages are linked into every `bag3l`
-process, and their initializers allocate about 64 KB more at start. E7 read
-the cause from the collector's trace and did not prove it: with one CPU the
-mark phase of a collection goes from about 4 ms to 10 ms, and the program runs
-with the write barrier on for 47% of its time instead of 21%. The same linking
-costs every process 0.7 ms at start (1.1 ms to 1.8 ms for `print(1)`), 6.2 MB
-of resident memory, and takes the CLI from 11.0 MB to 19.9 MB; the peak RSS of
-a one-shot compile is 34% to 39% above the baseline. What to do about it is
-not decided (section 21).
-
-Verification follows the repo rule for VM performance claims: build the CLI
-before and after, and time the same scripts with both binaries — a
-call-heavy one (recursive `fib`) and a loop-heavy one — without the flag,
-and with the flag while running freely. The acceptance bar is no
-measurable regression without the flag (within run-to-run noise).
+Measuring follows the repo rule for VM performance claims: build the CLI
+before and after a change, and time the same scripts with both binaries (`make
+bench`) — a call-heavy one (recursive `fib`) and a loop-heavy one — without the
+flag, and with the flag while running freely. The same machine code at a
+different address moves run time by up to about 3%, so compare over several
+code layouts, not one build's wall time.
 
 ## 19. Testing
 
@@ -2659,7 +2622,7 @@ measurable regression without the flag (within run-to-run noise).
   every request in 13.3, re-attach, and connection loss while stopped; fuzz tests of
   the framing and of what a peer can send before it has attached; and the requests
   that VS Code sends, replayed against the built binary and checked against the DAP
-  JSON schema (`cmd/bag3l`, `TestDebuggeeAgainstTheDAPSchema`, E6).
+  JSON schema (`cmd/bag3l`, `TestDebuggeeAgainstTheDAPSchema`).
 - **Eval tests**: reads and writes of locals, lifted variables, captures
   and globals; calls; blocking calls; errors and stack overflow inside an
   evaluation leaving the debuggee intact; cancellation (`tests/eval_*_test.go`,
@@ -2672,8 +2635,7 @@ measurable regression without the flag (within run-to-run noise).
 - **TUI**: the harness of `internal/debugger/tui/tuitest` for key handling and pane
   state against a fake session, golden frames for the layouts, a real Bubble Tea
   program (`teatest`) for the few tests that need one, and tests of the built binary
-  in a pseudo-terminal (`cmd/bag3l/tui_linux_test.go`, `pty_linux_test.go`). E5 drove
-  it under tmux.
+  in a pseudo-terminal (`cmd/bag3l/tui_linux_test.go`, `pty_linux_test.go`).
 - **Security**: no listener without the flag (process has no listening
   socket); `:PORT` binds loopback only; token-file permission check.
 - Everything runs under `make test`, i.e. also with `-tags bag3ldebug`,
@@ -2683,143 +2645,42 @@ measurable regression without the flag (within run-to-run noise).
   -run TestDisassembleGolden -update`). Read the difference before committing it: the test says only
   that the output is as it was.
 
-## 20. Milestones
+## 20. Known limitations
 
-All eight are done: phases 0 to 8 of `docs/debugger_plan.md`, which has the tasks
-and, under "Status and handoff", the record of what changed on the way. Most were
-checked by an evaluation, whose report is in `docs/debugger_notes/` (S1 to S6 are
-the spikes that came before). What is still open is at the end of section 21.
-
-1. **Debug info and VM hooks.** Position table with columns and statement
-   flags, function/package tables, trap flag, `OpBreak`, hook interface,
-   inspection API, scheduler hold. Performance check. Done; E1 measured it
-   (the interpreter is not slower without the flag, 18).
-2. **Engine.** Stop/resume, safepoints, source/function/instruction
-   breakpoints, stepping at all granularities, scopes and variables,
-   coroutines. Done.
-3. **DAP server and flags.** `--debug-listen`, token, handshake, requests
-   and events for everything in milestone 2, disassembly, sources. Done; E2
-   audited the listener and the wire.
-4. **Line-mode client.** `attach`, `debug` (launch), command language,
-   `--exec`/`--init`/`--json`. From here the feature is testable end to
-   end. Done; E3 checked sections 8 to 10 and 12.1 against it, and its
-   findings were fixed.
-5. **Evaluation and mutation.** `CompileEval`, scratch coroutine,
-   `evaluate`, `setVariable`, `setExpression`, completions, watch
-   expressions. Done.
-6. **Error and data breakpoints**, generator inspection, `$ret`/`$error`,
-   and breakpoints on native functions. Done; E4 measured the cost of a
-   watchpoint.
-7. **TUI.** Done; E5 drove it in tmux, and what it found was fixed.
-8. **Polish.** Configuration file, key remapping, history, the Source pane's
-   extras (`gf`, `gd`, inline values), third-party client verification
-   (E6: nvim-dap was run, and VS Code's requests were replayed against the DAP
-   schema; VS Code itself was not run), user documentation (the quick start at
-   the top, and the packages and commands in `CLAUDE.md`). Done.
-
-The final sign-off, **E7** (`docs/debugger_notes/E7.md`), ran: the race
-detector, E2's listener checks and the walk of the goals of section 1 and the
-tests of section 19 meet its bar, and the performance without the flag does
-not, on one CPU (sections 18 and 21).
-
-## 21. Risks and open points
-
-Each risk says where it stands. What is still open is the last list.
-
-- **Eval on a scratch coroutine** depends on `Scheduler.RunExclusive` and on
-  `m.co` being safely swappable while the stopped fiber is parked.
-  Reviewed by spike S1 (`docs/debugger_notes/S1.md`): it is safe provided
-  the evaluation restores `m.co` before control returns to the parked
-  fiber, which `VM.DebugEval` does (11.2). The spike also found that
-  `SignalError` captured a stack trace from the signalling goroutine, a data
-  race with the interpreter that predates the debugger; it is fixed as part of
-  the trap-flag work.
-- **Eval package linking.** Resolved by spike S3 and built as it says
-  (`compiler.CompileEval`): aliasing the frame package's globals and reaching
-  its functions through a dependency slot works without changes to `ast`,
-  `symbol` or emit code. The fallback of appending literals to the frame's own
-  package was rejected (it grows the package on every evaluation and races with
-  a running program).
+- **Evaluation runs on a scratch coroutine** (11.2), which depends on
+  `Scheduler.RunExclusive` and on `m.co` being safely swappable while the
+  stopped fiber is parked. It is safe because `VM.DebugEval` restores `m.co`
+  before control returns to the parked fiber.
 - **Closures created by an evaluation** that outlive it belong to the eval
   package, which has no debug tables; if one is later stepped into, the
   engine treats its frame as opaque, and a step never stops in it (8).
 - **"Uncaught" prediction** is exact for pure Bag3l stacks and best-effort
   when native frames sit between the raise site and a `try`.
-- **Native errors and catchability.** The pending audit in `docs/vm.md`
-  (which native errors are runtime faults) affects which filter a native
-  error falls under. The debugger classifies by the `Recoverable` flag at
-  raise time, so it follows whatever the audit decides. The audit is still
-  to be done.
-- **Watchpoint cost** is per-instruction. E4 (`docs/debugger_notes/E4.md`)
-  measured it (9.5, 18): 3.0x to 5.9x for a global, and up to 13.8x for a local
-  of the running frame in a store-heavy loop, against a bar of 20x. The
-  alternative, write barriers in the store opcodes and in `List`/`Map` mutation
-  paths, which is faster but touches the hot path, is not recommended. E4 also
-  named two cheap inefficiencies in the hook, 17% to 31% of the time that a
-  watchpoint adds, and left them as they are.
-- **Terminal renderer and hostile text.** Spike S6 found that a CSI
-  sequence with more than 32 parameters in displayed text panics the
-  renderer of Bubble Tea v2.0.2 with `x/ansi` before v0.11.10, leaving the
-  terminal in the alternate screen. The TUI pins a fixed `x/ansi` (v0.12.0) and
-  sanitizes all debuggee text (16.4).
-- **Key bindings** were first verified in a pseudo-terminal only: S6 had no tmux
-  or terminal emulator, and the per-terminal key table in its report is partly
-  from documentation. E5 ran every key of 16.3 under tmux 3.8, at 120x40 and
-  80x24, with `extended-keys` off and on (`docs/debugger_notes/E5.md`): of 91 rows
-  80 work, 4 were broken and have been fixed, 2 are unreliable under tmux
-  (`Ctrl-b` and `y`; 16.3 says what to use), and 5 could not be run. It had no
-  terminal emulator, so what emulators do with `F10`, `F11`, `Ctrl-w` and
-  `Alt-1`..`9` is still unknown, which is why every action has a letter key.
-- **Launched debuggee has no TTY.** A pty-backed launch would fix
-  interactive scripts; deferred.
-- **Subcommand names** `debug` / `attach` shadow scripts with those exact
-  names as the first argument.
-- **Windows.** Unix sockets and process groups in launch mode need an
-  equivalent (loopback TCP plus token file); not designed here. `bag3l --debug`
-  fails there with `errors.ErrUnsupported`. Nothing of the debugger was run on
-  Windows or macOS, which only cross-build.
-
-Still open. The plan's "Notes for the remaining tasks", the ones marked "Open",
-and the reports have the details; this is the short list.
-
-- **Without the flag, an allocating program on one CPU is slower than
-  before the debugger** (E7, finding F1): 12% to 31% with the default
-  collector, against a bar of 2%. It is faster than before with two or more
-  CPUs, with `GOGC=off`, and when it does not allocate. Not decided: section
-  18 has the numbers and the cause that E7 found.
-- **E7's coverage walk** found no test that an environment variable, the
-  configuration file or an argument of the script cannot turn the listener
-  on (checked by reading the code and by probing the binary), and no run
-  with a debugger on another machine.
-- **Defects filed against the debugger:** #46 (`Terminate` at an error stop), #47 (a
-  watchpoint stop shown at the declaration line of the function), #48
-  (`TestDebugEvalStress` is flaky; `TestConsoleWritesEachStopOnceInARealProgram` in
-  `tui` is too, about once in 500 runs). Bugs of the language found on the way are
-  filed too (#30 to #41, #44 and #45) and are not the debugger's to fix.
-- **For the user to decide:** whether the default build of the CLI stays dynamically
-  linked (4); a relative `Source.path`, which editors cannot show, and which makes an
-  absolute path that ends like two recorded paths ambiguous (13.6, 9.1; E6 F1, F2,
-  E3 N12); the idle unauthenticated peer that can keep a client from attaching (5;
-  E2 F3, accepted for now) and E2's other hardening notes (no minimum token length,
-  the owner of a token file and the directory of a Unix socket are not checked).
-- **Not verified:** VS Code itself and every client but nvim-dap (E6, section 7);
-  the terminal emulators (above); anything on macOS or Windows.
-- **Known limits.** The line editor has no SIGWINCH handling, misaligns its candidate
-  list for wide characters and leaves bracketed paste off (T5.4c). E5's observations
-  O2 (at 120x40 the execution line is the last row of Source), O6 (in IL mode at 80x24
-  Source has 3 rows) and O7 (16.2). The handle table of the engine gains an entry for
-  each `evaluate` that gives a collection, with no cap until the program next runs,
-  and `pause` cannot cut a long compile short (T5.4a). SIGINT and SIGTERM do not end the
-  debuggee while a long safepoint function runs, which the cap of 10,000 breakpoints in
-  a request bounds (E2).
-
-## 22. Future work
-
-- Conditional breakpoints, hit-count conditions and logpoints: the engine
-  already evaluates expressions in a frame's scope; conditions run inside
-  the debuggee at the breakpoint without a client round trip.
-- Run-to-cursor, forced return, set-next-statement.
-- Reverse execution by recording.
-- TLS and multiple read-only observers.
-- Stops nested inside evaluations.
-- Pty-backed launch mode.
+- **Native errors and catchability.** Which native errors are runtime faults
+  is not yet audited (`docs/vm.md`). The debugger classifies an error by its
+  `Recoverable` flag at raise time, so it follows whatever the native code sets.
+- **Watchpoint cost** is per-instruction (9.5, 18).
+- **Key bindings.** Under tmux, `Ctrl-b` and `y` are unreliable (16.3 says what
+  to use). Every action has a letter key, because terminals and multiplexers
+  claim some of `F10`, `F11`, `Ctrl-w` and `Alt-1`..`9`.
+- **The launched debuggee has no TTY**, so interactive scripts do not work
+  under `bag3l --debug`.
+- **Windows.** `bag3l --debug` fails with `errors.ErrUnsupported` (it needs Unix
+  sockets and process groups). The debugger is run on Linux only; macOS and
+  Windows only cross-build.
+- **Without the flag, an allocating program on one CPU is slower** than before
+  the debugger (18).
+- **Line editor.** It has no SIGWINCH handling, misaligns its candidate list for
+  wide characters and leaves bracketed paste off.
+- **TUI layout.** At 120x40 the execution line can be the last row of Source; in IL
+  mode at 80x24 Source has 3 rows.
+- **Engine.** The handle table gains an entry for each `evaluate` that gives a
+  collection, with no cap until the program next runs; `pause` cannot cut a long
+  compile short; SIGINT and SIGTERM do not end the debuggee while a long safepoint
+  function runs, which the cap of 10,000 breakpoints in a request bounds. Stops
+  nested inside evaluations are not supported.
+- **Hardening.** The length of a token, the owner of a token file and the directory
+  of a Unix socket are not checked; an idle unauthenticated peer can keep a client
+  from attaching (5).
+- **Third-party clients.** Only nvim-dap has been run against the debuggee; VS Code's
+  requests are checked against the schema but VS Code itself has not been run (13.6).

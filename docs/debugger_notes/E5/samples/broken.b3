@@ -1,4 +1,0 @@
-// Does not compile: the program of a debugger that cannot start it.
-func main() {
-  var x = (
-}

@@ -25,7 +25,7 @@ func forEachEvalModeInBubble(t *testing.T, test func(t *testing.T, mode evalMode
 	})
 }
 
-// The second scenario of S1: the expression sleeps. The debugger waits exactly as
+// The second scenario: the expression sleeps. The debugger waits exactly as
 // long as it sleeps, and no program coroutine is scheduled meanwhile: the sleep of
 // one that expires during the evaluation is over, but its result is held, and the
 // coroutine goes on only after the stop. Where it goes on depends on the stop: a
@@ -83,7 +83,7 @@ func TestDebugEvalSleep(t *testing.T) {
 	})
 }
 
-// The third scenario of S1: the expression starts a coroutine. It runs until it
+// The third scenario: the expression starts a coroutine. It runs until it
 // first blocks or finishes, and then the evaluation goes on. It belongs to the
 // program: it is held like the others, and what blocked it can end while the world
 // is stopped without running it. It does not inherit the context of the
@@ -183,7 +183,7 @@ func frameNamesOf(co coState) []string {
 	return names
 }
 
-// The sixth scenario of S1: an evaluation that is blocked is cancelled. The sleep
+// The sixth scenario: an evaluation that is blocked is cancelled. The sleep
 // of an hour ends when the context is cancelled, with no time passing, and the
 // error says it was an abort and is not recoverable. The program's own coroutine,
 // which is blocked in a sleep too, is not cancelled: it wakes up when its sleep is
@@ -242,7 +242,7 @@ func TestDebugEvalCancelBlocked(t *testing.T) {
 	})
 }
 
-// The seventh scenario of S1: every coroutine is blocked when the world is held.
+// The seventh scenario: every coroutine is blocked when the world is held.
 // Three coroutines are in native gates, the scheduler is held and reports itself
 // idle, and the evaluations run on the test's goroutine: a pure one, one that
 // sleeps, one that starts a coroutine and one that is cancelled. The three gates

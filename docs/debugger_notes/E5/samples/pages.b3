@@ -1,6 +1,0 @@
-// A collection that needs paging in the Variables pane.
-func main() {
-  var big = range(5000) | list.into
-  var n = len(big)
-  print(n)
-}

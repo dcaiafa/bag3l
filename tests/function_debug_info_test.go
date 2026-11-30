@@ -294,9 +294,8 @@ func requireDebugInfoInvariants(t *testing.T, fn *vm.Fn) {
 	}
 }
 
-// Programs that have a bit of everything. They are programs the S4 survey
-// (docs/debugger_notes/S4.md, appendix B) tabulated: allStatementsProg, in
-// position_table_test.go, is B.1, and these are B.3, B.5 and B.4.
+// Programs that have a bit of everything, like allStatementsProg in
+// position_table_test.go.
 
 // wrapProg has a generator, defers, and closures that capture through closures.
 // It has no main function, so it is a simple script: every function in it is
@@ -627,10 +626,8 @@ func TestFnDebugInfoBlockScopes(t *testing.T) {
 	_, fns := compileFns(t, scopesProg)
 	main := fnNamed(t, fns, "main")
 
-	// These are the ranges the S4 survey tabulated for this program, except for
-	// `a` and `arr`, the variables of the function body: their scope ends with
-	// the function, after the return the compiler adds, so it is one instruction
-	// longer. `main` has 96 instructions.
+	// The scope of `a` and `arr`, the variables of the function body, ends
+	// with the function, after the return the compiler adds. `main` has 96 instructions.
 	//
 	// Slots 4, 7, 9 and 13 are the compiler's temporaries: `$iter`, `$ok`, the
 	// catch variable of the `for` and the list literal builder. They are not
@@ -993,9 +990,7 @@ func main() {}
 func TestFnDebugInfoWrapperProgram(t *testing.T) {
 	_, fns := compileFns(t, wrapProg)
 
-	// This is the table the S4 survey (4.2) printed for this program. The one
-	// difference is the scope of `i`, which ends with the body, after the return
-	// the compiler adds.
+	// The scope of `i` ends with the body, after the return the compiler adds.
 	main := fnNamed(t, fns, "main")
 	require.Equal(t, "gen@0[3,6) outer@1[5,6)", localsOf(main))
 

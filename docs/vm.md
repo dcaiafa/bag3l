@@ -1123,8 +1123,7 @@ dispatch:
 `OnBreak` returns the original instruction and the loop dispatches it without
 fetching it again, so resuming from a breakpoint needs no unpatching and no
 single-step. Nothing else is added to the loop: a program with no patches never
-looks for a breakpoint (spike S2, `docs/debugger_notes/S2.md` section 5, compares
-this shape with the alternatives and names the fallback). `co.ip` is not
+looks for a breakpoint. `co.ip` is not
 touched, so `DebugCurrent()` in `OnBreak` is the patched instruction, and an
 error raised by the original instruction has the stack trace it has without the
 patch.
@@ -1528,8 +1527,8 @@ nodes call at the start of their `Emit` pass:
   and records nothing. So does the end of every `StmtBlock`: a mark still
   pending there belongs to a statement that emitted nothing, such as `var x`
   without an initializer, which therefore has no statement start.
-- The nodes that call it are listed in `docs/debugger_notes/S4.md`, section
-  2.3. A package-level `func` is not a statement; `if` is marked through its
+- Every statement node calls it at the start of its Emit pass. A package-level
+  `func` is not a statement; `if` is marked through its
   `IfSection` (so `else if` starts at its `else`), `var` through `VarDeclInit`,
   and `a += b` and `a++` through the `AssignStmt` they are rewritten to.
 - Loop headers: a `while` is a statement start at the first instruction of
@@ -1755,8 +1754,8 @@ debug table; off by default).
 ### Expressions in the scope of a frame
 
 The debugger compiles the text a user types in the scope of a stopped frame with
-`compiler.CompileEval(scope, text)` (`internal/compiler/eval.go`; the design is
-in `docs/debugger.md` section 11 and `docs/debugger_notes/S3.md`). It does not use
+`compiler.CompileEval(scope, text)` (`internal/compiler/eval.go`; see also
+`docs/debugger.md` section 11). It does not use
 `Compiler` or the scopes of the program's own compilation, which are gone: it
 parses the text as a unit (`parser.ParseEvalUnit`), accepts one expression or one
 assignment, and compiles it as the body of a function of a new package, the *eval

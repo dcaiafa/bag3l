@@ -10,7 +10,7 @@ import (
 
 // Paint is a Lip Gloss style compiled to the escape sequences that switch it on and off, so that
 // applying it is two string concatenations. Style.Render is far more general than that, and
-// called for every line of every frame it was 43% of the time of a frame in the S6 spike: use
+// called for every line of every frame it takes about 43% of the time of a frame: use
 // Paint for what is drawn on every frame, and a Style only for what is cached.
 //
 // The zero Paint changes nothing. A Paint ends with a full reset of the attributes, so it must not be

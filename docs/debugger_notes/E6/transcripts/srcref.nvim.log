@@ -1,8 +1,0 @@
-[nvim  0.004s] PASS  the buffer has the filetype bag3l
-token: ********************************[nvim  0.014s] stopped: reason=entry thread=1 frame=main line=12
-[nvim  0.014s] PASS  the entry stop arrives
-[nvim  0.014s] PASS  the frame has a sourceReference
-[nvim  0.014s] PASS  nvim-dap showed the stop in a buffer of the debuggee's text
-[nvim  0.014s] PASS  the text of that buffer is the program
-[nvim  0.014s] PASS  the cursor is on the line of the frame
-[nvim  0.016s] srcref: all checks passed

@@ -8,7 +8,7 @@ import (
 )
 
 // Launch is what the commands of launch mode need of the code that started the
-// debuggee (bag3l --debug, T4.4). The executor of an attach has none, and answers
+// debuggee (bag3l --debug). The executor of an attach has none, and answers
 // these commands with ErrLaunchOnly.
 type Launch interface {
 	// Restart ends the debuggee, starts the program again with the same arguments,

@@ -14,7 +14,7 @@ import (
 // The interpreter checks for an interrupt before every instruction. That check
 // costs one atomic load and one compare only if the compiler inlines it into the
 // interpreter loop; as a call it costs about 13 instructions more per VM
-// instruction (spike S2). This test runs the compiler and checks that
+// instruction. This test runs the compiler and checks that
 // processInterrupt, the fast path, is inlinable and is inlined.
 func TestProcessInterruptFastPathInlines(t *testing.T) {
 	if testing.Short() {
@@ -53,8 +53,7 @@ func TestProcessInterruptFastPathInlines(t *testing.T) {
 }
 
 // dbg must stay the last field of VM: the interpreter loop reads co and
-// interrupt on every instruction, and a field added before them would move them
-// (spike S2).
+// interrupt on every instruction, and a field added before them would move them.
 func TestDebuggerIsLastFieldOfVM(t *testing.T) {
 	typ := reflect.TypeOf((*vm.VM)(nil)).Elem()
 	last := typ.Field(typ.NumField() - 1)

@@ -84,7 +84,7 @@ func (g *execution) requestedFile(src dap.Source) (string, error) {
 
 // maxBreakpointsPerRequest is the most breakpoints that one request sets. The number
 // comes from a client, and the engine installs them with the program stopped, at a
-// cost that grows faster than their number (docs/debugger_notes/E2.md, F2): a
+// cost that grows faster than their number: a
 // request with more is refused whole.
 const maxBreakpointsPerRequest = 10000
 

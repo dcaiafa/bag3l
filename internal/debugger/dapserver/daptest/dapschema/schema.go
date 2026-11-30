@@ -1,8 +1,7 @@
 // Package dapschema checks DAP messages against the JSON schema of the protocol
 // (debugAdapterProtocol.json, vendored in testdata/: see testdata/README.md for
-// where it came from). It is test support, for the evaluation of how a third-party
-// client sees the debuggee (docs/debugger_notes/E6.md): no network, no module
-// outside the standard library.
+// where it came from). It is test support, for checking how a third-party client
+// sees the debuggee: no network, no module outside the standard library.
 //
 // # The validator
 //

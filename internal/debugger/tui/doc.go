@@ -8,8 +8,7 @@
 //
 // # Keys
 //
-// The key bindings are data (Binding, KeyMap; DefaultKeyMap is spec 16.3, as amended by the S6
-// spike), so that they can be remapped, checked (KeyMap.Validate) and listed in the help overlay,
+// The key bindings are data (Binding, KeyMap; DefaultKeyMap is spec 16.3), so that they can be remapped, checked (KeyMap.Validate) and listed in the help overlay,
 // which is generated from them. In the Normal input state the root model names each key press
 // with KeyName and gives it to a KeyParser, together with the pane that has the focus. The
 // parser handles count prefixes ("12G") and chords ("gg", "]c", "ctrl+w h"), and has no timeout.

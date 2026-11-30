@@ -35,7 +35,7 @@ import (
 //     keep the order;
 //   - the notice that a watchpoint was removed by the debuggee, that the connection was lost, and,
 //     once, that the program runs slower while a watchpoint is enabled (the first one that is
-//     active after there were none; spec 9.5 and E4: ten times or more for a local variable);
+//     active after there were none; spec 9.5: ten times or more for a local variable);
 //   - the lines that the other panes post (EchoMsg, Env.Echo), and the candidates of Tab.
 //
 // The scrollback is a Scroller that follows its end: the navigation keys of spec 16.3, the
@@ -335,9 +335,9 @@ func (consoleBare) SourceText(context.Context, dap.Source) (string, error) {
 	return "", errors.New("not looked up")
 }
 
-// consoleSlowdown is the notice that the program runs slower while a watchpoint is enabled. Spec 9.5
-// says that it is several times, and E4 measured 3x to 6x for a global and up to 14x for a local
-// variable of the running frame: the notice says both.
+// consoleSlowdown is the notice that the program runs slower while a watchpoint is enabled: 3x to
+// 6x for a global and up to 14x for a local variable of the running frame (spec 9.5). The notice
+// says both.
 const consoleSlowdown = "While a watchpoint is enabled, the program runs several times slower (ten times or more for a local variable)."
 
 // noticeSlowdown says that the program runs slower, when a watchpoint becomes active and none was:

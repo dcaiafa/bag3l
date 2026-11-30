@@ -1,4 +1,0 @@
-bag3l: debugger listening on 127.0.0.1:33083 token=<token>
-divide by zero
- <work>/ws/exception/fail.b3:8  main
- <builtin>  $main

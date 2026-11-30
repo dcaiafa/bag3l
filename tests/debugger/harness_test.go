@@ -204,7 +204,7 @@ func runCommand(t *testing.T, dir, runtimeDir string, args ...string) run {
 // which are numbers that the debuggee hands out; the addresses of instructions, which
 // have the number of the packages of the standard library in them; and the start of the
 // first coroutine, which the debugger sees only if it is attached before the program
-// begins (spec 13, T3.2).
+// begins (spec 13).
 var (
 	frameIDs      = regexp.MustCompile(`("index":\d+,"id":)\d+`)
 	addresses     = regexp.MustCompile(`"address":"0x[0-9a-f]{16}"`)

@@ -89,10 +89,9 @@ are marked `// REVISIT`).
 `bag3l --debug PROGRAM` launches a program under the debugger, and `bag3l --debug-attach=ADDR`
 attaches to one started with `bag3l --debug-listen=ADDR PROGRAM` (the only way to turn
 the debug API on; it speaks DAP). Both open the TUI at a terminal and line mode
-otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` is the spec
-(its quick start is the user's view), `docs/debugger_plan.md` the plan and, under
-"Status and handoff", the record of every deviation from the spec, and
-`docs/debugger_notes/` the spike and evaluation reports (`S*`, `E*`). The VM side
+otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` describes
+how it works (its quick start is the user's view, and section 20 lists its known
+limitations). The VM side
 (hooks, `OpBreak`, inspection, evaluation, debug tables) is in `docs/vm.md`.
 
 Packages under `internal/debugger` (the debuggee side, `.` and `dapserver`, must not
@@ -134,7 +133,7 @@ says how to add a case.
   performance claim about the VM, time the same programs with a binary built
   before the change and one built after it, plus a program that exercises
   the feature being changed. One build's wall time moves by about 3% with
-  code layout alone; `docs/debugger_notes/E7/` has the full harness.
+  code layout alone, so compare over several code layouts.
 
 ## Conventions
 

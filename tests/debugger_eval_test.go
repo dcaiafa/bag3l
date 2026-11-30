@@ -20,12 +20,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// This file tests VM.DebugEval, the executor of the debugger's expressions: the
-// seven scenarios of spike S1 (docs/debugger_notes/S1.md section 5.1) and the
+// This file tests VM.DebugEval, the executor of the debugger's expressions: seven
+// scenarios (a pure evaluation, a sleep, a coroutine start, a runtime error, a stack
+// overflow, a cancellation, and a world where every coroutine is blocked) and the
 // cases around them. The tests that need a clock (sleep, timeouts) are in
 // debugger_eval_synctest_test.go; they share the rig below.
 //
-// The rig plays the part of the debugger engine, which does not exist yet. It runs
+// The rig plays the part of the debugger engine, without it. It runs
 // a program that calls the natives of the builtin package dbg:
 //
 //	dbg.park(f...)   stops the world, offering f... to the test: the closures to
@@ -48,7 +49,7 @@ import (
 //	                 no stop can fall in the middle of, which a global of the program is
 //	                 not (a trap can stop the program between the load and the store).
 //
-// The world is stopped in one of three ways, the modes of S1, which differ in who
+// The world is stopped in one of three ways, which differ in who
 // calls DebugEval and in what state the world is:
 //
 //   - modeParkedFiber: the program calls dbg.park, and a coroutine is parked in the
@@ -687,7 +688,7 @@ func requireShown(t *testing.T, want []string, rets []vm.Value) {
 	require.Equal(t, want, got)
 }
 
-// The first scenario of S1: a pure evaluation. It returns the value, leaves the
+// The first scenario: a pure evaluation. It returns the value, leaves the
 // parked coroutine's state as it was (the coroutine of m.co, the frames, the
 // registers and the slots), and a write through a captured variable or to a global
 // is seen by the program when it goes on. Also what the results are like: a heap
@@ -762,7 +763,7 @@ func TestDebugEvalPure(t *testing.T) {
 	})
 }
 
-// The fourth scenario of S1: the expression fails with a runtime error. The error
+// The fourth scenario: the expression fails with a runtime error. The error
 // is the scratch coroutine's: it is not recoverable, its trace is the evaluation's
 // own, it is not the program's (nothing is logged and Run returns nil), a `throw`
 // is an ordinary recoverable error that carries its value, and the next evaluation
@@ -825,7 +826,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 	})
 }
 
-// The fifth scenario of S1: the expression overflows the stack. It is an error of
+// The fifth scenario: the expression overflows the stack. It is an error of
 // the scratch coroutine, with its own call stack: the trace has the depth of the
 // recursion and not the parked coroutine's frames, a try cannot catch it, the
 // program is as it was, and the next evaluation works.
@@ -1120,7 +1121,7 @@ func TestDebugEvalDisablesTheStops(t *testing.T) {
 }
 
 // The evaluation puts m.co back where it found it, before the coroutine that was
-// parked goes on (S1 2.2, rule 1): the coroutine of the parked hook is the current
+// parked goes on: the coroutine of the parked hook is the current
 // one before and after, with the same frames and registers, and when every
 // coroutine is blocked m.co is the stale pointer it was.
 func TestDebugEvalRestoresTheCurrentCoroutine(t *testing.T) {

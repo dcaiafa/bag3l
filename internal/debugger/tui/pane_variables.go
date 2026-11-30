@@ -32,7 +32,7 @@ import (
 //     (Session.AddDataBreakpoint) for the location that the debuggee names. It is an error, on the status
 //     bar, if the debuggee has no support for data breakpoints or says that the variable cannot be watched
 //     (and why); when it works the status bar says which watchpoint it is. That the program runs several
-//     times slower while a watchpoint is enabled (spec 9.5; E4: a global costs 3 to 6 times, a local
+//     times slower while a watchpoint is enabled (spec 9.5: a global costs 3 to 6 times, a local
 //     variable of the running frame 14 times or more, in a loop that does nothing else) is said by the
 //     console, once, when the list of breakpoints has the first one that is active: the pane does not.
 //   - value.copy ("y"): the value as the row shows it goes to the clipboard (tea.SetClipboard, OSC 52), and

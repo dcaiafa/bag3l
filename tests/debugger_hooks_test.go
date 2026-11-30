@@ -497,8 +497,7 @@ func waitUntil(cond func() bool) {
 // programs here have no jumps, so every instruction of every function runs
 // exactly once, and the number of instructions that ran is known without the VM
 // telling: it is the number of instructions in the functions. That also guards
-// against a trap on the interpreter's exit path, which the first reading of the
-// spec produces (spike S2): it reports the ip of the instruction that just ran a
+// against a trap on the interpreter's exit path, which would report the ip of the instruction that just ran a
 // second time, at every return.
 func TestDebuggerTrapOncePerInstruction(t *testing.T) {
 	for _, tc := range []struct {

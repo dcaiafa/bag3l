@@ -1,2 +1,0 @@
-bag3l-baseline               wall 1.04 s,  53 GCs, mark wall total 256 ms (25% of the run), median mark 5.0 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB
-bag3l-current                wall 1.17 s,  59 GCs, mark wall total 483 ms (41% of the run), median mark 9.2 ms, heap at start of GC median 3 MB, after GC median 0 MB (max 0), goal median 4 MB, globals 0 MB, stacks 0 MB

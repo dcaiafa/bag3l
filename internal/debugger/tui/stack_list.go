@@ -11,7 +11,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is what the three panes of the tabbed area (Stack, Coroutines and Breakpoints, T7.4) have
+// This file is what the three panes of the tabbed area (Stack, Coroutines and Breakpoints) have
 // in common: a list of rows over a Scroller. The names start with "stack", the first of the three, as
 // the rules for the pane tasks say; the other two panes use them.
 

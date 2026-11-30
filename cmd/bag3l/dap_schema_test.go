@@ -23,8 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These tests are evaluation E6 (docs/debugger_notes/E6.md): the debuggee as a client
-// that is not ours sees it. A real bag3l process is driven over TCP, by the DAP test
+// These tests check the debuggee as a client that is not ours sees it. A real bag3l process is driven over TCP, by the DAP test
 // client, with the requests that VS Code sends (the sequence of the DAP overview, and
 // what the VS Code sources do on a stop), and every frame that the debuggee writes is
 // checked against the JSON schema of the protocol (dapschema). The frames are the bytes
@@ -360,8 +359,7 @@ func (r *schemaRun) check(t *testing.T, v *vscode) {
 }
 
 // appendFrames adds the frames of a session to the file that BAG3L_DAP_FRAMES names, if it is
-// set, one to a line, for another tool: E6 checked them with ajv as well
-// (docs/debugger_notes/E6/crosscheck).
+// set, one to a line, for another tool (such as ajv) to check as well.
 func appendFrames(t *testing.T, toServer, toClient [][]byte) {
 	t.Helper()
 	path := os.Getenv("BAG3L_DAP_FRAMES")

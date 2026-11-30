@@ -1,7 +1,0 @@
-// fm/main.b3 and fm/p/main.b3 are the files of the "ambiguous" session (spec 9.1, E3 finding N12): the
-// program has two source files whose recorded paths end alike, main.b3 and p/main.b3.
-import "//p"
-
-func main() {
-  print(p.name())
-}

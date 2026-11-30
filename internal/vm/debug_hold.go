@@ -3,8 +3,8 @@ package vm
 // This file gives the debugger engine the scheduler's hold. The scheduler is an
 // unexported field of VM, and the engine, which lives in another package, has no
 // other way to stop it from dispatching fibers. The invariants are those of
-// fiber.Scheduler.Hold and Release (internal/fiber/scheduler.go) and of
-// docs/debugger_notes/S1.md section 3.1; they are restated here because they are
+// fiber.Scheduler.Hold and Release (internal/fiber/scheduler.go); they are
+// restated here because they are
 // the obligations of whoever calls these two functions.
 
 // DebugHold stops the scheduler from dispatching coroutines until the matching

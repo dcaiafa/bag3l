@@ -239,8 +239,8 @@ func (e *Engine) OnNativeCall(m *vm.VM, fn vm.Callable) { e.onNativeCall(m, fn) 
 // trap at its first instruction: OnCoroutineStart is called before the first
 // instruction, the trap would not be needed, and Run is live by then, which is
 // what lets the world stop at the gate like anywhere else (the scheduler is
-// held, and the inspection API works). A hold taken before Run, which S1 3.1
-// rules out, is not used.
+// held, and the inspection API works). A hold taken before Run does not delay
+// the first fiber, so it is not used.
 //
 // It is also called, with DebugEvaluating true, for a coroutine that a debugger
 // evaluation starts (spec 11.2), while the world is stopped. It must not park or
