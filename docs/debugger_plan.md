@@ -1082,6 +1082,17 @@ Reports: `docs/debugger_notes/S1.md`–`S6.md` and `E1.md`. They are long
   An invalid file ends `attach` / `debug` with status 2 before the
   connection. Open: two debuggers that rewrite the history file can
   lose each other's newer lines.
+- **From T8.2, for T8.1b and T8.3.** Files
+  `internal/debugger/tui/source_extras_*.go`; spec 16.3, "Details
+  fixed by the implementation", has the choices. `gf` uses the
+  one-shot prompt and draws the matches in place of the file (own
+  subsequence matcher; no Up / Down in the list: Enter opens the
+  first). `gd` resolves the identifier that `p` / `w` take through
+  `bag3l/functions`. Inline values: `tui.Config.InlineValues` (off by
+  default), `Env.InlineValues()`, action `ActInlineValues`
+  ("source.inline_values", key `v` in Source). **`debugger.yaml` has
+  no setting for them yet.** Open: globals are not shown inline; `gd`
+  does not follow an import alias that differs from the package name.
 - **T8.3.** `CLAUDE.md` already names the disassembler as the fourth place
   an opcode touches, and mentions `CompileEval` and `ParseEvalUnit`.
 
@@ -2189,7 +2200,7 @@ file each so T7.2–T7.6 can run in parallel (at most four at a time).
     `KeyMap.Validate` refuses is reported with its key; a color and a
     layout from the file show in a golden frame.
 
-### - [ ] T8.2 — Source-pane extras
+### - [x] T8.2 — Source-pane extras
 
 - **Deps:** T7.7. **Parallel:** T8.1.
 - **Spec:** 16.2 (inline values), 16.3 (`gf`, `gd`).
