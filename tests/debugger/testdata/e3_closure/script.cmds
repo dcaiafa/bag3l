@@ -1,0 +1,31 @@
+# Spec 10.1 (Captures), 10.2 (a function literal is <lambda>; a closure value shows its
+# declaration position) and 8 ($ret), on closures that share a variable with their creator.
+break counter
+continue
+# The variables that a closure captures are boxes (spec 10.1, IL Stack, "boxes shown as
+# boxes"): a slot that holds the box, and not the value, which the closure shares.
+next 2
+stack
+# Step out of counter: the closure that it returns is $ret[0].
+finish
+# Step into the call of the closure: the lambda. Its own variables are none: n and step belong
+# to counter, and are Captures, by name. The frame of the caller shows the closure value.
+step
+step
+bt
+locals
+captures
+args
+up
+locals
+down
+# Step out: the value of the closure, $ret[0]; the capture n has changed, and it is the same
+# variable that counter has (the box).
+finish
+# A second closure of counter has captures of its own.
+continue
+finish
+step
+step
+step
+captures

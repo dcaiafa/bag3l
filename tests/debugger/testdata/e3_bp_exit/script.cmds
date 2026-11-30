@@ -1,0 +1,19 @@
+# Spec 9, "Rules fixed by the implementation": hits while the program is being terminated are
+# not counted, and when the program exits every instruction is restored, and breakpoints set
+# afterwards are recorded but patch nothing.
+#
+# kill ends the program, and the deferred call runs as it ends: it has a breakpoint, which
+# does not stop it and is not counted.
+break cleanup
+next
+next
+kill
+breakpoints
+# The program runs again, and the breakpoint is hit: a hit that is not during the end is
+# counted. After the exit a breakpoint is recorded (it is listed, with no hits).
+restart
+continue
+continue
+break prog.b3:8
+breakpoints
+status

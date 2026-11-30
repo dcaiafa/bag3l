@@ -1,0 +1,75 @@
+Entry, <init> () at prog.b3:1
+1	var limit = 3
+#0  <init>     prog.b3:1
+#1  <program>
+limit = nil
+names = nil
+Step, <init> () at prog.b3:2
+2	var names = ["a", "b"]
+limit = 3
+names = nil
+Step, main () at prog.b3:27
+27	  var r = scope(1, 5, 9)
+#0  main       prog.b3:27
+#1  <program>
+limit = 3
+names = list(2) ["a", "b"]
+Breakpoint 1 at prog.b3:5 (scope)
+Breakpoint 1, scope (x=1, y=5, args[2]=9) at prog.b3:5
+5	  var z = x + y
+x       = 1
+y       = 5
+args[2] = 9
+Step, scope (x=1, y=5, args[2]=9) at prog.b3:6
+6	  if z > limit {
+x       = 1
+y       = 5
+args[2] = 9
+z       = 6
+Step, scope (x=1, y=5, args[2]=9) at prog.b3:7
+7	    var x = z * 2
+Step, scope (y=5, args[2]=9) at prog.b3:8
+8	    var inner = x + 1
+y       = 5
+args[2] = 9
+z       = 6
+x       = 12
+Step, scope (y=5, args[2]=9) at prog.b3:9
+9	    print(inner)
+y       = 5
+args[2] = 9
+z       = 6
+x       = 12
+inner   = 13
+out|13
+Step, scope (x=1, y=5, args[2]=9) at prog.b3:11
+11	  var late = z - 1
+x       = 1
+y       = 5
+args[2] = 9
+z       = 6
+Step, scope (x=1, y=5, args[2]=9) at prog.b3:12
+12	  return late
+x       = 1
+y       = 5
+args[2] = 9
+z       = 6
+late    = 5
+Step, main () at prog.b3:28
+28	  shadow()
+r = 5
+No arguments
+Breakpoint 2 at prog.b3:20 (shadow)
+Breakpoint 2, shadow () at prog.b3:20
+20	    var inner = a + other
+other = 5
+a     = 2
+3 local inner = nil
+2 local a     = 2
+1 local other = 5
+0 local a     = 1
+out|7
+Step, shadow () at prog.b3:23
+23	  print(a)
+a     = 1
+other = 5

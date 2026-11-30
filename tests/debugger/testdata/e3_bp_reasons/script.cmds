@@ -1,0 +1,25 @@
+#! arg: --json
+#
+# Spec 9, "Rules fixed by the implementation", in JSON, where the reason of a stop and the
+# ids of the breakpoints that it reports are members. A source breakpoint, a function
+# breakpoint and an instruction breakpoint are at one instruction, the first statement of
+# twice (ip 1): the reason is the source breakpoint's, then the function breakpoint's, then
+# the instruction breakpoint's, and every id is reported.
+break *twice+1
+break twice
+break prog.b3:2
+continue
+delete 3
+continue
+delete 2
+continue
+# A stop that is reached first, a step or the entry, is the one reported, and the hit of the
+# breakpoint that is at the same instruction is neither reported nor counted: breakpoint 4 is
+# at the statement that the step reaches, and 5 at the one of the entry after a restart.
+delete 1
+break prog.b3:3
+next
+breakpoints
+break prog.b3:7
+restart
+breakpoints

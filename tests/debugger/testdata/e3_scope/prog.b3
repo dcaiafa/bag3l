@@ -1,0 +1,30 @@
+var limit = 3
+var names = ["a", "b"]
+
+func scope(x, y) {
+  var z = x + y
+  if z > limit {
+    var x = z * 2
+    var inner = x + 1
+    print(inner)
+  }
+  var late = z - 1
+  return late
+}
+
+func shadow() {
+  var a = 1
+  var other = 5
+  if a > 0 {
+    var a = 2
+    var inner = a + other
+    print(inner)
+  }
+  print(a)
+}
+
+func main() {
+  var r = scope(1, 5, 9)
+  shadow()
+  print(r)
+}

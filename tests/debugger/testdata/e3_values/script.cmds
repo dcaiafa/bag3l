@@ -1,0 +1,13 @@
+#! arg: --json
+#
+# Spec 10.2, the rendering of values, in JSON so that the type of each is there too ("Every
+# value reports its Type()"): a literal for nil, bool, int and float; a string quoted and
+# escaped, cut at 200 characters with its length; a list and a map with a preview of five
+# entries, in insertion order, with a non-string key as [key], and the collections inside
+# only as list(n) and map(n); a list that holds itself (the preview does not call its
+# String(), and does not recurse); a function and a closure with their declaration
+# position; an iterator with its state; a regex; an error, which shows the value it was
+# thrown with; a native object. hasChildren says which have children.
+break prog.b3:34
+continue
+locals

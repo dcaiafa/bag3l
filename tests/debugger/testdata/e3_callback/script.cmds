@@ -1,0 +1,36 @@
+# Spec 8: stepping never stops inside native frames. A native function that calls back into
+# Bag3l code (map, str.replace): step over skips the callbacks, step into stops at the first
+# statement of the callback, and step out of a callback ends after the native function has
+# returned, where the callback being called again does not stop it, with no $ret.
+#
+# Step over a pipeline: the callbacks run (their output comes first), and the stop is the
+# next line.
+next
+next
+# Step into the same kind of call: the callback is entered, a frame deeper than the one that
+# stepped, with the native function's frames under it. Step out of it: double is called again
+# for the other two elements, which does not stop the step. It ends after list.into has
+# returned, in the middle of the statement of line 13, and has no $ret.
+step
+finish
+locals
+# A native function with an exported name: the callback shout runs under str.replace, which
+# the stack shows. Step out ends when str.replace has returned: shout is called twice.
+next
+step
+bt
+finish
+# A one-line lambda is a statement on the line of the call. Statement granularity stops in it,
+# and shows its argument.
+next
+steps
+bt 1
+# Statement granularity, from inside the callback: the next statement start at its depth is
+# the same statement for the next element, which the native function calls. Line granularity
+# skips it: the other calls of the lambda are on the same line, at the same depth, and the stop
+# is the line after the pipeline.
+nexts
+next
+# A lambda whose body is on another line is entered by step, at line granularity too.
+step
+bt 1

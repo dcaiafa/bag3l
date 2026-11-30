@@ -1,6 +1,9 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/scope"
+import (
+	"github.com/dcaiafa/bag3l/internal/scope"
+	"github.com/dcaiafa/bag3l/internal/vm"
+)
 
 type Unit struct {
 	PosImpl
@@ -57,6 +60,7 @@ func (u *Unit) ConvertSimple() {
 	main := &FuncStmt{
 		Name: "main",
 		Func: Func{
+			Kind: vm.FnKindFunc,
 			Block: &StmtBlock{
 				Stmts: u.Block,
 			},

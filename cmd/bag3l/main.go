@@ -31,6 +31,9 @@ func printSysUsage(flags *Flags) {
 	bold.Fprintln(os.Stderr, "USAGE")
 	p("  bag3l program.b3 <prog-flags>")
 	p("  bag3l -c <command>")
+	p("  bag3l --debug [debugger-flags] program.b3 <prog-flags>")
+	p("  bag3l --debug [debugger-flags] -c <command>")
+	p("  bag3l --debug-attach=ADDR [debugger-flags]")
 	p("")
 
 	bold.Fprintln(os.Stderr, "FLAGS")
@@ -86,6 +89,8 @@ func main() {
 
 	flagC := sysFlags.AddFlag(&Flag{Name: "c", Desc: "Specify command to execute", Value: new(string)})
 	flagP := sysFlags.AddFlag(&Flag{Name: "p", Desc: "Create CPU profile", Value: new(string)})
+	dbgFlags := addDebugFlags(sysFlags)
+	debuggerFlags := addDebuggerFlags(sysFlags)
 
 	args := os.Args[1:]
 	if len(args) == 0 {
@@ -102,12 +107,34 @@ func main() {
 		fatal(err)
 	}
 
+	err = debuggerFlags.Validate(dbgFlags, flagP)
+	if err != nil {
+		fatal(err)
+	}
+	switch {
+	case debuggerFlags.Launch():
+		os.Exit(runDebugCommand(debuggerFlags, *flagC.Value.(*string), args))
+	case debuggerFlags.Attach():
+		if flagC.Set {
+			fatal(errors.New("-c cannot be used with --debug-attach"))
+		}
+		os.Exit(runAttach(debuggerFlags, args))
+	}
+
+	err = dbgFlags.Validate()
+	if err != nil {
+		fatal(err)
+	}
+
 	if *flagC.Value.(*string) == "" && len(args) == 0 {
 		printSysUsage(sysFlags)
 	}
 
 	compiler := compiler.New()
 	lib.RegisterAll(compiler)
+	if dbgFlags.Enabled() {
+		compiler.SetRetainSources(true)
+	}
 
 	var progName string
 	var scriptPath string
@@ -144,6 +171,7 @@ func main() {
 		fatal(err)
 	}
 
+	progCmdArgs := args
 	args, err = progFlags.Parse(args)
 
 	if progFlags.Help {
@@ -172,7 +200,7 @@ func main() {
 	libio.SetStdout(m, os.Stdout)
 	libruntime.SetScriptDir(m, scriptDir)
 
-	signalCh := make(chan os.Signal)
+	signalCh := make(chan os.Signal, 1)
 	stopCh := make(chan struct{})
 	defer close(stopCh)
 
@@ -207,7 +235,18 @@ func main() {
 		}
 	}
 
-	err = m.Run(programArgs)
+	if dbgFlags.Enabled() {
+		err = runDebugged(debugConfig{
+			Flags:   dbgFlags,
+			VM:      m,
+			Program: compiled,
+			Path:    scriptPath,
+			Args:    progCmdArgs,
+			RunArgs: programArgs,
+		})
+	} else {
+		err = m.Run(programArgs)
+	}
 	if err != nil {
 		// Error was already logged by error handler.
 		os.Exit(1)

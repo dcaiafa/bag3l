@@ -1,0 +1,27 @@
+Entry, main () at prog.b3:11
+11	  co.start(worker)
+Breakpoint 1 at prog.b3:6 (worker)
+Step, main () at prog.b3:12
+12	  var a = 1
+Step, main () at prog.b3:13
+13	  sleep(500 * time.MILLISECOND)
+Breakpoint 1, worker () at prog.b3:6
+6	  var done = 1
+  1  main    blocked in sleep  main at prog.b3:13
+* 2  worker  running           worker at prog.b3:6
+Coroutine 1 (main) is blocked in sleep
+#1  main () at prog.b3:13
+13	  sleep(500 * time.MILLISECOND)
+out|worker 1
+Step, main () at prog.b3:14
+14	  var b = 2
+* 1  main  running  main at prog.b3:14
+Entry, main () at prog.b3:11
+11	  co.start(worker)
+Breakpoint 1, worker () at prog.b3:6
+6	  var done = 1
+Step, worker () at prog.b3:7
+7	  print("worker", done)
+out|worker 1
+out|main 1 2
+Program exited with code 0

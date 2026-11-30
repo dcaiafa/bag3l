@@ -1,0 +1,16 @@
+func twice(x) {
+  var y = x + x
+  return y
+}
+
+func main() {
+  var total = 0
+  for i in range(3) {
+    total = total + twice(i)
+  }
+  var n = 0
+  while n < 2 {
+    n = n + 1
+  }
+  print(total, n)
+}

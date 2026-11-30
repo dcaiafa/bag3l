@@ -1,0 +1,16 @@
+import "co"
+import "time"
+
+func worker() {
+  sleep(30 * time.MILLISECOND)
+  var done = 1
+  print("worker", done)
+}
+
+func main() {
+  co.start(worker)
+  var a = 1
+  sleep(500 * time.MILLISECOND)
+  var b = 2
+  print("main", a, b)
+}

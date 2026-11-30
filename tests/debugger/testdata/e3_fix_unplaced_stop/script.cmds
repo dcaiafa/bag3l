@@ -1,0 +1,29 @@
+# E3 F3: a stop in code that the compiler synthesized has no position of its own, and shows
+# the nearest position of its function before it: the stop line, bt, frame and list all say
+# where the stop is, and the frame of the stop is selected, as for any other stop. The three
+# stops are the ones that finish makes.
+#
+# Out of the body of a generator: the stop is in main, after the call of next that the
+# for makes, and shows the line of the for.
+break 2
+continue
+finish
+bt
+list
+# Out of a callback of a for over a pipeline: the stop is after the first element, in main
+# again, on the line of that for.
+delete 1
+break double
+continue
+finish
+bt
+frame
+list
+# Out of a deferred call: the stop is in the thunk of the defer, the frame f (defer), which
+# the line of the defer statement places, with f below it.
+delete 2
+break cleanup
+continue
+finish
+bt
+list

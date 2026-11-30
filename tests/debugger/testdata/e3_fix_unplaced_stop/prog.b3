@@ -1,0 +1,28 @@
+func gen() {
+  yield 1
+  yield 2
+}
+
+func double(x) {
+  return x * 2
+}
+
+func cleanup() {
+  print("cleanup")
+}
+
+func f() {
+  defer cleanup()
+  return
+}
+
+func main() {
+  for v in gen() {
+    print(v)
+  }
+  var xs = [1, 2]
+  for y in xs | map(double) {
+    print(y)
+  }
+  f()
+}

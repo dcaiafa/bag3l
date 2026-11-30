@@ -1,0 +1,54 @@
+Entry, <init main/util> () at util/util.b3:1
+1	var prefix = "hello "
+#0  <init main/util> util/util.b3:1
+#1  <init>
+#2  <program>
+prefix = nil
+calls  = nil
+Step, <init main/util> () at util/util.b3:2
+2	var calls = 0
+Step, <init> () at prog.b3:4
+4	var total = compute()
+#0  <init>     prog.b3:4
+#1  <program>
+Step, compute () at prog.b3:7
+7	  return util.base() + 1
+Step, base () at util/util.b3:5
+5	  return 10
+prefix = "hello "
+calls  = 0
+Step, compute () at prog.b3:7
+7	  return util.base() + 1
+Value returned is $ret[0] = 10
+Step, main () at prog.b3:15
+15	  var msg = shout("x")
+Breakpoint 1 at util/util.b3:9 (hello)
+Breakpoint 2 at util/util.b3:9 (hello)
+Breakpoint 3 at util/util.b3:9 (hello)
+Breakpoint 4 at prog.b3:11 (shout)
+Breakpoint 5 (hello) is not bound: function "hello" not found: there is no such function in the main package or in $global
+Breakpoint 6 (up.to_upper) is not bound: function "up.to_upper" not found: no package is called "up"
+Num  Enb  Hits  What
+1    y    0     util/util.b3:9 (hello)
+2    y    0     util/util.b3:9 (hello)
+3    y    0     util/util.b3:9 (hello)
+4    y    0     prog.b3:11 (shout)
+5    y    0     hello (not bound function "hello" not found: there is no such function in the main package or in $global)
+6    y    0     up.to_upper (not bound function "up.to_upper" not found: no package is called "up")
+Breakpoint 4, shout (s="x") at prog.b3:11
+11	  return up.to_upper(util.hello(s))
+#0  shout      prog.b3:11
+#1  main       prog.b3:15
+#2  <program>
+total = 11
+Breakpoints 1, 2 and 3, hello (name="x") at util/util.b3:9
+9	  calls = calls + 1
+prefix = "hello "
+calls  = 0
+#0  hello      util/util.b3:9
+#1  shout      prog.b3:11
+#2  main       prog.b3:15
+#3  <program>
+#1  shout (s="x") at prog.b3:11
+11	  return up.to_upper(util.hello(s))
+total = 11

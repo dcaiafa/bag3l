@@ -9,6 +9,10 @@ type ThrowStmt struct {
 }
 
 func (s *ThrowStmt) RunPass(ctx *Context, pass Pass) {
+	if pass == Emit {
+		ctx.Emitter().MarkStmt(s.Pos())
+	}
+
 	ctx.RunPassChild(s, s.Expr, pass)
 
 	if pass == Emit {

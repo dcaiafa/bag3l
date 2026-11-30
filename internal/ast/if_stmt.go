@@ -39,6 +39,9 @@ func (b *IfSection) RunPass(ctx *Context, pass Pass) {
 
 	// The "else" block does not have a predicate expression.
 	if b.Pred != nil {
+		if pass == Emit {
+			ctx.Emitter().MarkStmt(b.Pos())
+		}
 		ctx.RunPassChild(b, b.Pred, pass)
 	}
 

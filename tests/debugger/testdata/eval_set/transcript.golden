@@ -1,0 +1,39 @@
+Entry, main () at prog.b3:6
+6	  var n = 1
+Breakpoint 1 at prog.b3:2 (bump)
+Breakpoint 1, bump (xs=list(3) [10, 20, 30]) at prog.b3:2
+2	  xs[0] = xs[0] + 1
+list
+Int
+list(3) [10, 20, 30]
+  [0] = 10
+  [1] = 20
+  [2] = 30
+xs[1] = 99
+list(3) [10, 99, 30]
+  [0] = 10
+  [1] = 99
+  [2] = 30
+#1  main () at prog.b3:10
+10	  bump(xs)
+Int
+map
+str
+list
+n = 5
+cfg.name = "alice"
+cfg.retries[0] = 33
+map(2) {name: "alice", retries: list(2)}
+  name    = "alice"
+  retries = list(2) [33, 2]
+    [0] = 33
+    [1] = 2
+Error: script.cmds:23: set: compile error: 1:3: unexpected ASSIGN
+Error: script.cmds:24: set: divide by zero
+ <eval>:1  $eval
+Error: script.cmds:25: set: compile error: 1:1: Symbol "nosuch" not found.
+Error: script.cmds:26: set: cannot index list: index 7 is greater than list size 3
+ <eval>:1  $eval
+5
+out|5 [11 99 30] {name: "alice", retries: [33 2]} 16
+Program exited with code 0

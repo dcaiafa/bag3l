@@ -1,0 +1,17 @@
+import "co"
+import "time"
+
+func worker() {
+  sleep(time.MILLISECOND)
+  print("worker runs")
+}
+
+func main() {
+  co.start(worker)
+  var i = 0
+  while i < 300000 {
+    i = i + 1
+  }
+  var marker = 1
+  print("main resumed", marker)
+}

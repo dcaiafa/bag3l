@@ -1,0 +1,20 @@
+func double(x) {
+  print("double", x)
+  return x * 2
+}
+
+func shout(m) {
+  return str.to_upper(m)
+}
+
+func main() {
+  var xs = [1, 2, 3]
+  var a = xs | map(double) | list.into
+  var b = xs | map(double) | list.into
+  var s = str.replace("abab", regex("b"), shout)
+  var c = xs | map(func(x) { return x + 1 }) | list.into
+  var d = xs | map(func(x) {
+    return x * 10
+  }) | list.into
+  print(a, b, s, c, d)
+}

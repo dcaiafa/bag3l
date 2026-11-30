@@ -1,0 +1,207 @@
+Entry, <init> () at main.b3:4
+4	var counter = 5
+(b3db) list
+    1	import "co"
+    2	import "dbg"
+    3	
+ >  4	var counter = 5
+    5	var names = ["x", "y"]
+    6	
+    7	func add(a, b) {
+    8	    var sum = a + b
+    9	    return sum
+   10	}
+(b3db) info sources
+main.b3  sha256:c769d94395f3
+(b3db) info functions
+Function     Location    Kind     Instructions
+main.add     main.b3:7   func     7
+main.twice   main.b3:12  func     8
+main.worker  main.b3:17  func     4
+main.main    main.b3:21  func     15
+main.$init   -           pkgMain  14
+main.$main   -           pkgMain  6
+(b3db) info packages
+main
+  import co (main.b3)
+  import dbg (main.b3)
+  global counter (main.b3:4)
+  global names (main.b3:5)
+Builtin packages: $global, bool, buf, co, crypto, encoding/base64, encoding/csv, encoding/hex, encoding/json, exec, file, float, int, io, list, maps, math, os, path/filepath, runtime, str, time, dbg
+(b3db) source <tmp>/setup.cmds
+Mode: il
+Mode: source
+Error: <tmp>/setup.cmds:3: unknown command "frob" (try "help")
+main.b3  sha256:c769d94395f3
+Error: <tmp>/setup.cmds:5: frame: no such frame: 9 (2 of the 2 frames are loaded)
+(b3db) next
+Step, <init> () at main.b3:5
+5	var names = ["x", "y"]
+(b3db) next
+Step, main () at main.b3:22
+22	    var base = 10
+(b3db) next
+Step, main () at main.b3:23
+23	    co.start(worker)
+(b3db) next
+Step, main () at main.b3:24
+24	    var n = twice(base) // 
+(b3db) step
+Step, twice (x=10) at main.b3:13
+13	    var y = add(x, x)
+(b3db) step
+Step, add (a=10, b=10) at main.b3:8
+8	    var sum = a + b
+(b3db) bt
+#0  add        main.b3:8
+#1  twice      main.b3:13
+#2  main       main.b3:24
+#3  <program>
+(b3db) frame 1
+#1  twice (x=10) at main.b3:13
+13	    var y = add(x, x)
+(b3db) up
+#2  main () at main.b3:24
+24	    var n = twice(base) // 
+(b3db) down
+#1  twice (x=10) at main.b3:13
+13	    var y = add(x, x)
+(b3db) locals
+x = 10
+(b3db) args
+x = 10
+(b3db) globals
+counter = 5
+names   = list(2) ["x", "y"]
+(b3db) captures
+No captures
+(b3db) stack
+2 tmp     = func add (main.b3:7)
+1 local y = nil
+0 arg x   = 10
+(b3db) regs
+ip            = 4
+sp            = 7
+bp            = 5
+nArg          = 1
+argSlots      = 1
+nLocals       = 1
+tryDepth      = 0
+pendingDefers = 0
+callDepth     = 4
+(b3db) coroutines
+* 1  main    running               add at main.b3:8
+  2  worker  blocked in dbg.block  worker at main.b3:18
+(b3db) coroutine 2
+Coroutine 2 (worker) is blocked in dbg.block
+#1  worker () at main.b3:18
+18	    dbg.block()
+(b3db) bt
+#0  dbg.block  (native)
+#1  worker     main.b3:18
+(b3db) coroutine 1
+Coroutine 1 (main) is running
+#0  add (a=10, b=10) at main.b3:8
+8	    var sum = a + b
+(b3db) disassemble
+Dump of main.add (main.b3:7)
+   0  InitCallFrame 1     main.b3:7
+ > 1  LoadArg 0 ; a       main.b3:8
+   2  LoadArg 1 ; b       main.b3:8
+   3  EvalBinOp Add
+   4  StoreLocal 0 ; sum
+   5  LoadLocal 0 ; sum   main.b3:9
+   6  Ret 1               main.b3:9
+(b3db) break twice
+Breakpoint 1 at main.b3:13 (twice)
+(b3db) break 14
+Breakpoint 2 at main.b3:14 (twice)
+(b3db) breakpoints
+Num  Enb  Hits  What
+1    y    0     main.b3:13 (twice)
+2    y    0     main.b3:14 (twice)
+(b3db) disable 2
+Disabled breakpoint 2
+(b3db) breakpoints
+Num  Enb  Hits  What
+1    y    0     main.b3:13 (twice)
+2    n    0     main.b3:14 (twice)
+(b3db) enable 2
+Enabled breakpoint 2
+(b3db) mode il
+Mode: il
+(b3db) stepi
+Step, add (a=10, b=10) at main.b3:8
+add+2	LoadArg 1 ; b
+(b3db) nexti
+Step, add (a=10, b=10) at main.b3:8
+add+3	EvalBinOp Add
+(b3db) status
+State: stopped (step)
+Selected: coroutine 1, frame #0 add at main.b3:8
+Mode: il
+Program: main.b3
+Directory: <cwd>
+Debuggee: bag3l devel, debugger protocol 1, stopped
+(b3db) mode source
+Mode: source
+(b3db) finish
+Step, twice (x=10) at main.b3:13
+13	    var y = add(x, x)
+Value returned is $ret[0] = 20
+(b3db) display y
+1: y = <error: compile error: 1:1: Symbol "y" not found.>
+(b3db) next
+Step, twice (x=10) at main.b3:14
+14	    return y
+1: y = 20
+(b3db) undisplay
+Deleted display 1
+(b3db) delete 1
+Deleted breakpoint 1
+(b3db) delete
+Delete the breakpoint? (y or n) [answered y; input is not a terminal]
+Deleted breakpoint 2
+(b3db) break 25
+Breakpoint 3 at main.b3:25 (main)
+(b3db) continue
+Breakpoint 3, main () at main.b3:25
+25	    print(n, "red")
+(b3db) print n
+20
+(b3db) print names
+list(2) ["x", "y"]
+  [0] = "x"
+  [1] = "y"
+(b3db) print -r "\x1b[31mred\x07"
+red
+(b3db) whatis names
+list
+(b3db) set n = n + 1
+n = 21
+(b3db) frob
+Error: unknown command "frob" (try "help")
+(b3db) frame 9
+Error: frame: no such frame: 9 (2 of the 2 frames are loaded)
+(b3db) help bt
+usage: backtrace [-a] [N]
+short: bt
+
+Call stack; -a for all coroutines.
+
+Shows the call stack of the selected coroutine, innermost frame first.
+With -a, shows the stacks of all coroutines. With N, shows only the
+innermost N frames of each stack.
+
+Examples:
+  backtrace
+  bt
+  bt 5
+  bt -a
+  bt -a 3
+(b3db) continue
+out|21 red
+Program exited with code 0
+(b3db) bt
+Error: backtrace: the program has exited with code 0
+(b3db) quit

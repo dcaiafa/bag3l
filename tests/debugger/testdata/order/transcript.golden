@@ -1,0 +1,16 @@
+Entry, main () at prog.b3:7
+7	  var a = twice(3)
+Breakpoint 1 at prog.b3:8 (main)
+Breakpoint 2 at prog.b3:10 (main)
+Breakpoint 1, main () at prog.b3:8
+8	  print(a)
+Num  Enb  Hits  What
+1    y    1     prog.b3:8 (main)
+2    y    0     prog.b3:10 (main)
+out|6
+Breakpoint 2, main () at prog.b3:10
+10	  print(b)
+#0  main       prog.b3:10
+#1  <program>
+out|12
+Program exited with code 0

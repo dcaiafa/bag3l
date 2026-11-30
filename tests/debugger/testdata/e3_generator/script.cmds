@@ -1,0 +1,41 @@
+# Spec 8 (generators) and 9.2 (function breakpoints on a generator and on a function with no
+# statement), on a generator with a defer.
+#
+# A function breakpoint on a generator binds to the outer function, the call, and not to each
+# resume: it is hit once for each call of squares (two), and not for each of the five resumes.
+# A function with no statement (empty) binds to the first instruction after its prologue.
+break squares
+break empty
+continue
+bt
+# Step out of the call: the stop is after it, in the middle of the statement of line 16, and
+# $ret is the iterator that the call returned.
+finish
+# Step into, from the for header: the body of the generator, at its first statement start
+# after the point where it goes on. Its frame is squares (iterator) (spec 12.2), under the
+# native next, and the parameter shows as one, since the body only has it as a capture.
+step
+bt
+locals
+step 3
+locals
+captures
+# The yield returns to main: the next statement start is the body of the loop, in main.
+step 2
+step
+# The generator goes on after its yield: the first statement start is the continue block
+# of its own for (line 4), not the line of the yield.
+step
+step
+step 2
+# Step over, from inside the generator, goes up to main as well; and step over the for header
+# skips the body of the generator, which runs at a deeper depth.
+next 2
+next
+next
+next
+# The breakpoint on empty, then on the second call of squares: the outer function again.
+continue
+bt
+continue
+breakpoints

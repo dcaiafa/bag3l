@@ -14,13 +14,48 @@ import (
 )
 
 func ParseUnit(filename string, input []byte, errLogger errlogger.ErrLogger) (*ast.Unit, error) {
+	return parseUnit(filename, input, nil, errLogger)
+}
+
+// ParseEvalUnit is ParseUnit for the text of a debugger expression, which is
+// parsed as a unit like any other text.
+//
+// It differs in one thing: the text may name the debugger pseudo-variables in
+// pseudoVars, such as "$ret", which the parser sees as ordinary identifiers of
+// that name. Any other `$name` is a lexical error, "unknown debugger variable
+// $name", so the names the compiler uses internally cannot be reached. In
+// ParseUnit every `$name` is the lexical error it has always been, "unexpected
+// character '$'".
+func ParseEvalUnit(
+	filename string,
+	input []byte,
+	pseudoVars []string,
+	errLogger errlogger.ErrLogger,
+) (*ast.Unit, error) {
+	// The set is never nil, even when there are no pseudo-variables, so that the
+	// lexer knows the text is a debugger expression.
+	vars := make(map[string]bool, len(pseudoVars))
+	for _, v := range pseudoVars {
+		vars[v] = true
+	}
+	return parseUnit(filename, input, vars, errLogger)
+}
+
+// parseUnit parses input. pseudoVars is nil for an ordinary program, and the set
+// of the `$name` identifiers the text may use for a debugger expression.
+func parseUnit(
+	filename string,
+	input []byte,
+	pseudoVars map[string]bool,
+	errLogger errlogger.ErrLogger,
+) (*ast.Unit, error) {
 	file := gotoken.NewFileSet().AddFile(filename, -1, len(input))
 	parser := &parser{
 		file:      file,
 		errLogger: errlogger.NewErrLoggerBase(errLogger),
 	}
 
-	lexer := newLexer(file, filename, input)
+	lexer := newLexer(file, filename, input, pseudoVars)
 	ok := parser.parse(lexer)
 	if parser.errLogger.Error() != nil {
 		return nil, parser.errLogger.Error()
@@ -641,15 +676,24 @@ func (p *parser) on_lambda_expr(_, _ Token, params []*ast.FuncParam, _, _ Token,
 }
 
 func (p *parser) on_short_lambda_expr(_ Token, params []*ast.FuncParam, _ Token, e ast.Expr) ast.Expr {
+	ret := &ast.ReturnStmt{
+		Values: ast.Exprs{e},
+	}
+	block := &ast.StmtBlock{
+		Stmts: ast.ASTs{ret},
+	}
+
+	// The synthesized return statement and its block take the position of the
+	// body expression, so that the body of the lambda has a statement start. The
+	// expression is nil if it failed to parse, which is already logged.
+	if e != nil {
+		ret.SetPos(e.Pos())
+		block.SetPos(e.Pos())
+	}
+
 	lambda := &ast.AnonFuncExpr{}
 	lambda.Params = params
-	lambda.Block = &ast.StmtBlock{
-		Stmts: ast.ASTs{
-			&ast.ReturnStmt{
-				Values: ast.Exprs{e},
-			},
-		},
-	}
+	lambda.Block = block
 	return lambda
 }
 
@@ -764,6 +808,13 @@ func (p *parser) _onBounds(v any, begin, end Token) {
 		return
 	}
 	ast.SetPos(p.tokenPos(begin))
+
+	// A function also records where it ends, at its last token: the `}` of a
+	// `func` or a lambda.
+	endPosSetter, ok := v.(interface{ SetEndPos(token.Pos) })
+	if ok {
+		endPosSetter.SetEndPos(p.tokenPos(end))
+	}
 }
 
 func (p *parser) tokenPos(t Token) token.Pos {

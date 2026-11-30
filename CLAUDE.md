@@ -14,6 +14,11 @@ under `lib/` and is largely generated from `.stubgen` specs.
 - Run a script: `go run ./cmd/bag3l path/to/program.b3`
 - Run an inline command: `go run ./cmd/bag3l -c "<bag3l code>"`
 - CPU profile a run: `go run ./cmd/bag3l -p cpu.prof program.b3`
+- Time the benchmark programs: `make bench`
+- Debug a program: `go run ./cmd/bag3l --debug program.b3` (the TUI at a terminal;
+  `--no-tui -x 'break main; continue; bt'` for line mode). `bag3l --debug-listen=0
+  program.b3` makes a program a debuggee and `bag3l --debug-attach=ADDR` attaches to it
+  (see "Debugger" below).
 - All tests: `make test` (runs `go test ./...` normally and again with
   `-tags bag3ldebug`, which enables per-instruction VM assertions)
 - Tests for one package: `go test ./tests` or `go test ./lib`
@@ -36,12 +41,19 @@ Pipeline from source to execution:
 1. **Parse** (`internal/parser`): A loxlex-generated lexer/parser
    (`lexer.gen.go`, `parser.gen.go`) consumes `.b3` source and produces an AST
    in `internal/ast`. Grammar lives in `parser.lox` / `lexer.lox`; regenerate
-   with `go generate`.
+   with `go generate`. `$` is not valid in an identifier and is a lexical error in
+   a program. The lexer's grammar does let an `ID` start with `$`, and the
+   hand-written wrapper (`lexer.go`) rejects it everywhere except in a debugger
+   expression (`parser.ParseEvalUnit`), for the names it is given (`$ret`,
+   `$error`).
 2. **Compile** (`internal/compiler`): Resolves imports via `internal/mod`
    (package resolver) and `internal/fs` (pluggable filesystem), runs scope
    analysis (`internal/scope`, `internal/symbol`), and emits bytecode using
    `internal/vm/emitter.go` into `vm.CompiledPackage` / `vm.Program`. Errors
-   flow through `internal/errlogger`.
+   flow through `internal/errlogger`. `compiler.CompileEval`
+   (`internal/compiler/eval.go`) compiles one expression for the debugger in the
+   scope of a stopped frame, from the debug tables and without touching the
+   program; see "Expressions in the scope of a frame" in `docs/vm.md`.
 3. **Execute** (`internal/vm`): Stack-based VM (`vm.go`, `instr.go`) with
    first-class iterators (`iterator.go`), regex, maps (`Object`), lists
    (`Array`), and closures. Concurrency uses cooperative coroutines built on
@@ -72,6 +84,37 @@ function into `lib/global` using stubgen (see `lib/SPEC.md` for the migration
 plan and in-progress checklist; functions that can't be expressed in stubgen
 are marked `// REVISIT`).
 
+### Debugger
+
+`bag3l --debug PROGRAM` launches a program under the debugger, and `bag3l --debug-attach=ADDR`
+attaches to one started with `bag3l --debug-listen=ADDR PROGRAM` (the only way to turn
+the debug API on; it speaks DAP). Both open the TUI at a terminal and line mode
+otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` describes
+how it works (its quick start is the user's view, and section 20 lists its known
+limitations). The VM side
+(hooks, `OpBreak`, inspection, evaluation, debug tables) is in `docs/vm.md`.
+
+Packages under `internal/debugger` (the debuggee side, `.` and `dapserver`, must not
+import `tui`):
+
+- `.`: the engine (stop/resume, breakpoints, stepping, variables, evaluation,
+  watchpoints); read the package doc in `engine.go` first
+- `dapserver`, `dapwire`: the debuggee's DAP server; the framing and codec it shares
+  with `client`
+- `client`: the DAP connection and the session model that both front ends use
+- `cmdlang`: parsing, completion and help of the command language; `cmds`: its executor
+- `linemode`, `tui`: the two front ends; `launch`: starts the debuggee for `bag3l --debug`
+- `config`: `debugger.yaml` and the history file; `filematch`, `sanitize`: leaf helpers
+- test support only: `dbgtest`, `dapserver/daptest` (with `dapschema`), `tui/tuitest`
+
+The flags are wired in `cmd/bag3l` (`debug.go`, `debugger_flags.go`, `debug_cmd.go`,
+`attach.go`, `tui_session.go`). Golden files (transcripts, frames, help text,
+disassembly) are rewritten by running their test with `-update`, e.g. `go test
+./tests/debugger -update` (also `./internal/debugger/tui`, `linemode` and `cmdlang`, and
+`go test ./tests -run TestDisassembleGolden -update`); read the diff before committing.
+`tests/debugger` runs end-to-end transcripts through the built binary: its `README.md`
+says how to add a case.
+
 ### Tests
 
 - `tests/` holds end-to-end language tests — each `*_test.go` exercises a
@@ -83,18 +126,27 @@ are marked `// REVISIT`).
   prints the error and its stack trace to stderr, so a passing run contains
   lines like "divide by zero". Judge a run by `FAIL` / `ok` lines, not by
   error text.
-- There are no benchmarks. To back a performance claim about the VM, build
-  the CLI before and after the change and time the same `.b3` script with
-  both binaries (a call-heavy one such as recursive `fib`, and one that
-  exercises the feature being changed).
+- There are no Go benchmarks. `make bench` builds the CLI and times the
+  `.b3` programs of `bench/` (`fib` is call-heavy, `loops`, `natcall` and
+  `gen` allocate); `bench/run.sh` documents `RUNS`, `PREFIX` (e.g.
+  `PREFIX="taskset -c 0"`) and `BAG3L` (time another binary). To back a
+  performance claim about the VM, time the same programs with a binary built
+  before the change and one built after it, plus a program that exercises
+  the feature being changed. One build's wall time moves by about 3% with
+  code layout alone, so compare over several code layouts.
 
 ## Conventions
 
-- Adding or changing an opcode touches three places in `internal/vm`: the
-  `OpCode` enum in `instr.go`, the interpreter loop in `vm.go`, and the
-  stack-effect switch in `computeMaxStack` (`stack_depth.go`). The last one
-  panics at compile time on an unknown opcode. Run `make test` afterwards —
-  its `bag3ldebug` pass checks the computed stack bound on every instruction.
+- Adding or changing an opcode touches four places in `internal/vm`: the
+  `OpCode` enum in `instr.go`, the interpreter loop in `vm.go`, the
+  stack-effect switch in `computeMaxStack` (`stack_depth.go`), and the
+  disassembler's table `opInfos` in `disasm.go`, which gives the opcode its
+  name and the shape of its operands. `computeMaxStack` panics at compile time
+  on an unknown opcode, and `TestOpCodeNamesCoverTheEnum` and
+  `TestEveryOpcodeHasADisassemblyRule` fail until `opInfos` has an entry. A new
+  operator (`Op`, the operand of `OpEvalBinOp`) needs its name in `binOpNames`.
+  Run `make test` afterwards — its `bag3ldebug` pass checks the computed stack
+  bound on every instruction.
 - Runtime errors are never catchable by `try`/`catch` (stack overflow, nil
   dereference, divide by zero, etc.); only values thrown with `throw` are.
   A new VM-level error should be returned as a plain `error` from the

@@ -1,0 +1,9 @@
+Entry, main () at wc.b3:21
+21	  var total = count(notes)
+Breakpoint 1 at wc.b3:11 (count)
+Breakpoint 1, count (path="notes.txt") at wc.b3:11
+11	  var n = 0
+"notes.txt"
+#0  count      wc.b3:11
+#1  main       wc.b3:21
+#2  <program>

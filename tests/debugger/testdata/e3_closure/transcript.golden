@@ -1,0 +1,45 @@
+Entry, main () at prog.b3:11
+11	  var c = counter(10)
+Breakpoint 1 at prog.b3:2 (counter)
+Breakpoint 1, counter (start=10) at prog.b3:2
+2	  var n = start
+Step, counter (start=10) at prog.b3:4
+4	  return func() {
+2 local step = box(1)
+1 local n    = box(10)
+0 arg start  = 10
+Step, main () at prog.b3:11
+11	  var c = counter(10)
+Value returned is $ret[0] = func <lambda> (prog.b3:4)
+Step, main () at prog.b3:12
+12	  var a = c()
+Step, <lambda> () at prog.b3:5
+5	    n = n + step
+#0  <lambda>   prog.b3:5
+#1  main       prog.b3:12
+#2  <program>
+No locals
+n    = 10
+step = 1
+No arguments
+#1  main () at prog.b3:12
+12	  var a = c()
+c = func <lambda> (prog.b3:4)
+#0  <lambda> () at prog.b3:5
+5	    n = n + step
+Step, main () at prog.b3:12
+12	  var a = c()
+Value returned is $ret[0] = 11
+Breakpoint 1, counter (start=100) at prog.b3:2
+2	  var n = start
+Step, main () at prog.b3:13
+13	  var other = counter(100)
+Value returned is $ret[0] = func <lambda> (prog.b3:4)
+Step, main () at prog.b3:14
+14	  var b = c() + other()
+Step, <lambda> () at prog.b3:5
+5	    n = n + step
+Step, <lambda> () at prog.b3:6
+6	    return n
+n    = 12
+step = 1

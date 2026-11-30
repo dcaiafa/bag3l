@@ -59,6 +59,13 @@ type ILIterator struct {
 	// the yield, return or error that ends it. The saved ip/sp/bp are stale
 	// for that whole time, so the iterator must not be resumed or closed.
 	running bool
+
+	// resumes is the number of times the body has been resumed, the first time
+	// included: resumeILIterator adds one each time it starts the body. It never
+	// goes down. A debugger reads it (ILIteratorInfo.Resumes) to tell a generator
+	// that ran from one that did not, which the saved ip does not say when the
+	// generator is suspended at the same yield again.
+	resumes uint64
 }
 
 var _ Iterator = (*ILIterator)(nil)

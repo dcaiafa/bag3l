@@ -1,0 +1,24 @@
+func squares(n) {
+  var total = 0
+  defer print("squares done", total)
+  for i in range(n) {
+    total = total + i
+    yield i * i
+  }
+  return
+}
+
+func empty() {
+}
+
+func main() {
+  var seen = 0
+  for v in squares(3) {
+    seen = seen + v
+    print("v", v)
+  }
+  empty()
+  var it = squares(2)
+  var ok, val = next(it)
+  print(ok, val, seen)
+}

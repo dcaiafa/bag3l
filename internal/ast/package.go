@@ -5,6 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/scope"
 	"github.com/dcaiafa/bag3l/internal/symbol"
 	"github.com/dcaiafa/bag3l/internal/token"
+	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
 type Package struct {
@@ -67,6 +68,7 @@ func (p *Package) synthesizeInit(ctx *Context) {
 		Name: "$init",
 		Func: Func{
 			PosImpl: p.PosImpl,
+			Kind:    vm.FnKindPkgMain,
 			Block:   initBlock,
 		},
 	}
@@ -128,6 +130,7 @@ func (p *Package) synthesizeMain() {
 		Name: "$main",
 		Func: Func{
 			PosImpl: p.PosImpl,
+			Kind:    vm.FnKindPkgMain,
 			Block: &StmtBlock{
 				Stmts: ASTs{callInit, callMain},
 			},

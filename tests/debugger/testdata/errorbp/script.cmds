@@ -1,0 +1,27 @@
+# Spec 9.4 and 15 (catch): the error filters. The built-in client starts with runtime and
+# uncaught on, and throw off.
+catch
+# check throws an error and a try block catches it: the throw filter is off, so the program
+# does not stop there, twice. It runs on to the division by zero, which nothing can catch,
+# and the runtime filter is on for it: the program stops at the raise site, in the failing
+# frame, with its locals as the instruction left them. $error is in Locals, and in
+# expressions.
+continue
+bt
+locals
+print $error
+# One filter, and turning it on. The filters are kept by a restart: the new program stops
+# at the throw that a try block will catch, which the throw filter is for. The error is
+# caught, so the stop says so. The division is by 2 this time.
+catch throw
+catch throw on
+restart
+next
+set d = 2
+continue
+bt
+print $error
+# With every filter off no error stops the program: the second throw passes, and the program
+# ends.
+catch off
+continue

@@ -23,6 +23,8 @@ func (s *AssignStmt) RunPass(ctx *Context, pass Pass) {
 	}
 
 	if pass == Emit {
+		ctx.Emitter().MarkStmt(s.Pos())
+
 		// Evaluate the right-hand side first, leaving v1..vN on the stack, then
 		// store into the lvalues right-to-left. Processing in reverse exposes
 		// each value on top of the stack just as its lvalue's prefix

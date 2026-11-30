@@ -1,0 +1,25 @@
+package vm
+
+// This file holds accessors that exist only so that tests outside package vm can
+// look at the state of a coroutine that the public API does not show, to test
+// DebugEval. They are not part of the API for other users of the
+// package.
+
+// PendingErrForTest returns the error that is waiting to be surfaced by the
+// coroutine: the one an injection (SignalError) delivered to it and its
+// interpreter has not raised yet. It is nil when there is none, which is what the
+// coroutines of a program that survived an evaluation must say. It is valid only
+// while the world is stopped.
+func (c DebugCoroutine) PendingErrForTest() error {
+	if c.co == nil {
+		return nil
+	}
+	return c.co.pendingErr
+}
+
+// SetErrLoggerForTest replaces the function the VM logs the errors of coroutines
+// with, which is what the CLI prints to stderr. A test uses it to see what the VM
+// logs: an evaluation that fails must log nothing. It must be called before Run.
+func (m *VM) SetErrLoggerForTest(logger func(err error)) {
+	m.errLogger = logger
+}

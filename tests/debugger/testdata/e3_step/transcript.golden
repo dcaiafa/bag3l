@@ -1,0 +1,51 @@
+Entry, main () at prog.b3:18
+18	  var x = 0
+Step, main () at prog.b3:19
+19	  x = inc(x); x = inc(x)
+Mode: il
+#0  main () at prog.b3:19
+main+3	LoadLiteral 1, 0 ; inc
+Step, main () at prog.b3:19
+main+7	LoadLiteral 1, 0 ; inc
+Mode: source
+Step, main () at prog.b3:20
+20	  var p, q = pair(x)
+Step, pair (a=2) at prog.b3:6
+6	  return a, a * 2
+Step, main () at prog.b3:20
+20	  var p, q = pair(x)
+Value returned is $ret[0] = 2
+Value returned is $ret[1] = 4
+$ret = list(2) [2, 4]
+x    = 2
+#1  <program> ()
+No locals
+#0  main () at prog.b3:20
+20	  var p, q = pair(x)
+Step, main () at prog.b3:21
+21	  noret()
+x = 2
+p = 2
+q = 4
+Step, noret () at prog.b3:10
+10	  var t = 1
+Step, main () at prog.b3:22
+22	  inc(q)
+Step, inc (n=4) at prog.b3:2
+2	  return n + 1
+Step, main () at prog.b3:23
+23	  try {
+Value returned is $ret[0] = 5
+Step, main () at prog.b3:24
+24	    fail()
+Step, fail () at prog.b3:14
+14	  throw "failed"
+Step, main () at prog.b3:26
+26	    x = x + 10
+x = 2
+p = 2
+q = 4
+out|12 2 4
+Step, <program> ()
+#0  <program>
+Program exited with code 0

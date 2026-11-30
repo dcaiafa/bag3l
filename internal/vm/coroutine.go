@@ -19,6 +19,17 @@ type coroutine struct {
 	framePool    []*frame
 	pendingErr   error
 	contextStack []context.Context
+
+	// scratch is true for the coroutine of a debugger evaluation (VM.DebugEval).
+	// It belongs to the debugger and not to the program: the inspection API does
+	// not report it.
+	scratch bool
+
+	// childCtx, if not nil, is the context that the coroutines this coroutine
+	// starts inherit, instead of its top context. Only scratch coroutines set it:
+	// what an evaluation starts belongs to the program, and must not inherit the
+	// cancellation of the evaluation's blocking context. See VM.DebugEval.
+	childCtx context.Context
 }
 
 // Reserve makes sure the current operand stack has room for n more values
@@ -52,6 +63,15 @@ func (co *coroutine) growStack(need int) error {
 
 func (co *coroutine) TopContext() context.Context {
 	return co.contextStack[len(co.contextStack)-1]
+}
+
+// StartContext returns the context that a coroutine started by co inherits: its
+// top context, unless it is a scratch coroutine (see childCtx).
+func (co *coroutine) StartContext() context.Context {
+	if co.childCtx != nil {
+		return co.childCtx
+	}
+	return co.TopContext()
 }
 
 func (co *coroutine) PushFrame(frame *frame) {

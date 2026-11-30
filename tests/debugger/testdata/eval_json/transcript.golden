@@ -1,0 +1,20 @@
+{"type":"stopped","reason":"entry","coroutine":1,"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":5,"column":3,"address":"<address>"},"function":"main","file":"prog.b3","line":5,"args":[],"source":"  var n = 1"}
+{"type":"result","command":"break","kind":"breakpoint","breakpoint":{"id":1,"target":{"kind":"source","file":"prog.b3","line":9},"enabled":true,"verified":true,"bound":{"file":"prog.b3","line":9,"column":3,"address":"<address>"},"inFunction":"main","hits":0}}
+{"type":"stopped","command":"continue","reason":"breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":9,"column":3,"address":"<address>"},"function":"main","file":"prog.b3","line":9,"args":[],"source":"  n = n + 1"}
+{"type":"result","command":"print","kind":"value","expr":"n","value":{"value":"1","type":"Int"}}
+{"type":"result","command":"print","kind":"value","expr":"n","value":{"value":"0x1","type":"Int"}}
+{"type":"result","command":"print","kind":"value","expr":"xs","value":{"value":"list(2) [10, list(2)]","type":"list","total":2,"children":[{"name":"[0]","value":"10","type":"Int"},{"name":"[1]","value":"list(2) [20, 30]","type":"list","total":2}]}}
+{"type":"result","command":"print","kind":"value","expr":"cfg","value":{"value":"map(2) {name: \"bob\", tags: list(2)}","type":"map","total":2}}
+{"type":"result","command":"print","kind":"value","expr":"cfg","value":{"value":"map(2) {name: \"bob\", tags: list(2)}","type":"map","total":2,"children":[{"name":"name","value":"\"bob\"","type":"str"},{"name":"tags","value":"list(2) [\"a\", \"b\"]","type":"list","total":2,"children":[{"name":"[0]","value":"\"a\"","type":"str"},{"name":"[1]","value":"\"b\"","type":"str"}]}]}}
+{"type":"result","command":"print","kind":"value","expr":"s","value":{"value":"tab\there\nnext","type":"str","raw":true}}
+{"type":"error","command":"print","where":"script.cmds:18","message":"print: compile error: 1:1: Symbol \"nosuch\" not found."}
+{"type":"error","command":"print","where":"script.cmds:19","message":"print: the expression has no value: it calls a function that returned nothing (the call was made)"}
+{"type":"result","command":"whatis","kind":"type","expr":"cfg","typeName":"map"}
+{"type":"result","command":"set","kind":"assigned","value":{"name":"n","value":"11","type":"Int"}}
+{"type":"result","command":"display","kind":"display","display":{"id":1,"expr":"n","value":"11","type":"Int"}}
+{"type":"result","command":"display","kind":"display","display":{"id":2,"expr":"xs[1][0]","value":"20","type":"Int"}}
+{"type":"result","command":"display","kind":"display","display":{"id":3,"expr":"nosuch","error":"compile error: 1:1: Symbol \"nosuch\" not found."}}
+{"type":"stopped","command":"next","reason":"step","coroutine":1,"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":10,"column":3,"address":"<address>"},"function":"main","file":"prog.b3","line":10,"args":[],"source":"  n = n + 1","displays":[{"id":1,"expr":"n","value":"12","type":"Int"},{"id":2,"expr":"xs[1][0]","value":"20","type":"Int"},{"id":3,"expr":"nosuch","error":"compile error: 1:1: Symbol \"nosuch\" not found."}]}
+{"type":"result","command":"undisplay","kind":"undisplayed","ids":[2]}
+{"type":"stopped","command":"next","reason":"step","coroutine":1,"frame":{"index":0,"id":<id>,"function":"main","selected":true,"file":"prog.b3","line":11,"column":3,"address":"<address>"},"function":"main","file":"prog.b3","line":11,"args":[],"source":"  n = n + 1","displays":[{"id":1,"expr":"n","value":"13","type":"Int"},{"id":3,"expr":"nosuch","error":"compile error: 1:1: Symbol \"nosuch\" not found."}]}
+{"type":"result","command":"undisplay","kind":"undisplayed","ids":[1,3]}

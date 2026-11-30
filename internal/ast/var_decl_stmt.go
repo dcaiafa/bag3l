@@ -101,6 +101,10 @@ func (v *VarDeclInit) RunPass(ctx *Context, pass Pass) {
 	emitter := ctx.Emitter()
 
 	if pass == Emit {
+		// The statement start is the first instruction emitted below. If none is
+		// (a plain `var x`), the mark is cancelled at the end of the block.
+		emitter.MarkStmt(v.Pos())
+
 		for _, sym := range v.Syms {
 			// A nil slot is the blank identifier `_`; there is nothing to init.
 			if sym == nil {
@@ -122,6 +126,14 @@ func (v *VarDeclInit) RunPass(ctx *Context, pass Pass) {
 				continue
 			}
 			emitSymbolStore(v.Pos(), emitter, v.Syms[i])
+		}
+	}
+
+	if pass == Emit {
+		// The variables come into scope after the last store, or, when there is
+		// no initializer, after their initialization.
+		for _, sym := range v.Syms {
+			declareLocal(emitter, sym)
 		}
 	}
 }

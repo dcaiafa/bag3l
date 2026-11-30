@@ -1,0 +1,9 @@
+func cleanup() {
+  print("cleanup runs")
+}
+
+func main() {
+  defer cleanup()
+  var n = 1
+  print(n)
+}

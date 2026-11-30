@@ -1,0 +1,16 @@
+func counter(start) {
+  var n = start
+  var step = 1
+  return func() {
+    n = n + step
+    return n
+  }
+}
+
+func main() {
+  var c = counter(10)
+  var a = c()
+  var other = counter(100)
+  var b = c() + other()
+  print(a, b)
+}

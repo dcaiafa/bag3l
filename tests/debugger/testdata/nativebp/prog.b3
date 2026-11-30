@@ -1,0 +1,5 @@
+func main() {
+  var line = "a,b,c"
+  var parts = str.split(line, ",")
+  print(len(parts))
+}
