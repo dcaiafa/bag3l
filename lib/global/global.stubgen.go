@@ -816,6 +816,32 @@ func _sha1(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _shuffle(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := shuffle0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _skip(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1259,6 +1285,7 @@ var Exports = _p0.Exports{
 	{N: "read", T: _p0.Func, F: _read},
 	{N: "regex", T: _p0.Func, F: _regex},
 	{N: "sha1", T: _p0.Func, F: _sha1},
+	{N: "shuffle", T: _p0.Func, F: _shuffle},
 	{N: "skip", T: _p0.Func, F: _skip},
 	{N: "skip_until", T: _p0.Func, F: _skip_until},
 	{N: "skip_while", T: _p0.Func, F: _skip_while},

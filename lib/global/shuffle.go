@@ -1,4 +1,4 @@
-package lib
+package global
 
 import (
 	"math/rand"
@@ -7,12 +7,8 @@ import (
 	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-func shuffle(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) < 1 {
-		return nil, errNotEnoughArgs
-	}
-
-	arr, err := core.ListFromIter(m, args[0])
+func shuffle0(m *vm.VM, v vm.Value) (*vm.List, error) {
+	arr, err := core.ListFromIter(m, v)
 	if err != nil {
 		return nil, err
 	}
@@ -23,5 +19,5 @@ func shuffle(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		arr.Put(j, t)
 	})
 
-	return []vm.Value{arr}, nil
+	return arr, nil
 }

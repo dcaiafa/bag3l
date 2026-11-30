@@ -42,7 +42,6 @@ var GlobalPackage = export.Exports{
 	{N: "next", T: export.Func, F: next},
 	{N: "prompt", T: export.Func, F: prompt},
 	{N: "reduce", T: export.Func, F: reduce},
-	{N: "shuffle", T: export.Func, F: shuffle},
 	{N: "sum", T: export.Func, F: sum},
 }
 

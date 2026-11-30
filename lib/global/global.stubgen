@@ -38,6 +38,7 @@ func range(start Int, end Int, step Int) Iter
 func read(r Reader?, n Int = `-1`) Str
 func regex(s Str) Regex
 func sha1(r Reader?) Str
+func shuffle(v Any?) List
 func skip(iter Iter?, n Int) Iter
 func skip(r Reader, n Int) Reader
 func skip_until(iter Iter?, fn Callable) Iter
