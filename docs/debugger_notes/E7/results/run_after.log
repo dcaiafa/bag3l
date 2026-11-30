@@ -1,0 +1,46 @@
+start 2026-11-30T00:14:59-08:00
+--- fresh-process compile with the collector off 2026-11-30T00:14:59-08:00
+--- the same scripts with the harness not pinning anything 2026-11-30T00:15:14-08:00
+--- loops-unpinned 2026-11-30T00:15:14-08:00
+done: 12 rounds, 0 discarded runs, 0 rounds with a discard, 0 forced runs
+--- natcall-unpinned 2026-11-30T00:19:30-08:00
+done: 12 rounds, 0 discarded runs, 0 rounds with a discard, 0 forced runs
+--- gen-unpinned 2026-11-30T00:22:26-08:00
+done: 12 rounds, 0 discarded runs, 0 rounds with a discard, 0 forced runs
+--- the collector in the two binaries 2026-11-30T00:24:21-08:00
+--- where the slowdown comes in: the CLI at ten commits 2026-11-30T00:24:39-08:00
+done: 8 rounds, 3 discarded runs, 3 rounds with a discard, 0 forced runs
+--- the same with the collector off
+done: 8 rounds, 1 discarded runs, 1 rounds with a discard, 0 forced runs
+--- init-time allocations, per binary 2026-11-30T00:32:40-08:00
+bag3l-baseline        69 inits, 122728 bytes, 1079 allocs, 0.318 ms
+bag3l-ctl126          69 inits, 120408 bytes, 1036 allocs, 0.334 ms
+bag3l-8219aac         70 inits, 120408 bytes, 1036 allocs, 0.379 ms
+bag3l-496e72e         70 inits, 120408 bytes, 1036 allocs, 0.326 ms
+bag3l-f1d7bcc         70 inits, 120568 bytes, 1037 allocs, 0.314 ms
+bag3l-e1c9ea5         74 inits, 145104 bytes, 1193 allocs, 0.329 ms
+bag3l-508c46e         75 inits, 153312 bytes, 1290 allocs, 0.334 ms
+bag3l-4ecb304         77 inits, 159696 bytes, 1313 allocs, 0.335 ms
+bag3l-646a777         76 inits, 151328 bytes, 1215 allocs, 0.424 ms
+bag3l-a668a03         90 inits, 214872 bytes, 1426 allocs, 0.552 ms
+bag3l-b2826b2         90 inits, 215032 bytes, 1427 allocs, 0.547 ms
+bag3l-5c1afed         91 inits, 223232 bytes, 1518 allocs, 0.506 ms
+bag3l-current         91 inits, 222912 bytes, 1516 allocs, 0.521 ms
+--- part C: the listener probe 2026-11-30T00:32:40-08:00
+PASS F3 still holds as documented (accepted, spec 5): a client retrying every 250 ms for 22 s against one idle peer that reconnects is never attached: attached 0, busy 88, other 0
+0 check(s) failed
+--- part D: the cited tests run and pass 2026-11-30T00:34:25-08:00
+internal/vm                                     4 run,   4 PASS
+tests                                          39 run,  39 PASS
+tests/debugger                                  2 run,   2 PASS
+--- part B: the suite 20 times, and the race detector on the rest 2026-11-30T00:34:33-08:00
+package runs: 40; failing tests:
+      2 --- FAIL: TestRestartAfterTheProgramExited
+      2 --- FAIL: TestRealSession
+      1 --- FAIL: TestLaunchCtrlCPausesAndSignal
+(done)
+race ./tests ./cmd/bag3l: exit 1
+FAIL
+FAIL	github.com/dcaiafa/bag3l/cmd/bag3l	3.791s
+FAIL
+end 2026-11-30T00:38:05-08:00

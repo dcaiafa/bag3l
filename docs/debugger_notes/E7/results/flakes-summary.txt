@@ -1,0 +1,10 @@
+TestRealSession (internal/debugger/tui)                    3000 runs x 1 copies:   0 failures, 160 s
+TestRealSession (internal/debugger/tui)                     500 runs x 8 copies:  12 failures, 19 s
+TestRestartAfterTheProgramExited (internal/debugger/tui)   3000 runs x 1 copies:  13 failures, 302 s
+TestRestartAfterTheProgramExited (internal/debugger/tui, tags bag3ldebug) 3000 runs x 1 copies:  19 failures, 302 s
+TestRestartAfterTheProgramExited (internal/debugger/tui)    500 runs x 8 copies:  74 failures, 27 s
+TestRestartAfterTheProgramExited (internal/debugger/tui, tags bag3ldebug)  500 runs x 8 copies:  70 failures, 28 s
+TestLaunchCtrlCPausesAndSignal (cmd/bag3l)                 1000 runs x 1 copies:   0 failures, 68 s
+TestLaunchCtrlCPausesAndSignal (cmd/bag3l)                  300 runs x 4 copies:   0 failures, 22 s
+TestLaunchCtrlCPausesAndSignal (cmd/bag3l, tags bag3ldebug)  300 runs x 4 copies:   0 failures, 22 s
+flakes done

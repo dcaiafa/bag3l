@@ -1,0 +1,64 @@
+5c1afedaad9e3c7f152dca9d991e4337b026446a
+go version go1.27.4-X:nodwarf5 linux/amd64
+== build: exit 0, 2 s (go build ./...)
+   ok lines: 0  FAIL lines: 0  race reports: 0
+== vet: exit 1, 0 s (go vet ./...)
+   ok lines: 0  FAIL lines: 0  race reports: 0
+== make-test: exit 0, 12 s (env GOFLAGS=-count=1 make test)
+      2 ok  	github.com/dcaiafa/bag3l/tests/debugger
+      2 ok  	github.com/dcaiafa/bag3l/tests
+      2 ok  	github.com/dcaiafa/bag3l/lib/time
+      2 ok  	github.com/dcaiafa/bag3l/lib/str
+      2 ok  	github.com/dcaiafa/bag3l/lib/maps
+      2 ok  	github.com/dcaiafa/bag3l/lib/list
+      2 ok  	github.com/dcaiafa/bag3l/lib/io
+      2 ok  	github.com/dcaiafa/bag3l/lib/int
+      2 ok  	github.com/dcaiafa/bag3l/lib/global
+      2 ok  	github.com/dcaiafa/bag3l/lib/float
+      2 ok  	github.com/dcaiafa/bag3l/lib/encoding/hex
+      2 ok  	github.com/dcaiafa/bag3l/lib/encoding/csv
+      2 ok  	github.com/dcaiafa/bag3l/lib/encoding/base64
+      2 ok  	github.com/dcaiafa/bag3l/lib/bool
+      2 ok  	github.com/dcaiafa/bag3l/lib
+      2 ok  	github.com/dcaiafa/bag3l/internal/vm
+      2 ok  	github.com/dcaiafa/bag3l/internal/parser
+      2 ok  	github.com/dcaiafa/bag3l/internal/nfadfa
+      2 ok  	github.com/dcaiafa/bag3l/internal/mod
+      2 ok  	github.com/dcaiafa/bag3l/internal/fs
+      2 ok  	github.com/dcaiafa/bag3l/internal/fiber
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/tui/tuitest
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/tui
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/sanitize
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/linemode
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/dbgtest
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapwire
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest/dapschema
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/config
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/cmds
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/cmdlang
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger/client
+      2 ok  	github.com/dcaiafa/bag3l/internal/debugger
+      2 ok  	github.com/dcaiafa/bag3l/internal/btesting
+      2 ok  	github.com/dcaiafa/bag3l/cmd/bag3l
+   ok lines: 74  FAIL lines: 0  race reports: 0
+== race: exit 0, 21 s (go test -race -count=1 ./internal/fiber/... ./internal/vm/... ./internal/debugger/...)
+      1 ok  	github.com/dcaiafa/bag3l/internal/vm
+      1 ok  	github.com/dcaiafa/bag3l/internal/fiber
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/tui/tuitest
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/tui
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/sanitize
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/linemode
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/dbgtest
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapwire
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest/dapschema
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/dapserver
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/config
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/cmds
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/cmdlang
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger/client
+      1 ok  	github.com/dcaiafa/bag3l/internal/debugger
+   ok lines: 16  FAIL lines: 0  race reports: 0
+tests done

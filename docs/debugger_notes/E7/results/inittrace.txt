@@ -1,0 +1,16 @@
+bag3l-baseline        69 inits, 122728 bytes, 1079 allocs, 0.318 ms
+bag3l-ctl126          69 inits, 120408 bytes, 1036 allocs, 0.334 ms
+bag3l-8219aac         70 inits, 120408 bytes, 1036 allocs, 0.379 ms
+bag3l-496e72e         70 inits, 120408 bytes, 1036 allocs, 0.326 ms
+bag3l-f1d7bcc         70 inits, 120568 bytes, 1037 allocs, 0.314 ms
+bag3l-e1c9ea5         74 inits, 145104 bytes, 1193 allocs, 0.329 ms
+bag3l-508c46e         75 inits, 153312 bytes, 1290 allocs, 0.334 ms
+bag3l-4ecb304         77 inits, 159696 bytes, 1313 allocs, 0.335 ms
+bag3l-646a777         76 inits, 151328 bytes, 1215 allocs, 0.424 ms
+bag3l-a668a03         90 inits, 214872 bytes, 1426 allocs, 0.552 ms
+bag3l-b2826b2         90 inits, 215032 bytes, 1427 allocs, 0.547 ms
+bag3l-5c1afed         91 inits, 223232 bytes, 1518 allocs, 0.506 ms
+bag3l-current         91 inits, 222912 bytes, 1516 allocs, 0.521 ms
+bag3l-123fbd5         76 inits, 151488 bytes, 1216 allocs, 0.410 ms
+bag3l-f918604         76 inits, 151168 bytes, 1214 allocs, 0.439 ms
+bag3l-3517a6f         90 inits, 215032 bytes, 1427 allocs, 0.525 ms
