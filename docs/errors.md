@@ -1,10 +1,9 @@
 # Errors
 
 This document specifies typed errors: error types that a program creates with
-the `error` package, and `catch` clauses that select errors by type. It is the
-design that `docs/errors_tasks.md` implements. The mechanics it builds on
-(`RuntimeError`, the unwinder, `DebugWillCatch`) are described in `docs/vm.md`
-under "Try / catch / throw" and "Debugger hooks".
+the `error` package, and `catch` clauses that select errors by type. The
+mechanics it builds on (`RuntimeError`, the unwinder, `DebugWillCatch`) are
+described in `docs/vm.md` under "Try / catch / throw" and "Debugger hooks".
 
 ## 1. The user's view
 
@@ -46,13 +45,13 @@ try {
   wrong arguments, ...) are not errors in this sense. No clause catches them,
   `catch e of error.Error` included.
 
-## 2. Decisions (settled, do not reopen)
+## 2. Decisions
 
 | # | Decision |
 | --- | --- |
 | D1 | `throw` accepts an error or a string. A string `s` is thrown as `error.Error(s)`. Any other value is a runtime fault. |
-| D2 | The field `e.error` is removed. Tests and documents migrate to `e.message`. |
-| D3 | The standard library declares no error types in v1. Every error a builtin returns has the root type. The Go API for a builtin to return a typed error exists (section 6.6) but nothing uses it yet. |
+| D2 | An error has no `error` field. Its message is `e.message`. |
+| D3 | The standard library declares no error types. Every error a builtin returns has the root type. The Go API for a builtin to return a typed error exists (section 6.7) but nothing uses it. |
 | D4 | An error carries optional `data` (any value). There is no cause chaining. |
 | D5 | `of` is not a reserved word. It is recognized by position, as `in` is in `for`. |
 | D6 | The types of a `try` are evaluated when the `try` is entered, not when an error arrives (section 4.2). |
@@ -89,7 +88,7 @@ An error `e` has three read-only fields:
 | `e.type` | the type of the error |
 | `e.data` | the data it was created with, or nil |
 
-Any other field, `e.error` included, is a runtime fault, as it is today.
+Any other field is a runtime fault.
 
 The message is the type's description and the detail joined by `": "`, leaving
 out whichever is empty: `failed to parse integer: string is empty`, `failed to
@@ -129,9 +128,8 @@ catch_clause   = 'catch' ID? '{' stmts '}'            // catch-all
 - A catch-all clause must be the last clause of its `try`; otherwise it is a
   compile error. A `try` needs at least one clause and may have only typed
   ones.
-- `catch` must be on the line of the `}` it follows, for the first clause as
-  today and for every later one, because a newline after `}` ends the
-  statement.
+- `catch` must be on the line of the `}` it follows, for the first clause and
+  for every later one, because a newline after `}` ends the statement.
 - The catch variable is scoped to its clause's block.
 
 ### 4.2 Semantics
@@ -148,7 +146,7 @@ would not:
   without running Bag3l code. A `try` that does not match is skipped, not
   entered and left by a rethrow.
 - `DebugWillCatch` uses the same test on the same data, so the debugger's
-  `uncaught` filter stays exact.
+  `uncaught` filter is exact.
 - A clause whose type is misspelled or nil fails every time the `try` runs,
   not only when an error happens to arrive, and does not replace that error
   with a fault.
@@ -166,7 +164,7 @@ active) and the next one out is considered. When none in the frame matches,
 the frame is unwound as for an error with no `try`: its defers run and the
 error goes to the caller.
 
-A non-recoverable error is never offered to a clause, as today.
+A non-recoverable error is never offered to a clause.
 
 ## 5. The `error` package
 
@@ -185,7 +183,7 @@ by `lib.RegisterAll` as `error`.
 
 ### 6.1 `vm.ErrorType`
 
-New file `internal/vm/error_type.go`.
+The type is in `internal/vm/error_type.go`.
 
 ```go
 type ErrorType struct {
@@ -214,9 +212,8 @@ in an interface.
 
 ### 6.2 `vm.RuntimeError`
 
-`*RuntimeError` stays the one representation of an error: the value a type
-creates, the value `catch` binds, and the Go `error` that propagates. It gains
-three unexported fields and loses `ErrValue`.
+`*RuntimeError` is the one representation of an error: the value a type
+creates, the value `catch` binds, and the Go `error` that propagates.
 
 ```go
 type RuntimeError struct {
@@ -248,8 +245,8 @@ does (`$error`), and `error.is($error, error.Error)` is false there, which
 agrees with no clause catching it.
 
 `NewError` leaves `Stack` nil, so `wrapRuntimeError` captures the stack and
-calls `OnError` when the error is first thrown, exactly as for the error
-`OpThrow` builds today.
+calls `OnError` when the error is first thrown, as it does for an error that a
+builtin returns.
 
 ### 6.3 `OpThrow`
 
@@ -259,7 +256,8 @@ it is non-recoverable) with the message of section 3.3.
 
 ### 6.4 Active clauses and opcodes
 
-Each clause of an active `try` is one entry of `frame.tryCatches`:
+Each clause of an active `try` is one entry of `frame.tryCatches`
+(`internal/vm/try_catch.go`):
 
 ```go
 type tryCatch struct {
@@ -275,11 +273,12 @@ reverse clause order, so the first clause is on top.
 | Opcode | Operands | Effect |
 | --- | --- | --- |
 | `OpBeginTry` | `op1` handler address, `op2` = `i` | push `{op1, nil, len - i}` |
-| `OpBeginTryOf` (new) | same | pop a value, which must be an `*ErrorType` (else the fault of section 4.2); push `{op1, t, len - i}` |
+| `OpBeginTryOf` | same | pop a value, which must be an `*ErrorType` (else the fault of section 4.2); push `{op1, t, len - i}` |
 | `OpEndTry` | `op1` address after the statement | truncate `tryCatches` to the `base` of its top entry; jump |
 
 `i` is the number of entries the same `try` has pushed before this one (0 for
 the first instruction), and `len` is `len(frame.tryCatches)` before the push.
+`op2` has 16 bits, so a `try` with more than 65535 clauses is a compile error.
 
 Code for `try { B } catch a of T1 { H1 } catch b of T2 { H2 } catch { H3 }`:
 
@@ -297,15 +296,18 @@ L3: <pop>     <H3>
 end:
 ```
 
-A `try` with a single catch-all compiles to what it does today. Handlers are
-entered as today: `sp = bp + nLocals + 1` with the `*RuntimeError` on top.
+A `try` with a single catch-all is one `BeginTry` with `op2` = 0. A handler is
+entered with `sp = bp + nLocals + 1` and the `*RuntimeError` on top.
 
 `computeMaxStack`: `OpBeginTryOf` pops one and visits its handler at depth 1,
-like `OpBeginTry`. `opInfos` gets the new opcode, and the disassembly shows
-`op2` for both.
+like `OpBeginTry`. The disassembly shows both operands of the two
+instructions: `-> 0014, 0`.
 
-The entries travel with a generator as they do today (`iter.tryCatches`):
-`base` is an index into the same slice, so it stays valid.
+The entries travel with a generator (`iter.tryCatches`): `base` is an index
+into the same slice, so it stays valid.
+
+`DebugFrameInfo.TryDepth` counts `try` statements, not entries: a `try` with
+several clauses counts once.
 
 ### 6.5 The unwinder
 
@@ -325,7 +327,8 @@ It walks the `try` statements from the top (`top := f.tryCatches[n-1]`, group
 
 `resume`, for a recoverable error: call it with `n = len(tryCatches)`. On a
 match, truncate `tryCatches` to `base` and enter the handler. Otherwise take
-the path an error with no `try` takes today. In both cases the entries of the
+the path of an error with no `try`: the frame's defers run and the error goes
+to the caller. In both cases the entries of the
 `try` statements that did not match are gone, as section 4.2 says.
 
 ### 6.6 Compiler
@@ -338,14 +341,14 @@ the path an error with no `try` takes today. In both cases the entries of the
   encloses the statement.
 - The Check pass reports a catch-all that is not last.
 - A catch variable named `_` declares no local; the handler pops the error.
-- `NewImplicitTryCatchStmt` (the `for` rewrite) is unchanged: one catch-all
-  clause, declared implicit.
+- `NewImplicitTryCatchStmt` (the `for` rewrite) makes a `try` with one
+  catch-all clause, declared implicit.
 
 ### 6.7 Typed errors from Go
 
 A builtin returns a typed error by returning `vm.NewError(t, detail, data)`:
 `newRuntimeError` finds the `*RuntimeError` with `errors.As` and uses it as it
-is. A package would export its types as stubgen constants. Nothing does in v1
+is. A package would export its types as stubgen constants. No package does
 (D3).
 
 ## 7. Debugger
@@ -354,14 +357,16 @@ is. A package would export its types as stubgen constants. Nothing does in v1
   (the `for` rewrite) does not answer: its handler rethrows, so the search
   continues below that entry's `base` in the same frame. A match on any other
   entry answers true. The rest of the walk (native frames, `deferring`) is
-  unchanged. The answer stays exact for a stack of Bag3l code, typed clauses
-  included.
-- An error's summary is its message, which is now always a string. Its
+  described in `docs/vm.md`. The answer is exact for a stack of Bag3l code,
+  typed clauses included.
+- An error's summary is its message. Its
   children are `message`, `type` (when the error has one), `data` (when not
   nil) and `stack`. An error type is a leaf rendered as its `String()`.
 - Completion of `$error.` and of a caught error offers `message`, `type` and
   `data`.
-- The filters `runtime`, `uncaught` and `throw` keep their meaning.
+- The error filters (`runtime`, `uncaught`, `throw`) are described in
+  `docs/debugger.md` section 9.4. `uncaught` takes typed clauses into account
+  through `DebugWillCatch`.
 - An error that is first thrown by a debugger evaluation is raised as a copy,
   with the evaluation's stack on the copy. A program can hold an error that it
   has not thrown (`var e = T("detail")`), and `print thrower()` in the debugger
@@ -369,12 +374,15 @@ is. A package would export its types as stubgen constants. Nothing does in v1
   the program's stack and is still reported. Inside the evaluation, a caught
   error is not `==` to the value that was thrown.
 
-## 8. Migration
+## 8. Programs written before typed errors
+
+Before typed errors, `throw` accepted any value and an error had one field,
+`error`, which held the thrown value. Such a program changes as follows:
 
 - `e.error` becomes `e.message`. For `throw "text"` and for a builtin's error
   the value is the same string as before.
-- `throw` of a list, map, number or nil no longer works. Throw an error with
-  the value as its data: `throw MyError("detail", value)`.
+- `throw` of a list, map, number or nil is a fault. Throw an error with the
+  value as its data: `throw MyError("detail", value)`.
 - `throw e.error` (throw the value anew) becomes `throw e` (the same error) or
   `throw e.message` (a new one).
 
@@ -386,8 +394,8 @@ is. A package would export its types as stubgen constants. Nothing does in v1
   tell that case from a rethrow in a catch block. The idiom is to create the
   error where it is thrown: `throw T("detail")`.
 - **`break`, `continue` and `return` do not pop the `try` they leave.** This
-  is the existing quirk recorded in `docs/vm.md`; its stale entries now carry
-  a type as well. Not addressed here.
-- **Not in v1:** library error types (D3), a cause chain (D4), several types
+  is the quirk recorded in `docs/vm.md`. A stale entry carries its type and
+  its `base`.
+- **Not supported:** library error types (D3), a cause chain (D4), several types
   in one clause, a typed clause without a variable, and a field for the detail
   alone.

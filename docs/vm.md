@@ -368,7 +368,7 @@ changes. `IsA(other)` says whether a type is `other` or descends from it. It is 
   are the same type only if they are the same value; the description does not
   identify a type.
 
-The design is in `docs/errors.md`.
+The specification is `docs/errors.md`.
 
 ## Instruction format
 
