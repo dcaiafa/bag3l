@@ -297,10 +297,15 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpJump, 0, 0), "Jump", "-> 0000", ""},
 		{ins(vm.OpJumpIfTrue, 3, 0), "JumpIfTrue", "-> 0003", ""},
 		{ins(vm.OpJumpIfFalse, 10, 0), "JumpIfFalse", "-> 000a", ""},
-		{ins(vm.OpBeginTry, 5, 0), "BeginTry", "-> 0005", ""},
 		{ins(vm.OpEndTry, 7, 0), "EndTry", "-> 0007", ""},
 		{ins(vm.OpJump, 100000, 0), "Jump", "-> 186a0", "?"},
 		{ins(vm.OpEndTry, 0xFFFFFFFF, 0), "EndTry", "-> ffffffff", "?"},
+
+		// The entry of a catch clause: the ip of its handler, then the number of
+		// entries that its try statement has pushed before it.
+		{ins(vm.OpBeginTry, 5, 0), "BeginTry", "-> 0005, 0", ""},
+		{ins(vm.OpBeginTryOf, 6, 2), "BeginTryOf", "-> 0006, 2", ""},
+		{ins(vm.OpBeginTryOf, 0xFFFFFFFF, 1), "BeginTryOf", "-> ffffffff, 1", "?"},
 
 		// Calls: narg and nret, and the flag that expands the last argument.
 		{ins(vm.OpCall, 0, 0), "Call", "0, 0", ""},

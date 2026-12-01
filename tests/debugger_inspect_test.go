@@ -2261,6 +2261,7 @@ func TestInspectTryDepthAndPendingDefers(t *testing.T) {
 				for v in [1] {
 					inner()
 				}
+			} catch e of error.Error {
 			} catch e {
 			}
 		}
@@ -2290,8 +2291,8 @@ func TestInspectTryDepthAndPendingDefers(t *testing.T) {
 
 	t.Run("plain frames", func(t *testing.T) {
 		inspectAt(t, prog, inner, scopeStart(t, inner, "marker"), 1, func(m *vm.VM) {
-			// inner has neither; outer has two defers, and the user's try and the one
-			// of the for loop.
+			// inner has neither; outer has two defers, and the user's try, which has
+			// two clauses and counts once, and the one of the for loop.
 			assert.Equal(t, []string{"inner", "outer", "main", "$main"}, frameNames(hookCoroutine(m)))
 			in := mustInfo(hookFrame(m, 0))
 			assert.Equal(t, 0, in.TryDepth)

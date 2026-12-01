@@ -41,9 +41,13 @@ const (
 	shapeBool
 
 	// shapeJump: op1 is the absolute ip the instruction goes to: the target of a
-	// jump, the catch handler of BeginTry, the ip after the catch block for
-	// EndTry.
+	// jump, the ip after the catch block for EndTry.
 	shapeJump
+
+	// shapeTry: op1 is the absolute ip of the catch handler of the clause, as for
+	// shapeJump, and op2 is the number of entries that the try statement has pushed
+	// before this one (BeginTry, BeginTryOf).
+	shapeTry
 
 	// shapeCall: op1 is narg, with CallExpandFlag set when the last argument is
 	// expanded, and op2 is nret.
@@ -131,7 +135,7 @@ var opInfos = [...]opInfo{
 	OpStoreIndex:           {"StoreIndex", shapeNone},
 	OpInitCallFrame:        {"InitCallFrame", shapeNumber},
 	OpMakeIter:             {"MakeIter", shapeNone},
-	OpBeginTry:             {"BeginTry", shapeJump},
+	OpBeginTry:             {"BeginTry", shapeTry},
 	OpEndTry:               {"EndTry", shapeJump},
 	OpSwap:                 {"Swap", shapeNumber},
 	OpThrow:                {"Throw", shapeNone},
@@ -144,6 +148,7 @@ var opInfos = [...]opInfo{
 	OpInitLocal:            {"InitLocal", shapeLocal},
 	OpInitLiftedLocal:      {"InitLiftedLocal", shapeLocal},
 	OpInitGlobal:           {"InitGlobal", shapeGlobal},
+	OpBeginTryOf:           {"BeginTryOf", shapeTry},
 	OpBreak:                {"Break", shapeNone},
 }
 
@@ -326,6 +331,8 @@ func (l DisasmLine) String() string {
 //     value as "<Type>". The literal is looked up in the Deps of fn's package,
 //     by object.
 //   - A jump target is the absolute ip in the format of the ip column, "-> 0042".
+//     The handler of a BeginTry or BeginTryOf is shown the same way, followed by
+//     the number of entries that its try statement pushed before it: "-> 0042, 1".
 //   - A call is "narg, nret", followed by "expand" when the last argument is
 //     expanded.
 //
@@ -440,6 +447,12 @@ func (d *disassembler) decode(in Instr, ip int) (mnemonic, operands, comment str
 
 	case shapeJump:
 		operands = fmt.Sprintf("-> %04x", op1)
+		if uint64(op1) >= uint64(len(d.instrs)) {
+			comment = "?"
+		}
+
+	case shapeTry:
+		operands = fmt.Sprintf("-> %04x, %d", op1, op2)
 		if uint64(op1) >= uint64(len(d.instrs)) {
 			comment = "?"
 		}

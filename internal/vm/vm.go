@@ -71,10 +71,6 @@ func (i FrameInfo) String() string {
 	return fmt.Sprintf("%v  %v", loc, i.Func)
 }
 
-type tryCatch struct {
-	CatchAddr int
-}
-
 // deferMode says whether a frame is running its defers, and why. It matters to
 // the debugger only (DebugWillCatch): the interpreter never reads it.
 type deferMode uint8
@@ -684,7 +680,17 @@ func (m *VM) resume() (err error) {
 		rerr := wrapRuntimeError(m, &err, false /* recoverable */)
 		err = rerr
 
-		if !rerr.Recoverable || len(m.co.frame.tryCatches) == 0 {
+		// A non-recoverable error is never offered to a clause. A recoverable one
+		// is caught by the first clause that catches it, in the innermost try that
+		// has one (see findCatch).
+		var tc tryCatch
+		var base int
+		caught := false
+		if rerr.Recoverable {
+			tc, base, caught = findCatch(m.co.frame, len(m.co.frame.tryCatches), rerr)
+		}
+
+		if !caught {
 			derr := m.runDefers(deferringOnError)
 			if derr != nil {
 				err = fmt.Errorf(
@@ -701,9 +707,10 @@ func (m *VM) resume() (err error) {
 			return err
 		}
 
-		tryCatch := m.co.frame.tryCatches[len(m.co.frame.tryCatches)-1]
-		m.co.frame.tryCatches = m.co.frame.tryCatches[:len(m.co.frame.tryCatches)-1]
-		m.co.ip = tryCatch.CatchAddr
+		// The try statement that caught the error is left, and so are the ones
+		// inside it that did not catch it: their entries are above base.
+		m.co.frame.tryCatches = m.co.frame.tryCatches[:base]
+		m.co.ip = tc.CatchAddr
 		m.co.sp = m.co.frame.bp + m.co.frame.nLocals + 1
 		m.co.stack[m.co.sp-1] = rerr
 	}
@@ -1172,12 +1179,31 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			}
 
 		case OpBeginTry:
-			m.co.frame.tryCatches = append(m.co.frame.tryCatches, tryCatch{
-				CatchAddr: int(instr.op1),
-			})
+			// op2 is the number of entries that the same try statement has pushed
+			// before this one, so the statement's entries start that far down.
+			tryCatches := m.co.frame.tryCatches
+			m.co.frame.tryCatches = append(tryCatches,
+				newTryCatch(int(instr.op1), nil, len(tryCatches)-int(instr.op2)))
+
+		case OpBeginTryOf:
+			errType, ok := m.co.stack[m.co.sp-1].(*ErrorType)
+			if !ok {
+				return fmt.Errorf("catch: %q is not an error type",
+					TypeName(m.co.stack[m.co.sp-1]))
+			}
+			m.co.sp--
+			tryCatches := m.co.frame.tryCatches
+			m.co.frame.tryCatches = append(tryCatches,
+				newTryCatch(int(instr.op1), errType, len(tryCatches)-int(instr.op2)))
 
 		case OpEndTry:
-			m.co.frame.tryCatches = m.co.frame.tryCatches[:len(m.co.frame.tryCatches)-1]
+			// The entries of the try statement on top go: they start at the base of
+			// the top entry. That is this statement, unless a break, a continue or
+			// a return left an inner one on top, in which case it is that one that
+			// goes and this one stays behind (see "Try / catch / throw" in
+			// docs/vm.md).
+			tryCatches := m.co.frame.tryCatches
+			m.co.frame.tryCatches = tryCatches[:tryCatches[len(tryCatches)-1].Base()]
 			m.co.ip = int(instr.op1) - 1
 
 		case OpSwap:

@@ -631,15 +631,22 @@ func f() {
 			for _, fn := range disasmFnsOf(prog) {
 				lines := disasmAll(fn)
 				for _, l := range lines {
-					switch l.Instr.Op() {
-					case vm.OpJump, vm.OpJumpIfTrue, vm.OpJumpIfFalse, vm.OpBeginTry, vm.OpEndTry:
+					op := l.Instr.Op()
+					switch op {
+					case vm.OpJump, vm.OpJumpIfTrue, vm.OpJumpIfFalse, vm.OpBeginTry, vm.OpBeginTryOf, vm.OpEndTry:
 					default:
 						continue
 					}
 					desc := fmt.Sprintf("%s: %s: %s", name, fn.NameForTest(), l)
 					require.GreaterOrEqual(t, disasmTarget(l), 0, desc)
 					require.Less(t, disasmTarget(l), len(lines), desc)
-					require.Equal(t, fmt.Sprintf("-> %04x", disasmTarget(l)), l.Operands, desc)
+					want := fmt.Sprintf("-> %04x", disasmTarget(l))
+					if op == vm.OpBeginTry || op == vm.OpBeginTryOf {
+						// The entry of a catch clause also says how many entries its try
+						// statement pushed before it.
+						want += fmt.Sprintf(", %d", l.Instr.Op2())
+					}
+					require.Equal(t, want, l.Operands, desc)
 					require.Empty(t, l.Comment, desc)
 				}
 			}

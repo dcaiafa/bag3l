@@ -65,7 +65,10 @@ param_list = @list(ID, ',')
 
 return_stmt = 'return' @list(expr, ',')?
 
-try_catch_stmt = 'try' '{' stmts '}' 'catch' ID? '{' stmts '}'
+try_catch_stmt = 'try' '{' stmts '}' catch_clause+
+
+catch_clause = 'catch' ID? '{' stmts '}'
+             | 'catch' ID ID expr '{' stmts '}'
 
 throw_stmt = 'throw' expr
 

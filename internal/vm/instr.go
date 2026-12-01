@@ -72,6 +72,12 @@ const (
 	OpInitLiftedLocal
 	OpInitGlobal
 
+	// OpBeginTryOf is OpBeginTry for a typed catch clause: it pops the type of
+	// the errors the clause catches, which must be an *ErrorType. It comes after
+	// the opcodes that were there before it so that no other opcode's number
+	// changes.
+	OpBeginTryOf
+
 	// OpBreak is never emitted by the compiler, and it is the last opcode so
 	// that no other opcode's number depends on it. The debugger patches it over
 	// an instruction (Fn.PatchBreak) to get control before that instruction

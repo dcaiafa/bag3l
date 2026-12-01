@@ -485,10 +485,11 @@ type DebugFrameInfo struct {
 	NCaptures int
 
 	// TryDepth is the number of try blocks that are active in the frame, and
-	// PendingDefers the number of defers it has registered and not run. The
-	// compiler's own try block of a `for` loop counts as one (see "Try / catch /
-	// throw" in docs/vm.md). The pending defers of a suspended generator are the
-	// ones saved with it.
+	// PendingDefers the number of defers it has registered and not run. A try
+	// block counts once, however many catch clauses it has, and the compiler's
+	// own try block of a `for` loop counts as one (see "Try / catch / throw" in
+	// docs/vm.md). The pending defers of a suspended generator are the ones saved
+	// with it.
 	TryDepth, PendingDefers int
 }
 
@@ -555,7 +556,7 @@ func (co *coroutine) viewOf(i int) (frameView, bool) {
 		NLocals:       f.nLocals,
 		NRet:          f.nRet,
 		NCaptures:     len(f.caps),
-		TryDepth:      len(f.tryCatches),
+		TryDepth:      tryDepth(f.tryCatches),
 		PendingDefers: len(f.defers),
 	}
 	if f.fn == nil {
@@ -1167,7 +1168,7 @@ func (i *ILIterator) suspendedView() (frameView, error) {
 			SP:            i.sp,
 			NLocals:       i.nlocals,
 			NCaptures:     len(i.captures),
-			TryDepth:      len(i.tryCatches),
+			TryDepth:      tryDepth(i.tryCatches),
 			PendingDefers: len(i.defers),
 		},
 	}, nil
