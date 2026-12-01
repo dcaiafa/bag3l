@@ -118,6 +118,11 @@ func computeMaxStack(fn *Fn) int {
 			// the error value.
 			visit(int(instr.op1), 1)
 
+		case OpBeginTryOf:
+			// Pops the type of the clause. The handler is entered as for OpBeginTry.
+			pop = 1
+			visit(int(instr.op1), 1)
+
 		case OpEndTry:
 			falls = false
 			visit(int(instr.op1), depth)

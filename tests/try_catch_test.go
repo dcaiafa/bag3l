@@ -1,9 +1,13 @@
 package tests
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/stub"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTryCatch(t *testing.T) {
@@ -123,4 +127,485 @@ nope hi
 		print("caught")
 	}
 	`, stub.ErrInsufficientArgs)
+}
+
+// typedCatchTypes declares the error types that the programs below use: IntParser
+// descends from Parser, and Other is unrelated to both.
+const typedCatchTypes = `
+var Parser = error.new("parser")
+var IntParser = error.new("int parser", Parser)
+var Other = error.new("other")
+`
+
+func TestTypedCatch(t *testing.T) {
+	RunSubO(t, "catches_its_type", typedCatchTypes+`
+		try {
+			throw IntParser("x")
+		} catch e of IntParser {
+			print("caught", e.message)
+		}
+	`, `caught int parser: x`)
+
+	RunSubO(t, "catches_a_descendant", typedCatchTypes+`
+		try {
+			throw IntParser("x")
+		} catch e of Parser {
+			print("caught", e.message, e.type == IntParser)
+		}
+	`, `caught int parser: x true`)
+
+	RunSubO(t, "does_not_catch_an_ancestor", typedCatchTypes+`
+		try {
+			try {
+				throw Parser("x")
+			} catch e of IntParser {
+				print("wrong")
+			}
+		} catch e {
+			print("outer", e.message)
+		}
+	`, `outer parser: x`)
+
+	RunSubO(t, "does_not_catch_an_unrelated_type", typedCatchTypes+`
+		try {
+			try {
+				throw Other("x")
+			} catch e of Parser {
+				print("wrong")
+			}
+		} catch e {
+			print("outer", e.message)
+		}
+	`, `outer other: x`)
+
+	// The first clause that matches catches the error, whichever is the closer type.
+	RunSubO(t, "clause_order_decides", typedCatchTypes+`
+		try {
+			throw IntParser("x")
+		} catch e of Parser {
+			print("Parser first")
+		} catch e of IntParser {
+			print("wrong")
+		}
+		try {
+			throw IntParser("x")
+		} catch e of IntParser {
+			print("IntParser first")
+		} catch e of Parser {
+			print("wrong")
+		}
+	`, `
+Parser first
+IntParser first
+`)
+
+	RunSubO(t, "later_clauses_and_catch_all", typedCatchTypes+`
+		func attempt(err) {
+			try {
+				throw err
+			} catch e of Other {
+				print("Other")
+			} catch e of Parser {
+				print("Parser")
+			} catch e {
+				print("any", e.message)
+			}
+		}
+		attempt(Other())
+		attempt(IntParser())
+		attempt(error.Error("plain"))
+		attempt("thrown string")
+	`, `
+Other
+Parser
+any plain
+any thrown string
+`)
+
+	// An error that no clause catches is not caught by the try: it goes to the next
+	// one out, which is in the same function here.
+	RunSubO(t, "unmatched_reaches_an_outer_try_of_the_function", typedCatchTypes+`
+		try {
+			try {
+				throw IntParser("x")
+			} catch e of Other {
+				print("wrong")
+			}
+			print("not reached")
+		} catch e of Parser {
+			print("caught", e.message)
+		}
+	`, `caught int parser: x`)
+
+	// And here it is in a caller, so that the frames in between are unwound and
+	// their defers run, innermost first.
+	RunSubO(t, "unmatched_reaches_a_caller_and_runs_defers", typedCatchTypes+`
+		func inner() {
+			defer print("inner defer")
+			try {
+				throw IntParser("x")
+			} catch e of Other {
+				print("wrong")
+			}
+			print("not reached")
+		}
+		func middle() {
+			defer print("middle defer")
+			try {
+				inner()
+			} catch e of Other {
+				print("wrong")
+			}
+			print("not reached")
+		}
+		try {
+			middle()
+		} catch e of Parser {
+			print("caught", e.message)
+		}
+	`, `
+inner defer
+middle defer
+caught int parser: x
+`)
+
+	// A try that has ended no longer catches anything. The error is the one that
+	// the last clause of the ended try would catch.
+	RunSubO(t, "ended_try_catches_nothing", typedCatchTypes+`
+		try {
+			try {
+				print("inner body")
+			} catch e of Other {
+				print("wrong")
+			} catch e of Parser {
+				print("wrong")
+			}
+			throw IntParser("x")
+		} catch e {
+			print("outer", e.message)
+		}
+	`, `
+inner body
+outer int parser: x
+`)
+
+	// A string is thrown as an error of the root type, which a clause of a type
+	// below it does not catch.
+	RunSubO(t, "typed_only_lets_a_string_through", typedCatchTypes+`
+		try {
+			try {
+				throw "plain"
+			} catch e of Parser {
+				print("wrong")
+			}
+		} catch e {
+			print("outer", e.message, e.type == error.Error)
+		}
+	`, `outer plain true`)
+
+	RunSubO(t, "root_type_catches_a_string", `
+		try {
+			throw "plain"
+		} catch e of error.Error {
+			print("caught", e.message)
+		}
+	`, `caught plain`)
+
+	// A fault is not an error of any type: not even the root's.
+	RunSubErr(t, "fault_is_not_caught_by_the_root_type", `
+		try {
+			var zero = 0
+			print(1 / zero)
+		} catch e of error.Error {
+			print("wrong")
+		}
+	`, vm.ErrDivideByZero)
+
+	RunSubO(t, "blank_variable", typedCatchTypes+`
+		try {
+			throw IntParser("x")
+		} catch _ of Parser {
+			print("typed")
+		}
+		try {
+			throw "x"
+		} catch _ {
+			print("catch-all")
+		}
+	`, `
+typed
+catch-all
+`)
+}
+
+// The types of the clauses are evaluated when the try is entered, before the try
+// block and before any of its entries is active.
+func TestTypedCatchTypeExpressions(t *testing.T) {
+	// The fault is raised on entry, though nothing is thrown, and no try catches it.
+	for _, tc := range []struct {
+		name string
+		typ  string
+		want string
+	}{
+		{"int", `5`, `catch: "Int" is not an error type`},
+		{"string", `"Parser"`, `catch: "str" is not an error type`},
+		{"nil", `nothing`, `catch: "nil" is not an error type`},
+	} {
+		t.Run("not_a_type_"+tc.name, func(t *testing.T) {
+			out, err := run(typedCatchTypes+`
+				var nothing
+				try {
+					try {
+						print("body")
+					} catch e of `+tc.typ+` {
+						print("caught")
+					}
+				} catch e {
+					print("outer")
+				}
+			`, nil)
+			require.ErrorContains(t, err, tc.want)
+			require.Empty(t, out)
+		})
+	}
+
+	// The expressions are evaluated before the entries, so an error that they raise
+	// is not caught by their own try, whatever its clauses.
+	RunSubO(t, "error_in_a_type_expression_is_not_caught_by_its_try", typedCatchTypes+`
+		func bad() {
+			throw "from the type expression"
+		}
+		try {
+			try {
+				print("body")
+			} catch e of bad() {
+				print("wrong")
+			} catch e {
+				print("wrong")
+			}
+		} catch e {
+			print("outer", e.message)
+		}
+	`, `outer from the type expression`)
+
+	// A type expression is in the scope that encloses the statement: here `e` is the
+	// variable of the program and not the catch variable of its own clause.
+	RunSubO(t, "type_expression_is_not_in_the_scope_of_its_clause", typedCatchTypes+`
+		var e = Parser
+		try {
+			throw IntParser("x")
+		} catch e of e {
+			print("caught", e.message)
+		}
+	`, `caught int parser: x`)
+
+	// It is a child of the statement in every pass: a function literal in it gets its
+	// loop rewritten, and captures the variable of the function around the try.
+	RunSubO(t, "type_expression_with_a_closure_and_a_loop", typedCatchTypes+`
+		func f(kind) {
+			try {
+				throw IntParser("x")
+			} catch e of (func() {
+				for t in [kind] {
+					return t
+				}
+			})() {
+				print("caught", e.message)
+			}
+		}
+		f(Parser)
+	`, `caught int parser: x`)
+}
+
+func TestTypedCatchCompileErrors(t *testing.T) {
+	t.Run("second_identifier_is_not_of", func(t *testing.T) {
+		_, err := compile(`
+			try {
+				print(1)
+			} catch e from error.Error {
+				print(2)
+			}
+		`)
+		require.ErrorContains(t, err, `main.b3:4:14: expected "of" after the catch variable, found "from"`)
+	})
+
+	t.Run("catch_all_is_not_last", func(t *testing.T) {
+		_, err := compile(`
+			try {
+				print(1)
+			} catch e {
+				print(2)
+			} catch e of error.Error {
+				print(3)
+			}
+		`)
+		require.ErrorContains(t, err, `main.b3:4:6: a catch-all clause must be the last clause of its try`)
+	})
+
+	// The instruction of a clause counts the entries before it in 16 bits.
+	t.Run("too_many_clauses", func(t *testing.T) {
+		clauses := func(n int) string {
+			return "var T = error.new(\"t\")\ntry {\n}" + strings.Repeat(" catch e of T {\n}", n) + "\n"
+		}
+		_, err := compile(clauses(math.MaxUint16))
+		require.NoError(t, err)
+		_, err = compile(clauses(math.MaxUint16 + 1))
+		require.ErrorContains(t, err, "too many catch clauses")
+	})
+}
+
+// A try that is left by a break or a continue leaves its entries on the frame
+// (see "Try / catch / throw" in docs/vm.md). The try that is entered after it, in
+// the next iteration, has its entries above those, and catches by its own.
+func TestTypedCatchInLoops(t *testing.T) {
+	RunSubO(t, "continue", typedCatchTypes+`
+		try {
+			for i in range(1, 6) {
+				try {
+					if i == 1 {
+						continue
+					}
+					if i == 3 {
+						throw IntParser("three")
+					}
+					if i == 4 {
+						throw Other("four")
+					}
+					if i == 5 {
+						throw Parser("five")
+					}
+					print("body", i)
+				} catch e of IntParser {
+					print("IntParser", i, e.message)
+				} catch e of Other {
+					print("Other", i, e.message)
+				}
+			}
+			print("not reached")
+		} catch e {
+			print("outer", e.message)
+		}
+	`, `
+body 2
+IntParser 3 int parser: three
+Other 4 other: four
+outer parser: five
+`)
+
+	// The try is left by a break, and the try that comes after the loop has its
+	// entries above the ones that were left.
+	RunSubO(t, "break", typedCatchTypes+`
+		func f() {
+			for i in range(1, 5) {
+				try {
+					if i == 3 {
+						break
+					}
+					print("body", i)
+				} catch e of Other {
+					print("wrong")
+				} catch e of Parser {
+					print("wrong")
+				}
+			}
+			try {
+				throw IntParser("after")
+			} catch e of Other {
+				print("wrong")
+			} catch e of Parser {
+				print("caught", e.message)
+			}
+			print("end")
+		}
+		f()
+	`, `
+body 1
+body 2
+caught int parser: after
+end
+`)
+}
+
+// The entries of a generator travel with it, and the base of its try statement
+// stays valid across a yield from inside the try block.
+func TestTypedCatchInGenerators(t *testing.T) {
+	RunSubO(t, "caught_after_yields", typedCatchTypes+`
+		func gen() {
+			try {
+				yield 1
+				yield 2
+				throw IntParser("x")
+			} catch e of Other {
+				yield "wrong"
+			} catch e of Parser {
+				yield "caught " + e.message
+			}
+			yield "after"
+		}
+		for v in gen() {
+			print(v)
+		}
+	`, `
+1
+2
+caught int parser: x
+after
+`)
+
+	// The try block ends after the generator was resumed. It catches nothing after
+	// that: the error goes out of the generator, to the try of the consumer.
+	RunSubO(t, "ended_after_yields", typedCatchTypes+`
+		func gen() {
+			try {
+				yield 1
+				yield 2
+			} catch e of Other {
+				yield "wrong"
+			} catch e of Parser {
+				yield "wrong"
+			}
+			throw IntParser("after")
+		}
+		try {
+			for v in gen() {
+				print(v)
+			}
+		} catch e of Parser {
+			print("caught", e.message)
+		}
+	`, `
+1
+2
+caught int parser: after
+`)
+}
+
+// `of` is recognized by its position in a catch clause. It is not a reserved word.
+func TestOfIsNotReserved(t *testing.T) {
+	RunSubO(t, "variable_parameter_and_field", `
+		var of = 1
+		func f(of) {
+			return of + 1
+		}
+		var obj = {of: 5}
+		print(of, f(of), obj.of)
+	`, `1 2 5`)
+
+	RunSubO(t, "catch_variable", `
+		try {
+			throw "x"
+		} catch of {
+			print(of.message)
+		}
+	`, `x`)
+
+	// The variable, the keyword and the type are all called `of`.
+	RunSubO(t, "typed_clause", typedCatchTypes+`
+		var of = Parser
+		try {
+			throw IntParser("x")
+		} catch of of of {
+			print(of.message)
+		}
+	`, `int parser: x`)
 }

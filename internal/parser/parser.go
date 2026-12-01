@@ -349,13 +349,37 @@ func (p *parser) on_return_stmt(_ Token, values []ast.Expr) ast.AST {
 	}
 }
 
-func (p *parser) on_try_catch_stmt(_, _ Token, tryBlock *ast.StmtBlock, _, _ Token, catchVarToken Token, _ Token, catchBlock *ast.StmtBlock, _ Token) ast.AST {
-	var catchVar *token.Token
-	if catchVarToken.Type != 0 {
-		catchVar = new(token.Token)
-		*catchVar = p.tokenToNitro(catchVarToken)
+func (p *parser) on_try_catch_stmt(_, _ Token, tryBlock *ast.StmtBlock, _ Token, clauses []ast.CatchClause) ast.AST {
+	return ast.NewTryCatchStmt(tryBlock, clauses)
+}
+
+func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
+	clause := ast.CatchClause{
+		Pos:   p.tokenPos(catchKw),
+		Stmts: block,
 	}
-	return ast.NewTryCatchStmt(tryBlock, catchVar, catchBlock)
+	if catchVarToken.Type != 0 {
+		catchVar := p.tokenToNitro(catchVarToken)
+		clause.Var = &catchVar
+	}
+	return clause
+}
+
+func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, of Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
+	// `of` is not a reserved word: the grammar takes an identifier here, as it
+	// does for the `in` of a `for`, and the clause is only valid if it is `of`.
+	if string(of.Str) != "of" {
+		p.errLogger.Failf(
+			p.tokenPos(of),
+			"expected \"of\" after the catch variable, found %q", string(of.Str))
+	}
+	catchVar := p.tokenToNitro(catchVarToken)
+	return ast.CatchClause{
+		Pos:   p.tokenPos(catchKw),
+		Var:   &catchVar,
+		Type:  errType,
+		Stmts: block,
+	}
 }
 
 func (p *parser) on_throw_stmt(_ Token, expr ast.Expr) ast.AST {

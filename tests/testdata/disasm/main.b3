@@ -157,3 +157,19 @@ func main() {
 	print(calls(len, []), generator(1, 2), deferred(), tries(), loops(3))
 	print(literals(), containers({}, [1, 2, 3]), globals(), greet.hello("x"))
 }
+
+// The entries of a try statement with typed clauses: each type is evaluated before
+// the first entry, and each entry says how many the statement pushed before it.
+// Nothing calls it, which is why it comes last: the functions above keep their
+// indexes in the golden.
+func typed_tries(first, second) {
+	try {
+		print("fine")
+	} catch e of first {
+		print(e)
+	} catch _ of second {
+		print("fine")
+	} catch {
+		print("not reached")
+	}
+}

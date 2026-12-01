@@ -851,6 +851,173 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 			`,
 			raises: []wantPrediction{{"x", true}},
 		},
+
+		// Typed clauses. A try catches an error if one of its clauses does, and the
+		// prediction is the result of the same search: a try that has no clause for
+		// the error does not count. The types: U descends from T, and Z is unrelated
+		// to both.
+		{
+			name: "typed clause that matches",
+			code: `
+				var T = error.new("t")
+				try {
+					throw T("d")
+				} catch e of T {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+		},
+		{
+			name: "typed clause that matches an ancestor of the type of the error",
+			code: `
+				var T = error.new("t")
+				var U = error.new("u", T)
+				try {
+					throw U("d")
+				} catch e of T {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantPrediction{{"u: d", true}},
+		},
+		{
+			name: "typed clauses that do not match, the only try",
+			code: `
+				var T = error.new("t")
+				var U = error.new("u", T)
+				var Z = error.new("z")
+				try {
+					throw T("d")
+				} catch e of U {
+					probe.caught(e)
+				} catch e of Z {
+					probe.caught(e)
+				}
+			`,
+			raises:  []wantPrediction{{"t: d", false}},
+			wantErr: true,
+		},
+		{
+			name: "typed clauses that do not match, then a catch-all",
+			code: `
+				var T = error.new("t")
+				var Z = error.new("z")
+				try {
+					throw T("d")
+				} catch e of Z {
+					probe.caught(e)
+					print("wrong")
+				} catch e {
+					probe.caught(e)
+					print("catch-all")
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+			out:    "catch-all",
+		},
+		{
+			name: "typed clauses that do not match, a try of the caller does",
+			code: `
+				var T = error.new("t")
+				var Z = error.new("z")
+				func f() {
+					try {
+						throw T("d")
+					} catch e of Z {
+						probe.caught(e)
+						print("wrong")
+					}
+				}
+				try {
+					f()
+				} catch e of T {
+					probe.caught(e)
+					print("caller")
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+			out:    "caller",
+		},
+
+		// The try block of a for loop catches every error, to throw it again: the
+		// search goes on below it, in the same frame, where the typed clauses are.
+		{
+			name: "throw in a for loop, in a typed try that matches",
+			code: `
+				var T = error.new("t")
+				try {
+					for v in [1] {
+						throw T("d")
+					}
+				} catch e of T {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+		},
+		{
+			name: "throw in a for loop, in a typed try that does not match",
+			code: `
+				var T = error.new("t")
+				var Z = error.new("z")
+				try {
+					for v in [1] {
+						throw T("d")
+					}
+				} catch e of Z {
+					probe.caught(e)
+				}
+			`,
+			raises:  []wantPrediction{{"t: d", false}},
+			wantErr: true,
+		},
+		{
+			name: "throw in a typed try in a for loop that does not match, a try around the loop does",
+			code: `
+				var T = error.new("t")
+				var Z = error.new("z")
+				try {
+					for v in [1] {
+						try {
+							throw T("d")
+						} catch e of Z {
+							probe.caught(e)
+						}
+					}
+				} catch e {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+		},
+
+		// The body of a running generator is on the call stack with its entries, and
+		// the consumer's are below it.
+		{
+			name: "throw in a generator, in a typed try that does not match, a typed try of the consumer does",
+			code: `
+				var T = error.new("t")
+				var Z = error.new("z")
+				func gen() {
+					try {
+						yield 1
+						throw T("d")
+					} catch e of Z {
+						probe.caught(e)
+					}
+				}
+				try {
+					for v in gen() {
+						print(v)
+					}
+				} catch e of T {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantPrediction{{"t: d", true}},
+			out:    "1",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog := compileProbe(t, tc.code)

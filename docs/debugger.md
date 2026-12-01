@@ -943,12 +943,18 @@ Three independent filters:
   its locals and its operand stack are intact. Resuming lets the error
   propagate exactly as it would have.
 - "Will be caught" is decided at raise time (`VM.DebugWillCatch`) by
-  scanning the coroutine's frames for an active `tryCatch`. Two kinds of
-  entry do not count: the implicit `try` the compiler wraps around every
-  `for` loop to close its iterator (it always rethrows), and the entries of
-  a frame that is running its defers. It is exact for pure Bag3l stacks and
-  best-effort across native frames (native code may swallow or rethrow an
-  error).
+  scanning the coroutine's frames, innermost first, for an active catch
+  clause that catches the error. It asks the question the unwinder asks
+  (`findCatch`): a catch-all clause catches any recoverable error, and a
+  typed clause (`catch e of T`) catches an error whose type is `T` or
+  descends from it, so a `try` none of whose clauses matches does not
+  count and the search goes on with the one outside it. Two kinds of entry
+  do not count: the implicit `try` the compiler wraps around every `for`
+  loop to close its iterator (it always rethrows, so when it is the match
+  the search carries on below it, in the same frame), and the entries of a
+  frame that is running its defers. It is exact for pure Bag3l stacks, typed
+  clauses included, and best-effort across native frames (native code may
+  swallow or rethrow an error).
 - The error is available as `$error` (message, thrown value, recoverable
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
