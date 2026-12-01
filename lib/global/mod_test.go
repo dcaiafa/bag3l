@@ -22,12 +22,12 @@ func TestMod(t *testing.T) {
 		try {
 			mod(nil, 1)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 		try {
 			mod([1], 2)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `
 argument does not support operation

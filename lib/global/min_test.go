@@ -32,7 +32,7 @@ func TestMin(t *testing.T) {
 		try {
 			min()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected: min(int|float...) or min(iter)`)
 

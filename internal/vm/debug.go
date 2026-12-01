@@ -144,8 +144,8 @@ type Debugger interface {
 	// does), through iterators, and through a catch block that rethrows it
 	// (`catch e { throw e }`), and none of them call the hook again. err is what the
 	// program's catch block receives and what Run returns: the same pointer. A
-	// new error is a new raise, and calls the hook: `throw e.error` throws the
-	// error's value anew, and so does an error raised in a catch block or in a
+	// new error is a new raise, and calls the hook: `throw e.message` throws the
+	// error's message anew, and so does an error raised in a catch block or in a
 	// defer.
 	//
 	// err.Recoverable says whether a try/catch can catch the error, and

@@ -180,7 +180,7 @@ const tryProgram = `
 		try {
 			print("got", g(n))
 		} catch e {
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 	}
 	f(1)
@@ -188,7 +188,7 @@ const tryProgram = `
 	try {
 		throw "direct"
 	} catch e {
-		print("caught", e.error)
+		print("caught", e.message)
 	}
 `
 

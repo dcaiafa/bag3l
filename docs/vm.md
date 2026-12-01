@@ -440,7 +440,7 @@ stack effect of each opcode.
 | `OpBeginTryOf` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an `*ErrorType` (anything else is the fault `catch: "<type>" is not an error type`), and pushes its entry, `{handler, type, len - i}` |
 | `OpEndTry` | ip after the catch blocks | | Truncates `tryCatches` to the `base` of its top entry, jumps |
 | `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
-| `OpThrow` | | | Pops and throws |
+| `OpThrow` | | | Pops and throws an error, or a string as an error of the root type; any other value is a fault (see "Try / catch / throw") |
 | `OpDefer` | | | Pops a closure into the frame's defers |
 | `OpSlice` | | | Pops begin and end, replaces the target below them with the slice |
 | `OpIterYield` | number of values yielded | | Suspends the generator. `op1` is not read by the interpreter, only by `computeMaxStack` |
@@ -675,9 +675,11 @@ type tryCatch struct {
   block.
 - `OpThrow` pops the top of stack. If it's already a `*RuntimeError`, throw
   it as-is. A `String` `s` is thrown as `NewError(RootErrorType, s, nil)`, so
-  `throw "s"` is `throw error.Error("s")`; `ErrValue` is set to it as well (see
-  below). Any other value is, until `throw` becomes strict, wrapped in a new
-  `*RuntimeError` with `Recoverable: true` and `ErrValue` set to the thrown value.
+  `throw "s"` is `throw error.Error("s")`. Any other value, `nil` included, is a
+  fault: `OpThrow` returns a plain `error`, `cannot throw "<type>": throw takes an
+  error or a string` (`<type>` is `TypeName` of the value), which `resume` makes
+  non-recoverable, so no `try` catches it. To throw a value, throw an error that
+  carries it as its data (`throw T("detail", value)`).
 
 When an instruction returns an `error`, `resume` catches it:
 
@@ -723,10 +725,6 @@ value that an error type creates, the value that a catch block binds, and the Go
   `wrapRuntimeError` captures the stack and calls `OnError` when the error is first
   thrown, as for every other error. They are zero for an error that a type did not
   create.
-- `ErrValue` is interim: the value that `throw` was given when it was not an error
-  (a string, which is also `detail`, or any other value). It is what the field
-  `error` reads. It goes when `throw` stops accepting a value that is neither an
-  error nor a string (`docs/errors.md`, section 3.3).
 - `injected` is set by `SignalError` (see `RuntimeError.Injected`).
 
 `ErrType()` is the type of the error: the one it was created with, `RootErrorType`
@@ -737,12 +735,10 @@ data, nil if there is none.
 `Message()` is the message, without the stack. For an error that a type created it
 is the description of the type and the detail joined by `": "`, leaving out
 whichever is empty, and `<no message>` when both are. For any other error it is the
-text of `Err`, or the thrown `ErrValue`. `Error()` is the message followed by the
-stack.
+text of `Err`. `Error()` is the message followed by the stack.
 
 `Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped
-nil for a non-recoverable error), `data`, and, until `throw` becomes strict,
-`error`: the `ErrValue` if it is set, else the message. Any other field is a fault.
+nil for a non-recoverable error) and `data`. Any other field is a fault.
 
 A builtin returns an error of a type by returning `vm.NewError(t, detail, data)`:
 `newRuntimeError` finds the `*RuntimeError` with `errors.As` and uses it as it is,
@@ -1134,7 +1130,7 @@ first seen:
 
 | Site | What raised it | Top frame in the hook |
 | --- | --- | --- |
-| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a value that is not a `*RuntimeError`, which makes a new recoverable one; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
+| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a string, which makes a new recoverable error, or of a value that is neither an error nor a string, which is a fault; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
 | `callExtFn`, native function returned an error | A native function; recoverable unless it wrapped the error with `MakeNonRecoverableError` | The native frame, still pushed. `DebugCurrent` has no function |
 | `callExtFn`, native function returned too few values | The VM; not recoverable | The native frame |
 | `iterNext`, native iterator returned an error | The `next` function of a native iterator | The native frame |
@@ -1148,7 +1144,7 @@ functions that return it, also when they called back into the VM (`VM.Call`,
 `for` loop; and the composite that `resume` makes when a defer fails while an
 error unwinds, which `errors.As` collapses back to the original at the next frame.
 So the hook's `err` is the pointer a catch block receives and `Run` returns.
-`throw e.error` throws the error's value anew, which is a new error, and so is an
+`throw e.message` throws the error's message anew, which is a new error, and so is an
 error raised in a catch block or in a defer: each calls the hook.
 
 An error injected with `SignalError` has no stack until the interpreter raises it,

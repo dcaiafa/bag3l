@@ -94,9 +94,7 @@ func classifyError(
 }
 
 // errorMessageOf returns the message of the error for ErrorInfo. It is computed in the
-// hook, which must not panic, and from a value of the program: it does not ask a thrown
-// collection for its String, which does not return for one that contains itself
-// (valueRenderer.errorMessage), and it survives an error whose Error panics.
+// hook, which must not panic, and survives an error whose Error panics.
 func (e *Engine) errorMessageOf(rerr *vm.RuntimeError) (msg string) {
 	defer func() {
 		p := recover()
@@ -104,5 +102,5 @@ func (e *Engine) errorMessageOf(rerr *vm.RuntimeError) (msg string) {
 			msg = "<the message of the error panicked: " + panicText(p) + ">"
 		}
 	}()
-	return cutRunes(e.values.errorMessage(rerr, ValueFormat{}, false), maxFullTextRunes)
+	return cutRunes(rerr.Message(), maxFullTextRunes)
 }

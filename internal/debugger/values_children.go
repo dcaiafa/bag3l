@@ -3,6 +3,7 @@ package debugger
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -146,26 +147,50 @@ func captureName(infos []vm.CaptureInfo, i int) string {
 	return "capture" + strconv.Itoa(i)
 }
 
-// errorValue returns the value an error was thrown with, which is what the field
-// "error" of the error is in the language (RuntimeError.Index): the thrown value, or
-// the message of the error if it was not thrown with one.
-func errorValue(re *vm.RuntimeError) vm.Value {
-	if re.ErrValue != nil {
-		return re.ErrValue
+// The ordinals of the children of an error in the handle table, which do not depend
+// on which of them the error has.
+const (
+	errorMessageOrdinal = iota
+	errorTypeOrdinal
+	errorDataOrdinal
+	errorStackOrdinal
+)
+
+// errorChildNames returns the names of the children of an error, in order: message,
+// type if the error has one, data if it carries any, and stack. The first three are
+// the fields of the error in the language (RuntimeError.Index), and stack is the
+// debugger's own.
+func errorChildNames(re *vm.RuntimeError) []string {
+	names := []string{"message"}
+	if re.ErrType() != nil {
+		names = append(names, "type")
 	}
-	if re.Err != nil {
-		return vm.NewString(re.Err.Error())
+	if re.Data() != nil {
+		names = append(names, "data")
 	}
-	return vm.NewString("<no message>")
+	return append(names, "stack")
 }
 
-// errorChildren returns a page of the fields of an error: error, the thrown value,
-// and stack, the raise-site stack. Both are read-only.
+// errorChildren returns a page of the fields of an error: message, type if the error
+// has one, data if it carries any, and stack, the raise-site stack. They are
+// read-only.
 func (e *Engine) errorChildren(h Handle, entry handleEntry, start, count int, f ValueFormat) []Variable {
 	re := entry.Value.(*vm.RuntimeError)
 
-	thrown := e.newVariable(h, 0, "error", errorValue(re), KindField, evalField(entry.EvalName, "error"), f)
-	thrown.ReadOnly = true
+	field := func(ordinal int, name string, v vm.Value) Variable {
+		child := e.newVariable(h, ordinal, name, v, KindField, evalField(entry.EvalName, name), f)
+		child.ReadOnly = true
+		return child
+	}
+
+	vars := []Variable{field(errorMessageOrdinal, "message", vm.NewString(re.Message()))}
+	errType := re.ErrType()
+	if errType != nil {
+		vars = append(vars, field(errorTypeOrdinal, "type", errType))
+	}
+	if re.Data() != nil {
+		vars = append(vars, field(errorDataOrdinal, "data", re.Data()))
+	}
 
 	n := len(re.Stack)
 	stack := Variable{
@@ -177,9 +202,9 @@ func (e *Engine) errorChildren(h Handle, entry handleEntry, start, count int, f 
 		ReadOnly:     true,
 	}
 	if n > 0 {
-		stack.Handle = e.handles.Child(h, 1, handleEntry{Kind: hkErrorStack, Value: re})
+		stack.Handle = e.handles.Child(h, errorStackOrdinal, handleEntry{Kind: hkErrorStack, Value: re})
 	}
-	return pageOf([]Variable{thrown, stack}, start, count)
+	return pageOf(append(vars, stack), start, count)
 }
 
 // errorStackChildren returns a page of the frames of the raise-site stack of an
@@ -269,7 +294,7 @@ func hasReadOnlyChild(entry handleEntry, name string) bool {
 			}
 		}
 	case hkError:
-		return name == "error" || name == "stack"
+		return slices.Contains(errorChildNames(entry.Value.(*vm.RuntimeError)), name)
 	case hkErrorStack:
 		i, ok := parseIndexName(name)
 		return ok && i >= 0 && i < len(entry.Value.(*vm.RuntimeError).Stack)

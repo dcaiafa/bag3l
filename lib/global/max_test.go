@@ -32,7 +32,7 @@ func TestMax(t *testing.T) {
 		try {
 			max()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected: max(int|float...) or max(iter)`)
 

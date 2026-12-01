@@ -161,9 +161,9 @@ type ExceptionInfo struct {
 	Filter ErrorFilter
 
 	// Message is the message of the error: the text of an error of the runtime, the
-	// string that a throw threw, and, for a throw of another value, its summary. It is
-	// text of the debuggee, to be sanitized before it is shown, and the debuggee cuts it
-	// at a few thousand characters.
+	// string that a throw threw, or the description of the type of an error that a type
+	// created, joined to its detail. It is text of the debuggee, to be sanitized before
+	// it is shown, and the debuggee cuts it at a few thousand characters.
 	Message string
 
 	// Catchable says that a try/catch of the program can catch an error of this kind: it

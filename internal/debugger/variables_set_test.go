@@ -321,9 +321,10 @@ func main() {
 func TestSetChildRefusals(t *testing.T) {
 	src := `
 import "dbg"
+import "error"
 
 func raise() {
-	throw {code: 1}
+	throw error.Error("raised", {code: 1})
 }
 
 func main() {
@@ -364,8 +365,10 @@ func main() {
 	require.Equal(t, "1", env.child(cl, "captured").Value)
 
 	errVar := env.local("err")
-	refused(errVar.Handle, "error", debugger.ErrReadOnly)
-	refused(errVar.Handle, "stack", debugger.ErrReadOnly)
+	for _, field := range []string{"message", "type", "data", "stack"} {
+		refused(errVar.Handle, field, debugger.ErrReadOnly)
+	}
+	refused(errVar.Handle, "error", debugger.ErrNoSuchChild)
 	refused(errVar.Handle, "nosuchfield", debugger.ErrNoSuchChild)
 	stack := env.child(errVar, "stack")
 	refused(stack.Handle, "[0]", debugger.ErrReadOnly)

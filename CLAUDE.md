@@ -179,6 +179,9 @@ says how to add a case.
   bound on every instruction.
 - Runtime errors are never catchable by `try`/`catch` (stack overflow, nil
   dereference, divide by zero, etc.); only values thrown with `throw` are.
+  A typed clause (`catch e of T`) catches the errors of type `T` and of its
+  descendants and never a runtime error, `error.Error` included: see
+  `docs/errors.md`.
   A new VM-level error should be returned as a plain `error` from the
   interpreter loop, or wrapped with `vm.MakeNonRecoverableError` if it can
   pass through native code. In `lib/`, the argument errors of generated stubs

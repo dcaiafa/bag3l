@@ -1218,18 +1218,13 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			case *RuntimeError:
 				return v
 			case String:
-				// throw "s" is throw error.Error("s"). ErrValue is interim: see
-				// RuntimeError.ErrValue.
-				err := NewError(RootErrorType, v.String(), nil)
-				err.ErrValue = v
-				return err
+				// throw "s" is throw error.Error("s").
+				return NewError(RootErrorType, v.String(), nil)
 			default:
-				// Interim: a value that is neither an error nor a string is
-				// wrapped as it is. See RuntimeError.ErrValue.
-				return &RuntimeError{
-					ErrValue:    errVal,
-					Recoverable: true,
-				}
+				// A fault: a plain error, which resume makes non-recoverable, so
+				// that no clause catches it.
+				return fmt.Errorf("cannot throw %q: throw takes an error or a string",
+					TypeName(errVal))
 			}
 
 		case OpDefer:

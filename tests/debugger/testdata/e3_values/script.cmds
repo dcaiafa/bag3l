@@ -6,8 +6,8 @@
 # entries, in insertion order, with a non-string key as [key], and the collections inside
 # only as list(n) and map(n); a list that holds itself (the preview does not call its
 # String(), and does not recurse); a function and a closure with their declaration
-# position; an iterator with its state; a regex; an error, which shows the value it was
-# thrown with; a native object. hasChildren says which have children.
-break prog.b3:34
+# position; an iterator with its state; a regex; an error, which shows its message; a
+# native object. hasChildren says which have children.
+break prog.b3:36
 continue
 locals

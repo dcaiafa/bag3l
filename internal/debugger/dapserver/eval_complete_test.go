@@ -61,9 +61,9 @@ func TestCompletions(t *testing.T) {
 	// builtins. The sort text keeps that order.
 	all := s.complete(t, "")
 	names := labelsOf(all)
-	require.Equal(t, []string{"cfg", "f", "x", "xs", "dbg", "g", "bump", "cyc", "helper", "main", "slow"}, names[:11])
-	require.Contains(t, names[11:], "str")
-	require.Contains(t, names[11:], "print")
+	require.Equal(t, []string{"cfg", "f", "x", "xs", "dbg", "error", "g", "bump", "cyc", "helper", "main", "slow"}, names[:12])
+	require.Contains(t, names[12:], "str")
+	require.Contains(t, names[12:], "print")
 	require.Greater(t, len(names), 30)
 	for i, item := range all {
 		require.Equal(t, 1, item.Start, item.Label)

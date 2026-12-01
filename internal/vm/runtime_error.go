@@ -30,15 +30,6 @@ type RuntimeError struct {
 	// nil for an error that a type created.
 	Err error
 
-	// ErrValue is the value that throw was given, when that was not an error: a
-	// string, which also becomes the detail of an error of type RootErrorType, or
-	// any other value, which is wrapped as it is. It is the field "error" of the
-	// error, which is the message when ErrValue is nil.
-	//
-	// Interim: it goes, with the field "error", when throw stops accepting a value
-	// that is neither an error nor a string (docs/errors.md, section 3.3).
-	ErrValue Value
-
 	Stack       []FrameInfo
 	Recoverable bool
 
@@ -183,9 +174,8 @@ func newInjectedRuntimeError(err error) *RuntimeError {
 }
 
 // Index serves the fields of an error: message, a string; type, the ErrorType of
-// the error, which is nil for a non-recoverable one; data, the data that the error
-// was created with, or nil; and, until throw becomes strict, error. Any other
-// field is an error.
+// the error, which is nil for a non-recoverable one; and data, the data that the
+// error was created with, or nil. Any other field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	name, ok := k.(String)
 	if !ok {
@@ -208,14 +198,6 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	case "data":
 		return e.data, true, nil
 
-	case "error":
-		// Interim: the value that throw was given, or the message of the error.
-		errValue := e.ErrValue
-		if errValue == nil {
-			errValue = NewString(e.Message())
-		}
-		return errValue, true, nil
-
 	default:
 		return nil, false, fmt.Errorf("RuntimeError does not have field %v", name)
 	}
@@ -232,15 +214,13 @@ func (e *RuntimeError) Traits() Traits { return TraitNone }
 // Message returns the message of the error, without the stack. For an error that
 // a type created it is the description of the type and the detail joined by ": ",
 // leaving out whichever is empty, and "<no message>" when both are. For any other
-// error it is the text of Err or, if the error has none, the thrown ErrValue.
+// error it is the text of Err.
 func (e *RuntimeError) Message() string {
 	switch {
 	case e.errType != nil:
 		return joinMessage(e.errType.desc, e.detail)
 	case e.Err != nil:
 		return e.Err.Error()
-	case e.ErrValue != nil:
-		return e.ErrValue.String()
 	default:
 		return "<no message>"
 	}

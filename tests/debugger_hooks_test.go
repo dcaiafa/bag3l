@@ -818,7 +818,7 @@ func TestDebuggerCoroutineHooks(t *testing.T) {
 
 	var rerr *vm.RuntimeError
 	require.ErrorAs(t, err, &rerr)
-	require.Equal(t, "boom", rerr.ErrValue.String())
+	require.Equal(t, "boom", rerr.Message())
 
 	events := d.snapshot()
 
@@ -1003,7 +1003,7 @@ func TestSignalErrorCatchability(t *testing.T) {
 			while true {
 			}
 		} catch e {
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 		print("after")
 	`
@@ -1059,7 +1059,7 @@ func TestSignalErrorKeepsDebugBit(t *testing.T) {
 				while true {
 				}
 			} catch e {
-				print(e.error)
+				print(e.message)
 			}
 		}
 		stuff()

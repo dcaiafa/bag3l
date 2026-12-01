@@ -98,7 +98,7 @@ func tries() {
 	try {
 		throw "boom"
 	} catch e {
-		print(e.error)
+		print(e.message)
 	}
 	try {
 		print("fine")

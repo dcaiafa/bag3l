@@ -133,7 +133,7 @@ func check() {
 	try {
 		throw "caught"
 	} catch e {
-		print("handled", e.error)
+		print("handled", e.message)
 	}
 }
 
@@ -273,7 +273,7 @@ func TestExceptionInfoNeedsAStopAtAnError(t *testing.T) {
 }
 
 // The message of an error that is longer than the event and the response keep is cut, with
-// an ellipsis. The whole of it is the program's own: $error.error.
+// an ellipsis. The whole of it is the program's own: $error.message.
 func TestALongMessageIsCut(t *testing.T) {
 	eh := startExec(t, `func main() {
 	throw str.repeat("x", 10000)

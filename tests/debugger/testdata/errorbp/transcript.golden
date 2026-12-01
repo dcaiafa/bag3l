@@ -11,8 +11,8 @@ Runtime error: divide by zero, divide (n=0) at prog.b3:10
 $error = divide by zero
 n      = 0
 divide by zero
-  error = "divide by zero"
-  stack = stack(3)
+  message = "divide by zero"
+  stack   = stack(3)
 throw  off
 throw  on
 Entry, main () at prog.b3:14
@@ -26,8 +26,9 @@ Caught error: bad value, check () at prog.b3:3
 #1  main       prog.b3:15
 #2  <program>
 bad value
-  error = "bad value"
-  stack = stack(3)
+  message = "bad value"
+  type    = error_type("")
+  stack   = stack(3)
 runtime   off
 uncaught  off
 throw     off

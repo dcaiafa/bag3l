@@ -33,7 +33,7 @@ func TestShuffle(t *testing.T) {
 		try {
 			shuffle(5)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `value of type "Int" is not iterable`)
 

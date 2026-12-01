@@ -144,10 +144,9 @@ func compileFailure(client dap.InitializeRequestArguments, ee *compiler.EvalErro
 
 // runtimeFailure is the error response for an error that the expression raised: its
 // message, and the stack it was raised in, which has the frames of the expression
-// (<eval>) and of what it called. The message is not asked of the error (RuntimeError's
-// own Error asks the value that was thrown for its String, which does not return for a
-// list that contains itself): the debugger's rendering of the error, which is cut at 200
-// characters, is the message, and the language's own text of the stack goes after it.
+// (<eval>) and of what it called. The message is the debugger's rendering of the error,
+// which is on one line and cut at 200 characters, and the language's own text of the
+// stack goes after it.
 func runtimeFailure(re *vm.RuntimeError, showUser bool) *RequestError {
 	message := debugger.Summary(re, debugger.ValueFormat{})
 	text := (&vm.RuntimeError{Err: errors.New(message), Stack: re.Stack}).Error()
