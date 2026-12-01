@@ -37,8 +37,8 @@ func newRange(start, end, step int64) (vm.Iterator, error) {
 		if step < 0 {
 			return nil, fmt.Errorf("when start < end, step must be positive")
 		}
-	} else if start > end && step > 0 {
-		if step < 0 {
+	} else if start > end {
+		if step > 0 {
 			return nil, fmt.Errorf("when start > end, step must be negative")
 		}
 	}
