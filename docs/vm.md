@@ -840,8 +840,11 @@ On normal frame return (`OpRet`), `resume` invokes `runDefers`, which calls
 each deferred closure in LIFO order. On any error that escapes the frame —
 recoverable or non-recoverable — `runDefers` also runs, and a defer-side
 error is wrapped onto the propagating error message. On the catch path
-(recoverable error with an active `tryCatch`), defers do *not* run; they
-remain on the frame and run when it later returns or unwinds.
+(a recoverable error that a clause of the frame catches: `findCatch` finds
+one), defers do *not* run; they remain on the frame and run when it later
+returns or unwinds. A recoverable error that no clause of the frame catches,
+because every active `try` has only typed clauses of other types, escapes the
+frame like any other.
 
 While `runDefers` calls the defers of a frame it marks the frame
 (`frame.deferring`) with why: `deferringOnReturn` after a normal return,

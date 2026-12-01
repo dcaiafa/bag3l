@@ -140,6 +140,8 @@ For T2:
 - Messages: `expected "of" after the catch variable, found "x"`; `a catch-all
   clause must be the last clause of its try`; `catch: "<type>" is not an
   error type`.
+- Reviewed independently after the merge: no bug found; one stale sentence
+  in `docs/vm.md` ("Defer") corrected.
 - Found and not fixed, not part of this project: `break` inside a loop nested
   in another loop leaves the outer loop too (`internal/ast/break_stmt.go`),
   on `main` as well; `TestConsoleWritesEachStopOnceInARealProgram`
