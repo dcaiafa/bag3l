@@ -76,6 +76,7 @@ func read_rune0(m *vm.VM, b *Buffer) (vm.Value, vm.Value, error) {
 
 func read_from0(m *vm.VM, b *Buffer, r vm.Reader) error {
 	r = stub.ReaderOrEmpty(m, r)
+	defer core.CloseReader(r)
 	_, err := b.buf.ReadFrom(r)
 	return err
 }
