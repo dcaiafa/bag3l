@@ -35,7 +35,8 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
-| `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
+| `runtime_error.go` | `RuntimeError` (the one representation of an error), `NewError`, `ErrType`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
+| `error_type.go` | `ErrorType`, `RootErrorType` and `NewErrorType`: the error types that the `error` package creates. See "Values" and "Try / catch / throw" |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debug_info.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkg_debug_info.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
@@ -345,6 +346,29 @@ The container/collection types:
 - `String` — immutable value type wrapping `string`. `SetIndex` always
   returns an error ("cannot modify str").
 
+An **error type** is an `*ErrorType` (`error_type.go`): what `error.new` returns,
+and `error.Error`, which is `RootErrorType` and the ancestor of every other type.
+It has a description and a parent that is fixed when it is created
+(`NewErrorType`; a nil parent is the root), so the types form a tree, and it never
+changes. `IsA(other)` says whether a type is `other` or descends from it. It is a
+`Value` (`Type()` is `error_type`, `String()` is `error_type("<description>")`),
+`Indexable` and `Callable`:
+
+- `Index` serves the read-only fields `description` and `parent`. `parent` of the
+  root is an untyped nil `Value`: a nil `*ErrorType` inside the interface would not
+  be the nil of the language, and would not compare equal to it. Any other field is
+  an error, and `SetIndex` always fails.
+- `Call` creates an error: `T()`, `T(detail)` or `T(detail, data)` returns
+  `NewError(T, detail, data)`, where `detail` is a string and `data` is any value.
+  A call with other arguments returns a `NonRecoverableError`, because `callExtFn`
+  makes recoverable any other error that a `Callable` returns, and `try` would catch
+  what is a fault of the program.
+- It has no `TraitEq`, so `==` is Go interface equality: pointer identity. Two types
+  are the same type only if they are the same value; the description does not
+  identify a type.
+
+The design is in `docs/errors.md`.
+
 ## Instruction format
 
 ```go
@@ -599,8 +623,10 @@ already implement `Iterator`; call `MakeIterator()` for things that implement
 - `OpEndTry endAddr` pops the most recent `tryCatch` and jumps past the
   catch block.
 - `OpThrow` pops the top of stack. If it's already a `*RuntimeError`, throw
-  it as-is; otherwise wrap it in a new `*RuntimeError` with
-  `Recoverable: true` and `ErrValue` set to the thrown value.
+  it as-is. A `String` `s` is thrown as `NewError(RootErrorType, s, nil)`, so
+  `throw "s"` is `throw error.Error("s")`; `ErrValue` is set to it as well (see
+  below). Any other value is, until `throw` becomes strict, wrapped in a new
+  `*RuntimeError` with `Recoverable: true` and `ErrValue` set to the thrown value.
 
 When an instruction returns an `error`, `resume` catches it:
 
@@ -615,7 +641,49 @@ When an instruction returns an `error`, `resume` catches it:
 3. Otherwise, the catch block is entered: `ip = catchAddr`,
    `sp = bp + nLocals + 1`, and the `*RuntimeError` itself is pushed as the
    single value at the top of stack. The catch block reads its fields via
-   `RuntimeError.Index` (today only `error` is exposed).
+   `RuntimeError.Index` (see "The error value").
+
+**The error value.** `*RuntimeError` is the one representation of an error: the
+value that an error type creates, the value that a catch block binds, and the Go
+`error` that propagates through the frames. Its fields:
+
+- `Err` is the Go error of a builtin, of a fault or of an injected error. It is nil
+  for an error that a type created.
+- `Stack` is the stack that was captured when the error was first raised (see
+  "Stack traces"), and `Recoverable` says whether `try` can catch the error.
+- `errType`, `detail` and `data` are what `NewError(t, detail, data)` sets: the
+  type (a nil `t` is `RootErrorType`), the detail and any value that the error
+  carries. `NewError` returns a recoverable error with no `Stack`, so
+  `wrapRuntimeError` captures the stack and calls `OnError` when the error is first
+  thrown, as for every other error. They are zero for an error that a type did not
+  create.
+- `ErrValue` is interim: the value that `throw` was given when it was not an error
+  (a string, which is also `detail`, or any other value). It is what the field
+  `error` reads. It goes when `throw` stops accepting a value that is neither an
+  error nor a string (`docs/errors.md`, section 3.3).
+- `injected` is set by `SignalError` (see `RuntimeError.Injected`).
+
+`ErrType()` is the type of the error: the one it was created with, `RootErrorType`
+for any other recoverable error (the error that a builtin returns, an injected
+error), and nil for a non-recoverable one, which no type describes. `Data()` is the
+data, nil if there is none.
+
+`Message()` is the message, without the stack. For an error that a type created it
+is the description of the type and the detail joined by `": "`, leaving out
+whichever is empty, and `<no message>` when both are. For any other error it is the
+text of `Err`, or the thrown `ErrValue`. `Error()` is the message followed by the
+stack.
+
+`Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped
+nil for a non-recoverable error), `data`, and, until `throw` becomes strict,
+`error`: the `ErrValue` if it is set, else the message. Any other field is a fault.
+
+A builtin returns an error of a type by returning `vm.NewError(t, detail, data)`:
+`newRuntimeError` finds the `*RuntimeError` with `errors.As` and uses it as it is,
+so the error that the program catches is that one, with its type and data.
+
+Typed `catch` clauses are not in the VM yet: a `catch` catches every recoverable
+error, whatever its type.
 
 **Recoverability is intentional and asymmetric.** `throw x` is the
 language's `error`-equivalent: a recoverable condition the program chose to

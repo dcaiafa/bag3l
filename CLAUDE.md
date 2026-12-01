@@ -74,8 +74,8 @@ Pipeline from source to execution:
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
 `bool`, `buf`, `co`, `crypto`, `encoding/base64`, `encoding/csv`,
-`encoding/hex`, `encoding/json`, `exec`, `file`, `float`, `int`, `io`, `list`,
-`maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
+`encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
+`list`, `maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
 symbols of `lib/global` (registered as `$global`) need no import. `lib/core`
 (Go code that several builtins share) and `lib/testexec` (a program that the
 tests of `lib/exec` run) are not bag3l packages.

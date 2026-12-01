@@ -22,17 +22,76 @@ func MakeNonRecoverableError(err error) error {
 	return &NonRecoverableError{wrapped: err}
 }
 
+// RuntimeError is the one representation of an error: the value that an error
+// type creates (NewError), the value that a catch block binds, and the Go error
+// that propagates through the frames.
 type RuntimeError struct {
-	Err         error
-	ErrValue    Value
+	// Err is the Go error of a builtin, of a fault or of an injected error. It is
+	// nil for an error that a type created.
+	Err error
+
+	// ErrValue is the value that throw was given, when that was not an error: a
+	// string, which also becomes the detail of an error of type RootErrorType, or
+	// any other value, which is wrapped as it is. It is the field "error" of the
+	// error, which is the message when ErrValue is nil.
+	//
+	// Interim: it goes, with the field "error", when throw stops accepting a value
+	// that is neither an error nor a string (docs/errors.md, section 3.3).
+	ErrValue Value
+
 	Stack       []FrameInfo
 	Recoverable bool
+
+	// errType, detail and data are what NewError sets: the type of the error, the
+	// detail that it was created with (together with the description of the type,
+	// the message) and its data. They are zero for any other error.
+	errType *ErrorType
+	detail  string
+	data    Value
 
 	// injected is set by SignalError, on the errors it creates: see Injected.
 	injected bool
 }
 
 var _ error = (*RuntimeError)(nil)
+
+// NewError returns a recoverable error of type t, with no stack: wrapRuntimeError
+// captures it, and calls the OnError hook, when the error is first raised. A nil
+// t is RootErrorType. detail is the part of the message that the type does not
+// give, and data is any value that the error carries, which may be nil.
+//
+// A builtin returns an error of a type of its own by returning NewError(t, ...):
+// the VM raises that error as it is, and not another around it (newRuntimeError).
+func NewError(t *ErrorType, detail string, data Value) *RuntimeError {
+	if t == nil {
+		t = RootErrorType
+	}
+	return &RuntimeError{
+		Recoverable: true,
+		errType:     t,
+		detail:      detail,
+		data:        data,
+	}
+}
+
+// ErrType returns the type of the error: the one it was created with, or
+// RootErrorType for any other recoverable error (what a builtin returns, an
+// injected error), or nil for a non-recoverable one, which no type describes.
+func (e *RuntimeError) ErrType() *ErrorType {
+	switch {
+	case e.errType != nil:
+		return e.errType
+	case e.Recoverable:
+		return RootErrorType
+	default:
+		return nil
+	}
+}
+
+// Data returns the data that the error was created with, nil if it has none.
+func (e *RuntimeError) Data() Value {
+	return e.data
+}
 
 // Injected reports whether the error was injected into the program from outside,
 // by SignalError (an interrupt, a debugger terminating the program), rather than
@@ -115,6 +174,10 @@ func newInjectedRuntimeError(err error) *RuntimeError {
 	return rerr
 }
 
+// Index serves the fields of an error: message, a string; type, the ErrorType of
+// the error, which is nil for a non-recoverable one; data, the data that the error
+// was created with, or nil; and, until throw becomes strict, error. Any other
+// field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	k, ok := k.(String)
 	if !ok {
@@ -122,10 +185,26 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	}
 
 	switch k.String() {
+	case "message":
+		return NewString(e.Message()), true, nil
+
+	case "type":
+		t := e.ErrType()
+		if t == nil {
+			// An untyped nil: a nil *ErrorType in the interface would not be the
+			// nil of the language.
+			return nil, true, nil
+		}
+		return t, true, nil
+
+	case "data":
+		return e.data, true, nil
+
 	case "error":
+		// Interim: the value that throw was given, or the message of the error.
 		errValue := e.ErrValue
 		if errValue == nil {
-			errValue = NewString(e.Err.Error())
+			errValue = NewString(e.Message())
 		}
 		return errValue, true, nil
 
@@ -142,13 +221,35 @@ func (e *RuntimeError) String() string { return e.Error() }
 func (e *RuntimeError) Type() string   { return "error" }
 func (e *RuntimeError) Traits() Traits { return TraitNone }
 
+// Message returns the message of the error, without the stack. For an error that
+// a type created it is the description of the type and the detail joined by ": ",
+// leaving out whichever is empty, and "<no message>" when both are. For any other
+// error it is the text of Err or, if the error has none, the thrown ErrValue.
 func (e *RuntimeError) Message() string {
-	if e.Err != nil {
+	switch {
+	case e.errType != nil:
+		return joinMessage(e.errType.desc, e.detail)
+	case e.Err != nil:
 		return e.Err.Error()
-	} else if e.ErrValue != nil {
+	case e.ErrValue != nil:
 		return e.ErrValue.String()
-	} else {
+	default:
 		return "<no message>"
+	}
+}
+
+// joinMessage returns the message of an error whose type has the description desc
+// and that was created with the detail detail.
+func joinMessage(desc, detail string) string {
+	switch {
+	case desc == "" && detail == "":
+		return "<no message>"
+	case desc == "":
+		return detail
+	case detail == "":
+		return desc
+	default:
+		return desc + ": " + detail
 	}
 }
 
