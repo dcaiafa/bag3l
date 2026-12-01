@@ -83,7 +83,14 @@ func (s *sorter) Less(i, j int) bool {
 			s.err = err
 			return false
 		}
-		return res[0].(vm.Bool).Bool()
+		isLess, ok := res[0].(vm.Bool)
+		if !ok {
+			s.err = fmt.Errorf(
+				"sort: the comparison function must return a bool, but returned %v",
+				vm.TypeName(res[0]))
+			return false
+		}
+		return isLess.Bool()
 	}
 
 	if a == nil {
