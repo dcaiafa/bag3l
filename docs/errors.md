@@ -362,6 +362,12 @@ is. A package would export its types as stubgen constants. Nothing does in v1
 - Completion of `$error.` and of a caught error offers `message`, `type` and
   `data`.
 - The filters `runtime`, `uncaught` and `throw` keep their meaning.
+- An error that is first thrown by a debugger evaluation is raised as a copy,
+  with the evaluation's stack on the copy. A program can hold an error that it
+  has not thrown (`var e = T("detail")`), and `print thrower()` in the debugger
+  must not give that value a stack: the program's own throw of it still gets
+  the program's stack and is still reported. Inside the evaluation, a caught
+  error is not `==` to the value that was thrown.
 
 ## 8. Migration
 
