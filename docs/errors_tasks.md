@@ -117,6 +117,12 @@ The design is `docs/errors.md`; section numbers below refer to it. Its section
   `tests/debugger/testdata/e3_breakpoints/script.cmds` hard-codes in an
   instruction address (now `0x0017...`).
 
+- Reviewed independently after the merge. Fixed from the review: an error
+  first thrown during a debugger evaluation is raised as a copy
+  (`wrapRuntimeError`; design section 7, last bullet); a frame of a callable
+  value that is not a function is named after the value's type
+  (`error_type`) instead of `???`.
+
 For T2:
 
 - `docs/vm.md` says "Typed `catch` clauses are not in the VM yet" under "Try
