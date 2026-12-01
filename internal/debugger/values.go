@@ -36,6 +36,7 @@ import (
 //	                       Iterator (open) and Iterator (closed) for the native
 //	                       ones
 //	error                  the message, on one line
+//	error type             its String, error_type("description"): a leaf
 //	regex                  r`pattern`
 //	box (IL stack only)    box(<summary of the content>)
 //	anything else          Type(String()), on one line, such as Duration(1h0m0s)
@@ -45,13 +46,6 @@ import (
 // list(n) or map(n) alone, so a preview never descends into a collection and
 // terminates for a value that contains itself. A list of n elements costs the
 // first previewItems of them, not n.
-//
-// The message of an error thrown with a value that is not a string is the summary
-// of that value, so an error on its own that was thrown with a list shows the
-// preview of the list. An error that is an element or a key in a preview shows such
-// a collection as list(n) or map(n) alone instead: an error and the collection it was
-// thrown with can hold each other, and a preview that went into the collection
-// would never end.
 //
 // Nothing here calls String() on a value of the VM's own collections: the String of
 // a list that contains itself does not return. Values of other types are asked for
@@ -65,10 +59,10 @@ type ValueFormat struct {
 	// its value in front, as -0x1f, the way that the %#x of the language's own formats
 	// writes it, and not as the bits of its two's complement. It applies to every int
 	// that a summary shows: a variable, an element in the preview of a list, the value
-	// of an entry of a map, the content of a box, what an error was thrown with. It
-	// does not apply to what is not the value of an int: the number of elements in
-	// list(3), the index in [0], and the name that a map key makes, which does not
-	// depend on the format, so that a name can be found again whatever the format.
+	// of an entry of a map, the content of a box. It does not apply to what is not the
+	// value of an int: the number of elements in list(3), the index in [0], and the
+	// name that a map key makes, which does not depend on the format, so that a name
+	// can be found again whatever the format.
 	Hex bool
 }
 
@@ -129,10 +123,11 @@ func TypeName(v vm.Value) (name string) {
 
 // ChildCounts returns how many children v has, for paging: the named ones and the
 // indexed ones. A list has its elements as indexed children; a map its entries,
-// a closure its captures, an error its two fields, a box its content, a string
-// that a summary cuts its full text and a generator its state, its function, its defers
-// and, while it is suspended, its locals (gen_values.go) as named children; any other
-// value has none.
+// a closure its captures, an error its message, its type when it has one, its data
+// when it has any, and its stack, a box its content, a string that a summary cuts its
+// full text and a generator its state, its function, its defers and, while it is
+// suspended, its locals (gen_values.go) as named children; any other value has none,
+// an error type included.
 func ChildCounts(v vm.Value) (named, indexed int) {
 	kind, ok := containerKind(v)
 	if !ok {
@@ -180,7 +175,7 @@ func childCounts(v vm.Value, kind handleKind) (named, indexed int) {
 	case hkClosure:
 		return len(v.(*vm.Closure).DebugCaptures()), 0
 	case hkError:
-		return 2, 0
+		return len(errorChildNames(v.(*vm.RuntimeError))), 0
 	case hkErrorStack:
 		return 0, len(v.(*vm.RuntimeError).Stack)
 	case hkBox, hkString:
@@ -269,34 +264,23 @@ func lastElement(path string) string {
 
 // Summary renders v. See the package-level Summary.
 func (r *valueRenderer) Summary(v vm.Value, f ValueFormat) string {
-	return r.render(v, f, false)
+	return r.render(v, f)
 }
 
-// summaryInPreview renders v where it is an element or a key in the preview of a
-// collection. It is Summary, except that an error shows the value it was thrown
-// with as an element of a preview is shown: a collection is its size alone. An
-// error that showed it in full would open that collection, which can be the one
-// that holds the error, and a preview never descends into a collection.
-func (r *valueRenderer) summaryInPreview(v vm.Value, f ValueFormat) string {
-	return r.render(v, f, true)
-}
-
-// render is Summary and summaryInPreview: it renders v, or says that it cannot be
-// rendered, and never panics.
-func (r *valueRenderer) render(v vm.Value, f ValueFormat, inPreview bool) (s string) {
+// render renders v, or says that it cannot be rendered, and never panics.
+func (r *valueRenderer) render(v vm.Value, f ValueFormat) (s string) {
 	defer func() {
 		p := recover()
 		if p != nil {
 			s = "<unprintable value: " + panicText(p) + ">"
 		}
 	}()
-	return r.summary(v, f, 0, inPreview)
+	return r.summary(v, f, 0)
 }
 
 // summary renders v. depth counts the boxes it is inside, which only a malformed
-// value nests. inPreview says that v is an element or a key in a preview, which
-// only an error is rendered differently for (see summaryInPreview).
-func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int, inPreview bool) string {
+// value nests.
+func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
 	switch v := v.(type) {
 	case nil:
 		return "nil"
@@ -319,7 +303,9 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int, inPreview 
 	case *vm.NativeFn:
 		return "func " + r.NativeName(v) + " (native)"
 	case *vm.RuntimeError:
-		return limitedText(r.errorMessage(v, f, inPreview))
+		return limitedText(v.Message())
+	case *vm.ErrorType:
+		return limitedText(safeString(v))
 	case *vm.Regex:
 		return regexSummary(v)
 	case *vm.ILIterator:
@@ -330,7 +316,7 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int, inPreview 
 		}
 		return "Iterator (open)"
 	case vm.ValueRef:
-		return r.boxSummary(v, f, depth, inPreview)
+		return r.boxSummary(v, f, depth)
 	}
 	return objectSummary(v)
 }
@@ -392,30 +378,6 @@ func regexSummary(re *vm.Regex) string {
 	return s
 }
 
-// errorMessage returns the message of an error as Message does, without asking a
-// thrown value for its String: the String of a collection that contains itself
-// does not return, and an error can carry any value. A thrown value that is not a
-// string is rendered as a summary is, or, if the error is in a preview (inPreview),
-// as an element of the preview is: an error and the collection it was thrown with can
-// hold each other, so the preview of one would otherwise hold the preview of the
-// other without end.
-func (r *valueRenderer) errorMessage(e *vm.RuntimeError, f ValueFormat, inPreview bool) string {
-	switch {
-	case e.Err != nil:
-		return e.Err.Error()
-	case e.ErrValue == nil:
-		return "<no message>"
-	}
-	thrown, ok := e.ErrValue.(vm.String)
-	if ok {
-		return thrown.String()
-	}
-	if inPreview {
-		return r.previewItem(e.ErrValue, f)
-	}
-	return r.Summary(e.ErrValue, f)
-}
-
 // funcSummary renders a function of Bag3l: its name as the user knows it and
 // where it is declared.
 func (r *valueRenderer) funcSummary(fn *vm.Fn) string {
@@ -436,14 +398,14 @@ func (r *valueRenderer) generatorSummary(it *vm.ILIterator) string {
 }
 
 // boxSummary renders a box of the IL stack: box(content).
-func (r *valueRenderer) boxSummary(box vm.ValueRef, f ValueFormat, depth int, inPreview bool) string {
+func (r *valueRenderer) boxSummary(box vm.ValueRef, f ValueFormat, depth int) string {
 	if box.Ref == nil {
 		return "box(<no cell>)"
 	}
 	if depth >= 3 {
 		return "box(…)"
 	}
-	return "box(" + r.summary(*box.Ref, f, depth+1, inPreview) + ")"
+	return "box(" + r.summary(*box.Ref, f, depth+1) + ")"
 }
 
 // listSummary renders a list: its length and a preview of its first elements.
@@ -522,7 +484,7 @@ func (p *preview) Text(total int) string {
 }
 
 // previewItem renders an element of a collection for a preview: a short form, in
-// which a collection is only its size, and so is the one an error was thrown with.
+// which a collection is only its size.
 func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 	var s string
 	switch v := v.(type) {
@@ -537,7 +499,7 @@ func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 	case *vm.Map:
 		return "map(" + strconv.Itoa(v.Len()) + ")"
 	default:
-		s = r.summaryInPreview(v, f)
+		s = r.Summary(v, f)
 	}
 	return cutRunes(s, previewItemRunes)
 }
@@ -545,11 +507,9 @@ func (r *valueRenderer) previewItem(v vm.Value, f ValueFormat) string {
 // keyName returns the name of the entry of a map with the key k, which is also how
 // a preview writes the key: a string that is an identifier is itself, any other
 // string is quoted in brackets (["a b"]), and any other key is its summary in
-// brackets ([3]); a key that is an error shows what it was thrown with as an
-// element of a preview does. A float with a whole value gets a ".0", so that [1.0]
-// and [1] are not one name for two keys. The name does not depend on the
-// ValueFormat, so that a name that was given out can be found again whatever
-// format asks for it.
+// brackets ([3]). A float with a whole value gets a ".0", so that [1.0] and [1] are
+// not one name for two keys. The name does not depend on the ValueFormat, so that a
+// name that was given out can be found again whatever format asks for it.
 func (r *valueRenderer) keyName(k vm.Value) string {
 	switch k := k.(type) {
 	case vm.String:
@@ -565,7 +525,7 @@ func (r *valueRenderer) keyName(k vm.Value) string {
 	case vm.Float:
 		return "[" + floatKeyText(k) + "]"
 	}
-	return "[" + cutRunes(r.summaryInPreview(k, ValueFormat{}), keyNameRunes) + "]"
+	return "[" + cutRunes(r.Summary(k, ValueFormat{}), keyNameRunes) + "]"
 }
 
 // floatKeyText writes a float as print does, with ".0" added when that would be

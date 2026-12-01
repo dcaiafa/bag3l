@@ -50,7 +50,7 @@ func TestUnique(t *testing.T) {
 		try {
 			unique([1], 5)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `path expression must be a string or a function`)
 }

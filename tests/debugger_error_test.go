@@ -315,7 +315,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					throw "boom"
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -339,7 +339,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -440,7 +440,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					probe.fail("nope")
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -476,7 +476,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -507,7 +507,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -553,7 +553,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					})
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -584,7 +584,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					})
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -601,7 +601,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -622,7 +622,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -659,7 +659,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("outer", e.error)
+					print("outer", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -705,7 +705,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					g()
 				} catch e {
 					probe.caught(e)
-					print("outer", e.error)
+					print("outer", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -714,7 +714,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 			out: "outer boom",
 		},
 		{
-			// The value of the error is thrown anew, which is a new error.
+			// The message of the error is thrown anew, which is a new error.
 			name: "thrown anew by a catch block",
 			code: `
 				try {
@@ -722,11 +722,11 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 						throw "boom"
 					} catch e {
 						probe.caught(e)
-						throw e.error
+						throw e.message
 					}
 				} catch e {
 					probe.caught(e)
-					print("outer", e.error)
+					print("outer", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -767,7 +767,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -788,7 +788,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantRaise{
@@ -820,7 +820,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 			code: `
 				for i in range(3) {
 					try {
-						throw i
+						throw f"{i}"
 					} catch e {
 						probe.caught(e)
 					}
@@ -1135,7 +1135,7 @@ func TestOnErrorReturnLeavesTheErrorAlone(t *testing.T) {
 			f()
 		} catch e {
 			probe.caught(e)
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 	`
 	prog := compileProbe(t, code)

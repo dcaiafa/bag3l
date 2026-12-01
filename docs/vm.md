@@ -35,7 +35,9 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
-| `runtime_error.go` | `RuntimeError`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
+| `runtime_error.go` | `RuntimeError` (the one representation of an error), `NewError`, `ErrType`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
+| `error_type.go` | `ErrorType`, `RootErrorType` and `NewErrorType`: the error types that the `error` package creates. See "Values" and "Try / catch / throw" |
+| `try_catch.go` | `tryCatch`, the entry of `frame.tryCatches` that each catch clause of an active `try` pushes; `findCatch`, which finds the clause that catches an error and which `resume` and `DebugWillCatch` share; and `tryDepth`. See "Try / catch / throw" |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debug_info.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` reads |
 | `pkg_debug_info.go` | Package debug table (`PkgDebugInfo`): named globals, imports per file and per package, source files with their SHA-256; `(*CompiledPackage).DebugInfo()` |
@@ -345,6 +347,29 @@ The container/collection types:
 - `String` — immutable value type wrapping `string`. `SetIndex` always
   returns an error ("cannot modify str").
 
+An **error type** is an `*ErrorType` (`error_type.go`): what `error.new` returns,
+and `error.Error`, which is `RootErrorType` and the ancestor of every other type.
+It has a description and a parent that is fixed when it is created
+(`NewErrorType`; a nil parent is the root), so the types form a tree, and it never
+changes. `IsA(other)` says whether a type is `other` or descends from it. It is a
+`Value` (`Type()` is `error_type`, `String()` is `error_type("<description>")`),
+`Indexable` and `Callable`:
+
+- `Index` serves the read-only fields `description` and `parent`. `parent` of the
+  root is an untyped nil `Value`: a nil `*ErrorType` inside the interface would not
+  be the nil of the language, and would not compare equal to it. Any other field is
+  an error, and `SetIndex` always fails.
+- `Call` creates an error: `T()`, `T(detail)` or `T(detail, data)` returns
+  `NewError(T, detail, data)`, where `detail` is a string and `data` is any value.
+  A call with other arguments returns a `NonRecoverableError`, because `callExtFn`
+  makes recoverable any other error that a `Callable` returns, and `try` would catch
+  what is a fault of the program.
+- It has no `TraitEq`, so `==` is Go interface equality: pointer identity. Two types
+  are the same type only if they are the same value; the description does not
+  identify a type.
+
+The specification is `docs/errors.md`.
+
 ## Instruction format
 
 ```go
@@ -411,10 +436,11 @@ stack effect of each opcode.
 | `OpStoreIndex` | | | Pops value, container and key; sets the element |
 | `OpInitCallFrame` | number of locals | | The prologue; see "Frames" |
 | `OpMakeIter` | | | Replaces the top with an iterator over it. The compiler does not emit it |
-| `OpBeginTry` | ip of the catch handler | | Pushes a try block |
-| `OpEndTry` | ip after the catch block | | Pops the try block, jumps |
+| `OpBeginTry` | ip of the catch handler | `i`: the entries the same `try` has pushed before this one | Pushes the entry of a catch-all clause, `{handler, nil, len - i}` (`len` before the push). See "Try / catch / throw" |
+| `OpBeginTryOf` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an `*ErrorType` (anything else is the fault `catch: "<type>" is not an error type`), and pushes its entry, `{handler, type, len - i}` |
+| `OpEndTry` | ip after the catch blocks | | Truncates `tryCatches` to the `base` of its top entry, jumps |
 | `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
-| `OpThrow` | | | Pops and throws |
+| `OpThrow` | | | Pops and throws an error, or a string as an error of the root type; any other value is a fault (see "Try / catch / throw") |
 | `OpDefer` | | | Pops a closure into the frame's defers |
 | `OpSlice` | | | Pops begin and end, replaces the target below them with the slice |
 | `OpIterYield` | number of values yielded | | Suspends the generator. `op1` is not read by the interpreter, only by `computeMaxStack` |
@@ -594,13 +620,66 @@ already implement `Iterator`; call `MakeIterator()` for things that implement
 
 ## Try / catch / throw
 
-- `OpBeginTry addr` pushes a `tryCatch{CatchAddr: addr}` onto the frame's
-  `tryCatches`.
-- `OpEndTry endAddr` pops the most recent `tryCatch` and jumps past the
-  catch block.
+A `try` has one or more catch clauses. A catch-all clause (`catch e { ... }`)
+catches every recoverable error. A typed clause (`catch e of T { ... }`) catches an
+error whose type is `T` or descends from it (`ErrorType.IsA`), where `T` is any
+expression that evaluates to an error type (`docs/errors.md`, section 4). Each clause
+of an active `try` is one entry of the frame's `tryCatches` (`try_catch.go`):
+
+```go
+type tryCatch struct {
+    CatchAddr int        // the handler of the clause
+    typ       *ErrorType // the type it catches; nil for a catch-all
+    base      int        // len(frame.tryCatches) before the try pushed its first entry
+}
+```
+
+- `OpBeginTry addr, i` pushes the entry of a catch-all clause. `OpBeginTryOf addr, i`
+  pops the type of a typed clause, which must be an `*ErrorType`, and pushes its
+  entry; any other value is a fault, `catch: "<type>" is not an error type`, which no
+  `try` catches. `i` is the number of entries that the same `try` has pushed before
+  this one, so the entry's `base` is `len(tryCatches) - i`, with `len` taken before the
+  push.
+- `OpEndTry endAddr` truncates `tryCatches` to the `base` of its top entry and jumps
+  past the catch blocks.
+- The entries of a `try` are contiguous and share their `base`. They are pushed in
+  reverse clause order, so the first clause is on top, and the entries are tested in
+  source order by going down from the top. The compiler evaluates the types of the
+  typed clauses first, in source order, before any entry of the `try` is active and
+  in the scope that encloses the statement, and the begin instructions pop them in the
+  reverse order. `try { B } catch a of T1 { H1 } catch b of T2 { H2 } catch { H3 }`
+  compiles to:
+
+  ```
+      <T1>
+      <T2>
+      BeginTry    L3, 0     ; last clause first
+      BeginTryOf  L2, 1     ; pops T2
+      BeginTryOf  L1, 2     ; pops T1
+      <B>
+      EndTry      end
+  L1: <store a> <H1> Jump end
+  L2: <store b> <H2> Jump end
+  L3: <pop>     <H3>
+  end:
+  ```
+
+  A `try` with a single catch-all compiles to `BeginTry handler, 0`, its block,
+  `EndTry` and the handler, as it always did. A clause whose variable is `_`, or that
+  has none, pops the error instead of storing it. The statement starts at its first
+  instruction, which is the first type expression when there is one, and the
+  `BeginTryOf` of a clause has the position of the clause, so the fault of a type that
+  is not an error type shows the line of its `catch`.
+- The entries of a generator body travel with it (`iter.tryCatches`). `base` is an
+  index into that same slice, so it stays valid across a yield from inside the `try`
+  block.
 - `OpThrow` pops the top of stack. If it's already a `*RuntimeError`, throw
-  it as-is; otherwise wrap it in a new `*RuntimeError` with
-  `Recoverable: true` and `ErrValue` set to the thrown value.
+  it as-is. A `String` `s` is thrown as `NewError(RootErrorType, s, nil)`, so
+  `throw "s"` is `throw error.Error("s")`. Any other value, `nil` included, is a
+  fault: `OpThrow` returns a plain `error`, `cannot throw "<type>": throw takes an
+  error or a string` (`<type>` is `TypeName` of the value), which `resume` makes
+  non-recoverable, so no `try` catches it. To throw a value, throw an error that
+  carries it as its data (`throw T("detail", value)`).
 
 When an instruction returns an `error`, `resume` catches it:
 
@@ -610,12 +689,60 @@ When an instruction returns an `error`, `resume` catches it:
    forces `Recoverable: false`. The first time it sees an error it also
    captures the stack trace and calls the debugger's `OnError` hook (see
    "Debugger hooks").
-2. If the error is non-recoverable, OR the frame has no `tryCatch` on the
-   stack, the frame is popped and the error propagates up.
-3. Otherwise, the catch block is entered: `ip = catchAddr`,
-   `sp = bp + nLocals + 1`, and the `*RuntimeError` itself is pushed as the
-   single value at the top of stack. The catch block reads its fields via
-   `RuntimeError.Index` (today only `error` is exposed).
+2. A non-recoverable error is never offered to a clause. For a recoverable one,
+   `findCatch(f, n, err)` looks for the clause that catches it among the entries
+   `f.tryCatches[:n]` (`n` is all of them here), and returns it with the `base` of its
+   `try`. It does not change the frame. It looks at the `try` statements from the
+   innermost, the one that has the top entry. Within a statement it tests the clauses in
+   source order, from the top entry down: a catch-all matches, and a typed clause matches
+   when `err.ErrType().IsA(typ)`; the first that does wins. A statement none of whose
+   clauses matches is passed over, and the search goes on with the entries below its
+   `base`.
+3. If the error is non-recoverable, OR no clause of the frame matches, the frame is
+   popped and the error propagates up, after its defers run. It is the same
+   `*RuntimeError` that goes up, with its stack, and the `try` statements of the frame
+   that did not catch it go with the frame.
+4. Otherwise, the catch block is entered: `tryCatches` is truncated to the `base` of the
+   `try` that caught the error, which also drops the entries of the statements inside it
+   that did not match; then `ip = catchAddr`, `sp = bp + nLocals + 1`, and the
+   `*RuntimeError` itself is pushed as the single value at the top of stack. The catch
+   block reads its fields via `RuntimeError.Index` (see "The error value").
+
+`DebugWillCatch` calls `findCatch` as well, so that what the debugger predicts is what
+`resume` does.
+
+**The error value.** `*RuntimeError` is the one representation of an error: the
+value that an error type creates, the value that a catch block binds, and the Go
+`error` that propagates through the frames. Its fields:
+
+- `Err` is the Go error of a builtin, of a fault or of an injected error. It is nil
+  for an error that a type created.
+- `Stack` is the stack that was captured when the error was first raised (see
+  "Stack traces"), and `Recoverable` says whether `try` can catch the error.
+- `errType`, `detail` and `data` are what `NewError(t, detail, data)` sets: the
+  type (a nil `t` is `RootErrorType`), the detail and any value that the error
+  carries. `NewError` returns a recoverable error with no `Stack`, so
+  `wrapRuntimeError` captures the stack and calls `OnError` when the error is first
+  thrown, as for every other error. They are zero for an error that a type did not
+  create.
+- `injected` is set by `SignalError` (see `RuntimeError.Injected`).
+
+`ErrType()` is the type of the error: the one it was created with, `RootErrorType`
+for any other recoverable error (the error that a builtin returns, an injected
+error), and nil for a non-recoverable one, which no type describes. `Data()` is the
+data, nil if there is none.
+
+`Message()` is the message, without the stack. For an error that a type created it
+is the description of the type and the detail joined by `": "`, leaving out
+whichever is empty, and `<no message>` when both are. For any other error it is the
+text of `Err`. `Error()` is the message followed by the stack.
+
+`Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped
+nil for a non-recoverable error) and `data`. Any other field is a fault.
+
+A builtin returns an error of a type by returning `vm.NewError(t, detail, data)`:
+`newRuntimeError` finds the `*RuntimeError` with `errors.As` and uses it as it is,
+so the error that the program catches is that one, with its type and data.
 
 **Recoverability is intentional and asymmetric.** `throw x` is the
 language's `error`-equivalent: a recoverable condition the program chose to
@@ -657,7 +784,10 @@ error comes from:
 `sp` to `bp + nLocals + 1`, discarding any temporaries the frame had pushed
 when the error occurred. That is correct only because `try` is a statement
 and statements start with nothing above the locals; nothing enforces it.
-`computeMaxStack` makes the same assumption (handlers start at depth 1).
+`computeMaxStack` makes the same assumption (handlers start at depth 1). The types
+of the typed clauses are temporaries too, until the begin instructions pop them. An
+error that one of the expressions raises is caught by a `try` outside this one, never
+by this one, whose entries are not pushed yet.
 
 **The `for` statement has a try block of its own.** `internal/ast/for_stmt.go`
 rewrites `for x in e { ... }` into a loop inside
@@ -674,12 +804,17 @@ the `ast.NewImplicitTryCatchStmt` of the `for` rewrite), which is how
 the same as for a `try` of the user's.
 
 **`break`, `continue` and `return` do not pop the try blocks they leave.** Only
-`OpEndTry` and the unwinder remove an entry from `tryCatches`. A `return` from
-inside a `try` leaves its entry on a frame that is about to end. A `break` or
-`continue` that leaves a `try` inside a loop leaves its entry on a frame that goes
-on running, and the next error raised in that frame is caught by it: execution
-jumps to the catch block of a `try` that is no longer around the code.
-`DebugWillCatch` reads the entries as they are, so its answer follows.
+`OpEndTry` and the unwinder remove entries from `tryCatches`. A `return` from
+inside a `try` leaves its entries on a frame that is about to end. A `break` or
+`continue` that leaves a `try` inside a loop leaves the entries of all its clauses on
+a frame that goes on running, and the next error raised in that frame is caught by
+them, if one of those clauses matches it: execution jumps to the catch block of a `try`
+that is no longer around the code. When the `try` that was left is inside another, it is
+on top of the entries at the outer `OpEndTry`, which removes it and leaves the outer
+one behind. A `try` that is entered after stale entries is not affected by them: it
+pushes its entries above them, and its `base` is the current length minus `i`, so
+`OpEndTry` and the unwinder remove its own entries and no others. `DebugWillCatch` reads
+the entries as they are, so its answer follows.
 
 Defers run on the panic path as well: when a non-recoverable runtime error
 escapes a frame, the frame's `defers` are invoked LIFO before propagation
@@ -701,8 +836,11 @@ On normal frame return (`OpRet`), `resume` invokes `runDefers`, which calls
 each deferred closure in LIFO order. On any error that escapes the frame —
 recoverable or non-recoverable — `runDefers` also runs, and a defer-side
 error is wrapped onto the propagating error message. On the catch path
-(recoverable error with an active `tryCatch`), defers do *not* run; they
-remain on the frame and run when it later returns or unwinds.
+(a recoverable error that a clause of the frame catches: `findCatch` finds
+one), defers do *not* run; they remain on the frame and run when it later
+returns or unwinds. A recoverable error that no clause of the frame catches,
+because every active `try` has only typed clauses of other types, escapes the
+frame like any other.
 
 While `runDefers` calls the defers of a frame it marks the frame
 (`frame.deferring`) with why: `deferringOnReturn` after a normal return,
@@ -992,7 +1130,7 @@ first seen:
 
 | Site | What raised it | Top frame in the hook |
 | --- | --- | --- |
-| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a value that is not a `*RuntimeError`, which makes a new recoverable one; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
+| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a string, which makes a new recoverable error, or of a value that is neither an error nor a string, which is a fault; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
 | `callExtFn`, native function returned an error | A native function; recoverable unless it wrapped the error with `MakeNonRecoverableError` | The native frame, still pushed. `DebugCurrent` has no function |
 | `callExtFn`, native function returned too few values | The VM; not recoverable | The native frame |
 | `iterNext`, native iterator returned an error | The `next` function of a native iterator | The native frame |
@@ -1006,7 +1144,7 @@ functions that return it, also when they called back into the VM (`VM.Call`,
 `for` loop; and the composite that `resume` makes when a defer fails while an
 error unwinds, which `errors.As` collapses back to the original at the next frame.
 So the hook's `err` is the pointer a catch block receives and `Run` returns.
-`throw e.error` throws the error's value anew, which is a new error, and so is an
+`throw e.message` throws the error's message anew, which is a new error, and so is an
 error raised in a catch block or in a defer: each calls the hook.
 
 An error injected with `SignalError` has no stack until the interpreter raises it,
@@ -1069,16 +1207,19 @@ Neither is hooked. They would need the same test in `iterNext` and in
 catch this error?", asked from `OnError` for the `uncaught` filter. It is false for
 `nil` and for a non-recoverable error. Otherwise it follows what `resume` does with
 a recoverable error, from the top frame of the running coroutine's `callStack` down:
-a Bag3l frame with an entry in `tryCatches` catches it, and the answer is true; the
-frame that raised the error counts; native frames do not catch it, they are skipped;
-and the answer is false when the bottom of the stack is reached, where the coroutine
-ends. Details:
+a Bag3l frame in which `findCatch` finds a clause that catches the error, a catch-all
+or a typed clause of the type of the error or of one of its ancestors, catches it, and
+the answer is true; the frame that raised the error counts; native frames do not catch
+it, they are skipped; and the answer is false when the bottom of the stack is reached,
+where the coroutine ends. `resume` and `DebugWillCatch` use the same function on the
+same entries, so they cannot disagree about a stack of Bag3l code. Details:
 
-- The `tryCatches` list is the set of try blocks that are active. An entry goes away
-  when `OpEndTry` leaves the block and when the unwinder enters the catch block, so
-  an error raised in a catch block is not caught by its own `try`, only by the ones
-  around it. (An entry left by a `break`, `continue` or `return`, see "Try / catch /
-  throw", is read as it is.)
+- The `tryCatches` list is the set of clauses of the try blocks that are active. Its
+  entries go away when `OpEndTry` leaves the block and when the unwinder enters a catch
+  block, so an error raised in a catch block is not caught by its own `try`, only by the
+  ones around it, and a `try` none of whose clauses matches the error does not count.
+  (Entries left by a `break`, `continue` or `return`, see "Try / catch / throw", are
+  read as they are.)
 - The frames below a running generator body are on the call stack with their try
   blocks: `resumeILIterator` pushes the body's frame on top of the host's, and the
   body's own entries are restored into that frame. A suspended generator's entries
@@ -1088,7 +1229,9 @@ ends. Details:
 - The `try` that the `for` rewrite puts around a loop does not count: its handler is in the
   function's debug table as implicit (`fnDebug.implicitCatches`), and it catches an
   error to throw it again. Counting it would make every error raised in a loop
-  "caught".
+  "caught". When `findCatch` finds that entry, the search goes on with the entries below
+  its `base`, in the same frame, which is where the error goes when the handler throws
+  it again, and any other entry it finds answers true.
 - A frame that is running its defers does not count for an error raised in them
   (`frame.deferring`, see "Defer"). After a normal return the error goes on to the
   frames below. On an error path it is folded into the error that is unwinding the
@@ -1406,6 +1549,13 @@ is not `newCoroutine`'s, which logs and sets `firstErr`), the program's exit sta
 not touched, and the program's coroutines are as they were: the same frames, slots,
 registers and states, and no error pending for any of them. The only changes are the
 expression's own side effects, and what time did to the operations that were in flight.
+
+An error that is raised for the first time during an evaluation is raised as a copy
+(`wrapRuntimeError`). The error may be a value that the program holds and has not
+thrown (`var e = T("detail")`); the copy keeps the evaluation's stack off it, so that
+when the program throws it, it gets the program's stack and `OnError` is called. Inside
+the evaluation, the error that a `catch` binds is therefore not the value that was
+thrown (`==` is false), though its type, message and data are the same.
 A Go panic in the expression, in a native function it reached, is recovered where the
 fiber begins and returned as a non-recoverable error; the fiber ends through its usual
 handler, so the scheduler is consistent. (A panic inside the function a native passes to
@@ -1650,9 +1800,11 @@ tables.
   and `Stmt` are those of the entry of the position table that starts at the ip, if
   there is one, which most ips do not have. `DisasmLine.String` is the layout of the
   mockup, `0014  LoadLocal     0        ; n`, with the ip in lowercase hex.
-- **Operands.** A jump (`Jump`, `JumpIfTrue`, `JumpIfFalse`, `BeginTry`, `EndTry`) shows
-  its absolute target in the format of the ip column, `-> 0042`, with the comment `?` if
-  that is not an ip of the function. A call shows `narg, nret`, then `expand` when
+- **Operands.** A jump (`Jump`, `JumpIfTrue`, `JumpIfFalse`, `EndTry`) shows its absolute
+  target in the format of the ip column, `-> 0042`, with the comment `?` if that is not an
+  ip of the function. `BeginTry` and `BeginTryOf` show the ip of their handler the same
+  way and then their second operand, the number of entries that the `try` pushed before
+  this one: `-> 0042, 1`. A call shows `narg, nret`, then `expand` when
   `CallExpandFlag` is set. `NewClosure` shows `function literal, captures`, `NewIter`
   `function literal, captures, values per yield`, and `LoadLiteral` `literal, dep` as they
   are encoded. `EvalBinOp` shows the name of the operator (`Add`, `LT`, ...; `Op.String`),
@@ -1804,9 +1956,9 @@ candidates for fixing rather than as contracts to rely on.
 
 ### Sub-optimal / fragile patterns
 
-- **A `break` or `continue` out of a `try` leaves the block's entry in
-  `tryCatches`**, and the frame's next error is caught by it (see "Try / catch /
-  throw").
+- **A `break` or `continue` out of a `try` leaves the block's entries in
+  `tryCatches`**, and the frame's next error is caught by one of them if its clause
+  matches it (see "Try / catch / throw").
 
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a

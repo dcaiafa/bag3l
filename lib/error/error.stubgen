@@ -1,0 +1,10 @@
+package "error"
+
+import vm "github.com/dcaiafa/bag3l/internal/vm"
+
+type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+
+const Error ErrorType = `#vm.RootErrorType`
+
+func new(description Str, parent ErrorType? = `nil`) ErrorType
+func is(v Any?, t ErrorType) Bool

@@ -125,10 +125,10 @@ func 3 locals (func)
       -- <synthesized>
 000f  LoadLocal     4        ; $local4
       -- main.b3:32
-0010  LoadLiteral   40, 0    ; "k"
+0010  LoadLiteral   42, 0    ; "k"
 0011  LoadLocal     0        ; x
 0012  MapPutNoPop
-0013  LoadLiteral   41, 0    ; "dyn"
+0013  LoadLiteral   43, 0    ; "dyn"
 0014  LoadLocal     1        ; y
 0015  MapPutNoPop
       -- <synthesized>
@@ -232,7 +232,7 @@ func 12 jumps (func)
 0003  EvalBinOp     LT
 0004  JumpIfFalse   -> 0008
       -- main.b3:56:3 stmt
-0005  LoadLiteral   42, 0    ; "neg"
+0005  LoadLiteral   44, 0    ; "neg"
       -- main.b3:56
 0006  Ret           1
       -- main.b3:55
@@ -244,7 +244,7 @@ func 12 jumps (func)
 000a  EvalBinOp     Eq
 000b  JumpIfFalse   -> 000f
       -- main.b3:58:3 stmt
-000c  LoadLiteral   43, 0    ; "zero"
+000c  LoadLiteral   45, 0    ; "zero"
       -- main.b3:58
 000d  Ret           1
       -- main.b3:57
@@ -298,9 +298,9 @@ func 12 jumps (func)
 002a  NewInt        5
 002b  EvalBinOp     GT
 002c  JumpIfFalse   -> 002f
-002d  LoadLiteral   44, 0    ; "big"
+002d  LoadLiteral   46, 0    ; "big"
 002e  Jump          -> 0030
-002f  LoadLiteral   45, 0    ; "small"
+002f  LoadLiteral   47, 0    ; "small"
 0030  StoreLocal    2        ; size
       -- main.b3:72:2 stmt
 0031  LoadArg       0        ; x
@@ -400,7 +400,7 @@ func 19 deferred (func)
       -- main.b3:93:2 stmt
 0001  InitLiftedLocal 0        ; msg
       -- main.b3:93
-0002  LoadLiteral   46, 0    ; "bye"
+0002  LoadLiteral   48, 0    ; "bye"
 0003  StoreLocalDeref 0        ; msg
       -- main.b3:94:2 stmt
 0004  LoadLocal     0        ; msg
@@ -426,9 +426,9 @@ func 23 tries (func)
       -- main.b3:97
 0000  InitCallFrame 1
       -- main.b3:98:2 stmt
-0001  BeginTry      -> 0005
+0001  BeginTry      -> 0005, 0
       -- main.b3:99:3 stmt
-0002  LoadLiteral   47, 0    ; "boom"
+0002  LoadLiteral   49, 0    ; "boom"
       -- main.b3:99
 0003  Throw
       -- main.b3:98
@@ -439,15 +439,15 @@ func 23 tries (func)
 0006  LoadLiteral   4, 1     ; print
       -- main.b3:101
 0007  LoadLocal     0        ; e
-0008  LoadLiteral   48, 0    ; "error"
+0008  LoadLiteral   50, 0    ; "message"
 0009  LoadIndex
 000a  Call          1, 0
       -- main.b3:103:2 stmt
-000b  BeginTry      -> 0010
+000b  BeginTry      -> 0010, 0
       -- main.b3:104:3 stmt
 000c  LoadLiteral   4, 1     ; print
       -- main.b3:104
-000d  LoadLiteral   49, 0    ; "fine"
+000d  LoadLiteral   51, 0    ; "fine"
 000e  Call          1, 0
       -- main.b3:103
 000f  EndTry        -> 0014
@@ -456,7 +456,7 @@ func 23 tries (func)
       -- main.b3:106:3 stmt
 0011  LoadLiteral   4, 1     ; print
       -- main.b3:106
-0012  LoadLiteral   50, 0    ; "not reached"
+0012  LoadLiteral   52, 0    ; "not reached"
 0013  Call          1, 0
       -- main.b3:97
 0014  Ret           0
@@ -477,7 +477,7 @@ func 25 loops (func)
 0007  Call          1, 1
 0008  StoreLocal    1        ; $local1
       -- <synthesized>
-0009  BeginTry      -> 0025
+0009  BeginTry      -> 0025, 0
 000a  LoadLiteral   3, 1     ; next
 000b  LoadLocal     1        ; $local1
       -- main.b3:112
@@ -532,7 +532,7 @@ func 25 loops (func)
       -- <synthesized>
 002f  LoadLocal     5        ; $local5
       -- main.b3:115
-0030  LoadLiteral   51, 0    ; "a"
+0030  LoadLiteral   53, 0    ; "a"
 0031  NewInt        1
 0032  MapPutNoPop
       -- <synthesized>
@@ -542,7 +542,7 @@ func 25 loops (func)
 0035  Call          1, 1
 0036  StoreLocal    6        ; $local6
       -- <synthesized>
-0037  BeginTry      -> 0055
+0037  BeginTry      -> 0055, 0
 0038  LoadLiteral   3, 1     ; next
 0039  LoadLocal     6        ; $local6
       -- main.b3:115
@@ -600,7 +600,7 @@ func 27 literals (func)
       -- main.b3:121
 0000  InitCallFrame 12
       -- main.b3:122:2 stmt
-0001  LoadLiteral   52, 0    ; "notes.txt"
+0001  LoadLiteral   54, 0    ; "notes.txt"
       -- main.b3:122
 0002  StoreLocal    0        ; s
       -- main.b3:123:2 stmt
@@ -608,11 +608,11 @@ func 27 literals (func)
       -- main.b3:123
 0004  StoreLocal    1        ; small
       -- main.b3:124:2 stmt
-0005  LoadLiteral   53, 0    ; 70000
+0005  LoadLiteral   55, 0    ; 70000
       -- main.b3:124
 0006  StoreLocal    2        ; big
       -- main.b3:125:2 stmt
-0007  LoadLiteral   54, 0    ; 1.5
+0007  LoadLiteral   56, 0    ; 1.5
       -- main.b3:125
 0008  StoreLocal    3        ; f
       -- main.b3:126:2 stmt
@@ -640,11 +640,11 @@ func 27 literals (func)
       -- main.b3:131
 0014  StoreLocal    9        ; self
       -- main.b3:132:2 stmt
-0015  LoadLiteral   55, 0    ; "the quick brown fox jumps over the lazy "…
+0015  LoadLiteral   57, 0    ; "the quick brown fox jumps over the lazy "…
       -- main.b3:132
 0016  StoreLocal    10       ; long
       -- main.b3:133:2 stmt
-0017  LoadLiteral   56, 0    ; "tab\there\n\"quoted\""
+0017  LoadLiteral   58, 0    ; "tab\there\n\"quoted\""
       -- main.b3:133
 0018  StoreLocal    11       ; esc
       -- main.b3:134:2 stmt
@@ -680,7 +680,7 @@ func 29 containers (func)
       -- <synthesized>
 000f  LoadLocal     2        ; $local2
       -- main.b3:139
-0010  LoadLiteral   57, 0    ; "x"
+0010  LoadLiteral   59, 0    ; "x"
 0011  NewInt        1
 0012  MapPutNoPop
       -- <synthesized>
@@ -692,12 +692,12 @@ func 29 containers (func)
 0016  NewInt        5
       -- main.b3:140
 0017  LoadArg       0        ; o
-0018  LoadLiteral   58, 0    ; "field"
+0018  LoadLiteral   60, 0    ; "field"
 0019  StoreIndex
       -- main.b3:141:2 stmt
 001a  LoadArg       0        ; o
       -- main.b3:141
-001b  LoadLiteral   58, 0    ; "field"
+001b  LoadLiteral   60, 0    ; "field"
 001c  LoadIndex
 001d  LoadArg       1        ; l
 001e  NewInt        0
@@ -705,9 +705,9 @@ func 29 containers (func)
       -- main.b3:142:2 stmt
 0020  LoadArg       0        ; o
       -- main.b3:142
-0021  LoadLiteral   59, 0    ; "deep"
+0021  LoadLiteral   61, 0    ; "deep"
 0022  LoadIndex     optional
-0023  LoadLiteral   58, 0    ; "field"
+0023  LoadLiteral   60, 0    ; "field"
 0024  LoadIndex     optional
 0025  StoreLocal    4        ; opt
       -- main.b3:143:2 stmt
@@ -746,7 +746,7 @@ func 31 globals (func)
 0003  EvalBinOp     Add
 0004  StoreGlobal   2        ; counter
       -- main.b3:151:2 stmt
-0005  LoadLiteral   57, 0    ; "x"
+0005  LoadLiteral   59, 0    ; "x"
       -- main.b3:151
 0006  StoreGlobal   3        ; label
       -- main.b3:152:2 stmt
@@ -835,13 +835,61 @@ func 33 main (func)
 003e  LoadLiteral   31, 0    ; globals
 003f  Call          0, 1
 0040  LoadLiteral   1, 3     ; greet.hello
-0041  LoadLiteral   57, 0    ; "x"
+0041  LoadLiteral   59, 0    ; "x"
 0042  Call          1, 1
 0043  Call          4, 0
       -- main.b3:155
 0044  Ret           0
 
-func 35 $init (pkgMain)
+func 35 typed_tries (func)
+      -- main.b3:165
+0000  InitCallFrame 1
+      -- main.b3:166:2 stmt
+0001  LoadArg       0        ; first
+      -- main.b3:170
+0002  LoadArg       1        ; second
+      -- main.b3:166
+0003  BeginTry      -> 0014, 0
+      -- main.b3:170
+0004  BeginTryOf    -> 000f, 1
+      -- main.b3:168
+0005  BeginTryOf    -> 000a, 2
+      -- main.b3:167:3 stmt
+0006  LoadLiteral   4, 1     ; print
+      -- main.b3:167
+0007  LoadLiteral   51, 0    ; "fine"
+0008  Call          1, 0
+      -- main.b3:166
+0009  EndTry        -> 0018
+      -- main.b3:169
+000a  StoreLocal    0        ; e
+      -- main.b3:169:3 stmt
+000b  LoadLiteral   4, 1     ; print
+      -- main.b3:169
+000c  LoadLocal     0        ; e
+000d  Call          1, 0
+      -- main.b3:168
+000e  Jump          -> 0018
+      -- main.b3:171
+000f  Pop           1
+      -- main.b3:171:3 stmt
+0010  LoadLiteral   4, 1     ; print
+      -- main.b3:171
+0011  LoadLiteral   51, 0    ; "fine"
+0012  Call          1, 0
+      -- main.b3:170
+0013  Jump          -> 0018
+      -- main.b3:173
+0014  Pop           1
+      -- main.b3:173:3 stmt
+0015  LoadLiteral   4, 1     ; print
+      -- main.b3:173
+0016  LoadLiteral   52, 0    ; "not reached"
+0017  Call          1, 0
+      -- main.b3:165
+0018  Ret           0
+
+func 37 $init (pkgMain)
       -- <synthesized>
 0000  InitCallFrame 0
 0001  LoadLiteral   3, 3     ; greet.$init
@@ -859,10 +907,10 @@ func 35 $init (pkgMain)
       -- <synthesized>
 0009  Ret           0
 
-func 37 $main (pkgMain)
+func 39 $main (pkgMain)
       -- <synthesized>
 0000  InitCallFrame 0
-0001  LoadLiteral   35, 0    ; $init
+0001  LoadLiteral   37, 0    ; $init
 0002  Call          0, 0
 0003  LoadLiteral   33, 0    ; main
 0004  Call          0, 0

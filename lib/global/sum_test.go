@@ -33,7 +33,7 @@ func TestSum(t *testing.T) {
 		try {
 			sum()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected: min(int|float...) or min(iter)`)
 

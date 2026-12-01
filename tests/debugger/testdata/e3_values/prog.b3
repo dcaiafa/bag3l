@@ -1,3 +1,5 @@
+import "error"
+
 func gen() {
   yield 1
   yield 2
@@ -24,7 +26,7 @@ func main() {
   var re = regex("a+b")
   var e
   try {
-    throw [1, 2]
+    throw error.Error("detail", [1, 2])
   } catch err {
     e = err
   }

@@ -16,7 +16,7 @@ func TestLen(t *testing.T) {
 		try {
 			len(1)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `argument Int does not have length`)
 

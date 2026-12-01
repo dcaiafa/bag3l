@@ -178,7 +178,7 @@ false <nil>
 				throw "boom"
 			} catch e {
 				yield a
-				yield e.error
+				yield e.message
 			}
 		}
 		var i = it()

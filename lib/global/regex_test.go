@@ -21,7 +21,7 @@ func TestRegex(t *testing.T) {
 		try {
 			regex("(")
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected regex(string)`)
 }

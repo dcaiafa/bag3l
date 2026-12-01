@@ -76,15 +76,13 @@ func TestSummaryOfIntsInHex(t *testing.T) {
 		require.Equal(t, strconv.FormatInt(c.n, 10), varsSummary(vm.NewInt(c.n)), "the default is decimal")
 	}
 
-	// The elements in the preview of a list, the values of the entries of a map, the
-	// content of a box, and what an error was thrown with.
+	// The elements in the preview of a list, the values of the entries of a map, and
+	// the content of a box.
 	require.Equal(t, "list(2) [0x1, list(1)]", debugger.Summary(varsList(varsInt(1), varsList(varsInt(10))), hex))
 	require.Equal(t, "list(3) [0x1, 0xa, 0xff]", debugger.Summary(varsList(varsInt(1), varsInt(10), varsInt(255)), hex))
 	require.Equal(t, "map(1) {a: 0xff}", debugger.Summary(varsMap(varsStr("a"), varsInt(255)), hex))
 	content := varsInt(31)
 	require.Equal(t, "box(0x1f)", debugger.Summary(vm.NewValueRef(&content), hex))
-	require.Equal(t, "0xff", debugger.Summary(&vm.RuntimeError{ErrValue: varsInt(255)}, hex))
-	require.Equal(t, "255", varsSummary(&vm.RuntimeError{ErrValue: varsInt(255)}))
 
 	// What is not the value of an int: a count, the name that a key makes, a float, a
 	// string that looks like a number, and a bool.
@@ -288,16 +286,20 @@ func TestSummaryOfCyclicValues(t *testing.T) {
 	k.Put(self, self)
 	require.Equal(t, "map(1) {[list(1) [list(1)]]: list(1)}", varsSummary(k))
 
-	// A thrown value that contains itself does not hang the summary of the error.
-	err := &vm.RuntimeError{ErrValue: self, Recoverable: true}
-	require.Equal(t, "list(1) [list(1)]", varsSummary(err))
+	// The data of an error that contains itself does not hang the summary of the
+	// error, which is its message.
+	err := vm.NewError(nil, "detail", self)
+	require.Equal(t, "detail", varsSummary(err))
 }
 
 func TestSummaryOfErrorsRegexAndBoxes(t *testing.T) {
 	require.Equal(t, "boom", varsSummary(&vm.RuntimeError{Err: errors.New("boom")}))
-	require.Equal(t, "thrown text", varsSummary(&vm.RuntimeError{ErrValue: varsStr("thrown text")}))
-	require.Equal(t, "42", varsSummary(&vm.RuntimeError{ErrValue: varsInt(42)}))
+	require.Equal(t, "thrown text", varsSummary(vm.NewError(nil, "thrown text", nil)))
 	require.Equal(t, "<no message>", varsSummary(&vm.RuntimeError{}))
+	// An error that a type created has the message of the type, not "<no message>".
+	parse := vm.NewErrorType("failed to parse", nil)
+	require.Equal(t, "failed to parse: string is empty", varsSummary(vm.NewError(parse, "string is empty", nil)))
+	require.Equal(t, "failed to parse", varsSummary(vm.NewError(parse, "", nil)))
 	// The message is on one line, however many the error says, and is cut like a
 	// string; the stack that the error prints is not part of it.
 	multi := &vm.RuntimeError{Err: errors.New("first\nsecond"), Stack: []vm.FrameInfo{{Filename: "f.b3", Line: 1, Func: "main"}}}
@@ -305,8 +307,14 @@ func TestSummaryOfErrorsRegexAndBoxes(t *testing.T) {
 	long := &vm.RuntimeError{Err: errors.New(strings.Repeat("e", 300))}
 	require.Equal(t, strings.Repeat("e", 200)+"… (300 chars)", varsSummary(long))
 	named, indexed := debugger.ChildCounts(long)
-	require.Equal(t, 2, named, "the thrown value and the stack")
+	require.Equal(t, 2, named, "the message and the stack")
 	require.Zero(t, indexed)
+
+	// An error type is a leaf, rendered as its String (it has no children: see
+	// TestChildCounts).
+	require.Equal(t, `error_type("failed to parse")`, varsSummary(parse))
+	require.Equal(t, `error_type("")`, varsSummary(vm.RootErrorType))
+	require.Equal(t, "error_type", debugger.TypeName(parse))
 
 	require.Equal(t, "r`a+b`", varsSummary(vm.NewRegex(regexp.MustCompile("a+b"))))
 	require.Equal(t, "r`line\\nbreak`", varsSummary(vm.NewRegex(regexp.MustCompile("line\nbreak"))))
@@ -374,7 +382,12 @@ func TestChildCounts(t *testing.T) {
 		{"list", varsList(varsInt(1), varsInt(2), varsInt(3)), 0, 3},
 		{"empty map", vm.NewMap(), 0, 0},
 		{"map", varsMap(varsStr("a"), varsInt(1), varsStr("b"), varsInt(2)), 2, 0},
+		// message and stack; a recoverable error has a type as well, and one with data
+		// has the data.
 		{"error", &vm.RuntimeError{Err: errors.New("e")}, 2, 0},
+		{"error with a type", vm.NewError(nil, "e", nil), 3, 0},
+		{"error with data", vm.NewError(nil, "e", vm.NewInt(1)), 4, 0},
+		{"error type", vm.RootErrorType, 0, 0},
 		{"regex", vm.NewRegex(regexp.MustCompile("a")), 0, 0},
 		{"native", &varsThing{str: "t"}, 0, 0},
 	}

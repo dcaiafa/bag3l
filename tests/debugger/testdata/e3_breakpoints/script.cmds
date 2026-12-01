@@ -6,7 +6,7 @@
 break nosuch.b3:3
 break prog.b3:99
 break nosuch
-break *0x0016000001000100
+break *0x0017000001000100
 # A line with no statement binds to the next line that has one, and a column that is not the
 # start of a statement moves forward to the next one: line 5 is blank, and column 21 of line 9
 # is in the middle of its statement, so the next start is on line 11.

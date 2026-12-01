@@ -74,8 +74,8 @@ Pipeline from source to execution:
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
 `bool`, `buf`, `co`, `crypto`, `encoding/base64`, `encoding/csv`,
-`encoding/hex`, `encoding/json`, `exec`, `file`, `float`, `int`, `io`, `list`,
-`maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
+`encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
+`list`, `maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
 symbols of `lib/global` (registered as `$global`) need no import. `lib/core`
 (Go code that several builtins share) and `lib/testexec` (a program that the
 tests of `lib/exec` run) are not bag3l packages.
@@ -179,6 +179,9 @@ says how to add a case.
   bound on every instruction.
 - Runtime errors are never catchable by `try`/`catch` (stack overflow, nil
   dereference, divide by zero, etc.); only values thrown with `throw` are.
+  A typed clause (`catch e of T`) catches the errors of type `T` and of its
+  descendants and never a runtime error, `error.Error` included: see
+  `docs/errors.md`.
   A new VM-level error should be returned as a plain `error` from the
   interpreter loop, or wrapped with `vm.MakeNonRecoverableError` if it can
   pass through native code. In `lib/`, the argument errors of generated stubs

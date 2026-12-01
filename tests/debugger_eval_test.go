@@ -766,7 +766,7 @@ func TestDebugEvalPure(t *testing.T) {
 // The fourth scenario: the expression fails with a runtime error. The error
 // is the scratch coroutine's: it is not recoverable, its trace is the evaluation's
 // own, it is not the program's (nothing is logged and Run returns nil), a `throw`
-// is an ordinary recoverable error that carries its value, and the next evaluation
+// is an ordinary recoverable error that carries its message, and the next evaluation
 // works.
 func TestDebugEvalRuntimeError(t *testing.T) {
 	forEachEvalMode(t, func(t *testing.T, mode evalMode) {
@@ -803,7 +803,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 		require.Error(t, res.err)
 		require.ErrorAs(t, res.err, &rerr)
 		require.True(t, rerr.Recoverable, "a thrown error is recoverable")
-		require.Equal(t, "boom", vm.ToString(rerr.ErrValue))
+		require.Equal(t, "boom", rerr.Message())
 		require.Len(t, rerr.Stack, 1)
 		require.Equal(t, before, r.world())
 
@@ -1850,4 +1850,38 @@ func TestDebugEvalFromEachKindOfHook(t *testing.T) {
 			require.True(t, outcomes[0].sameCoroutine, "the coroutine of the hook is the current one again")
 		})
 	}
+}
+
+// An evaluation throws an error that the program holds and has not thrown yet.
+// The evaluation raises a copy: the program's error gets its stack, and the
+// debugger is told, when the program throws it.
+func TestDebugEvalThrowsAnErrorTheProgramHolds(t *testing.T) {
+	forEachEvalMode(t, func(t *testing.T, mode evalMode) {
+		r := newEvalRig(t, mode, `
+			import "error"
+			func work() {
+				var held = error.Error("held")
+				dbg.park(func() { throw held })
+				throw held
+			}
+			work()
+		`)
+		r.start()
+		r.stop()
+
+		res := r.evalOffered(context.Background(), 0, 1)
+		var evalErr *vm.RuntimeError
+		require.ErrorAs(t, res.err, &evalErr)
+		require.Equal(t, "held", evalErr.Message())
+		require.Len(t, evalErr.Stack, 1, "the trace is the scratch coroutine's")
+		toldBefore := r.d.errors.Load()
+
+		r.release()
+		var progErr *vm.RuntimeError
+		require.ErrorAs(t, r.wait(), &progErr)
+		require.NotSame(t, evalErr, progErr)
+		require.Equal(t, "held", progErr.Message())
+		require.Equal(t, "work", progErr.Stack[0].Func, "the trace is the program's")
+		require.Equal(t, toldBefore+1, r.d.errors.Load(), "the debugger is told of the program's throw")
+	})
 }

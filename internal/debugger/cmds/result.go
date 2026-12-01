@@ -597,7 +597,7 @@ type ValueNode struct {
 	Note string `json:"note,omitempty"`
 
 	// Total is how many parts the value has: the elements of a list, the entries of a
-	// map, the captures of a closure, the two fields of an error. A string has none
+	// map, the captures of a closure, the fields of an error. A string has none
 	// that print shows. Children are the parts that print read, the first of them, and
 	// there are fewer than Total when the limit on the parts of one value cut them
 	// (PrintChildLimit), or none when the depth that was asked for ran out before it

@@ -36,7 +36,7 @@ func TestPrompt(t *testing.T) {
 			try {
 				prompt(`+tc.opts+`)
 			} catch e {
-				print(e.error)
+				print(e.message)
 			}
 		`, tc.want)
 	}

@@ -943,13 +943,19 @@ Three independent filters:
   its locals and its operand stack are intact. Resuming lets the error
   propagate exactly as it would have.
 - "Will be caught" is decided at raise time (`VM.DebugWillCatch`) by
-  scanning the coroutine's frames for an active `tryCatch`. Two kinds of
-  entry do not count: the implicit `try` the compiler wraps around every
-  `for` loop to close its iterator (it always rethrows), and the entries of
-  a frame that is running its defers. It is exact for pure Bag3l stacks and
-  best-effort across native frames (native code may swallow or rethrow an
-  error).
-- The error is available as `$error` (message, thrown value, recoverable
+  scanning the coroutine's frames, innermost first, for an active catch
+  clause that catches the error. It asks the question the unwinder asks
+  (`findCatch`): a catch-all clause catches any recoverable error, and a
+  typed clause (`catch e of T`) catches an error whose type is `T` or
+  descends from it, so a `try` none of whose clauses matches does not
+  count and the search goes on with the one outside it. Two kinds of entry
+  do not count: the implicit `try` the compiler wraps around every `for`
+  loop to close its iterator (it always rethrows, so when it is the match
+  the search carries on below it, in the same frame), and the entries of a
+  frame that is running its defers. It is exact for pure Bag3l stacks, typed
+  clauses included, and best-effort across native frames (native code may
+  swallow or rethrow an error).
+- The error is available as `$error` (message, type, data, recoverable
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
 
@@ -963,11 +969,14 @@ Implementation details (`internal/debugger/err_bp*.go`):
   them replaces the whole set, works in every state, and applies to the
   next error raised. A detach turns them off with the breakpoints.
 - `$error` is the error value as a `catch` block would get it: its summary
-  is the message and its children are `error` (the thrown value) and
-  `stack`. Whether it is recoverable is part of the stop's description,
-  not a child. It is read-only. It is listed in the Locals of the
-  innermost Bag3l frame of the stopped coroutine, and evaluable there and
-  in the native frames above it (the raise site of a native error).
+  is the message and its children are `message`, `type` (when the error has
+  one: an error that is not recoverable has none), `data` (when it carries
+  some) and `stack`. In an expression they are `$error.message`,
+  `$error.type` and `$error.data`. Whether it is recoverable is part of the
+  stop's description, not a child. It is read-only. It is listed in the
+  Locals of the innermost Bag3l frame of the stopped coroutine, and
+  evaluable there and in the native frames above it (the raise site of a
+  native error).
 - No stop for: an error injected from outside, any error once the program
   is being terminated, a rethrow of an error already reported.
 
@@ -1062,7 +1071,8 @@ yet is not shown. Native frames have one scope, Arguments.
 | map | `map(len)` + preview | entries in insertion order; non-string keys shown as `[key]` |
 | func / closure | `func name` + declaration position | captures by name |
 | iterator | see section 12 | |
-| error | message | `error` value, raise-site stack |
+| error | message | `message`, `type` (when the error has one), `data` (when not nil), raise-site `stack` |
+| error type | its `String()`: `error_type("description")` | — |
 | regex | pattern | — |
 | native objects | `String()` and `Type()` | — |
 
@@ -1091,9 +1101,9 @@ Implementation details (`internal/debugger/values*.go`,
 - A truncated string shows its first 200 characters and the total length,
   and has one child, `full`, with the whole text. Collection previews show
   at most five elements; nested collections appear as `list(n)` / `map(n)`.
-  So does the collection that an error in a preview (an element, a value or a
-  key) was thrown with, since the two can hold each other; an error on its own
-  shows that collection's preview as its message.
+  An error in a preview is its message, whatever it carries as its `data`,
+  which is a child that is expanded only when asked for: an error and a
+  collection that hold each other do not make a preview endless.
 - The renderer never calls a collection's own `String()`: a list that
   contains itself overflows the Go stack there (a bug that predates the
   debugger; `print` of such a list crashes the process).

@@ -10,11 +10,11 @@ import (
 //
 // $error is the error as the program's own catch block would get it: a *vm.RuntimeError,
 // which the data view shows as any error. Its summary is the message, its type is
-// "error", and it has two read-only children: error, the value that the error was thrown
-// with (the message, as a string, for an error that was not thrown with a value), which
-// is also $error.error in an expression, and stack, the raise-site stack. The recoverable
-// flag that spec 9.4 lists with them is not a field of an error in the language, and so
-// not of $error: it is ErrorInfo.Recoverable.
+// "error", and it has read-only children: message, type when the error has one (an error
+// that is not recoverable has none), data when it carries any, which are also $error.message,
+// $error.type and $error.data in an expression, and stack, the raise-site stack. The
+// recoverable flag that spec 9.4 lists with them is not a field of an error in the
+// language, and so not of $error: it is ErrorInfo.Recoverable.
 //
 // It is read-only, and only the frames of the failing call have it: those of the
 // coroutine that stopped, from the innermost down to the first that is a frame of Bag3l

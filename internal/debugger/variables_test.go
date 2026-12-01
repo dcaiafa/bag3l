@@ -87,7 +87,7 @@ func main() {
 		{"nat", "func len (native)", "Func", false, 0, 0},
 		{"pkgnat", "func hex.encode (native)", "Func", false, 0, 0},
 		{"re", "r`^a+$`", "Regex", false, 0, 0},
-		{"err", "boom", "error", true, 2, 0},
+		{"err", "boom", "error", true, 3, 0},
 		{"obj", "thing(<thing 1>)", "thing", false, 0, 0},
 		{"it", "Iterator (open)", "Iterator", false, 0, 0},
 		// A generator has its state, its function and its defers (gen_test.go).
@@ -423,10 +423,11 @@ func main() {
 }
 
 // Evaluate names compose: a map under a map under a list, with the rule of each
-// step. The thrown value of an error is a field of it.
+// step. The message, the type and the data of an error are fields of it.
 func TestVariablesEvaluateNames(t *testing.T) {
 	src := `
 import "dbg"
+import "error"
 
 var shared = [10, 20]
 
@@ -434,7 +435,7 @@ func main() {
 	var cfg = {retries: [1, 2], ["a b"]: {x: [5]}, [7]: nil}
 	var items = [{name: "n0"}, {name: "n1"}, [3, 4]]
 	var caught = nil
-	try { throw {code: 5} } catch e { caught = e }
+	try { throw error.Error("detail", {code: 5}) } catch e { caught = e }
 	var local = 1
 	var fn = func() { return local }
 	dbg.pause()
@@ -462,13 +463,15 @@ func main() {
 	require.Equal(t, "items[0].name", env.child(first, "name").EvaluateName)
 	require.Equal(t, "items[2][1]", env.child(env.child(items, "[2]"), "[1]").EvaluateName)
 
-	// The error is a variable of the frame; its thrown value is read with .error, and
-	// the frames of its stack have no expression.
+	// The error is a variable of the frame; its message, type and data are read with
+	// .message, .type and .data, and the frames of its stack have no expression.
 	caught := env.local("caught")
 	require.Equal(t, "caught", caught.EvaluateName)
-	thrown := env.child(caught, "error")
-	require.Equal(t, "caught.error", thrown.EvaluateName)
-	require.Equal(t, "caught.error.code", env.child(thrown, "code").EvaluateName)
+	require.Equal(t, "caught.message", env.child(caught, "message").EvaluateName)
+	require.Equal(t, "caught.type", env.child(caught, "type").EvaluateName)
+	data := env.child(caught, "data")
+	require.Equal(t, "caught.data", data.EvaluateName)
+	require.Equal(t, "caught.data.code", env.child(data, "code").EvaluateName)
 	stack := env.child(caught, "stack")
 	require.Empty(t, stack.EvaluateName)
 	for _, frame := range env.children(stack.Handle) {
@@ -622,14 +625,17 @@ func main() {
 	env.finish()
 }
 
-// An error has the value that was thrown and the stack of where it was raised, as
-// children; the stack has a frame for each, with the position.
+// An error has its message, its type and its data, when it has them, and the stack of
+// where it was raised, as children; the stack has a frame for each, with the position.
 func TestVariablesErrorChildren(t *testing.T) {
 	src := `
 import "dbg"
+import "error"
+
+var ParseError = error.new("failed to parse")
 
 func raise() {
-	throw {code: 5}
+	throw ParseError("string is empty", {code: 5})
 }
 
 func main() {
@@ -647,26 +653,32 @@ func main() {
 		return nil, errors.New("native failed")
 	}))
 
+	// An error with data: the message, the type, the data and the stack.
 	thrown := env.local("thrown")
-	require.Equal(t, "map(1) {code: 5}", thrown.Value)
+	require.Equal(t, "failed to parse: string is empty", thrown.Value)
 	require.Equal(t, "error", thrown.Type)
-	require.Equal(t, 2, thrown.NamedCount)
+	require.Equal(t, 4, thrown.NamedCount)
 	fields := env.children(thrown.Handle)
-	require.Equal(t, []string{"error", "stack"}, varsNames(fields))
-	require.Equal(t, "map(1) {code: 5}", fields[0].Value)
-	require.NotZero(t, fields[0].Handle, "the thrown value can be expanded")
-	require.Equal(t, "5", env.child(fields[0], "code").Value)
+	require.Equal(t, []string{"message", "type", "data", "stack"}, varsNames(fields))
+	require.Equal(t, `"failed to parse: string is empty"`, fields[0].Value)
+	require.Equal(t, "str", fields[0].Type)
+	require.Equal(t, `error_type("failed to parse")`, fields[1].Value)
+	require.Equal(t, "error_type", fields[1].Type)
+	require.Zero(t, fields[1].Handle, "an error type is a leaf")
+	require.Equal(t, "map(1) {code: 5}", fields[2].Value)
+	require.NotZero(t, fields[2].Handle, "the data can be expanded")
+	require.Equal(t, "5", env.child(fields[2], "code").Value)
 	for _, f := range fields {
 		require.Equal(t, debugger.KindField, f.Kind)
 		require.True(t, f.ReadOnly)
 	}
 
 	// The raise-site stack: raise, called from main, called from $main.
-	require.Equal(t, "stack(3)", fields[1].Value)
-	require.Equal(t, 3, fields[1].IndexedCount)
-	stack := env.children(fields[1].Handle)
+	require.Equal(t, "stack(3)", fields[3].Value)
+	require.Equal(t, 3, fields[3].IndexedCount)
+	stack := env.children(fields[3].Handle)
 	require.Equal(t, []string{"[0]", "[1]", "[2]"}, varsNames(stack))
-	require.Equal(t, dbgtest.MainFile+":"+strconv.Itoa(varsLine(t, src, "throw {code: 5}"))+"  raise", stack[0].Value)
+	require.Equal(t, dbgtest.MainFile+":"+strconv.Itoa(varsLine(t, src, `throw ParseError("string is empty"`))+"  raise", stack[0].Value)
 	require.Equal(t, dbgtest.MainFile+":"+strconv.Itoa(varsLine(t, src, "try { raise() }"))+"  main", stack[1].Value)
 	require.Equal(t, "<builtin>  $main", stack[2].Value)
 	for _, f := range stack {
@@ -675,16 +687,21 @@ func main() {
 		require.Zero(t, f.Handle)
 	}
 
-	// A thrown string is the message.
+	// A thrown string is the message of an error of the root type, with no data, so it
+	// has no child for it.
 	text := env.local("text")
 	require.Equal(t, "boom", text.Value)
-	require.Equal(t, `"boom"`, env.child(text, "error").Value)
+	require.Equal(t, 3, text.NamedCount)
+	require.Equal(t, []string{"message", "type", "stack"}, varsNames(env.children(text.Handle)))
+	require.Equal(t, `"boom"`, env.child(text, "message").Value)
+	require.Equal(t, `error_type("")`, env.child(text, "type").Value)
 
-	// An error that a native function returned has its message for the value, and the
-	// native frame in the stack.
+	// An error that a native function returned has its text for the message, the root
+	// type and no data, and the native frame in the stack.
 	native := env.local("native")
 	require.Equal(t, "native failed", native.Value)
-	require.Equal(t, `"native failed"`, env.child(native, "error").Value)
+	require.Equal(t, []string{"message", "type", "stack"}, varsNames(env.children(native.Handle)))
+	require.Equal(t, `"native failed"`, env.child(native, "message").Value)
 	stack = env.children(env.child(native, "stack").Handle)
 	require.True(t, strings.HasPrefix(stack[0].Value, "<builtin>  "), stack[0].Value)
 	require.Equal(t, dbgtest.MainFile+":"+strconv.Itoa(varsLine(t, src, "try { dbg.fail() }"))+"  main", stack[1].Value)
@@ -750,39 +767,41 @@ func main() {
 	env.finish()
 }
 
-// An error and a collection that hold each other, as a program builds them: a
-// collection is thrown and caught, and then holds the error that was caught, as an
-// element, as the value of an entry or as a key. Rendering them ends: an error in the
-// preview of a collection shows the collection it was thrown with by its size, like
-// any collection in a preview, while an error on its own shows it with its preview.
+// An error and a collection that hold each other, as a program builds them: an error
+// carries a collection as its data, is thrown and caught, and then the collection holds
+// the error that was caught, as an element, as the value of an entry or as a key.
+// Rendering them ends: the summary of an error is its message, so a collection that
+// holds one shows it as that, and the data of the error is the collection, which is
+// expanded only when it is asked for.
 func TestVariablesErrorAndCollectionHoldingEachOther(t *testing.T) {
 	tests := []struct {
 		name, holder, link string
-		summary            string            // of the collection, and of the error
+		summary            string            // of the collection
 		children           map[string]string // of the collection
 	}{
 		{
 			"list element", "[1]", "holder[0] = err",
-			"list(1) [list(1)]", map[string]string{"[0]": "list(1) [list(1)]"},
+			"list(1) [boom]", map[string]string{"[0]": "boom"},
 		},
 		{
 			"map value", "{}", "holder.me = err",
-			"map(1) {me: map(1)}", map[string]string{"me": "map(1) {me: map(1)}"},
+			"map(1) {me: boom}", map[string]string{"me": "boom"},
 		},
 		{
 			"map key", "{}", "holder[err] = 1",
-			"map(1) {[map(1)]: 1}", map[string]string{"[map(1)]": "1"},
+			"map(1) {[boom]: 1}", map[string]string{"[boom]": "1"},
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			src := `
 import "dbg"
+import "error"
 
 func main() {
 	var holder = ` + tc.holder + `
 	var err = nil
-	try { throw holder } catch e { err = e }
+	try { throw error.Error("boom", holder) } catch e { err = e }
 	` + tc.link + `
 	dbg.pause()
 	dbg.tick()
@@ -791,8 +810,13 @@ func main() {
 			env := varsStart(t, src)
 			holder := env.local("holder")
 			require.Equal(t, tc.summary, holder.Value)
-			require.Equal(t, tc.summary, env.local("err").Value)
 			require.Equal(t, tc.children, varsValues(env.children(holder.Handle)))
+
+			err := env.local("err")
+			require.Equal(t, "boom", err.Value)
+			data := env.child(err, "data")
+			require.Equal(t, tc.summary, data.Value)
+			require.Equal(t, tc.children, varsValues(env.children(data.Handle)))
 			env.finish()
 		})
 	}

@@ -51,7 +51,7 @@ true
 				}
 			}
 		} catch e {
-    	print(e.error)
+    	print(e.message)
 		}
 		print(harness.is_iter_closed(it))
 `, `
@@ -77,7 +77,7 @@ true
 				break
 			}
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 `, `
 1
@@ -101,7 +101,7 @@ close failed
 				throw "boom"
 			}
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 `, `
 1

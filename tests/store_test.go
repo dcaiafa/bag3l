@@ -139,7 +139,7 @@ func TestStoreCatchVar(t *testing.T) {
 		try {
 			throw "boom"
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `boom`)
 
@@ -149,7 +149,7 @@ func TestStoreCatchVar(t *testing.T) {
 			try {
 				throw "oops"
 			} catch e {
-				g = func() { return e.error }
+				g = func() { return e.message }
 			}
 			return g()
 		}

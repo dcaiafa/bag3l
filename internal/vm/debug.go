@@ -144,8 +144,8 @@ type Debugger interface {
 	// does), through iterators, and through a catch block that rethrows it
 	// (`catch e { throw e }`), and none of them call the hook again. err is what the
 	// program's catch block receives and what Run returns: the same pointer. A
-	// new error is a new raise, and calls the hook: `throw e.error` throws the
-	// error's value anew, and so does an error raised in a catch block or in a
+	// new error is a new raise, and calls the hook: `throw e.message` throws the
+	// error's message anew, and so does an error raised in a catch block or in a
 	// defer.
 	//
 	// err.Recoverable says whether a try/catch can catch the error, and
@@ -288,11 +288,13 @@ func (m *VM) SetNativeCallHook(on bool) {
 // It is false for an error that is not recoverable (err.Recoverable): the VM
 // never hands one to a catch block, whatever try blocks are around. For a
 // recoverable error it follows the unwinding of the interpreter: the error goes
-// frame by frame from the top of the call stack, and is caught by the first try
-// block that is active in a frame it reaches. A try block is active between its
-// start and its end: it is not once its catch block has started, so an error
-// raised in a catch block is not caught by the try of that catch block, only by
-// the ones around it. The answer is true when such a frame is found, and false
+// frame by frame from the top of the call stack, and is caught by the first catch
+// clause that catches it (findCatch, which the interpreter uses as well) in a try
+// block that is active in a frame it reaches: a catch-all, or a typed clause whose
+// type is the type of the error or one of its ancestors. A try block is active
+// between its start and its end: it is not once its catch block has started, so an
+// error raised in a catch block is not caught by the try of that catch block, only
+// by the ones around it. The answer is true when such a clause is found, and false
 // when the error leaves the coroutine's bottom frame, which ends the coroutine.
 // The rules, in detail:
 //
@@ -310,7 +312,9 @@ func (m *VM) SetNativeCallHook(on bool) {
 //     close the iterator when an error leaves the loop does not count: it
 //     catches the error only to rethrow it. The function's debug table records
 //     it (Emitter.DeclareImplicitCatch). An error raised in a loop is caught
-//     only if there is a try around it that the program wrote.
+//     only if there is a try around it that the program wrote: when its clause is
+//     the one that catches the error, the search goes on below it, in the same
+//     frame, as the rethrow of its handler would.
 //   - A frame that is running its defers is leaving, and its try blocks do not
 //     count for an error that is raised in the defers, whether or not they are
 //     still on its list (a `return` from inside a try leaves its entry behind).
@@ -350,10 +354,18 @@ func (m *VM) DebugWillCatch(err *RuntimeError) bool {
 			// The error is folded into the one that is unwinding the frame.
 			return false
 		}
-		for _, tc := range f.tryCatches {
+		n := len(f.tryCatches)
+		for {
+			tc, base, ok := findCatch(f, n, err)
+			if !ok {
+				break
+			}
 			if !f.fn.isImplicitCatch(tc.CatchAddr) {
 				return true
 			}
+			// The handler of an implicit try block rethrows the error: it goes on to
+			// the try statements below it.
+			n = base
 		}
 	}
 	return false

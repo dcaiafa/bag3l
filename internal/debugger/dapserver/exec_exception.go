@@ -36,7 +36,7 @@ import (
 // The stopped event has the reason "exception" (it says which thread: the coroutine that
 // raised the error), a description, which is the kind of the error, and the text, which is
 // its message. The kinds are those of exceptionKind. The message is text of the program,
-// which is cut at maxExceptionRunes characters: the whole of it is $error.error, and
+// which is cut at maxExceptionRunes characters: the whole of it is $error.message, and
 // print -r reads it.
 //
 // exceptionInfo answers for the thread that the program stopped in, while it is stopped at

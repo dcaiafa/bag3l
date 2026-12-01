@@ -144,7 +144,7 @@ func TestExec(t *testing.T) {
 				exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stderr", "-exit-code=128"]) |
 				read()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `
 exit status 1
@@ -221,7 +221,7 @@ exit status 128
 				exec.with_combined_output() |
 				out
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 		print(read(out))
 	`, `
@@ -237,7 +237,7 @@ exit status 3
 				exec.with_combined_output() |
 				read()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `with_stderr and with_combined_output are mutually exclusive`)
 
@@ -324,6 +324,6 @@ func TestExecHomeUnknown(t *testing.T) {
 	btesting.RunSubO(t, `expr_home_unknown`, "try {\n"+
 		"e`echo ~` | read()\n"+
 		"} catch e {\n"+
-		"print(e.error)\n"+
+		"print(e.message)\n"+
 		"}", homeErr.Error())
 }

@@ -19,7 +19,7 @@ func TestInterrupt(t *testing.T) {
 				while true {
 				}
 			} catch e {
-				print(e.error)
+				print(e.message)
 			}
 		}
 		stuff()

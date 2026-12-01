@@ -76,7 +76,7 @@ func TestSort(t *testing.T) {
 			try {
 				`+call+`
 			} catch e {
-				print(e.error)
+				print(e.message)
 			}
 		`, want)
 	}

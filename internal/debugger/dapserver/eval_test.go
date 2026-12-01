@@ -21,9 +21,11 @@ import (
 // evalProgram is the program that most of them debug, stopped at dbg.tick(). main has a
 // variable of each kind that matters: an int, a list, a map that has a map in it and a key
 // that is not a name, and a closure. The package has a global, and functions: one that
-// changes it, one that takes time and one that throws a list that has itself in it.
+// changes it, one that takes time and one that throws an error whose data is a list that
+// has itself in it.
 const evalProgram = `
 import "dbg"
+import "error"
 
 var g = 100
 
@@ -42,7 +44,7 @@ func slow(n) {
 func cyc() {
 	var l = [1]
 	l[0] = l
-	throw l
+	throw error.Error("cyclic", l)
 }
 
 func main() {
@@ -265,11 +267,11 @@ func TestEvaluateErrors(t *testing.T) {
 	text = requireEvalError(t, s.evaluateFails(t, "xs[10]"), "runtime error", dapwire.ErrIDEvalRuntime)
 	require.Contains(t, text, "cannot index")
 
-	// What it threw is shown as the debugger shows a value, and not by asking the value for
-	// its text, which does not end for a list that has itself in it.
+	// What it threw is shown as the debugger shows an error, by its message, and not by
+	// asking its data for its text, which does not end for a list that has itself in it.
 	text = requireEvalError(t, s.evaluateFails(t, "cyc()"), "runtime error", dapwire.ErrIDEvalRuntime)
-	throwLine := lineOf(t, evalProgram, "throw l")
-	require.Equal(t, fmt.Sprintf("list(1) [list(1)]\n main.b3:%d  cyc\n <eval>:1  $eval", throwLine), text)
+	throwLine := lineOf(t, evalProgram, `throw error.Error("cyclic", l)`)
+	require.Equal(t, fmt.Sprintf("cyclic\n main.b3:%d  cyc\n <eval>:1  $eval", throwLine), text)
 
 	// A call to a function that returns nothing has no value, and is the language's error.
 	text = requireEvalError(t, s.evaluateFails(t, "dbg.tick()"), "runtime error", dapwire.ErrIDEvalRuntime)
