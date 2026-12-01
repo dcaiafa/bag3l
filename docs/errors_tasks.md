@@ -78,7 +78,7 @@ The design is `docs/errors.md`; section numbers below refer to it. Its section
     `DebugWillCatch`, and the "`break`, `continue` and `return`" note);
     `docs/debugger.md` section 9.4 (how "will be caught" is decided).
 
-- [ ] **T3 Strict `throw`, remove `e.error`, debugger presentation.** Design
+- [x] **T3 Strict `throw`, remove `e.error`, debugger presentation.** Design
   sections 3.3, 7, 8.
   - Remove `RuntimeError.ErrValue` and the `error` field. `OpThrow` of a value
     that is neither an error nor a string is the fault of section 3.3.
@@ -147,23 +147,19 @@ For T2:
   on `main` as well; `TestConsoleWritesEachStopOnceInARealProgram`
   (`internal/debugger/tui`) can fail under CPU load.
 
-For T3:
+### From T3 (merged)
 
-- `tests/testdata/disasm/main.b3` (`tries()`) and one row of
-  `tests/debugger_will_catch_test.go` still print `e.error`; migrating them
-  changes a literal in `tests/testdata/disasm.golden`.
-- The interim pieces to remove:
+- `RuntimeError.ErrValue` and the `error` field are gone; `throw` of a value
+  that is neither an error nor a string is the fault `cannot throw "<type>":
+  throw takes an error or a string` (`"nil"` for nil).
+- Debugger: `errorMessage`, `errorValue` and `summaryInPreview` are gone. An
+  error's summary is `Message()`; its children come from `errorChildNames`
+  (`message`, `type`, `data`, `stack`); an `*vm.ErrorType` is a leaf. The DAP
+  server needed no change.
+- `tests/debugger/testdata/e3_values/prog.b3` throws `error.Error("detail",
+  [1, 2])`; the tests that threw a list, a number or nil carry the value as
+  the error's data.
+- Merged with the lead's review of the diff only, not an independent
+  line-by-line review: nothing builds on it.
 
-- `RuntimeError.ErrValue`. **Different from the task text:** `OpThrow` of a
-  string also sets `ErrValue` (next to `NewError`), because
-  `tests/debugger_hooks_test.go` and `tests/debugger_eval_test.go` read
-  `rerr.ErrValue` after `throw "boom"` and the debugger's `errorMessage` /
-  `errorValue` read it. Delete that line and the `default` case of `OpThrow`,
-  and move those readers to `Message()`.
-- The `"error"` case of `RuntimeError.Index` and the `ErrValue` case of
-  `Message()`.
-- `lib/error/error_test.go`, `TestThrowString/error_field`.
-- `internal/debugger/values_test.go` builds `RuntimeError{ErrValue: ...}`
-  literals.
-- Until T3 the debugger shows `<no message>` for an error that a type
-  created: `errorMessage` and `errorValue` know only `ErrValue` and `Err`.
+All three tasks are done.
