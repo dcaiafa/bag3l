@@ -74,6 +74,9 @@ encoding/hex encode func
 encoding/json decode func
 encoding/json encode func
 encoding/json pretty func
+error Error value
+error is func
+error new func
 exec exec func
 exec read_all func
 exec with_combined_output func

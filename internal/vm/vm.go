@@ -1188,14 +1188,23 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 		case OpThrow:
 			errVal := m.co.stack[m.co.sp-1]
 			m.co.sp--
-			err, ok := errVal.(*RuntimeError)
-			if !ok {
-				err = &RuntimeError{
+			switch v := errVal.(type) {
+			case *RuntimeError:
+				return v
+			case String:
+				// throw "s" is throw error.Error("s"). ErrValue is interim: see
+				// RuntimeError.ErrValue.
+				err := NewError(RootErrorType, v.String(), nil)
+				err.ErrValue = v
+				return err
+			default:
+				// Interim: a value that is neither an error nor a string is
+				// wrapped as it is. See RuntimeError.ErrValue.
+				return &RuntimeError{
 					ErrValue:    errVal,
 					Recoverable: true,
 				}
 			}
-			return err
 
 		case OpDefer:
 			deferClosure, ok := m.co.stack[m.co.sp-1].(*Closure)

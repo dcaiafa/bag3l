@@ -13,6 +13,7 @@ import (
 	libcsv "github.com/dcaiafa/bag3l/lib/encoding/csv"
 	libhex "github.com/dcaiafa/bag3l/lib/encoding/hex"
 	"github.com/dcaiafa/bag3l/lib/encoding/json"
+	liberror "github.com/dcaiafa/bag3l/lib/error"
 	"github.com/dcaiafa/bag3l/lib/exec"
 	"github.com/dcaiafa/bag3l/lib/file"
 	"github.com/dcaiafa/bag3l/lib/float"
@@ -61,6 +62,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("encoding/csv", libcsv.Exports)
 	registry.RegisterBuiltins("encoding/hex", libhex.Exports)
 	registry.RegisterBuiltins("encoding/json", json.Exports)
+	registry.RegisterBuiltins("error", liberror.Exports)
 	registry.RegisterBuiltins("exec", exec.Exports)
 	registry.RegisterBuiltins("file", file.Exports)
 	registry.RegisterBuiltins("float", float.Exports)
