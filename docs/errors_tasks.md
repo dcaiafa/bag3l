@@ -23,7 +23,7 @@ The design is `docs/errors.md`; section numbers below refer to it. Its section
 
 ## Tasks
 
-- [ ] **T1 Error types, typed errors and the `error` package.** Design
+- [x] **T1 Error types, typed errors and the `error` package.** Design
   sections 3, 5, 6.1, 6.2, 6.3, 6.7.
   - `internal/vm/error_type.go`: `ErrorType`, `RootErrorType`,
     `NewErrorType`, as section 6.1 specifies, with its `Value`, `Indexable`
@@ -100,5 +100,40 @@ The design is `docs/errors.md`; section numbers below refer to it. Its section
 
 ## Handoff notes
 
-_None yet. After each task: the names later tasks need, and anything that
-turned out different from the design._
+### From T1 (merged)
+
+- `internal/vm/error_type.go`: `ErrorType`, `RootErrorType`, `NewErrorType`,
+  `Desc`, `Parent`, `IsA` (false for a nil receiver, so
+  `err.ErrType().IsA(t)` is safe for a non-recoverable error).
+- `internal/vm/runtime_error.go`: `NewError`, `ErrType`, `Data`; `Message`
+  and `Index` (`message`, `type`, `data`, and the interim `error`).
+- `lib/error` is Go package `error`, imported in `lib/lib.go` as `liberror`.
+  Stubgen needed no change: `error.stubgen` declares `type ErrorType
+  *vm.ErrorType`, the constant `Error` and `parent ErrorType? = nil`.
+- Section 6.7 needed no VM code: `newRuntimeError` already finds a
+  `*RuntimeError` with `errors.As` (`lib/error/host_error_test.go`).
+- `detail` must be a string: `T(nil, data)` is a fault.
+- A new builtin package shifts the package index of `main`, which
+  `tests/debugger/testdata/e3_breakpoints/script.cmds` hard-codes in an
+  instruction address (now `0x0017...`).
+
+For T2:
+
+- `docs/vm.md` says "Typed `catch` clauses are not in the VM yet" under "Try
+  / catch / throw": remove it.
+
+For T3, the interim pieces to remove:
+
+- `RuntimeError.ErrValue`. **Different from the task text:** `OpThrow` of a
+  string also sets `ErrValue` (next to `NewError`), because
+  `tests/debugger_hooks_test.go` and `tests/debugger_eval_test.go` read
+  `rerr.ErrValue` after `throw "boom"` and the debugger's `errorMessage` /
+  `errorValue` read it. Delete that line and the `default` case of `OpThrow`,
+  and move those readers to `Message()`.
+- The `"error"` case of `RuntimeError.Index` and the `ErrValue` case of
+  `Message()`.
+- `lib/error/error_test.go`, `TestThrowString/error_field`.
+- `internal/debugger/values_test.go` builds `RuntimeError{ErrValue: ...}`
+  literals.
+- Until T3 the debugger shows `<no message>` for an error that a type
+  created: `errorMessage` and `errorValue` know only `ErrValue` and `Err`.
