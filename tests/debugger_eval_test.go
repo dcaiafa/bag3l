@@ -766,7 +766,7 @@ func TestDebugEvalPure(t *testing.T) {
 // The fourth scenario: the expression fails with a runtime error. The error
 // is the scratch coroutine's: it is not recoverable, its trace is the evaluation's
 // own, it is not the program's (nothing is logged and Run returns nil), a `throw`
-// is an ordinary recoverable error that carries its value, and the next evaluation
+// is an ordinary recoverable error that carries its message, and the next evaluation
 // works.
 func TestDebugEvalRuntimeError(t *testing.T) {
 	forEachEvalMode(t, func(t *testing.T, mode evalMode) {
@@ -803,7 +803,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 		require.Error(t, res.err)
 		require.ErrorAs(t, res.err, &rerr)
 		require.True(t, rerr.Recoverable, "a thrown error is recoverable")
-		require.Equal(t, "boom", vm.ToString(rerr.ErrValue))
+		require.Equal(t, "boom", rerr.Message())
 		require.Len(t, rerr.Stack, 1)
 		require.Equal(t, before, r.world())
 

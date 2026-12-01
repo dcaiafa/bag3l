@@ -720,7 +720,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			raises: []wantPrediction{{"first", true}, {"second", false}},
@@ -1123,7 +1123,7 @@ func TestDebugWillCatchErrorInTheDeferOfAGeneratorThatALoopCloses(t *testing.T) 
 			}
 		} catch e {
 			probe.caught(e)
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 	`)
 	require.NoError(t, run.err)
@@ -1177,7 +1177,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 				print("after")
 			`,
@@ -1196,7 +1196,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 					}
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 				print("after")
 			`,
@@ -1216,7 +1216,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 					f()
 				} catch e {
 					probe.caught(e)
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			`,
 			err:         errInt,
@@ -1288,7 +1288,7 @@ func TestOnErrorInjectedWhenAFunctionReturns(t *testing.T) {
 			f()
 		} catch e {
 			probe.caught(e)
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 	`)
 	f := namedFn(t, prog, "f")

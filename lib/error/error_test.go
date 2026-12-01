@@ -100,16 +100,6 @@ func TestThrowString(t *testing.T) {
 			print(e.type == error.Error, e.message, e.data == nil)
 		}
 	`, `true s true`)
-
-	// Until throw is strict, the field error is still there: the string that was
-	// thrown.
-	btesting.RunSubO(t, "error_field", `
-		try {
-			throw "s"
-		} catch e {
-			print(e.error)
-		}
-	`, `s`)
 }
 
 // The error that a builtin returns has the root type, no data, and the text of the

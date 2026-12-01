@@ -80,7 +80,7 @@ import (
 //   - An error that is raised again as it passes through a catch block that rethrows it
 //     (`catch e { throw e }`), a native function that returns it, or the frames it
 //     unwinds: it is the same error, and the VM calls the hook once for an error. A new
-//     error is a new raise: `throw e.error`, or an error raised in a catch block or in a
+//     error is a new raise: `throw e.message`, or an error raised in a catch block or in a
 //     defer, is judged by the filters like any other, and may stop the program again.
 
 // ErrorFilter is one of the three filters of the error breakpoints (spec 9.4). The
@@ -218,10 +218,11 @@ type ErrorInfo struct {
 	// of err_bp.go for which one it is when several would have.
 	Filter ErrorFilter
 
-	// Message is the message of the error: the text of an error of the VM or of a
-	// native function, the string that a throw threw, and, for a throw of another
-	// value, its summary (Summary), which is on one line and bounded. It is text of the
-	// debuggee, to be sanitized before it is shown, and is cut after 2^20 characters.
+	// Message is the message of the error (vm.RuntimeError.Message): the description
+	// of the type of an error that a type created, joined to its detail, the text of
+	// an error of the VM or of a native function, or the string that a throw threw.
+	// It is text of the debuggee, to be sanitized before it is shown, and is cut after
+	// 2^20 characters.
 	Message string
 
 	// Recoverable says whether a try/catch of the program can catch the error: false

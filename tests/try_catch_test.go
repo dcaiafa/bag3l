@@ -106,7 +106,7 @@ boom
 		throw "nope"
 		x = "bye"
 	} catch e {
-		print(e.error, x)
+		print(e.message, x)
 	}`, `
 nope hi
 `)
@@ -127,6 +127,47 @@ nope hi
 		print("caught")
 	}
 	`, stub.ErrInsufficientArgs)
+}
+
+// throw takes an error or a string. Any other value, nil included, is a fault, and
+// no try catches a fault.
+func TestThrowOfAnotherValueIsAFault(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+		typ   string
+	}{
+		{"list", `[1, 2]`, "list"},
+		{"number", `5`, "Int"},
+		{"nil", `nil`, "nil"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := run(`
+				try {
+					throw `+tc.value+`
+				} catch {
+					print("caught")
+				}
+			`, nil)
+			require.ErrorContains(t, err,
+				`cannot throw "`+tc.typ+`": throw takes an error or a string`)
+			require.Empty(t, out)
+		})
+	}
+}
+
+// An error has the fields message, type and data. The field error that it had is
+// gone, and reading it is a fault like the one for any other field.
+func TestErrorFieldIsAFault(t *testing.T) {
+	out, err := run(`
+		try {
+			throw "s"
+		} catch e {
+			print(e.error)
+		}
+	`, nil)
+	require.ErrorContains(t, err, "RuntimeError does not have field error")
+	require.Empty(t, out)
 }
 
 // typedCatchTypes declares the error types that the programs below use: IntParser

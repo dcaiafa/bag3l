@@ -110,8 +110,8 @@ const (
 	// hkClosure is a *vm.Closure: its children are its captures.
 	hkClosure
 
-	// hkError is a *vm.RuntimeError: its children are the error value and the
-	// raise-site stack.
+	// hkError is a *vm.RuntimeError: its children are its message, its type and its
+	// data, when it has them, and the raise-site stack.
 	hkError
 
 	// hkErrorStack is the raise-site stack of a *vm.RuntimeError: its children are

@@ -307,7 +307,7 @@ func main() {
 	try {
 		throw "boom"
 	} catch e {
-		print("k", dbg.eval("e.error"))
+		print("k", dbg.eval("e.message"))
 	}
 	print("l", dbg.err("e"))
 

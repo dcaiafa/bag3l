@@ -134,7 +134,7 @@ func main() {
 }
 
 // What follows a dot: the symbols of a package that a name is an import of, the keys of a
-// map that a path names and that can be written after a dot, the field of an error. A text
+// map that a path names and that can be written after a dot, the fields of an error. A text
 // that is not a path of names, and one that cannot be evaluated, has nothing.
 func TestCompleteMembers(t *testing.T) {
 	src := `
@@ -194,8 +194,9 @@ func main() {
 	require.Equal(t, []string{"a"}, members("loop"+strings.Repeat(".a", 300)+".|"))
 	require.Empty(t, members("loop"+strings.Repeat(".a", 600)+".|"))
 
-	// An error has the field error.
-	require.Equal(t, []string{"error"}, members("err.|"))
+	// An error has the fields message, type and data.
+	require.Equal(t, []string{"data", "message", "type"}, members("err.|"))
+	require.Equal(t, []string{"message"}, members("err.m|"))
 	require.Empty(t, members("err.x|"))
 
 	// What has no members, and what is not a path, offers nothing, and is not an error.

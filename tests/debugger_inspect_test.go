@@ -2576,7 +2576,7 @@ func TestInspectAtEveryInstruction(t *testing.T) {
 				try {
 					throw "boom"
 				} catch e {
-					print("caught", e.error)
+					print("caught", e.message)
 				}
 			}
 			func main() {

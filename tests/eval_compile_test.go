@@ -750,7 +750,7 @@ var evalSweepTexts = []string{
 	"&v -> v", "&-> x", "&a, b -> a + b", "func() { return x }", "func(a) { return a + x }",
 	"(func() { return x })()", "(func() { var z = x; return z })()", "(func() { x = 2; return x })()",
 	"(func() { for i in range(0, 3) { x = x + i }; return x })()",
-	"(func() { try { throw 1 } catch e { return e.error } })()",
+	`(func() { try { throw "x" } catch e { return e.message } })()`,
 	"(func() { defer print(1); return 1 })()", "(func() { yield 1; yield 2 })", "(func() { yield 1 })() | sum",
 	"(func() { while x < 5 { x = x + 1 }; return x })()", "(func() { if x > 0 { return 1 } else { return 2 } })()",
 	"(func() { func inner() { return x }; return inner() })()", "(func() { return func() { return func() { return x } } })()()()",

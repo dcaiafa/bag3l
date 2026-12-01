@@ -2,7 +2,7 @@ func check() {
   try {
     throw "bad value"
   } catch e {
-    var msg = e.error
+    var msg = e.message
   }
 }
 

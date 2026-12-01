@@ -75,7 +75,7 @@ bar   4     0.4   40
 			try {
 				`+call+`
 			} catch e {
-				print(e.error)
+				print(e.message)
 			}
 		`, want)
 	}

@@ -52,14 +52,14 @@ func TestCount(t *testing.T) {
 		try {
 			count()
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected: sum(int|float...) or sum(iter)`)
 	btesting.RunSubO(t, `err_accum_args`, `
 		try {
 			count(nil, 1, 2)
 		} catch e {
-			print(e.error)
+			print(e.message)
 		}
 	`, `invalid usage. Expected count(accum, any) or count(iter) or count(any...)`)
 }

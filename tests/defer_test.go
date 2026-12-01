@@ -54,7 +54,7 @@ bye
 		try {
 			f()
 		} catch e {
-			print("it did go", e.error)
+			print("it did go", e.message)
 		}
 `, `
 bomb
@@ -155,7 +155,7 @@ a
 				print(x)
 			}
 		} catch e {
-			print("caught", e.error)
+			print("caught", e.message)
 		}
 	`, `
 1

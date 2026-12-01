@@ -439,7 +439,7 @@ func 23 tries (func)
 0006  LoadLiteral   4, 1     ; print
       -- main.b3:101
 0007  LoadLocal     0        ; e
-0008  LoadLiteral   50, 0    ; "error"
+0008  LoadLiteral   50, 0    ; "message"
 0009  LoadIndex
 000a  Call          1, 0
       -- main.b3:103:2 stmt

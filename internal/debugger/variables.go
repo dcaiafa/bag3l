@@ -68,8 +68,8 @@ const (
 	// KindRegister is a register of a frame.
 	KindRegister
 
-	// KindField is a field that a value has by itself: the thrown value and the
-	// stack of an error, the content of a box, the full text of a string.
+	// KindField is a field that a value has by itself: the message, the type, the data
+	// and the stack of an error, the content of a box, the full text of a string.
 	KindField
 
 	// KindResult is the value that an evaluation gave (Evaluate): it is in no
@@ -183,9 +183,10 @@ func newViewOptions(opts []ViewOption) viewOptions {
 //   - a map: its entries in the order they were inserted, a page costing the
 //     entries up to its end;
 //   - a closure: its captures, by the names of the function's debug table;
-//   - an error: error, the value that was thrown, and stack, the raise-site
-//     stack, which has a child per frame as "file:line  function" (or <builtin> for
-//     a native function), innermost first;
+//   - an error: message, type when the error has one, data when it carries any,
+//     and stack, the raise-site stack, which has a child per frame as
+//     "file:line  function" (or <builtin> for a native function), innermost
+//     first;
 //   - a box of the IL stack: value, its content;
 //   - a string that a summary cut: full, the whole text, quoted like the summary,
 //     and cut at 1,048,576 characters;

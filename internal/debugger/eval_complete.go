@@ -28,7 +28,7 @@ import (
 //     is made of identifiers and the dots between them, never of a call or an index, so
 //     it has no side effect, and what it needs of the program is a read of the variables
 //     and of the maps that they hold. The members are the keys of a map that can be
-//     written after a dot, and the field of an error.
+//     written after a dot, and the fields of an error (message, type and data).
 
 // MaxCompletions is the most completions that Complete returns. A package or a map can
 // have more names than a client can use, and it comes from a client's request: the first
@@ -67,7 +67,7 @@ const (
 	// its symbols.
 	CompletionPackage
 
-	// CompletionMember is a member of a value: a key of a map, or the field of an error.
+	// CompletionMember is a member of a value: a key of a map, or a field of an error.
 	CompletionMember
 
 	// CompletionValue is a symbol of a package that is not a function: a constant.
@@ -366,8 +366,8 @@ func packageMembers(pkg *vm.CompiledPackage, prefix string) []Completion {
 
 // valueMembers returns the members of a value that start with prefix, by name: the
 // string keys of a map that can follow a dot, in the order of the map until
-// MaxCompletions are found, and the field of an error. Any other value has none: a
-// list is indexed, not read with a dot.
+// MaxCompletions are found, and the fields of an error: message, type and data. Any
+// other value has none: a list is indexed, not read with a dot.
 func valueMembers(v vm.Value, prefix string) []Completion {
 	var items []Completion
 	switch v := v.(type) {
@@ -385,8 +385,15 @@ func valueMembers(v vm.Value, prefix string) []Completion {
 			return len(items) < MaxCompletions
 		})
 	case *vm.RuntimeError:
-		if strings.HasPrefix("error", prefix) {
-			items = append(items, Completion{Name: "error", Kind: CompletionMember, Detail: TypeName(errorValue(v))})
+		for _, name := range []string{"message", "type", "data"} {
+			if !strings.HasPrefix(name, prefix) {
+				continue
+			}
+			field, _, err := v.Index(vm.NewString(name))
+			if err != nil {
+				continue
+			}
+			items = append(items, Completion{Name: name, Kind: CompletionMember, Detail: TypeName(field)})
 		}
 	}
 	return sortedCompletions(items)
