@@ -49,7 +49,7 @@ The design is `docs/errors.md`; section numbers below refer to it. Its section
     `RuntimeError` fields, what `OpThrow` does with a string); `CLAUDE.md`
     (the package list under "Builtin library").
 
-- [ ] **T2 Typed catch clauses.** Design sections 4, 6.4, 6.5, 6.6, and the
+- [x] **T2 Typed catch clauses.** Design sections 4, 6.4, 6.5, 6.6, and the
   first bullet of 7.
   - Grammar and parser actions (section 4.1), `ast.TryCatchStmt` with a list
     of clauses, the compile errors (second `ID` is not `of`; catch-all not
@@ -128,7 +128,29 @@ For T2:
 - `docs/vm.md` says "Typed `catch` clauses are not in the VM yet" under "Try
   / catch / throw": remove it.
 
-For T3, the interim pieces to remove:
+### From T2 (merged)
+
+- `internal/vm/try_catch.go`: `tryCatch` (with `Base()` and `Catches(err)`),
+  `findCatch`, `tryDepth`. `OpBeginTryOf` is the opcode before `OpBreak`.
+- `ast.CatchClause{Pos, Var, Type, Stmts}` is the parser's input to
+  `ast.NewTryCatchStmt(tryBlock, clauses)`.
+- Not in the design: `DebugFrameInfo.TryDepth` counts `try` statements, not
+  entries (`tryDepth`); more than 65535 clauses is a compile error (`op2` has
+  16 bits); the disassembly shows the operands as `-> 0014, 0`.
+- Messages: `expected "of" after the catch variable, found "x"`; `a catch-all
+  clause must be the last clause of its try`; `catch: "<type>" is not an
+  error type`.
+- Found and not fixed, not part of this project: `break` inside a loop nested
+  in another loop leaves the outer loop too (`internal/ast/break_stmt.go`),
+  on `main` as well; `TestConsoleWritesEachStopOnceInARealProgram`
+  (`internal/debugger/tui`) can fail under CPU load.
+
+For T3:
+
+- `tests/testdata/disasm/main.b3` (`tries()`) and one row of
+  `tests/debugger_will_catch_test.go` still print `e.error`; migrating them
+  changes a literal in `tests/testdata/disasm.golden`.
+- The interim pieces to remove:
 
 - `RuntimeError.ErrValue`. **Different from the task text:** `OpThrow` of a
   string also sets `ErrValue` (next to `NewError`), because
