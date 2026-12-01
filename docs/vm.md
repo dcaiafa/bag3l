@@ -1474,6 +1474,13 @@ is not `newCoroutine`'s, which logs and sets `firstErr`), the program's exit sta
 not touched, and the program's coroutines are as they were: the same frames, slots,
 registers and states, and no error pending for any of them. The only changes are the
 expression's own side effects, and what time did to the operations that were in flight.
+
+An error that is raised for the first time during an evaluation is raised as a copy
+(`wrapRuntimeError`). The error may be a value that the program holds and has not
+thrown (`var e = T("detail")`); the copy keeps the evaluation's stack off it, so that
+when the program throws it, it gets the program's stack and `OnError` is called. Inside
+the evaluation, the error that a `catch` binds is therefore not the value that was
+thrown (`==` is false), though its type, message and data are the same.
 A Go panic in the expression, in a native function it reached, is recovered where the
 fiber begins and returned as a non-recoverable error; the fiber ends through its usual
 handler, so the scheduler is consistent. (A panic inside the function a native passes to

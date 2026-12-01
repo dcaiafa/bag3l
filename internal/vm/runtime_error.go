@@ -122,12 +122,20 @@ func (e *RuntimeError) Injected() bool {
 // anything that can run Bag3l code, closing an iterator included.
 //
 // The hook is not called while a debugger evaluation runs (DebugEvaluating): an
-// error stop is disabled for it. The stack is captured all the same.
+// error stop is disabled for it. The stack is captured all the same, but on a
+// copy of the error. The error may be a value that the program holds and has not
+// thrown yet (T("detail") creates an error without throwing it), and the stack
+// that an evaluation gave it would stay: when the program threw it later, it
+// would keep the trace of the evaluation and the debugger would not be told.
 func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 	if *err == nil {
 		return nil
 	}
 	rerr := newRuntimeError(*err, recoverable)
+	if rerr.Stack == nil && vm.DebugEvaluating() {
+		raised := *rerr
+		rerr = &raised
+	}
 	*err = rerr
 	if rerr.Stack == nil {
 		rerr.Stack = vm.GetStackInfo()
@@ -179,12 +187,12 @@ func newInjectedRuntimeError(err error) *RuntimeError {
 // was created with, or nil; and, until throw becomes strict, error. Any other
 // field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
-	k, ok := k.(String)
+	name, ok := k.(String)
 	if !ok {
-		return nil, false, fmt.Errorf("RuntimeError does not have field %v", k)
+		return nil, false, fmt.Errorf("RuntimeError does not have field %v", ToString(k))
 	}
 
-	switch k.String() {
+	switch name.String() {
 	case "message":
 		return NewString(e.Message()), true, nil
 
@@ -209,7 +217,7 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 		return errValue, true, nil
 
 	default:
-		return nil, false, fmt.Errorf("RuntimeError does not have field %v", k)
+		return nil, false, fmt.Errorf("RuntimeError does not have field %v", name)
 	}
 }
 

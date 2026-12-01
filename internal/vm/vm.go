@@ -1389,6 +1389,13 @@ func (m *VM) GetFrameInfo(crumb FrameCrumb) FrameInfo {
 			Func: nativeFn.Name(),
 		}
 	}
+	if crumb.extFn != nil {
+		// A callable value that is not a function, such as an error type: it
+		// has no name, so the frame is named after the type of the value.
+		return FrameInfo{
+			Func: crumb.extFn.Type(),
+		}
+	}
 	return FrameInfo{
 		Filename: "???",
 		Line:     0,
