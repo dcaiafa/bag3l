@@ -36,7 +36,7 @@ lists the decisions that are settled.
 
 ## Tasks
 
-- [ ] **T1 stubgen: try `Any` after every other type.** Design section 6.2
+- [x] **T1 stubgen: try `Any` after every other type.** Design section 6.2
   (last paragraph); background in `docs/stubgen_plan.md` section 8, "A".
   - In `internal/stub/analysis/analysis.go`, the transitions of a type switch
     are sorted by name with the wide types (`Reader`, `Iter`) last. Rank `Any`
@@ -178,5 +178,24 @@ lists the decisions that are settled.
 
 ## Handoff notes
 
-_None yet. After each task: the names later tasks need, and anything that
-turned out different from the design._
+After each task: the names later tasks need, and anything that turned out
+different from the design.
+
+### T1 (merged as 90d2b34)
+
+- The cases of a generated type switch come in this order: the types that match
+  one Go type by name, then `Iter` and `Reader`, then `Any` and `Any?`
+  (`typeRank` in `internal/stub/analysis/analysis.go`).
+- The first point that the design had not run through the generator holds.
+  `stubtest.rank` has the shape of `max` (`Token`, `Iter`, `Any?, rest ...Any`):
+  a `Token` or a list followed by another argument is `stub.ErrTooManyArgs`,
+  and `nil`, an Int and an Int with more arguments reach the `Any?` overload
+  (`TestAnyIsTriedLast`).
+- Beyond the task: the generator's check that a variadic is the only overload
+  at its position looked at the first case only, and with `Any` last it stopped
+  firing (`f(iter Iter, rest ...Any)` next to `f(args ...Any)` generated a
+  wrong wrapper instead of panicking). It now looks at every case, so that
+  declaration panics again ("there should be only one transition for vararg
+  param"), as section 8 of `docs/stubgen_plan.md` says.
+- For T4: `internal/stub/README.md` ("Function Overloading") already has the
+  sentence on the order of the types.
