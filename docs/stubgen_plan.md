@@ -859,92 +859,52 @@ Handoff notes (Phase 4):
 
 ## 8. REVISIT inventory
 
-`grep -rn REVISIT lib` finds seven `// REVISIT:` comments, all in `lib/global`.
-None predates this plan (the tree had none at its base commit), so there is no
-second table. Each function is declared loosely and keeps its legacy dispatch
-in `name0`, which gets `args []vm.Value`. "Forms" is what that dispatch does,
-read from the implementation and pinned by the `<fn>_test.go` beside it. The
-last column says what the generator (`emitFunc` in
+`grep -rn REVISIT lib` finds one `// REVISIT:` comment, in `lib/global`. It does
+not predate this plan (the tree had none at its base commit), so there is no
+second table. `sort` is declared loosely and keeps its legacy dispatch in
+`sort0`, which gets `args []vm.Value`. "Forms" is what that dispatch does, read
+from the implementation and pinned by the `sort_test.go` beside it. The last
+column says what the generator (`emitFunc` in
 `internal/stub/analysis/analysis.go`) lacks to express the forms as overloads;
 the groups A and B are explained under the table.
 
+There were seven comments until the accumulators work (`docs/accum.md`): `avg`,
+`count`, `hist`, `max`, `min` and `sum` are now declared with typed overloads
+and have none. A call of them that matches no form fails with the stub's
+argument errors (D10 there), and their usage errors are gone.
+
 | Function | File | Declaration | Forms dispatched by hand | What stubgen would need |
 |---|---|---|---|---|
-| `count` | `lib/global/count.go` | `count(args ...Any) Any` | (1) First argument `nil` or a `*countAccum` (the calls of `reduce` and `map_reduce`): `count(accum)` and `count(accum, nil)` give the Int count, `count(accum, v)` counts `v` and returns the accumulator, three or more arguments fail with `errCountUsage`. (2) First argument iterable: the number of its non-nil values, the other arguments ignored. (3) Otherwise: the number of non-nil arguments. `count()` fails with `sum`'s usage text. | **A**: `` count(accum CountAccum?, v Any? = `nil`) ``, `count(iter Iter, rest ...Any)` and `count(a Any, rest ...Any)`, with `Any` tried after the other types. |
-| `max` | `lib/global/max.go` | `max(args ...Any) Any` | (1) First argument non-nil and iterable: the greatest non-nil value of the iterator (`core.EvalCmpOp` with `>`), the other arguments ignored. (2) Otherwise: the greatest non-nil argument, which is also the step that `reduce` calls (`max(nil, v)`, `max(acc, v)`, `max(acc)`). `max()` fails with `errMaxUsage`. | **A**: `max(iter Iter, rest ...Any)` and `max(a Any?, rest ...Any)`, with `Any` tried after `Iter`. |
-| `min` | `lib/global/min.go` | `min(args ...Any) Any` | As `max`, with `<`; `min()` fails with `errMinUsage`. | **A**, as `max`. |
-| `sum` | `lib/global/sum.go` | `sum(args ...Any) Any` | As `max`, adding with `vm.EvalOp` and `OpAdd`; `sum()` fails with `min`'s usage text. | **A**, as `max`. |
-| `avg` | `lib/global/avg.go` | `avg(args ...Any) Any` | (1) First argument `nil` or an `*avgAccum`: `avg(nil)` is `nil`; `avg(accum)` and `avg(accum, nil)` give the mean as a Float (`ErrAvgUsage` if nothing was added); `avg(accum, v)` adds the Int or Float `v` and returns the accumulator; three or more arguments fail with `ErrAvgUsage`. (2) First argument an Int or Float: the mean of all the arguments, each an Int or Float. (3) Otherwise: the mean of the Int and Float values of an iterable (`nil` if empty), the other arguments ignored. `avg()` and a first argument that is not iterable fail with `ErrAvgUsage`. | **B**: nothing. Typed overloads on `AvgAccum?`, `Iter`, `Int` and `Float` give these forms. |
-| `hist` | `lib/global/hist.go` | `hist(args ...Any) Any` | (1) One argument, `hist(iter)`: the Map of the counts of the values of an iterable (`nil` is empty and gives `{}`); a value that is not iterable fails with `stub.InvalidArg`. (2) Two arguments, `hist(accum, v)`, with `accum` `nil` or a `*histogramAccum` (else `stub.InvalidArg`): counts `v` and returns the accumulator, and a `nil` `v` ends it with the Map of the counts. No argument and more than two fail with `stub.ErrInsufficientArgs` and `stub.ErrTooManyArgs`. | **B**: nothing. Typed overloads on `Iter` and on a nilable `HistAccum?` that has a one-argument and a two-argument form. |
 | `sort` | `lib/global/sort.go` | `sort(v Any?, args ...Any) List` | `v` is a list (sorted in place), an iterable (a new list) or `nil`. (1) No `args`: ascending by `<`. (2) `args[0]` a Callable: it says whether a goes before b, and a further argument is `stub.ErrTooManyArgs`. (3) `args[0]` a Str: each argument is a path expression (a Str with an optional `,a` or `,d` qualifier, or a function) and later ones break ties. (4) Any other `args[0]` (`sort(v, 5)`, `sort(v, nil)`) is ignored. | **B**: nothing. Typed overloads that take the first path expression as a fixed `Str`. |
 
-**A. `Any` tried after the other types (`count`, `max`, `min`, `sum`).** The
-forms of each function are overloads whose first parameter is `Iter` in one and
-`Any` in the other. The generator sorts the cases of a type switch by type
-name, except that `Reader` and `Iter` go last, so `Any` (and `Any?`, which adds
-`nil`) comes ahead of `Iter`. `max(iter Iter, rest ...Any)` followed by
-`max(a Any?, rest ...Any)` generates, but with `case nil, vm.Value` before
-`case vm.Iterable, vm.Iterator`, so the `Iter` overload is never called;
-`max(args ...Any)` as the second one panics ("there should be only one
-transition for vararg param"). What is missing is a ranking that puts `Any`
-after every other type. On a copy of the generator with only that change
-(checked for `count` and `max`; `min` and `sum` have `max`'s shape) the
-declarations of the table generate and build, the wrappers pick today's forms
-for a list, `nil`, an accumulator, numbers and a string, and
-`go generate ./lib/... ./internal/stub/...` leaves every committed
-`*.stubgen.go` as it is. What the typed forms change is a call that matches no
-form: `max()`, `min()`, `sum()` and `count()` fail with
-`stub.ErrInsufficientArgs`, and `count(nil, nil, nil)` with
-`stub.ErrTooManyArgs`, instead of the usage errors (see the note at the end).
+**A. `Any` tried after the other types: done.** The generator tries the types of
+one position in this order: the types that match one Go type by name, then
+`Iter` and `Reader`, then `Any` and `Any?` (`typeRank` in
+`internal/stub/analysis/analysis.go`; "Function Overloading" in
+`internal/stub/README.md`), so an overload on `Any` no longer shadows one on
+another type. `max`, `min` and `sum` rely on it: `max(acc Accum)`,
+`max(iter Iter)` and `max(v Any?, rest ...Any)` (`docs/accum.md`, section 6.2).
 
-**B. Nothing (`avg`, `hist`, `sort`).** The reasons in the comments hold for
-`args ...Any`, but another declaration avoids them: the variadic starts after a
-parameter that tells the forms apart, and no overload needs `Any` ahead of
-another type. These generate with the generator as it is and, built in a
-throwaway package and called through the wrappers with hand-built arguments,
-pick today's forms (not applied):
+**B. Nothing (`sort`).** The reason in the comment holds for `args ...Any`, but
+another declaration avoids it: the variadic starts after a parameter that tells
+the forms apart, and no overload needs `Any` ahead of another type. This
+generates with the generator as it is and, built in a throwaway package and
+called through the wrapper with hand-built arguments, picks today's forms (not
+applied):
 
 ```
-type AvgAccum *avgAccum
-func avg(accum AvgAccum?) Any
-func avg(accum AvgAccum?, v Any?) Any
-func avg(iter Iter, rest ...Any) Any
-func avg(n Int, rest ...Any) Any
-func avg(n Float, rest ...Any) Any
-
-type HistAccum *histogramAccum
-func hist(iter Iter) Any
-func hist(accum HistAccum?) Any
-func hist(accum HistAccum?, v Any?) Any
-
 func sort(v Any?) List
 func sort(v Any?, less Callable) List
 func sort(v Any?, expr Str, rest ...Any) List
 ```
 
-What changes with them:
+What changes with it:
 
-- `avg`: `avg()`, `avg("foo")` and `avg(nil, 1, 2)` fail with the stub's errors
-  instead of `ErrAvgUsage` (see the note at the end). The numbers form still
-  checks its tail by hand.
-- `hist`: `hist(iter Iter?)` next to `hist(accum HistAccum?, v Any?)` panics
-  ("more than one overload accepts nil"): the generator allows one nilable type
-  per position. So the one-argument `nil` goes to an overload on the accumulator
-  type, which must reject a real accumulator by hand, as the iterator form does
-  today. `hist(list, 1)` becomes `stub.ErrTooManyArgs` (was `stub.InvalidArg`).
 - `sort`: `sort(v, 5)` and `sort(v, nil)`, ignored today, fail with
   `stub.ErrInvalidArg` (an extra argument that was ignored, section 3). `rest`
   is `...Any` because `core.ParsePathExpr` takes functions too. A variadic that
   starts at the position of another overload (`sort(v Any?, exprs ...Str)` next
   to the Callable form) is not supported: the generated branch does not build.
-
-Note on errors. The usage errors of the table (`ErrAvgUsage`, `errCountUsage`,
-`errMaxUsage`, ...) are catchable, and the stub's argument errors are not (D3).
-Section 3 says both that a wrong argument count or type becomes the stub's
-error and that the errors an implementation itself returns, `errAvgUsage`
-among them, keep their recoverability. The typed forms above need the first to
-win for the calls that match no form: a decision to make when these
-functions are revisited. This plan does not make it (D1).
 
 ## 9. Stubgen change log
 

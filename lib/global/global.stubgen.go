@@ -687,6 +687,65 @@ func _map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _mapreduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 3 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		switch _a1 := args[1].(type) {
+		case _p2.Value:
+			switch _a2 := args[2].(type) {
+			case _p2.Value:
+				if len(args) == 3 {
+					{
+						var _ta0 _p2.Iterator
+						if _a0 != nil {
+							_ta0 = _p1.MustMakeIter(vm, _a0)
+						}
+						_ta1 := _a1
+						_ta2 := _a2
+						_r0, err := mapreduce0(vm, _ta0, _ta1, _ta2)
+						if err != nil {
+							return nil, err
+						}
+						return []_p2.Value{_r0}, nil
+					}
+				}
+				switch _a3 := args[3].(type) {
+				case _p2.Value:
+					if len(args) > 4 {
+						return nil, _p1.ErrTooManyArgs
+					}
+					{
+						var _ta0 _p2.Iterator
+						if _a0 != nil {
+							_ta0 = _p1.MustMakeIter(vm, _a0)
+						}
+						_ta1 := _a1
+						_ta2 := _a2
+						_ta3 := _a3
+						_r0, err := mapreduce1(vm, _ta0, _ta1, _ta2, _ta3)
+						if err != nil {
+							return nil, err
+						}
+						return []_p2.Value{_r0}, nil
+					}
+				default:
+					return nil, _p1.InvalidArg(args, 3)
+				}
+			default:
+				return nil, _p1.InvalidArg(args, 2)
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1671,6 +1730,7 @@ var Exports = _p0.Exports{
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
 	{N: "map", T: _p0.Func, F: _map},
+	{N: "mapreduce", T: _p0.Func, F: _mapreduce},
 	{N: "max", T: _p0.Func, F: _max},
 	{N: "min", T: _p0.Func, F: _min},
 	{N: "mod", T: _p0.Func, F: _mod},

@@ -31,6 +31,8 @@ func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
 func map(iter Iter?, fn Callable) Iter
+func mapreduce(iter Iter?, key Any, reducers Any) Map
+func mapreduce(iter Iter?, key Any, value Any, reducers Any) Map
 func max(acc Accum) Accum
 func max(iter Iter) Any
 func max(v Any?, rest ...Any) Any
