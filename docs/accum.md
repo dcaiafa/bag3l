@@ -108,7 +108,9 @@ passes through `add` and `result` unchanged.
 `expr(v)` instead of `v`. `expr` is a path expression as `mapreduce` takes them:
 a function (`.x` is one) or a string such as `".a.b"`. A value that `expr` maps
 to `nil` is passed on as `nil`, which the builtin accumulators skip, so
-`accum.pick(.x, count)` counts the rows that have an `x`.
+`accum.pick(.x?, count)` counts the rows that have an `x`. The function `.x`
+fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
+`".x"` give `nil` for that row.
 
 ### 3.3 `accum.fold`
 
@@ -303,6 +305,11 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
   rows.
 - `avg(nil, 1)` is an argument error although `avg(1, nil)` is 1: a first
   argument of `nil` selects the iterator form.
+- `accum.fold(fn, init)` starts every accumulator it sets up from the same
+  `init` value. With an `init` that is a list or a map and a `fn` that changes
+  it in place (`accum.fold(&a, v -> list.append(a, v), [])`), the groups of a
+  `mapreduce` share that one list. Have `fn` return a new value, or use
+  `group`.
 - A reducer cannot be told apart from any other callable before it is called, so
   passing a fold function to `reduce` fails only at the first call, with the
   error of `Start` or of the function itself.
