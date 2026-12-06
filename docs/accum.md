@@ -144,7 +144,7 @@ accumulated value. There is no final call of `fn`.
   which a `try` catches, when the value comes from an iterator or is added to
   an accumulator.
 - `max` and `min` compare with the `>` and `<` operators and `sum` adds with
-  `+`, as they do today, so they take every type those operators take and an
+  `+`, as they did before, so they take every type those operators take and an
   Int stays an Int.
 - `count` counts the non-nil values. `hist` gives a map from each distinct
   non-nil value to the number of times it was added. `group` gives the list of
@@ -153,7 +153,7 @@ accumulated value. There is no final call of `fn`.
   results of `hist` and `group` are new values each time they are asked for
   (D4): a value added later does not change a result given before.
 - An iterator or an accumulator followed by more arguments is an argument
-  error (`sum([1, 2, 3], 10)` gives 6 today, ignoring the 10).
+  error (`sum([1, 2, 3], 10)` gave 6 before, ignoring the 10).
 
 ## 5. `reduce` and `mapreduce`
 
@@ -182,11 +182,18 @@ The iterator form of a stat function does not close its iterator, as before.
   when `reducers` is one reducer, and a map from each name to its reducer's
   result (in the order of `reducers`) when it is a map. Groups are in the order
   their keys first appear.
-- A key of `nil` is a group like any other, as it is today.
+- A key of `nil` is a group like any other, as it was before.
 - `nil` is an empty iterator, and an empty iterator gives `{}`.
 - `reducers` is checked before the first value is read: an entry that is not
   callable is an error. A reducer that returns without setting up its
   accumulator is an error when it is called.
+- A reducer is called when a key first appears, so an empty iterator calls
+  none.
+- The errors of `mapreduce` itself (a `key` or a `value` that is not a path
+  expression, `reducers` that is neither a reducer nor a map, an entry that is
+  not callable) are ordinary errors, raised before the first value is read. A
+  `nil` for `key`, `value` or `reducers` is an argument error. An error of a
+  reducer or of its accumulator reaches the caller unchanged.
 
 ## 6. Implementation
 
@@ -276,16 +283,21 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
 ### 6.3 What else changes
 
 - `lib/global`: `avg.go`, `count.go`, `group.go`, `hist.go`, `max.go`,
-  `min.go`, `sum.go`, `reduce.go`; `map_reduce.go` becomes `mapreduce.go`. The
-  types `avgAccum`, `countAccum` and `histogramAccum` go away. Each iterator and
-  values form can run on the function's own accumulator, so each function has
-  one implementation of its arithmetic.
+  `min.go`, `sum.go`, `reduce.go`; `map_reduce.go` becomes `mapreduce.go`, and
+  `stat.go` holds what the stat functions share. The types `avgAccum`,
+  `countAccum` and `histogramAccum` go away. Each iterator and values form can
+  run on the function's own accumulator, so each function has one
+  implementation of its arithmetic.
 - Tests, as CLAUDE.md asks for a builtin: a case per overload and per error, in
   `lib/accum` and in the `lib/global` files above.
 - `lib/testdata/exports.golden`: the `accum` exports, `mapreduce` in place of
   `map_reduce`.
 - `CLAUDE.md` (the package list) and section 8 of `docs/stubgen_plan.md`
   (the entries of `avg`, `count`, `hist`, `max`, `min` and `sum`).
+- The debugger goldens that print the builtin packages or the index of a
+  package, which a new package shifts:
+  `internal/debugger/linemode/testdata/transcript.golden` and
+  `tests/debugger/testdata/e3_breakpoints`.
 
 ## 7. Programs written before accumulators
 
