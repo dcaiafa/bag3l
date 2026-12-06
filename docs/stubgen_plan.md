@@ -904,7 +904,8 @@ What changes with it:
   `stub.ErrInvalidArg` (an extra argument that was ignored, section 3). `rest`
   is `...Any` because `core.ParsePathExpr` takes functions too. A variadic that
   starts at the position of another overload (`sort(v Any?, exprs ...Str)` next
-  to the Callable form) is not supported: the generated branch does not build.
+  to the Callable form) is not supported: the generator panics ("there should
+  be only one transition for vararg param").
 
 ## 9. Stubgen change log
 
