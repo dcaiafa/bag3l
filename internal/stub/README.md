@@ -160,7 +160,7 @@ func replace(s Str, old Regex, rep Str) Str
 func replace(s Str, old Regex, rep Callable) Str
 ```
 
-The generated code dispatches to the correct implementation based on argument types at runtime.
+The generated code dispatches to the correct implementation based on argument types at runtime. At one argument position it tries the types in this order, whatever the order of the declarations: all but `Iter`, `Reader` and `Any` by name, then `Iter` and `Reader`, then `Any` and `Any?`, so an overload on `Any` never shadows one on another type.
 
 The overloads of one function may differ in return shape, e.g. a fixed return
 and a variadic one:

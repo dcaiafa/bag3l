@@ -442,11 +442,12 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 				// Types that match multiple Go interfaces (Reader matches
 				// Reader+Readable, Iter matches Iterable+Iterator) must sort
 				// after single-match types to avoid shadowing more specific
-				// cases in the type switch.
-				wi := isWideType(transitions[i].Type.Name)
-				wj := isWideType(transitions[j].Type.Name)
-				if wi != wj {
-					return !wi
+				// cases in the type switch, and Any, which every value matches,
+				// must sort after all of them.
+				ri := typeRank(transitions[i].Type.Name)
+				rj := typeRank(transitions[j].Type.Name)
+				if ri != rj {
+					return ri < rj
 				}
 				return transitions[i].Type.Name < transitions[j].Type.Name
 			})
@@ -499,6 +500,20 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 // multiple Go interfaces (e.g. Reader matches both Reader and Readable).
 func isWideType(name string) bool {
 	return name == "Reader" || name == "Iter"
+}
+
+// typeRank is the rank of a type among the cases of a type switch, which come
+// in the order of their ranks and then of their type names: 0 for a type that
+// matches one Go type, 1 for a wide type (see isWideType) and 2 for Any.
+func typeRank(name string) int {
+	switch {
+	case name == "Any":
+		return 2
+	case isWideType(name):
+		return 1
+	default:
+		return 0
+	}
 }
 
 // emitTypeCase emits the type-switch case for typ. A nilable type also matches

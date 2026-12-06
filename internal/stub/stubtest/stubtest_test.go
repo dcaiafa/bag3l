@@ -104,3 +104,47 @@ func TestVariadicReturnUnchanged(t *testing.T) {
 		})
 	}
 }
+
+// The generator tries Any after every other type of an argument position. The
+// overload of rank on Any? takes every call that the overloads on Token and Iter
+// take, and more (it has a variadic tail), so it would shadow them if it came
+// first. Each overload returns its own name.
+func TestAnyIsTriedLast(t *testing.T) {
+	list := vm.NewListWithSlice([]vm.Value{vm.NewInt(1), vm.NewInt(2)})
+
+	tests := []struct {
+		name string
+		args []vm.Value
+		want string
+	}{
+		{"token", []vm.Value{&stubtest.Token{}}, "Token"},
+		{"list", []vm.Value{list}, "Iter"},
+		{"iterator", []vm.Value{list.MakeIterator()}, "Iter"},
+		{"nil", []vm.Value{nil}, "Any"},
+		{"int", []vm.Value{vm.NewInt(1)}, "Any"},
+		{
+			"int_and_more_args",
+			[]vm.Value{vm.NewInt(1), vm.NewInt(2), vm.NewString("x")},
+			"Any",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := call(t, "rank", 1, tt.args)
+			require.NoError(t, err)
+			require.Equal(t, []vm.Value{vm.NewString(tt.want)}, res)
+		})
+	}
+
+	// The overloads on Token and Iter take no more arguments, and a call that
+	// one of them matches does not go on to the overload on Any?.
+	t.Run("list_and_more_args", func(t *testing.T) {
+		_, err := call(t, "rank", 1, []vm.Value{list, vm.NewInt(1)})
+		require.ErrorIs(t, err, stub.ErrTooManyArgs)
+	})
+
+	t.Run("token_and_more_args", func(t *testing.T) {
+		_, err := call(t, "rank", 1, []vm.Value{&stubtest.Token{}, vm.NewInt(1)})
+		require.ErrorIs(t, err, stub.ErrTooManyArgs)
+	})
+}
