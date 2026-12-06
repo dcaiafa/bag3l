@@ -1,7 +1,5 @@
 # Accumulators
 
-Status: design, not implemented.
-
 This document specifies accumulators: the `accum` package, the reducer protocol
 that `reduce` and `mapreduce` drive, and the forms of the stat functions (`avg`,
 `count`, `group`, `hist`, `max`, `min`, `sum`) that follow from it. It replaces
@@ -231,8 +229,6 @@ which is what lets the overloads of section 6.2 tell it apart from an iterator.
 accumulator they created, whatever the reducer returns.
 
 ### 6.2 Declarations
-
-Expected, not yet run through the generator:
 
 ```
 // accum.stubgen
