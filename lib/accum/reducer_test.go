@@ -69,3 +69,15 @@ func TestReducerArgumentErrors(t *testing.T) {
 		}
 	`, stub.ErrInvalidArg)
 }
+
+// A reducer returns the accumulator that it sets up. The reducers that fold
+// and pick return do too.
+func TestReducerReturnsItsAccumulator(t *testing.T) {
+	btesting.RunSubO(t, `fold_and_pick`, `
+		var f = accum.fold(&a, v -> a + v)
+		var p = accum.pick(.x, f)
+		var one = accum.new()
+		var two = accum.new()
+		print(f(one) == one, p(two) == two)
+	`, `true true`)
+}

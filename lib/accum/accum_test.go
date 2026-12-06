@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/accum"
+	"github.com/stretchr/testify/require"
 )
 
 // productReducer is the reducer of section 1 of docs/accum.md.
@@ -117,4 +119,14 @@ func TestCallbackErrors(t *testing.T) {
 			print(e.message, e.data)
 		}
 	`, `failed: on_result 7`)
+}
+
+// Setup with a nil function is a bug of the Go caller. It panics, instead of
+// leaving an accumulator that looks blank or that panics when it is first used.
+func TestSetupNilFunction(t *testing.T) {
+	add := func(m *vm.VM, v vm.Value) error { return nil }
+	result := func(m *vm.VM) (vm.Value, error) { return nil, nil }
+
+	require.Panics(t, func() { accum.New().Setup(nil, result) })
+	require.Panics(t, func() { accum.New().Setup(add, nil) })
 }

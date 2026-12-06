@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
 func TestPick(t *testing.T) {
@@ -56,4 +57,15 @@ add <nil>
 			print(e.message)
 		}
 	`, `accum.pick: invalid expression: path expression must be a string or a function`)
+
+	// The reducer that pick returns starts an accumulator of the inner
+	// reducer, which fails if that reducer returns without setting it up.
+	btesting.RunSubO(t, `err_inner_not_set_up`, `
+		var r = accum.pick(.x, func(acc) { })
+		try {
+			r(accum.new())
+		} catch e {
+			print(e.message)
+		}
+	`, `reducer returned without setting up its accumulator: `+accum.ErrNotSetUp.Error())
 }

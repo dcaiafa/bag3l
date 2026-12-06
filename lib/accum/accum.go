@@ -41,12 +41,15 @@ func New() *Accum {
 
 // Setup gives a its functions. It fails if a is already set up.
 //
-// add and result must not be nil. They are called with the VM of the caller of
-// Add and Result.
+// add and result are called with the VM of the caller of Add and Result. They
+// must not be nil: a nil one is a bug of the Go caller, and Setup panics.
 func (a *Accum) Setup(
 	add func(m *vm.VM, v vm.Value) error,
 	result func(m *vm.VM) (vm.Value, error),
 ) error {
+	if add == nil || result == nil {
+		panic("accum: Setup with a nil function")
+	}
 	if a.isSetUp() {
 		return ErrAlreadySetUp
 	}
