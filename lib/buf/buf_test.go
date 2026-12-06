@@ -109,6 +109,48 @@ func TestReadFrom(t *testing.T) {
 		buf.read_from(b, nil)
 		print(b)
 	`, `a`)
+
+	// Fix: read_from left the reader open. read and calling a buffer as a writer
+	// close it. Here take ends the reader after one byte, before its source, a
+	// generator, does: the generator is closed only if the reader is.
+	btesting.RunSubO(t, "closes_reader", `
+		func gen() {
+			defer print("source closed")
+			yield "a"
+			yield "b"
+		}
+
+		var b = buf.new()
+		buf.read_from(b, take(stream(gen()), 1))
+		print("after read_from:", b)
+	`, `
+source closed
+after read_from: a
+	`)
+
+	// The reader is closed also when reading it fails: reading a file that was
+	// opened for writing only does.
+	btesting.RunSubO(t, "closes_reader_on_error", `
+		var tmp = file.create_temp()
+		defer file.remove(tmp)
+
+		var f = file.open(file.name(tmp), {write: true})
+		try {
+			buf.read_from(buf.new(), f)
+			print("read ok")
+		} catch e {
+			print("read failed")
+		}
+		try {
+			file.stat(f)
+			print("file open")
+		} catch e {
+			print("file closed")
+		}
+	`, `
+read failed
+file closed
+	`)
 }
 
 func TestLen(t *testing.T) {
