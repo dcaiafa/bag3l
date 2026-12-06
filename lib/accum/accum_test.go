@@ -1,0 +1,120 @@
+package accum_test
+
+import (
+	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/lib/accum"
+)
+
+// productReducer is the reducer of section 1 of docs/accum.md.
+const productReducer = `
+	func product(acc) {
+		var p = 1
+		return accum.setup(acc, func(v) { p = p * v }, & -> p)
+	}
+`
+
+func TestAccum(t *testing.T) {
+	// A reducer written in bag3l, driven by hand.
+	btesting.RunSubO(t, `product`, productReducer+`
+		var acc = accum.new()
+		product(acc)
+		accum.add(acc, 2)
+		accum.add(acc, 3)
+		accum.add(acc, 4)
+		print(accum.result(acc))
+	`, `24`)
+
+	// setup returns the accumulator it was given, and a result does not end
+	// the accumulation: more values can be added and the result asked again.
+	btesting.RunSubO(t, `result_then_add`, productReducer+`
+		var acc = accum.new()
+		print(product(acc) == acc)
+		accum.add(acc, 2)
+		accum.add(acc, 3)
+		print(accum.result(acc))
+		accum.add(acc, 4)
+		print(accum.result(acc))
+		print(accum.result(acc))
+	`, `
+true
+6
+24
+24
+`)
+
+	// add passes nil to on_add, like any other value.
+	btesting.RunSubO(t, `add_nil`, `
+		var calls = 0
+		var last = "none"
+		var acc = accum.setup(accum.new(), func(v) {
+			calls = calls + 1
+			last = v
+		}, & -> nil)
+		accum.add(acc, nil)
+		print(calls, last)
+	`, `1 <nil>`)
+}
+
+func TestNotSetUp(t *testing.T) {
+	// add and result on a blank accumulator, and a second setup, are errors
+	// that a try catches.
+	btesting.RunSubO(t, `add`, `
+		try {
+			accum.add(accum.new(), 1)
+		} catch e {
+			print(e.message)
+		}
+	`, accum.ErrNotSetUp.Error())
+
+	btesting.RunSubO(t, `result`, `
+		try {
+			accum.result(accum.new())
+		} catch e {
+			print(e.message)
+		}
+	`, accum.ErrNotSetUp.Error())
+
+	// The failed setup leaves the accumulator as the first one made it.
+	btesting.RunSubO(t, `setup_twice`, `
+		var acc = accum.setup(accum.new(), func(v) { }, & -> "first")
+		try {
+			accum.setup(acc, func(v) { }, & -> "second")
+		} catch e {
+			print(e.message)
+		}
+		print(accum.result(acc))
+	`, accum.ErrAlreadySetUp.Error()+`
+first
+`)
+}
+
+func TestCallbackErrors(t *testing.T) {
+	// An error that on_add or on_result throws reaches the caller of add or
+	// result as it is: the clause that selects it by its type catches it, and
+	// it still has its message and its data.
+	btesting.RunSubO(t, `on_add`, `
+		var Failed = error.new("failed")
+		var acc = accum.setup(accum.new(), func(v) {
+			throw Failed("on_add", v)
+		}, & -> nil)
+		try {
+			accum.add(acc, 1)
+		} catch e of Failed {
+			print(e.message, e.data)
+		}
+	`, `failed: on_add 1`)
+
+	btesting.RunSubO(t, `on_result`, `
+		var Failed = error.new("failed")
+		var acc = accum.setup(accum.new(), func(v) { }, func() {
+			throw Failed("on_result", 7)
+		})
+		try {
+			accum.result(acc)
+		} catch e of Failed {
+			print(e.message, e.data)
+		}
+	`, `failed: on_result 7`)
+}

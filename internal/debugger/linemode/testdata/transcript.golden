@@ -27,7 +27,7 @@ main
   import dbg (main.b3)
   global counter (main.b3:4)
   global names (main.b3:5)
-Builtin packages: $global, bool, buf, co, crypto, encoding/base64, encoding/csv, encoding/hex, encoding/json, error, exec, file, float, int, io, list, maps, math, os, path/filepath, runtime, str, time, dbg
+Builtin packages: $global, accum, bool, buf, co, crypto, encoding/base64, encoding/csv, encoding/hex, encoding/json, error, exec, file, float, int, io, list, maps, math, os, path/filepath, runtime, str, time, dbg
 (b3db) source <tmp>/setup.cmds
 Mode: il
 Mode: source
