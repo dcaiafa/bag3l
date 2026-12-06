@@ -139,7 +139,7 @@ lists the decisions that are settled.
   - The tests of `lib/exec` use `... | reduce(sum)` and `... | count()`. Both
     are still valid; they must pass unchanged.
 
-- [ ] **T4 `mapreduce`, and the documentation.** Depends on T3. Design
+- [x] **T4 `mapreduce`, and the documentation.** Depends on T3. Design
   sections 1, 5, 7, 8, and D7, D8.
   - `lib/global/mapreduce.go` with the two declarations of section 6.2. `key`
     and `value` are parsed with `core.ParsePathExpr`. `reducers` is checked
@@ -271,3 +271,44 @@ different from the design.
   theirs; the two kinds of error of `avg`.
 - Reviewed by the tech lead only (diff read line by line, the rows of section
   7 run through the CLI); no independent review.
+
+### T4 (merged as e4e8981)
+
+- `lib/global/mapreduce.go`: `mapreduce0` and `mapreduce1` call `mapReduce`.
+  Its two declarations generate and dispatch as written, so every declaration
+  of section 6.2 does.
+- The errors of `mapreduce` itself, all ordinary and raised before the first
+  value is read: "mapreduce: invalid key: ...", "mapreduce: invalid value:
+  ...", "mapreduce: reducers must be a function or a map of functions, got
+  <type>" and "mapreduce: reducers entry <name> is not a function, got
+  <type>". A `nil` for `key`, `value` or `reducers` is the stub's argument
+  error.
+- A reducer is called when a key first appears: `mapreduce([], key,
+  func(acc) { })` is `{}`, where `reduce` with that function fails.
+- Docs: `docs/accum.md` has no status line, and records what the tasks
+  settled (sections 3.2, 4, 5, 6.3, 7 and 8). In section 8 of
+  `docs/stubgen_plan.md` only `sort` is left, "A" is done, and the "Note on
+  errors" gave way to a paragraph that points at D10. `CLAUDE.md` uses `sort`
+  as its example of a loose declaration.
+- Left as they are in `docs/stubgen_plan.md`, which the task limits to section
+  8: section 5 still lists a target signature of `map_reduce`, and the notes
+  of phases 3 and 4 in section 7 still speak of seven REVISIT functions. They
+  are the record of that plan.
+- Reviewed by the tech lead only (diff read line by line, the examples of
+  section 1 and the error cases run through the CLI); no independent review.
+
+## Left open
+
+Nothing of the four tasks is left undone. For whoever picks this up next:
+
+- `accum.fold(fn, init)` shares `init` between the accumulators that it sets
+  up (section 8 of the design). Copying a list or map `init` for each
+  accumulator would be a change of the design.
+- The iterator forms of the stat functions do not close their iterator, as
+  before; `reduce` and `mapreduce` do (section 5 of the design).
+- The three points that the review of `lib/accum` left as they are (see the
+  notes of T2).
+- `CLAUDE.md` lists the `accum` package but does not point at
+  `docs/accum.md`.
+- `TestConsoleWritesEachStopOnceInARealProgram` is flaky under CPU load (see
+  the notes of T2). It is not related to this work.
