@@ -1,118 +1,75 @@
 package global
 
 import (
-	"errors"
 	"fmt"
 
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
-type avgAccum struct {
-	sum   float64
-	count int
-}
-
-func (a *avgAccum) String() string    { return "<avg>" }
-func (a *avgAccum) Type() string      { return "avg" }
-func (a *avgAccum) Traits() vm.Traits { return vm.TraitNone }
-
-var ErrAvgUsage = errors.New(
-	"invalid usage. Expected: avg(iter) or avg(accum, int|float?)")
-
-// REVISIT: stubgen cannot express avg's three forms (an accumulator, numbers
-// and an iterator) as overloads: they are told apart by the value of the first
-// argument, which may be nil; arguments are dispatched by hand.
-func avg0(m *vm.VM, args []vm.Value) (vm.Value, error) {
-	if len(args) == 0 {
-		return nil, ErrAvgUsage
-	}
-
-	if len(args) == 1 && args[0] == nil {
-		// Special case: avg(nil) == nil
-		// so that reduce([], avg) == nil.
-		return nil, nil
-	}
-
-	// Form 1: avg(accum|nil, float|int|nil?)
-	accum, ok := args[0].(*avgAccum)
-	if ok || args[0] == nil {
-		if len(args) != 1 && len(args) != 2 {
-			return nil, ErrAvgUsage
-		}
-		if accum == nil {
-			accum = new(avgAccum)
-		}
-		if len(args) == 1 || args[1] == nil {
-			if accum.count <= 0 {
-				return nil, ErrAvgUsage
-			}
-			return vm.NewFloat(accum.sum / float64(accum.count)), nil
-		}
-		accum.count++
-		switch v := args[1].(type) {
-		case vm.Int:
-			accum.sum += float64(v.Int64())
-		case vm.Float:
-			accum.sum += v.Float64()
-		default:
-			return nil, fmt.Errorf(
-				"%w. Argument 2 was %v",
-				ErrAvgUsage, vm.TypeName(v))
-		}
-		return accum, nil
-	}
-
-	// Form 2: avg(float|int...)
-	switch args[0].(type) {
-	case vm.Int, vm.Float:
-		var sum float64
-		for i, arg := range args {
-			switch v := arg.(type) {
+// setupAvg sets up acc to average the Ints and Floats that are added. The
+// result is a Float, or nil with nothing added. A value of another type is an
+// error that a try catches, and leaves the accumulator as it was.
+func setupAvg(acc *accum.Accum) error {
+	var sum float64
+	var count int64
+	return acc.Setup(
+		func(m *vm.VM, v vm.Value) error {
+			switch v := v.(type) {
+			case nil:
 			case vm.Int:
 				sum += float64(v.Int64())
+				count++
 			case vm.Float:
 				sum += v.Float64()
+				count++
 			default:
-				return nil, fmt.Errorf(
-					"%w. Argument %d was %v",
-					ErrAvgUsage, i, vm.TypeName(v))
+				return fmt.Errorf(
+					"avg: expected Int or Float, got %v", vm.TypeName(v))
 			}
-		}
-		return vm.NewFloat(sum / float64(len(args))), nil
-	}
+			return nil
+		},
+		func(m *vm.VM) (vm.Value, error) {
+			if count == 0 {
+				return nil, nil
+			}
+			return vm.NewFloat(sum / float64(count)), nil
+		},
+	)
+}
 
-	// Form 3: avg(iter[float|int])
-	iter, err := vm.MakeIterator(m, args[0])
-	if err != nil {
-		return nil, ErrAvgUsage
-	}
+// avg0 implements avg(acc).
+func avg0(m *vm.VM, acc *accum.Accum) (*accum.Accum, error) {
+	return statAccum(acc, setupAvg)
+}
 
-	count := 0
-	var sum float64
-	for {
-		v, err := m.IterNext(iter, 1)
-		if err != nil {
-			return nil, err
-		}
-		if v == nil {
-			break
-		}
-		count++
-		switch v := v[0].(type) {
-		case vm.Int:
-			sum += float64(v.Int64())
-		case vm.Float:
-			sum += v.Float64()
+// avg1 implements avg(iter).
+func avg1(m *vm.VM, iter vm.Iterator) (vm.Value, error) {
+	return statIter(m, setupAvg, iter)
+}
+
+// avg2 implements avg(n, rest...) for an Int n.
+func avg2(m *vm.VM, n int64, rest []vm.Value) (vm.Value, error) {
+	return avgValues(m, vm.NewInt(n), rest)
+}
+
+// avg3 implements avg(n, rest...) for a Float n.
+func avg3(m *vm.VM, n float64, rest []vm.Value) (vm.Value, error) {
+	return avgValues(m, vm.NewFloat(n), rest)
+}
+
+// avgValues is the values form of avg. Stubgen has no type for "Int or Float",
+// so it checks rest by hand: a value that is not an Int, a Float or nil is an
+// invalid argument, numbered by its position in the call (rest[j] is argument
+// j+1, as the first argument is not part of rest).
+func avgValues(m *vm.VM, first vm.Value, rest []vm.Value) (vm.Value, error) {
+	for j, v := range rest {
+		switch v.(type) {
+		case nil, vm.Int, vm.Float:
 		default:
-			return nil, fmt.Errorf(
-				"%w. iterator returned %v",
-				ErrAvgUsage, vm.TypeName(v))
+			return nil, stub.InvalidArg(nil, j+1)
 		}
 	}
-
-	if count == 0 {
-		return nil, nil
-	}
-
-	return vm.NewFloat(sum / float64(count)), nil
+	return statValues(m, setupAvg, first, rest)
 }

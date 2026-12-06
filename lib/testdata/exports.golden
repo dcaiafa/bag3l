@@ -25,7 +25,6 @@ $global iterate func
 $global len func
 $global log func
 $global map func
-$global map_reduce func
 $global max func
 $global min func
 $global mod func
