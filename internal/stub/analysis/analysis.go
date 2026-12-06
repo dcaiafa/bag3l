@@ -463,8 +463,16 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 					"%s: argument %d: more than one overload accepts nil", fn.Name, argIdx))
 			}
 
-			varArgParam := transitions[0].ToState.NFAStates[0].Data.(*FuncNFAData).Param
-			isVarArg := varArgParam.VarArg
+			// A variadic parameter takes the rest of the arguments, so it cannot
+			// share its position with another overload. Every transition is
+			// looked at, because the sort above puts Any, the usual type of a
+			// variadic, last.
+			isVarArg := false
+			for _, t := range transitions {
+				if t.ToState.NFAStates[0].Data.(*FuncNFAData).Param.VarArg {
+					isVarArg = true
+				}
+			}
 			if isVarArg {
 				if len(transitions) != 1 {
 					panic("there should be only one transition for vararg param")
