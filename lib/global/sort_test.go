@@ -93,6 +93,25 @@ func TestSort(t *testing.T) {
 	catch(t, "not_iterable", `sort(5)`,
 		`value of type "Int" is not iterable`)
 
+	// A comparison function must return a bool: any other result is an error of
+	// sort, and not a crash.
+	catch(t, "function_returns_int", `sort([2, 1], func(a, b) { return 1 })`,
+		"sort: the comparison function must return a bool, but returned Int")
+
+	catch(t, "function_returns_nil", `sort([2, 1], func(a, b) { return nil })`,
+		"sort: the comparison function must return a bool, but returned nil")
+
+	// A path expression that is not quoted is a function of one value: sort
+	// calls it with two, and it returns a field of the first.
+	catch(t, "path_expression_as_function", `sort([{ a: 2 }, { a: 1 }], .a)`,
+		"sort: the comparison function must return a bool, but returned Int")
+
+	// A function that returns nothing never gives sort a result to check: the VM
+	// rejects it first.
+	btesting.RunSubErr(t, "function_returns_nothing", `
+		sort([2, 1], func(a, b) { })
+	`, nil)
+
 	// A function is the only argument after the values.
 	btesting.RunSubErr(t, "function_and_more", `
 		sort([2, 1], func(a, b) { return a < b }, 1)
