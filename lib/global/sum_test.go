@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
@@ -18,24 +19,35 @@ func TestSum(t *testing.T) {
 
 	// One iterable argument: its values are added, and a nil one is skipped.
 	btesting.RunSubO(t, `iter`, `
-		print(sum([1, 2, 3]), sum(range(1, 5)))
-	`, `6 10`)
+		print(sum([1, 2, 3]), sum(range(1, 5)), sum(["a", "b"]))
+	`, `6 10 ab`)
 	btesting.RunSubO(t, `iter_nil`, `print(sum([nil, 2, nil, 3]))`, `5`)
 	btesting.RunSubO(t, `iter_empty`, `print(sum([]))`, `<nil>`)
 
-	// reduce calls sum(nil, v), sum(accum, v) and, at the end, sum(accum).
+	// The reducer form: reduce sets sum up as an accumulator, which skips nil.
 	btesting.RunSubO(t, `reduce`, `print(reduce([1, 2, 3], sum))`, `6`)
-	btesting.RunSubO(t, `reduce_empty`, `print(reduce([], sum))`, `<nil>`)
+	btesting.RunSubO(t, `reduce_nil_value`, `print(reduce([1, nil, 3, nil], sum))`, `4`)
 
-	// The usage error is sum's own: it keeps its text, and a try catches it.
-	// Legacy quirk, kept: the text is min's usage.
-	btesting.RunSubO(t, `err_usage`, `
-		try {
-			sum()
-		} catch e {
-			print(e.message)
-		}
-	`, `invalid usage. Expected: min(int|float...) or min(iter)`)
+	// With nothing added the result is nil: an empty list, nil as the only
+	// argument, and a list of nils, in each form.
+	btesting.RunSubO(t, `nothing_added`, `
+		print(sum([]), sum(nil), sum([nil, nil]))
+		print(reduce([], sum), reduce(nil, sum), reduce([nil, nil], sum))
+	`, `
+<nil> <nil> <nil>
+<nil> <nil> <nil>
+`)
+
+	// An Int stays an Int.
+	btesting.RunSubO(t, `int_stays_int`, `
+		print(type(sum(1, 2)), type(sum([1, 2])), type(reduce([1, 2], sum)))
+	`, `Int Int Int`)
+
+	// A call that matches no form is an argument error, which a try does not
+	// catch: no arguments, and an iterator followed by more arguments, which
+	// used to be ignored.
+	runSubArgErr(t, `err_no_args`, `sum()`, stub.ErrInsufficientArgs)
+	runSubArgErr(t, `err_iter_and_more`, `sum([1, 2, 3], 10)`, stub.ErrTooManyArgs)
 
 	// The addition errors are returned as they are.
 	btesting.RunSubErr(t, `err_args_not_addable`, `sum(1, "a")`, vm.ErrOperationNotSupported)

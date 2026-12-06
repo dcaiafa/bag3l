@@ -1,67 +1,50 @@
 package global
 
 import (
-	"errors"
-
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
-var errSumUsage = errors.New(
-	"invalid usage. Expected: sum(int|float...) or sum(iter)")
-
-// REVISIT: stubgen cannot express sum's two forms (an iterator and values) as
-// overloads: a first argument that can be iterated makes the iterator form,
-// and a variadic cannot share its position with another overload; arguments
-// are dispatched by hand.
-func sum0(m *vm.VM, args []vm.Value) (vm.Value, error) {
-	var err error
-
-	if len(args) == 0 {
-		// Legacy quirk, kept: sum() reports the usage of min.
-		return nil, errMinUsage
-	}
-
-	if args[0] != nil {
-		iter, err := vm.MakeIterator(m, args[0])
-		if err == nil {
-			var sumV vm.Value
-			for {
-				v, err := m.IterNext(iter, 1)
-				if err != nil {
-					return nil, err
-				}
-				if v == nil {
-					break
-				}
-				if v[0] == nil {
-					continue
-				}
-				if sumV == nil {
-					sumV = v[0]
-					continue
-				}
-				sumV, err = vm.EvalOp(vm.OpAdd, sumV, v[0])
-				if err != nil {
-					return nil, err
-				}
+// setupSum sets up acc to add the values that are added, which is its result.
+// The first value is the total as it is, and each next value is added with the
+// + operator, so sum takes every type that + takes, and an Int stays an Int.
+// The error of an addition that fails is returned as it is, and leaves the
+// total as it was.
+func setupSum(acc *accum.Accum) error {
+	var total vm.Value
+	return acc.Setup(
+		func(m *vm.VM, v vm.Value) error {
+			if v == nil {
+				return nil
 			}
-			return sumV, nil
-		}
-	}
+			if total == nil {
+				total = v
+				return nil
+			}
+			next, err := vm.EvalOp(vm.OpAdd, total, v)
+			if err != nil {
+				return err
+			}
+			total = next
+			return nil
+		},
+		func(m *vm.VM) (vm.Value, error) {
+			return total, nil
+		},
+	)
+}
 
-	var sumV vm.Value
-	for _, arg := range args {
-		if arg == nil {
-			continue
-		}
-		if sumV == nil {
-			sumV = arg
-			continue
-		}
-		sumV, err = vm.EvalOp(vm.OpAdd, sumV, arg)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return sumV, nil
+// sum0 implements sum(acc).
+func sum0(m *vm.VM, acc *accum.Accum) (*accum.Accum, error) {
+	return statAccum(acc, setupSum)
+}
+
+// sum1 implements sum(iter).
+func sum1(m *vm.VM, iter vm.Iterator) (vm.Value, error) {
+	return statIter(m, setupSum, iter)
+}
+
+// sum2 implements sum(v, rest...).
+func sum2(m *vm.VM, v vm.Value, rest []vm.Value) (vm.Value, error) {
+	return statValues(m, setupSum, v, rest)
 }

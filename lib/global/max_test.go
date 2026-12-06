@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
@@ -18,23 +19,35 @@ func TestMax(t *testing.T) {
 
 	// One iterable argument: its values are compared, and a nil one is skipped.
 	btesting.RunSubO(t, `iter`, `
-		print(max([1, 5, 3]), max(range(1, 5)))
-	`, `5 4`)
+		print(max([1, 5, 3]), max(range(1, 5)), max(["b", "c", "a"]))
+	`, `5 4 c`)
 	btesting.RunSubO(t, `iter_nil`, `print(max([nil, 2, nil, 7]))`, `7`)
 	btesting.RunSubO(t, `iter_empty`, `print(max([]))`, `<nil>`)
 
-	// reduce calls max(nil, v), max(accum, v) and, at the end, max(accum).
-	btesting.RunSubO(t, `reduce`, `print(reduce([4, 9, 2], max))`, `9`)
-	btesting.RunSubO(t, `reduce_empty`, `print(reduce([], max))`, `<nil>`)
+	// The reducer form: reduce sets max up as an accumulator, which skips nil.
+	btesting.RunSubO(t, `reduce`, `
+		print(reduce([4, 9, 2], max), reduce(["b", "c", "a"], max))
+	`, `9 c`)
+	btesting.RunSubO(t, `reduce_nil_value`, `print(reduce([4, nil, 9, nil], max))`, `9`)
 
-	// The usage error is max's own: it keeps its text, and a try catches it.
-	btesting.RunSubO(t, `err_usage`, `
-		try {
-			max()
-		} catch e {
-			print(e.message)
-		}
-	`, `invalid usage. Expected: max(int|float...) or max(iter)`)
+	// With nothing added the result is nil: an empty list, nil as the only
+	// argument, and a list of nils, in each form.
+	btesting.RunSubO(t, `nothing_added`, `
+		print(max([]), max(nil), max([nil, nil]))
+		print(reduce([], max), reduce(nil, max), reduce([nil, nil], max))
+	`, `
+<nil> <nil> <nil>
+<nil> <nil> <nil>
+`)
+
+	// An Int stays an Int.
+	btesting.RunSubO(t, `int_stays_int`, `
+		print(type(max(1, 2)), type(max([1, 2])), type(reduce([1, 2], max)))
+	`, `Int Int Int`)
+
+	// A call that matches no form is an argument error, which a try does not
+	// catch.
+	runSubArgErr(t, `err_no_args`, `max()`, stub.ErrInsufficientArgs)
 
 	// The comparison errors are returned as they are.
 	btesting.RunSubErr(t, `err_args_not_comparable`, `max(1, "a")`, vm.ErrOperationNotSupported)
