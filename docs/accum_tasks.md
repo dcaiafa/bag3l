@@ -99,7 +99,7 @@ lists the decisions that are settled.
       value reaches `fn`; `fn` is called once per value and never a last time.
   - Docs: `CLAUDE.md`, the package list under "Builtin library".
 
-- [ ] **T3 The stat functions and `reduce`.** Depends on T1 and T2. Design
+- [x] **T3 The stat functions and `reduce`.** Depends on T1 and T2. Design
   sections 4, 5 (`reduce` only), 6.2, 6.3, and D5, D6, D9, D10.
   - `lib/global`: `avg`, `count`, `group`, `hist`, `max`, `min` and `sum` with
     the declarations of section 6.2. Each function has one implementation of
@@ -244,3 +244,30 @@ different from the design.
 - `TestConsoleWritesEachStopOnceInARealProgram` (`internal/debugger/tui`) fails
   now and then under CPU load, also on the commit before this work. Run it
   again before looking for a cause.
+
+### T3 (merged as 04357a8)
+
+- The declarations of section 6.2 for the stat functions and `reduce`
+  generate and dispatch as written, so the second point that the design had
+  not run through the generator holds for them. The two of `mapreduce` are
+  T4's; a throwaway run of the generator on them gave the dispatch one
+  expects (3 arguments, 4 arguments, `stub.ErrInsufficientArgs` below 3 and
+  `stub.ErrTooManyArgs` above 4).
+- `lib/global/stat.go` has what the stat functions share. For T4: `addAll(m,
+  acc, iter)` adds every value of an iterator to an accumulator and does not
+  close it, and `reduce0` in `reduce.go` is the model of a function that
+  drives accumulators (`defer m.IterClose(iter)` before `accum.Start`).
+- `runSubArgErr` in `lib/global/stat_test.go` runs a call inside a `try` and
+  checks that the program still fails with the given stub error.
+- The error of `avg` for a value of the wrong type that comes from an iterator
+  or is added to an accumulator is "avg: expected Int or Float, got str".
+- A map whose keys are not strings is written and printed with the keys in
+  brackets: `{[1]: 2, [2]: 1}`.
+- Settled by the task and now recorded in `docs/accum.md` (sections 4, 5
+  and 7): the results of `hist` and `group` are new values each time, and
+  `hist` keeps the order in which the values first appeared; `reduce` calls
+  the reducer also for an empty iterator and closes its iterator on every
+  path, and the iterator forms of the stat functions still do not close
+  theirs; the two kinds of error of `avg`.
+- Reviewed by the tech lead only (diff read line by line, the rows of section
+  7 run through the CLI); no independent review.
