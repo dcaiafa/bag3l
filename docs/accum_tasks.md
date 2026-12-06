@@ -1,0 +1,182 @@
+# Tasks: accumulators
+
+The design is `docs/accum.md`; section numbers below refer to it. Its section 2
+lists the decisions that are settled.
+
+## How to run this
+
+- One phase, four tasks, three waves:
+  1. **T1 and T2 in parallel.** They share no file: T1 stays in
+     `internal/stub`, T2 adds `lib/accum` and touches `lib/lib.go`,
+     `lib/testdata/exports.golden` and `CLAUDE.md`.
+  2. **T3**, after both are merged.
+  3. **T4**, after T3.
+- Full test command: `make test` (it runs the suite a second time with
+  `-tags bag3ldebug`). Every task leaves it green.
+- Test output is noisy by design (see "Tests" in `CLAUDE.md`): judge a run by
+  its `FAIL` / `ok` lines.
+- T2 is what T3 and T4 build on. After it is merged, have a fresh agent review
+  `lib/accum` against sections 3 and 6.1 before starting T3.
+- Between T3 and T4 the language has neither `map_reduce` nor `mapreduce`. That
+  is intended: T3 cannot keep `map_reduce` working, because it calls reducers
+  with the protocol that T3 removes, and nothing outside `lib/global` uses it.
+- Generated files: after editing a `*.stubgen`, run `go generate ./lib/<pkg>/`
+  and commit the `*.stubgen.go`; never edit it. `global.stubgen.go` and
+  `lib/testdata/exports.golden` are regenerated after a merge, not merged by
+  hand (`go test ./lib -run TestExportsGolden -update`; read the diff).
+- **A declaration that does not generate: stop, do not improvise.** Section 6.2
+  lists the declarations as expected, not as run through the generator. If one
+  of them panics the generator or dispatches to the wrong overload, the junior
+  reports it and the tech lead decides. Falling back to `args ...Any` with hand
+  dispatch is not an option a junior takes alone.
+- New builtins follow "To add a builtin to `lib/<pkg>`" in `CLAUDE.md`, and
+  `internal/stub/README.md` is the reference for the stubgen language.
+- Tests are bag3l snippets run by `internal/btesting` (`RunSubO`, `RunSubErr`).
+  Each task lists its tests; that list is the scope.
+
+## Tasks
+
+- [ ] **T1 stubgen: try `Any` after every other type.** Design section 6.2
+  (last paragraph); background in `docs/stubgen_plan.md` section 8, "A".
+  - In `internal/stub/analysis/analysis.go`, the transitions of a type switch
+    are sorted by name with the wide types (`Reader`, `Iter`) last. Rank `Any`
+    after those, so that an overload on `Any` or `Any?` no longer shadows the
+    overloads on other types at the same position.
+  - In `internal/stub/stubtest`, declare one function with the shape that `max`
+    will have, and implement it so that each overload says which one it is:
+
+    ```
+    type Token *Token
+    func rank(t Token) Str
+    func rank(iter Iter) Str
+    func rank(v Any?, rest ...Any) Str
+    ```
+  - Tests in `internal/stub/stubtest`: which overload runs for a `Token`, a
+    list, an iterator, `nil`, an Int, and an Int followed by more arguments;
+    a list followed by another argument and a `Token` followed by another
+    argument are `stub.ErrTooManyArgs`. The last two are what section 4 of the
+    design relies on ("an iterator or an accumulator followed by more
+    arguments is an argument error"): if the generator does anything else,
+    report what it does instead of working around it.
+  - `go generate ./lib/... ./internal/stub/...` must leave every other
+    committed `*.stubgen.go` unchanged.
+  - Docs: `internal/stub/README.md` ("Function Overloading"): one sentence on
+    the order in which the types of a position are tried.
+
+- [ ] **T2 The `accum` package.** Design sections 3 and 6.1, and the
+  `accum.stubgen` block of 6.2.
+  - `lib/accum`: the `Accum` type with `New`, `Setup`, `Add`, `Result` and
+    `Start` as section 6.1 specifies. It is a `vm.Value` with no traits, type
+    name `accum`. Export two sentinel errors, one for "not set up" (`Add`,
+    `Result`, and `Start` when the reducer returns without setting up) and one
+    for "already set up" (`Setup`), so that tests and callers can match them.
+    They are ordinary errors: a `try` catches them.
+  - `accum.stubgen` with `new`, `setup`, `add`, `result`, `pick` and the two
+    overloads of `fold`, the `go:generate` directive that the other packages
+    have, and the implementations.
+  - `accum.pick` parses its expression with `core.ParsePathExpr` when it is
+    called, so a bad expression fails there and not at the first value. It and
+    `accum.fold` return a `vm.Callable` built with `vm.NewNativeFn`; called
+    with anything but one accumulator, that callable fails with the stub's
+    argument errors.
+  - Register the package in `lib.RegisterAll` and update
+    `lib/testdata/exports.golden`.
+  - `reduce` still has the old protocol in this task, so the tests drive
+    accumulators by hand with `accum.new`, `accum.add` and `accum.result`.
+  - Tests in `lib/accum`:
+    - The `product` reducer of section 1, driven by hand.
+    - `result`, more `add`s, `result` again (D4).
+    - `add` and `result` on a blank accumulator; a second `setup`; each caught
+      by a `try`.
+    - An error thrown by `on_add` and one thrown by `on_result` reach the
+      caller of `add` and `result`.
+    - `add(acc, nil)` calls `on_add` with `nil`.
+    - `pick`: a path function (`.x`), a path string (`".a.b"`), a value the
+      expression maps to `nil` is added as `nil`, an expression that is neither
+      a function nor a string.
+    - `fold`: with `init`; without (the first value seeds it, and `fn` is first
+      called for the second); nothing added, with and without `init`; a `nil`
+      value reaches `fn`; `fn` is called once per value and never a last time.
+  - Docs: `CLAUDE.md`, the package list under "Builtin library".
+
+- [ ] **T3 The stat functions and `reduce`.** Depends on T1 and T2. Design
+  sections 4, 5 (`reduce` only), 6.2, 6.3, and D5, D6, D9, D10.
+  - `lib/global`: `avg`, `count`, `group`, `hist`, `max`, `min` and `sum` with
+    the declarations of section 6.2. Each function has one implementation of
+    its arithmetic, as the setup of its accumulator; the iterator and values
+    forms create an accumulator, add to it and return its result. Remove
+    `avgAccum`, `countAccum`, `histogramAccum`, the usage errors
+    (`ErrAvgUsage`, `errCountUsage`, `errMaxUsage`, `errMinUsage`,
+    `errSumUsage`) and the `// REVISIT:` comments of these functions.
+  - Errors. A call that matches no form gets the stub's argument errors from
+    the generated code. `avg` checks the tail of its values form by hand and
+    returns `stub.InvalidArg(args, i)` for a value that is not an Int or a
+    Float (`nil` is skipped, not an error). A value of the wrong type that
+    comes from an iterator or is added to an accumulator is an ordinary error
+    with a message that names the function and the type it got; a `try`
+    catches it.
+  - `reduce` with `accum.Start`, `Add` and `Result`. It still closes its
+    iterator, as it does today.
+  - Remove `map_reduce`: `map_reduce.go`, `map_reduce_test.go`, its
+    declaration, its line in `exports.golden`, and the `map_reduce` cases in
+    the tests of the stat functions. T4 adds `mapreduce`.
+  - Tests, rewriting the test file of each function in `lib/global`:
+    - Each form of each function, with the reducer form run through `reduce`.
+    - `nil` skipped in each form, and the result with nothing added (D5), for
+      an empty list and for `nil` as the only argument.
+    - `max`, `min` and `sum` keep an Int an Int, and `max` and `min` take
+      strings.
+    - The rows of section 7 that concern these functions:
+      `reduce([1, nil, 3], count)`, `reduce([1, 1, 2], hist)`,
+      `hist([1, nil])`, `count(1, 2, 3)`, `sum([1, 2, 3], 10)`, `avg(1, "a")`,
+      `avg("foo")`, `max()`.
+    - `avg` of a list with a string in it, and `reduce(["a"], avg)`: caught by
+      a `try`.
+    - `reduce`: a reducer written in bag3l, `accum.fold`, `nil` as the
+      iterator, a function that does not set up its accumulator, a second
+      argument that is not callable, and the iterator is closed when the
+      reducer fails.
+  - The tests of `lib/exec` use `... | reduce(sum)` and `... | count()`. Both
+    are still valid; they must pass unchanged.
+
+- [ ] **T4 `mapreduce`, and the documentation.** Depends on T3. Design
+  sections 1, 5, 7, 8, and D7, D8.
+  - `lib/global/mapreduce.go` with the two declarations of section 6.2. `key`
+    and `value` are parsed with `core.ParsePathExpr`. `reducers` is checked
+    before the first value is read: it is a callable or a map whose values are
+    all callable. One accumulator per group and reducer, created with
+    `accum.Start` when the group's key is first seen. The iterator is closed on
+    every path.
+  - Its own errors (a bad `key` or `value`, `reducers` of the wrong type, an
+    entry that is not callable) are ordinary errors with a message that says
+    which argument or entry is wrong, as the errors of `map_reduce` were.
+  - Update `lib/testdata/exports.golden`.
+  - Tests in `lib/global/mapreduce_test.go`:
+    - The three `mapreduce` examples of section 1.
+    - The `basic` case of the old `map_reduce_test.go` (in the history of the
+      branch), written with `accum.pick`: it has rows without a group, which
+      form the `nil` group, and rows without the picked field.
+    - A function as the key, an iterator that is not a list, path strings for
+      `key` and `value`.
+    - With a value expression, `count` counts the rows where it is not `nil`.
+    - Groups come in the order their keys first appear, and the names of a
+      group's result in the order of `reducers`.
+    - `nil` and an empty list give `{}`.
+    - A list as the key makes one group per row (D8).
+    - Each error above, a reducer that does not set up its accumulator, and an
+      error thrown by a reducer's `on_add`.
+  - Docs:
+    - `docs/accum.md`: remove the status line and the "Expected, not yet run
+      through the generator" sentence, and correct whatever the handoff notes
+      below say turned out different.
+    - `docs/stubgen_plan.md` section 8: `avg`, `count`, `hist`, `max`, `min`
+      and `sum` leave the REVISIT inventory (`sort` stays), and "A" is done.
+    - `CLAUDE.md`: the example of a loose declaration under "Builtin library"
+      is `func avg(args ...Any) Any`, which no longer exists; use `sort`'s.
+      `grep -rn "map_reduce\|avg(args" CLAUDE.md internal/stub` finds any
+      other mention.
+
+## Handoff notes
+
+_None yet. After each task: the names later tasks need, and anything that
+turned out different from the design._
