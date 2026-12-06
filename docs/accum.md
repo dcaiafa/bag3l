@@ -142,13 +142,18 @@ accumulated value. There is no final call of `fn`.
 - The values form gives the result of adding every argument.
 - Every form skips `nil` (D5).
 - `avg` takes Ints and Floats and gives a Float. Any other value, in any form,
-  is an error.
+  is an error: an argument error in the values form, and an ordinary error,
+  which a `try` catches, when the value comes from an iterator or is added to
+  an accumulator.
 - `max` and `min` compare with the `>` and `<` operators and `sum` adds with
   `+`, as they do today, so they take every type those operators take and an
   Int stays an Int.
 - `count` counts the non-nil values. `hist` gives a map from each distinct
   non-nil value to the number of times it was added. `group` gives the list of
   the non-nil values, in order.
+- The map of `hist` has its keys in the order the values first appeared. The
+  results of `hist` and `group` are new values each time they are asked for
+  (D4): a value added later does not change a result given before.
 - An iterator or an accumulator followed by more arguments is an argument
   error (`sum([1, 2, 3], 10)` gives 6 today, ignoring the 10).
 
@@ -162,7 +167,11 @@ mapreduce(iter, key, value, reducers)  -> Map
 
 `reduce` creates an accumulator, calls `reducer` on it, adds every value of
 `iter` and returns the result. `reduce(iter, avg)` is `avg(iter)`; `reduce` is
-what runs a reducer that has no iterator form of its own.
+what runs a reducer that has no iterator form of its own. It calls `reducer`
+also when `iter` is empty.
+
+`reduce` and `mapreduce` close `iter` on every path, also when a reducer fails.
+The iterator form of a stat function does not close its iterator, as before.
 
 `mapreduce` groups the values of `iter` by `key(v)`:
 
@@ -292,7 +301,7 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
 | `count(a, b, c)` | Removed. `count([a, b, c])`. |
 | `sum([1, 2, 3], 10)` (extra arguments ignored) | Argument error. |
 | `reduce([1, nil, 3], count)` is 1 (the `nil` ended the accumulation) | 2. |
-| `reduce([1, 1, 2], hist)` fails | `{ 1: 2, 2: 1 }`. |
+| `reduce([1, 1, 2], hist)` fails | `{ [1]: 2, [2]: 1 }`. |
 | `hist([1, nil])` counts the `nil` | `nil` is skipped. |
 | `avg(1, "a")`, `avg("foo")`, `max()` fail with a catchable usage error | Argument error, not catchable. |
 
