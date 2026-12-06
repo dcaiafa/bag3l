@@ -63,7 +63,7 @@ lists the decisions that are settled.
   - Docs: `internal/stub/README.md` ("Function Overloading"): one sentence on
     the order in which the types of a position are tried.
 
-- [ ] **T2 The `accum` package.** Design sections 3 and 6.1, and the
+- [x] **T2 The `accum` package.** Design sections 3 and 6.1, and the
   `accum.stubgen` block of 6.2.
   - `lib/accum`: the `Accum` type with `New`, `Setup`, `Add`, `Result` and
     `Start` as section 6.1 specifies. It is a `vm.Value` with no traits, type
@@ -199,3 +199,48 @@ different from the design.
   param"), as section 8 of `docs/stubgen_plan.md` says.
 - For T4: `internal/stub/README.md` ("Function Overloading") already has the
   sentence on the order of the types.
+
+### T2 (merged as 59130a9; review fixes in 2cb92f3)
+
+- Go API of `lib/accum`, with the signatures of section 6.1: `accum.New`,
+  `(*Accum).Setup`, `(*Accum).Add`, `(*Accum).Result`, `accum.Start`, and the
+  sentinels `accum.ErrNotSetUp` and `accum.ErrAlreadySetUp`.
+- `Start` calls the reducer with `nret` 0 and ignores what it returns, so a
+  reducer written in bag3l need not `return`. It returns the reducer's error
+  unchanged. When the reducer returns without setting up, its error wraps
+  `ErrNotSetUp`: "reducer returned without setting up its accumulator:
+  accumulator is not set up".
+- `Setup` panics when it is given a nil function (a bug of the Go caller).
+- The declarations of the `accum.stubgen` block generate and dispatch as
+  written.
+- `accum.pick` reports a bad expression when it is called, as "accum.pick:
+  invalid expression: ...". The reducers that `pick` and `fold` return check
+  their arguments by hand (`newReducer`) and give the stub's argument errors.
+- A program needs no `import "accum"`: the tests name `accum.new` without it,
+  as they do `error.new`.
+- Registering the package shifted the package indices that two debugger
+  goldens print (`internal/debugger/linemode/testdata/transcript.golden` and
+  `tests/debugger/testdata/e3_breakpoints`). T3 and T4 register no package.
+- Different from the design, both now recorded in `docs/accum.md`:
+  - The function `.x` fails on a row that has no `x`, with a runtime error
+    that a `try` does not catch; `.x?` and the string `".x"` give `nil`.
+    Section 3.2 said that `accum.pick(.x, count)` counts the rows that have an
+    `x`. For T4: a test whose rows lack a field uses `.x?` or a path string,
+    as the old `basic` case of `map_reduce_test.go` does.
+  - `accum.fold(fn, init)` starts every accumulator from the same `init`
+    value, so a list or map `init` that `fn` changes in place is shared by
+    the groups of a `mapreduce` (section 8).
+- Independent review of `lib/accum` against sections 3 and 6.1, by a fresh
+  agent: no deviation from the design. Fixed after it: the nil check of
+  `Setup` and two missing tests (the failure of `Start`; the reducers of
+  `fold` and `pick` return their accumulator). Left as they are:
+  - The reducer of `pick` runs the inner reducer before it finds that its own
+    accumulator is already set up.
+  - `fold` reads the accumulated value before it calls `fn` and writes it
+    after, so a value that `fn` adds to its own accumulator meanwhile is lost.
+    The design does not define that case.
+  - Stack traces name the reducers of `fold` and `pick` alike
+    (`accum.newReducer.func1`).
+- `TestConsoleWritesEachStopOnceInARealProgram` (`internal/debugger/tui`) fails
+  now and then under CPU load, also on the commit before this work. Run it
+  again before looking for a cause.
