@@ -15,13 +15,22 @@ func TestRegex(t *testing.T) {
 		print(type(regex("")))
 	`, `Regex`)
 
-	// A pattern that does not compile is an error of regex itself: it keeps
-	// its text, and a try catches it.
+	// A pattern that does not compile is an error of regex itself: it says
+	// that the pattern is invalid and why, and a try catches it.
 	btesting.RunSubO(t, "invalid_pattern", `
 		try {
 			regex("(")
 		} catch e {
 			print(e.message)
 		}
-	`, `invalid usage. Expected regex(string)`)
+	`, "regex: invalid pattern: error parsing regexp: missing closing ): `(`")
+
+	// The reason comes from the pattern, not from a fixed text.
+	btesting.RunSubO(t, "invalid_nested_repetition", `
+		try {
+			regex("a**")
+		} catch e {
+			print(e.message)
+		}
+	`, "regex: invalid pattern: error parsing regexp: invalid nested repetition operator: `**`")
 }
