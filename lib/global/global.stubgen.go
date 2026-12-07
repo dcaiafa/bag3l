@@ -192,6 +192,29 @@ func _close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _collect(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := collect0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -460,29 +483,6 @@ func _flatten(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				_ta0 = _p1.MustMakeIter(vm, _a0)
 			}
 			_r0, err := flatten0(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	default:
-		return nil, _p1.InvalidArg(args, 0)
-	}
-}
-func _group(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) < 1 {
-		return nil, _p1.ErrInsufficientArgs
-	}
-	switch _a0 := args[0].(type) {
-	case *_p3.Accum:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _a0
-			_r0, err := group0(vm, _ta0)
 			if err != nil {
 				return nil, err
 			}
@@ -1712,6 +1712,7 @@ var Exports = _p0.Exports{
 	{N: "avg", T: _p0.Func, F: _avg},
 	{N: "batch", T: _p0.Func, F: _batch},
 	{N: "close", T: _p0.Func, F: _close},
+	{N: "collect", T: _p0.Func, F: _collect},
 	{N: "count", T: _p0.Func, F: _count},
 	{N: "deep_equal", T: _p0.Func, F: _deep_equal},
 	{N: "discard", T: _p0.Func, F: _discard},
@@ -1722,7 +1723,6 @@ var Exports = _p0.Exports{
 	{N: "filter", T: _p0.Func, F: _filter},
 	{N: "first", T: _p0.Func, F: _first},
 	{N: "flatten", T: _p0.Func, F: _flatten},
-	{N: "group", T: _p0.Func, F: _group},
 	{N: "has", T: _p0.Func, F: _has},
 	{N: "hist", T: _p0.Func, F: _hist},
 	{N: "in", T: _p0.Func, F: _in},

@@ -101,7 +101,7 @@ lists the decisions that are settled.
 
 - [x] **T3 The stat functions and `reduce`.** Depends on T1 and T2. Design
   sections 4, 5 (`reduce` only), 6.2, 6.3, and D5, D6, D9, D10.
-  - `lib/global`: `avg`, `count`, `group`, `hist`, `max`, `min` and `sum` with
+  - `lib/global`: `avg`, `count`, `collect`, `hist`, `max`, `min` and `sum` with
     the declarations of section 6.2. Each function has one implementation of
     its arithmetic, as the setup of its accumulator; the iterator and values
     forms create an accumulator, add to it and return its result. Remove
@@ -264,7 +264,7 @@ different from the design.
 - A map whose keys are not strings is written and printed with the keys in
   brackets: `{[1]: 2, [2]: 1}`.
 - Settled by the task and now recorded in `docs/accum.md` (sections 4, 5
-  and 7): the results of `hist` and `group` are new values each time, and
+  and 7): the results of `hist` and `collect` are new values each time, and
   `hist` keeps the order in which the values first appeared; `reduce` calls
   the reducer also for an empty iterator and closes its iterator on every
   path, and the iterator forms of the stat functions still do not close

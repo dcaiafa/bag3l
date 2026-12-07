@@ -7,26 +7,26 @@ import (
 	"github.com/dcaiafa/bag3l/internal/stub"
 )
 
-func TestGroup(t *testing.T) {
-	// group is a reducer: it collects the values in a list, in order.
+func TestCollect(t *testing.T) {
+	// collect is a reducer: it gathers the values in a list, in order.
 	btesting.RunSubO(t, "reduce", `
-		print(reduce([1, "a", 2.5], group))
+		print(reduce([1, "a", 2.5], collect))
 	`, `[1 a 2.5]`)
 
 	// A nil value is not collected.
 	btesting.RunSubO(t, "reduce_nil_value", `
-		print(reduce([1, nil, 2], group))
+		print(reduce([1, nil, 2], collect))
 	`, `[1 2]`)
 
 	// With nothing added the result is an empty list: an empty list, nil as
 	// the iterator, and a list of nils.
 	btesting.RunSubO(t, "nothing_added", `
-		print(reduce([], group), reduce(nil, group), reduce([nil, nil], group))
+		print(reduce([], collect), reduce(nil, collect), reduce([nil, nil], collect))
 	`, `[] [] []`)
 
-	// group takes an accumulator only: any other call is an argument error.
-	runSubArgErr(t, "err_not_accumulator", `group([1])`, stub.ErrInvalidArg)
-	runSubArgErr(t, "err_no_args", `group()`, stub.ErrInsufficientArgs)
+	// collect takes an accumulator only: any other call is an argument error.
+	runSubArgErr(t, "err_not_accumulator", `collect([1])`, stub.ErrInvalidArg)
+	runSubArgErr(t, "err_no_args", `collect()`, stub.ErrInsufficientArgs)
 
 	// A result is a snapshot: it does not change when more values are added,
 	// and a change that the program makes to it is not seen by the
@@ -34,7 +34,7 @@ func TestGroup(t *testing.T) {
 	// times (accum.result).
 	btesting.RunSubO(t, "result_is_a_snapshot", `
 		var acc = accum.new()
-		group(acc)
+		collect(acc)
 		accum.add(acc, 1)
 		accum.add(acc, 2)
 		var first = accum.result(acc)
