@@ -73,7 +73,7 @@ Pipeline from source to execution:
 ### Builtin library (`lib/`)
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
-`accum`, `bool`, `buf`, `co`, `crypto`, `encoding/base64`, `encoding/csv`,
+`accum`, `bool`, `buf`, `co`, `encoding/base64`, `encoding/csv`,
 `encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
 `list`, `maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
 symbols of `lib/global` (registered as `$global`) need no import. `lib/core`

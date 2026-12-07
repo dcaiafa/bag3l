@@ -151,7 +151,6 @@ func TestIndexLookupFuncNotFound(t *testing.T) {
 		{"/.f", `no package is called "/"`},
 
 		// What a package exports that is not a function.
-		{"crypto.ALPHANUM", "is not a function"},
 		{"time.HOUR", "is not a function"},
 	}
 	for _, tc := range tests {
