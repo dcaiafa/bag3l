@@ -1,27 +1,23 @@
-package parser
+package ast
 
-import (
-	"fmt"
-
-	"github.com/dcaiafa/bag3l/internal/ast"
-)
+import "fmt"
 
 type execArgMaker struct {
-	partial ast.Expr
+	partial Expr
 	expand  bool
-	args    []*ast.ArrayElement
+	args    []*ArrayElement
 }
 
 func (t *execArgMaker) Reserve(n int) {
-	t.args = make([]*ast.ArrayElement, 0, n)
+	t.args = make([]*ArrayElement, 0, n)
 }
 
-func (t *execArgMaker) AddArg(arg ast.Expr) error {
-	_, isSep := arg.(*ast.ExecWS)
+func (t *execArgMaker) AddArg(arg Expr) error {
+	_, isSep := arg.(*ExecWS)
 	if !isSep && arg != nil {
-		var expandExpr *ast.ExecExpand
+		var expandExpr *ExecExpand
 		var expand bool
-		if expandExpr, expand = arg.(*ast.ExecExpand); expand {
+		if expandExpr, expand = arg.(*ExecExpand); expand {
 			arg = expandExpr.Expr
 		}
 
@@ -32,14 +28,14 @@ func (t *execArgMaker) AddArg(arg ast.Expr) error {
 			if expand || t.expand {
 				return fmt.Errorf("cannot expand complex argument")
 			}
-			t.partial = &ast.BinaryExpr{
+			t.partial = &BinaryExpr{
 				Left:  t.partial,
 				Right: arg,
-				Op:    ast.BinOpPlus,
+				Op:    BinOpPlus,
 			}
 		}
 	} else if t.partial != nil {
-		elem := &ast.ArrayElement{
+		elem := &ArrayElement{
 			Val:    t.partial,
 			Expand: t.expand,
 		}
@@ -49,9 +45,9 @@ func (t *execArgMaker) AddArg(arg ast.Expr) error {
 	return nil
 }
 
-func (t *execArgMaker) ArrayLiteral() *ast.ArrayLiteral {
-	return &ast.ArrayLiteral{
-		Block: &ast.ArrayElementBlock{
+func (t *execArgMaker) ArrayLiteral() *ArrayLiteral {
+	return &ArrayLiteral{
+		Block: &ArrayElementBlock{
 			Elements: t.args,
 		},
 	}

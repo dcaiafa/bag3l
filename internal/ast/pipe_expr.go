@@ -8,7 +8,7 @@ type PipeExpr struct {
 	Left  Expr
 	Right Expr
 
-	rewritten *FuncCallExpr
+	rewritten Call
 }
 
 func (e *PipeExpr) isExpr() {}
@@ -26,21 +26,20 @@ func (e *PipeExpr) RunPass(ctx *Context, pass Pass) {
 }
 
 func (e *PipeExpr) rewrite(ctx *Context) {
-	if funcCall, ok := Unwrap(e.Right).(*FuncCallExpr); ok {
-		funcCall.SetPos(e.Pos())
-		funcCall.Args = append(Exprs{e.Left}, funcCall.Args...)
-		e.rewritten = funcCall
+	if call, ok := e.Right.(Call); ok {
+		call.SetPos(e.Pos())
+		call.PrependArg(e.Left)
+		e.rewritten = call
 		e.Left = nil
 		e.Right = nil
 		return
 	}
 
-	e.rewritten = &FuncCallExpr{
+	e.rewritten = WithPos(e, &FuncCallExpr{
 		Target: e.Right,
 		Args:   Exprs{e.Left},
 		RetN:   1,
-	}
-	e.rewritten.SetPos(e.Pos())
+	})
 
 	e.Left = nil
 	e.Right = nil

@@ -189,8 +189,9 @@ func TestParseEvalUnitPseudoVariablesAreIdentifiers(t *testing.T) {
 		unit, diags, err := parseEval("e`echo {$ret}`", vars...)
 		require.NoError(t, err)
 		require.Empty(t, diags)
-		_, ok := onlyExprStmt(t, unit).(*ast.FuncCallExpr)
+		exec, ok := onlyExprStmt(t, unit).(*ast.ExecExpr)
 		require.True(t, ok)
+		require.Equal(t, "$ret", simpleRefName(t, exec.Args[len(exec.Args)-1]))
 	})
 
 	t.Run("lambda", func(t *testing.T) {

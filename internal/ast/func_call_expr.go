@@ -19,6 +19,10 @@ func (c *FuncCallExpr) SetRetN(logger errlogger.ErrLogger, n int) {
 	c.RetN = n
 }
 
+func (c *FuncCallExpr) PrependArg(arg Expr) {
+	c.Args = append(Exprs{arg}, c.Args...)
+}
+
 func (c *FuncCallExpr) RunPass(ctx *Context, pass Pass) {
 	ctx.Push(c)
 	c.Target.RunPass(ctx, pass)

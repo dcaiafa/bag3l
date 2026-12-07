@@ -88,6 +88,12 @@ func TestExec(t *testing.T) {
 [b]
   `)
 
+	// The left side of a pipe is the input of an exec expression, as it is of
+	// exec.exec.
+	btesting.RunSubO(t, `expr_input`,
+		"\"hello\" | e`go run ../testexec/testexec.go -echo-to-stdout` | read | print",
+		`hello`)
+
 	btesting.RunSubO(t, `no_input`, `
 		exec.exec(["go", "run", "../testexec/testexec.go", "-range", "1024", "-range-stdout"]) |
 			str.lines() |
