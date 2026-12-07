@@ -8,9 +8,9 @@ type DeferStmt struct {
 	deferred *deferred
 }
 
-func NewDeferStmt(callExpr *FuncCallExpr) *DeferStmt {
+func NewDeferStmt(call Call) *DeferStmt {
 	return &DeferStmt{
-		deferred: newDeferred(callExpr),
+		deferred: newDeferred(call),
 	}
 }
 
@@ -40,13 +40,13 @@ type deferred struct {
 	Func
 }
 
-func newDeferred(callExpr *FuncCallExpr) *deferred {
+func newDeferred(call Call) *deferred {
 	d := new(deferred)
 	d.Block = &StmtBlock{
 		Stmts: ASTs{
 			// The deferred call runs in the thunk, where it is the only statement.
 			// Give it the position of the call so that it has a statement start.
-			WithPos(callExpr, &ExprStmt{Expr: callExpr}),
+			WithPos(call, &ExprStmt{Expr: call}),
 		},
 	}
 	d.DebugName = "$defer"

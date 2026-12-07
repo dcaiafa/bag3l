@@ -389,12 +389,12 @@ func (p *parser) on_throw_stmt(_ Token, expr ast.Expr) ast.AST {
 }
 
 func (p *parser) on_defer_stmt(_ Token, expr ast.Expr) ast.AST {
-	callExpr, ok := expr.(*ast.FuncCallExpr)
+	call, ok := expr.(ast.Call)
 	if !ok {
 		p.errLogger.Failf(expr.Pos(), "Deferred expression must be a function call")
 		return nil
 	}
-	return ast.NewDeferStmt(callExpr)
+	return ast.NewDeferStmt(call)
 }
 
 func (p *parser) on_yield_stmt(_ Token, values []ast.Expr) ast.AST {
@@ -708,12 +708,9 @@ func (p *parser) on_short_lambda_expr(_ Token, params []*ast.FuncParam, _ Token,
 	}
 
 	// The synthesized return statement and its block take the position of the
-	// body expression, so that the body of the lambda has a statement start. The
-	// expression is nil if it failed to parse, which is already logged.
-	if e != nil {
-		ret.SetPos(e.Pos())
-		block.SetPos(e.Pos())
-	}
+	// body expression, so that the body of the lambda has a statement start.
+	ret.SetPos(e.Pos())
+	block.SetPos(e.Pos())
 
 	lambda := &ast.AnonFuncExpr{}
 	lambda.Params = params
@@ -722,31 +719,7 @@ func (p *parser) on_short_lambda_expr(_ Token, params []*ast.FuncParam, _ Token,
 }
 
 func (p *parser) on_exec_expr(_ Token, args []ast.Expr, _ Token) ast.Expr {
-	// TODO: this should be an AST and the transformation should happen in the
-	// Rewrite phase.
-
-	var argm execArgMaker
-	argm.Reserve(len(args))
-
-	for _, arg := range args {
-		err := argm.AddArg(arg)
-		if err != nil {
-			p.errLogger.Failf(arg.Pos(), "%s", err.Error())
-			return nil
-		}
-	}
-	argm.AddArg(nil)
-
-	return &ast.FuncCallExpr{
-		Target: &ast.SimpleRef{
-			ID: token.Token{
-				Str:  "$exec",
-				Type: token.String,
-			},
-		},
-		Args: ast.Exprs{argm.ArrayLiteral()},
-		RetN: 1,
-	}
+	return ast.NewExecExpr(args)
 }
 
 func (p *parser) on_exec_expr_arg__token(t Token) ast.Expr {

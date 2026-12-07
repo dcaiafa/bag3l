@@ -91,14 +91,3 @@ type BreakContinueEmitter interface {
 type MultiValueExpr interface {
 	SetRetN(logger errlogger.ErrLogger, n int)
 }
-
-type Unwrapper interface {
-	Unwrap() AST
-}
-
-func Unwrap(v AST) AST {
-	if u, ok := v.(Unwrapper); ok {
-		return u.Unwrap()
-	}
-	return v
-}

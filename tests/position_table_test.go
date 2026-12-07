@@ -500,8 +500,8 @@ $anon: 2:25`)
 
 func TestShortLambdaBodyParseError(t *testing.T) {
 	// The synthesized return statement of a short lambda takes its position from
-	// the body expression. The body is nil when it failed to parse, and that
-	// must be reported as the error it is, not crash the parser.
+	// the body expression. A body that is an invalid exec expression must be
+	// reported as the error it is, not crash the parser.
 	_, err := compile("var f = &x -> e`ls {x...}y`\n")
 	require.ErrorContains(t, err, "cannot expand complex argument")
 }
