@@ -7,6 +7,7 @@ $global args func
 $global avg func
 $global batch func
 $global close func
+$global collect func
 $global count func
 $global deep_equal func
 $global discard func
@@ -17,7 +18,6 @@ $global env func
 $global filter func
 $global first func
 $global flatten func
-$global group func
 $global has func
 $global hist func
 $global in func

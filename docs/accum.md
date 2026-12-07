@@ -2,7 +2,7 @@
 
 This document specifies accumulators: the `accum` package, the reducer protocol
 that `reduce` and `mapreduce` drive, and the forms of the stat functions (`avg`,
-`count`, `group`, `hist`, `max`, `min`, `sum`) that follow from it. It replaces
+`count`, `collect`, `hist`, `max`, `min`, `sum`) that follow from it. It replaces
 the protocol in which a reducer is called as `f(accum, v)` for each value and
 `f(accum)` at the end, with `nil` standing for both "no accumulator yet" and "no
 more values".
@@ -59,7 +59,7 @@ reduce([2, 3, 4], product)                             // 24
 | D2 | `accum.add` and `accum.result` on an accumulator that was not set up are errors. A second `accum.setup` is an error. |
 | D3 | `accum.setup` returns the accumulator it was given. |
 | D4 | `accum.result` does not end the accumulation: more values can be added and the result asked again. |
-| D5 | The builtin accumulators skip `nil`, as the iterator forms of the stat functions do. With nothing added, the result is `nil` for `avg`, `max`, `min` and `sum`, `0` for `count`, `{}` for `hist` and `[]` for `group`. |
+| D5 | The builtin accumulators skip `nil`, as the iterator forms of the stat functions do. With nothing added, the result is `nil` for `avg`, `max`, `min` and `sum`, `0` for `count`, `{}` for `hist` and `[]` for `collect`. |
 | D6 | `reduce` takes a reducer only. A fold function `f(acc, v)` is not one: it is rewritten as a reducer with `accum.setup`. There is no adapter for it; one (`accum.fold`) may be added later. |
 | D7 | `map_reduce` is renamed `mapreduce`, with no alias. Its value expression is optional; a reducer that needs its own value uses `accum.pick`. |
 | D8 | Group keys are compared as map keys are: a value stored by reference (a list, a map) is compared by reference, so a composite key is not supported. |
@@ -115,7 +115,7 @@ fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
 | `max`, `min`, `sum` | `f(v, ...)`, `f(iter)`, `f(accum)` | `nil` |
 | `count` | `count(iter)`, `count(accum)` | `0` |
 | `hist` | `hist(iter)`, `hist(accum)` | `{}` |
-| `group` | `group(accum)` | `[]` |
+| `collect` | `collect(accum)` | `[]` |
 
 - The accumulator form sets up the accumulator and returns it. It is the only
   form that `reduce` and `mapreduce` use.
@@ -132,10 +132,10 @@ fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
   `+`, as they did before, so they take every type those operators take and an
   Int stays an Int.
 - `count` counts the non-nil values. `hist` gives a map from each distinct
-  non-nil value to the number of times it was added. `group` gives the list of
+  non-nil value to the number of times it was added. `collect` gives the list of
   the non-nil values, in order.
 - The map of `hist` has its keys in the order the values first appeared. The
-  results of `hist` and `group` are new values each time they are asked for
+  results of `hist` and `collect` are new values each time they are asked for
   (D4): a value added later does not change a result given before.
 - An iterator or an accumulator followed by more arguments is an argument
   error (`sum([1, 2, 3], 10)` gave 6 before, ignoring the 10).
@@ -242,7 +242,7 @@ func avg(n Float, rest ...Any) Any
 func count(acc Accum) Accum
 func count(iter Iter?) Int
 
-func group(acc Accum) Accum
+func collect(acc Accum) Accum
 
 func hist(acc Accum) Accum
 func hist(iter Iter?) Map
@@ -264,7 +264,7 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
 
 ### 6.3 What else changes
 
-- `lib/global`: `avg.go`, `count.go`, `group.go`, `hist.go`, `max.go`,
+- `lib/global`: `avg.go`, `count.go`, `collect.go`, `hist.go`, `max.go`,
   `min.go`, `sum.go`, `reduce.go`; `map_reduce.go` becomes `mapreduce.go`, and
   `stat.go` holds what the stat functions share. The types `avgAccum`,
   `countAccum` and `histogramAccum` go away. Each iterator and values form can

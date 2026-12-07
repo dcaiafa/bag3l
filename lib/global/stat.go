@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-// Each stat function (avg, count, group, hist, max, min and sum) has one
+// Each stat function (avg, count, collect, hist, max, min and sum) has one
 // implementation of its arithmetic: a setup function (setupAvg, setupCount,
 // ...) that gives an accumulator its two functions. The accumulator form of a
 // stat function sets up the accumulator it is given. Its iterator and values

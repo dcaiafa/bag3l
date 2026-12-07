@@ -22,7 +22,7 @@ func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
 func first(iter Iter?) ...Any
 func flatten(iter Iter?) Iter
-func group(acc Accum) Accum
+func collect(acc Accum) Accum
 func has(c Any?, v Any?) Bool
 func hist(acc Accum) Accum
 func hist(iter Iter?) Map

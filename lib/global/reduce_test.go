@@ -22,7 +22,7 @@ func TestReduce(t *testing.T) {
 	// reduce closes the iterator that it consumes.
 	btesting.RunSubO(t, "iterator_close", `
 		var it = range(1, 5)
-		print(reduce(it, group))
+		print(reduce(it, collect))
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 	`, `
 [1 2 3 4]
