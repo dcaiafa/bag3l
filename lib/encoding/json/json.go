@@ -3,6 +3,7 @@ package json
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -139,7 +140,7 @@ func (p *jsonParser) parseValue() (vm.Value, error) {
 }
 
 func ToJSON(v vm.Value, prefix, indent string) ([]byte, error) {
-	marshaler := jsonMarshaler{}
+	marshaler := newJSONMarshaler()
 	err := marshaler.marshal(v)
 	if err != nil {
 		return nil, err
@@ -159,8 +160,39 @@ func ToJSON(v vm.Value, prefix, indent string) ([]byte, error) {
 	return jsonBytes, nil
 }
 
+// errContainsItself is the error of a list or a map that contains itself,
+// directly or through others: it has no JSON form.
+var errContainsItself = errors.New("json: cannot encode a value that contains itself")
+
 type jsonMarshaler struct {
 	buf bytes.Buffer
+
+	// onPath holds the lists and maps that are being written: the ones on the path
+	// from the value that ToJSON was given to the one that marshal is writing. A
+	// list or a map leaves it when it is written, so one that appears twice without
+	// containing itself is written in full both times.
+	onPath map[vm.Value]bool
+}
+
+func newJSONMarshaler() *jsonMarshaler {
+	return &jsonMarshaler{onPath: make(map[vm.Value]bool)}
+}
+
+// enter marks c, a list or a map that marshal is about to write, as being
+// written. If c is being written already, it is inside itself: enter returns
+// false and marshal must not write c. Otherwise marshal calls leave when it is
+// done with c.
+func (m *jsonMarshaler) enter(c vm.Value) bool {
+	if m.onPath[c] {
+		return false
+	}
+	m.onPath[c] = true
+	return true
+}
+
+// leave unmarks c, which enter marked.
+func (m *jsonMarshaler) leave(c vm.Value) {
+	delete(m.onPath, c)
 }
 
 func (m *jsonMarshaler) marshal(v vm.Value) error {
@@ -190,6 +222,10 @@ func (m *jsonMarshaler) marshal(v vm.Value) error {
 		m.buf.Write(b)
 
 	case *vm.List:
+		if !m.enter(v) {
+			return errContainsItself
+		}
+		defer m.leave(v)
 		m.buf.WriteByte('[')
 		for i := 0; i < v.Len(); i++ {
 			if i != 0 {
@@ -203,6 +239,10 @@ func (m *jsonMarshaler) marshal(v vm.Value) error {
 		m.buf.WriteByte(']')
 
 	case *vm.Map:
+		if !m.enter(v) {
+			return errContainsItself
+		}
+		defer m.leave(v)
 		m.buf.WriteByte('{')
 		var err error
 		var i int
