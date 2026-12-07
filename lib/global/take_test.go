@@ -46,6 +46,25 @@ func TestTake(t *testing.T) {
 0
 `)
 
+	// A count of 0 or less takes nothing, in both forms, as skip(x, -1) skips
+	// nothing in both (issue #53: a negative count used to take everything
+	// from an iterator).
+	btesting.RunSubO(t, "zero", `
+		print([1, 2, 3] | take(0) | list.into)
+		print(len(buf.new("abc") | take(0) | read))
+	`, `
+[]
+0
+`)
+
+	btesting.RunSubO(t, "negative", `
+		print([1, 2, 3] | take(-1) | list.into)
+		print(len(buf.new("abc") | take(-1) | read))
+	`, `
+[]
+0
+`)
+
 	// The source is closed once take has given what it was asked for.
 	btesting.RunSubO(t, "close", `
 		var it = [1, 2, 3, 4] | iterate
@@ -56,4 +75,11 @@ func TestTake(t *testing.T) {
 2
 iter_closed=true
 `)
+
+	// The source is closed also when take was asked for nothing.
+	btesting.RunSubO(t, "close_negative", `
+		var it = [1, 2, 3, 4] | iterate
+		it | take(-1) | print_iter
+		print(f"iter_closed={harness.is_iter_closed(it)}")
+	`, `iter_closed=true`)
 }

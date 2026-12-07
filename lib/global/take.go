@@ -24,7 +24,9 @@ type takeIterator struct {
 }
 
 func (i *takeIterator) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if i.count == 0 {
+	// A count of 0 or less takes nothing, as it does for a reader
+	// (io.LimitReader) and as skip(x, -1) skips nothing.
+	if i.count <= 0 {
 		i.Close(m)
 		return nil, nil
 	}
