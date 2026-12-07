@@ -389,6 +389,10 @@ func (p *parser) on_throw_stmt(_ Token, expr ast.Expr) ast.AST {
 }
 
 func (p *parser) on_defer_stmt(_ Token, expr ast.Expr) ast.AST {
+	if expr == nil {
+		// The expression failed to parse, which is already logged.
+		return nil
+	}
 	callExpr, ok := expr.(*ast.FuncCallExpr)
 	if !ok {
 		p.errLogger.Failf(expr.Pos(), "Deferred expression must be a function call")
@@ -732,6 +736,8 @@ func (p *parser) on_exec_expr(_ Token, args []ast.Expr, _ Token) ast.Expr {
 		err := argm.AddArg(arg)
 		if err != nil {
 			p.errLogger.Failf(arg.Pos(), "%s", err.Error())
+			// The result is nil: the expression failed to parse, which is logged.
+			// The actions that look into the expression they get allow for that.
 			return nil
 		}
 	}
@@ -921,6 +927,9 @@ func (p *parser) tokens(ts []Token) []token.Token {
 func (p *parser) lvalue(expr ast.Expr) ast.LValue {
 	var lv ast.LValue
 	switch e := expr.(type) {
+	case nil:
+		// The expression failed to parse, which is already logged.
+		return nil
 	case *ast.SimpleRef:
 		lv = &ast.SimpleRefLValue{ID: e.ID}
 	case *ast.MemberAccess:
