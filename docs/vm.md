@@ -336,6 +336,21 @@ find the value directly beneath the `container, key` pair. As a consequence, an
 lvalue's container/index subexpressions are evaluated *after* the right-hand
 side, and in reverse order.
 
+A compound assignment (`a[i] += v`, `o.k -= v`, `a[i]++`) is the exception, because
+it reads the element that it writes: the expressions that name the element are
+evaluated once, in the order they are written (the target, then the index), and
+before the right-hand side. The compiler rewrites it (`compoundAssign` in
+`internal/ast/lvalue.go`) to evaluate them into two variables of its own, which the
+read and the store then use:
+
+```
+t[i] op= v   =>  { var $target, $index = t, i; $target[$index] = $target[$index] op v }
+t.m op= v    =>  { var $target = t; $target.m = $target.m op v }
+```
+
+A compound assignment to a variable (`a += v`) has nothing to evaluate, and is
+rewritten to `a = a op v`.
+
 The container/collection types:
 
 - `*List` — backed by `[]Value`. Negative indices are supported by `Index`
@@ -1687,7 +1702,11 @@ nodes call at the start of their `Emit` pass:
 - Every statement node calls it at the start of its Emit pass. A package-level
   `func` is not a statement; `if` is marked through its
   `IfSection` (so `else if` starts at its `else`), `var` through `VarDeclInit`,
-  and `a += b` and `a++` through the `AssignStmt` they are rewritten to.
+  and `a += b` and `a++` through the `AssignStmt` they are rewritten to. When the
+  target is an element (`a[i] += b`, `o.k++`), the rewrite is a block of two
+  statements, the `var` of its temporaries and the assignment, and the statement
+  starts at the first. The assignment has no position, so it is not a statement
+  start of its own.
 - Loop headers: a `while` is a statement start at the first instruction of
   its predicate, where the loop jumps back to, so it is reached on every
   iteration. A `for` has one on entry (the `iterate` call) and one at the
@@ -1724,10 +1743,10 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
   `PrologueEnd` is the ip after `OpInitCallFrame` and the `OpLiftArg`s, from
   where parameters can be read.
 - It depends on the compiler never reusing a local slot within a function: a
-  slot is one variable. The compiler's temporaries (`$arr`, `$obj`, and the
-  `$iter`, `$ok` and `$e` of a `for`) have names starting with `$`, which no
-  identifier can, so they are left out of `Locals` and only counted in
-  `NumLocals`.
+  slot is one variable. The compiler's temporaries (`$arr`, `$obj`, the
+  `$iter`, `$ok` and `$e` of a `for`, and the `$target` and `$index` of a compound
+  assignment) have names starting with `$`, which no identifier can, so they are
+  left out of `Locals` and only counted in `NumLocals`.
 - The catch handlers of the compiler's own try blocks, the one around a `for`
   loop's body, are recorded too (`Emitter.DeclareImplicitCatch`). They are not part
   of `FnDebugInfo`: `VM.DebugWillCatch` reads them to leave those blocks out when it

@@ -93,9 +93,10 @@ func emitSymbolStore(pos token.Pos, emitter *vm.Emitter, sym symbol.Symbol) {
 // block. Call it after the instruction that stores the variable's initial value.
 //
 // Only the variables the user declared are recorded. The compiler's temporaries
-// (`$arr`, `$obj`, and the `$iter`, `$ok` and `$e` of a `for` loop) have names
-// that start with `$`, which no user identifier can. Symbols that are not locals
-// (globals, and the blank identifier, which has no symbol) are ignored.
+// (`$arr`, `$obj`, the `$iter`, `$ok` and `$e` of a `for` loop, and the
+// `$target` and `$index` of a compound assignment) have names that start with
+// `$`, which no user identifier can. Symbols that are not locals (globals, and
+// the blank identifier, which has no symbol) are ignored.
 func declareLocal(emitter *vm.Emitter, sym symbol.Symbol) {
 	local, ok := sym.(*symbol.LocalVarSymbol)
 	if !ok || strings.HasPrefix(local.Name(), "$") {

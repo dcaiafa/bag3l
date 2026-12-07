@@ -1395,30 +1395,25 @@ func TestFnDebugInfoToleratesFunctionsWithoutOne(t *testing.T) {
 	require.Equal(t, vm.FnDebugInfo{}, info)
 	require.Equal(t, vm.FnKindUnknown, info.Kind)
 
-	// The compiler can create a function and never emit it. This is one such
-	// case: a compound assignment shares the nodes of its target between its
-	// two halves, and with them the function literal in the index. The literal
-	// is checked twice and a function is created for each, but only the second
-	// is emitted, and its body is emitted twice into it. That is a bug of the
-	// compiler. This test does not depend on it being fixed or not: what it needs
-	// is that the debug table does not trip on what the compiler produces.
+	// The compiler used to create a function and never emit it. A compound
+	// assignment shared the nodes of its target between its two halves, and with
+	// them the function literal in the index: the literal was checked twice and a
+	// function was created for each, but only the second was emitted, and its body
+	// was emitted twice into it. The literal is one function now, so every function
+	// the compiler creates is emitted and has a table.
 	_, fns := compileFns(t, `func main() {
 	var m = {}
 	m[(func(a) { var z = a; return z })("k")] += 1
 }
 `)
-	var orphans []*vm.Fn
 	for _, fn := range fns {
-		info := fn.DebugInfo()
 		require.NotPanics(t, func() { fn.Locations() })
-		if len(fn.Instrs()) == 0 {
-			orphans = append(orphans, fn)
-			require.Equal(t, vm.FnDebugInfo{Name: "$anon"}, info)
-		}
+		require.NotEmpty(t, fn.Instrs(), "%s was created and never emitted", fn.NameForTest())
+		require.NotEqual(t, vm.FnKindUnknown, fn.DebugInfo().Kind, fn.NameForTest())
 	}
-	require.Len(t, orphans, 1)
+	require.Len(t, fns, 4) // main, the lambda, $init and $main
 
-	// The function that was emitted still has a table.
+	// The function that was emitted has a table.
 	lambda := fnWhere(t, fns, "the lambda", func(info vm.FnDebugInfo) bool {
 		return info.Kind == vm.FnKindClosure
 	})

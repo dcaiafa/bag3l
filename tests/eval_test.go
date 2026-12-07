@@ -394,6 +394,36 @@ func main() {
 	}
 }
 
+// TestEvalCompoundAssignmentOnElements runs compound assignments to the elements of
+// the variables of the frame. As in a program, the target and the index are
+// evaluated once.
+func TestEvalCompoundAssignmentOnElements(t *testing.T) {
+	h := newEvalHarness(t)
+	out := h.Run(`var calls = 0
+
+func pick(v) {
+	calls = calls + 1
+	return v
+}
+
+func main() {
+	var ys = [1, 2, 3]
+	var o = {n: 10}
+	dbg.eval("ys[0] += 5")
+	dbg.eval("ys[1]--")
+	dbg.eval("o.n *= 2")
+	dbg.eval("pick(ys)[pick(2)] += 1")
+	dbg.eval("pick(o).n++")
+	print(ys, o, calls)
+}
+`)
+	require.Equal(t, `[6 1 4] {n: 21} 3`, out)
+
+	for _, rec := range h.Evals {
+		require.Equal(t, 0, rec.Prog.NRet, "%q", rec.Text)
+	}
+}
+
 // TestEvalWithoutAFrame checks the scope of an evaluation that has no frame: the
 // package scope, which has the globals, the functions and the imports that every
 // file has, but no variable of a function and no import of a file.

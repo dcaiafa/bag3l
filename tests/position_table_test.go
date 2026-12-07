@@ -266,6 +266,25 @@ func TestStmtStartsByKind(t *testing.T) {
 			want: `main: 2:2 3:2 4:2 5:2 6:2 7:2 8:2`,
 		},
 		{
+			// The target and the index of an element are evaluated into variables the
+			// compiler declares, and that is where the statement starts: it is one
+			// statement start, not one for each statement the compiler makes of it.
+			name: "assign_op_stmt_and_inc_dec_stmt_on_element",
+			prog: `func main() {
+	var a = [1]
+	var o = {x: 1}
+	a[0] += 1
+	a[0]++
+	o.x -= 1
+	o.x--
+	for i in a {
+		a[0] *= 2
+	}
+}
+`,
+			want: `main: 2:2 3:2 4:2 5:2 6:2 7:2 8:2 9:3 8:2`,
+		},
+		{
 			// Declarations without an initializer emit nothing and so have no
 			// statement start.
 			name: "var_decl_stmt",

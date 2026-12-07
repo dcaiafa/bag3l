@@ -274,31 +274,32 @@ func main() { d() }
 	require.NoError(t, err)
 }
 
-// TestCompileEvalFunctionWithoutADebugTable checks that a function the compiler
-// created and never emitted, which has no table, is a scope with no variables.
+// TestCompileEvalFunctionWithoutADebugTable checks that a function that was created
+// and never emitted, which has no table, is a scope with no variables.
 func TestCompileEvalFunctionWithoutADebugTable(t *testing.T) {
-	// A compound assignment shares the nodes of its target between its two halves,
-	// and with them the function literal in the index: the compiler creates a function
-	// for each and emits one. See TestFnDebugInfoToleratesFunctionsWithoutOne. What
-	// matters here is only that the program has such a function.
-	f := newEvalFixture(t, `var g = 100
-
-func main() {
-	var m = {}
-	m[(func(a) { var z = a; return z })("k")] += 1
-}
-`)
-
-	var orphan *vm.Fn
-	for _, lit := range f.main.Fns() {
-		if lit.Fn.DebugInfo().Kind == vm.FnKindUnknown {
-			orphan = lit.Fn
+	// The compiler used to create such functions (see
+	// TestFnDebugInfoToleratesFunctionsWithoutOne), and no longer does, so the
+	// package is made by hand: a function the emitter creates and nothing pushes is
+	// never emitted. Like every package that has code, it depends on the builtins.
+	f := newEvalFixture(t, evalFixtureProg)
+	var global *vm.CompiledPackage
+	for _, dep := range f.main.Deps[1:] {
+		if dep.Name == "$global" {
+			global = dep
 		}
 	}
-	require.NotNil(t, orphan)
+	require.NotNil(t, global)
 
-	sc := compiler.EvalScope{Pkg: f.main, Fn: orphan, IP: 3}
-	prog, err := compiler.CompileEval(sc, "g + 1")
+	emitter := vm.NewEmitter()
+	orphanLit := emitter.NewFn("orphan")
+	pkg := emitter.ToCompiledPackage()
+	pkg.Name = "orphans"
+	pkg.Deps = []*vm.CompiledPackage{pkg, global}
+	orphan := pkg.Literals[orphanLit].(*vm.Fn)
+	require.Equal(t, vm.FnKindUnknown, orphan.DebugInfo().Kind)
+
+	sc := compiler.EvalScope{Pkg: pkg, Fn: orphan, IP: 3}
+	prog, err := compiler.CompileEval(sc, `len("ab") + 1`)
 	require.NoError(t, err)
 	require.Empty(t, prog.Captures)
 
