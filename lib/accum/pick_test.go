@@ -10,7 +10,7 @@ import (
 func TestPick(t *testing.T) {
 	// The expression is a path function.
 	btesting.RunSubO(t, `function`, `
-		var r = accum.pick(.x, accum.fold(&a, v -> a + v))
+		var r = accum.pick(.x, sum)
 		var acc = accum.new()
 		r(acc)
 		accum.add(acc, { x: 1 })
@@ -20,7 +20,7 @@ func TestPick(t *testing.T) {
 
 	// The expression is a path string.
 	btesting.RunSubO(t, `string`, `
-		var r = accum.pick(".a.b", accum.fold(&a, v -> a + v))
+		var r = accum.pick(".a.b", sum)
 		var acc = accum.new()
 		r(acc)
 		accum.add(acc, { a: { b: 10 } })

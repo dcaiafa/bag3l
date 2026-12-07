@@ -30,7 +30,8 @@ func statAccum(
 
 // statIter implements the iterator form of a stat function: it returns the
 // result of adding every value of iter to a new accumulator set up by setup. A
-// nil iter is empty. It does not close iter.
+// nil iter is empty. It closes iter on every path, also when adding a value
+// fails.
 func statIter(
 	m *vm.VM,
 	setup func(acc *accum.Accum) error,
@@ -41,6 +42,7 @@ func statIter(
 		return nil, err
 	}
 	iter = stub.IterOrEmpty(m, iter)
+	defer m.IterClose(iter)
 	err = addAll(m, acc, iter)
 	if err != nil {
 		return nil, err

@@ -12,22 +12,8 @@ import (
 // each group. The values are added alternately, so that state shared between
 // the accumulators shows in the results.
 func TestReducerSetsUpManyAccumulators(t *testing.T) {
-	btesting.RunSubO(t, `fold`, `
-		var r = accum.fold(&a, v -> a + v)
-		var one = accum.new()
-		var two = accum.new()
-		r(one)
-		r(two)
-		accum.add(one, 1)
-		accum.add(two, 10)
-		accum.add(one, 2)
-		accum.add(two, 20)
-		accum.add(one, 3)
-		print(accum.result(one), accum.result(two))
-	`, `6 30`)
-
 	btesting.RunSubO(t, `pick`, `
-		var r = accum.pick(.x, accum.fold(&a, v -> a + v))
+		var r = accum.pick(.x, sum)
 		var one = accum.new()
 		var two = accum.new()
 		r(one)
@@ -41,27 +27,27 @@ func TestReducerSetsUpManyAccumulators(t *testing.T) {
 	`, `6 30`)
 }
 
-// The reducers that fold and pick return are written in Go and check their
-// arguments by hand: called with anything but one accumulator, they fail with
-// the argument errors of a stub, which a try does not catch.
+// The reducer that pick returns is written in Go and checks its arguments by
+// hand: called with anything but one accumulator, it fails with the argument
+// errors of a stub, which a try does not catch.
 func TestReducerArgumentErrors(t *testing.T) {
 	btesting.RunSubErr(t, `no_args`, `
-		var r = accum.fold(&a, v -> a + v)
+		var r = accum.pick(.x, sum)
 		r()
 	`, stub.ErrInsufficientArgs)
 
 	btesting.RunSubErr(t, `not_an_accumulator`, `
-		var r = accum.fold(&a, v -> a + v)
+		var r = accum.pick(.x, sum)
 		r(5)
 	`, stub.ErrInvalidArg)
 
 	btesting.RunSubErr(t, `too_many_args`, `
-		var r = accum.pick(.x, accum.fold(&a, v -> a + v))
+		var r = accum.pick(.x, sum)
 		r(accum.new(), 1)
 	`, stub.ErrTooManyArgs)
 
 	btesting.RunSubErr(t, `not_catchable`, `
-		var r = accum.fold(&a, v -> a + v)
+		var r = accum.pick(.x, sum)
 		try {
 			r(5)
 		} catch e {
@@ -70,14 +56,12 @@ func TestReducerArgumentErrors(t *testing.T) {
 	`, stub.ErrInvalidArg)
 }
 
-// A reducer returns the accumulator that it sets up. The reducers that fold
-// and pick return do too.
+// A reducer returns the accumulator that it sets up. The reducer that pick
+// returns does too.
 func TestReducerReturnsItsAccumulator(t *testing.T) {
-	btesting.RunSubO(t, `fold_and_pick`, `
-		var f = accum.fold(&a, v -> a + v)
-		var p = accum.pick(.x, f)
-		var one = accum.new()
-		var two = accum.new()
-		print(f(one) == one, p(two) == two)
-	`, `true true`)
+	btesting.RunSubO(t, `pick`, `
+		var p = accum.pick(.x, sum)
+		var acc = accum.new()
+		print(p(acc) == acc)
+	`, `true`)
 }

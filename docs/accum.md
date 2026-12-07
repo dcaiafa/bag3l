@@ -31,7 +31,6 @@ mapreduce(rows, .group, {
 })
 
 reduce([1, 2, 3, 4.5], avg)                            // 2.625
-reduce([1, 2, 3], accum.fold(&a, v -> a + v))          // 6
 
 // A reducer written in bag3l.
 func product(acc) {
@@ -49,7 +48,7 @@ reduce([2, 3, 4], product)                             // 24
 - The stat functions are reducers when their argument is an accumulator, and
   plain functions otherwise: `avg(1, 2, 3)`, `avg(list)`.
 - A program only needs the `accum` package to write a reducer (`accum.setup`),
-  to adapt one (`accum.pick`, `accum.fold`), or to drive one by hand
+  to adapt one (`accum.pick`), or to drive one by hand
   (`accum.new`, `accum.add`, `accum.result`).
 
 ## 2. Decisions
@@ -61,7 +60,7 @@ reduce([2, 3, 4], product)                             // 24
 | D3 | `accum.setup` returns the accumulator it was given. |
 | D4 | `accum.result` does not end the accumulation: more values can be added and the result asked again. |
 | D5 | The builtin accumulators skip `nil`, as the iterator forms of the stat functions do. With nothing added, the result is `nil` for `avg`, `max`, `min` and `sum`, `0` for `count`, `{}` for `hist` and `[]` for `group`. |
-| D6 | `reduce` takes a reducer only. A plain fold function goes through `accum.fold`. |
+| D6 | `reduce` takes a reducer only. A fold function `f(acc, v)` is not one: it is rewritten as a reducer with `accum.setup`. There is no adapter for it; one (`accum.fold`) may be added later. |
 | D7 | `map_reduce` is renamed `mapreduce`, with no alias. Its value expression is optional; a reducer that needs its own value uses `accum.pick`. |
 | D8 | Group keys are compared as map keys are: a value stored by reference (a list, a map) is compared by reference, so a composite key is not supported. |
 | D9 | `count(any...)` is removed. `count` takes an iterator or an accumulator. |
@@ -77,8 +76,6 @@ accum.setup(acc, on_add, on_result)   -> Accum
 accum.add(acc, v)
 accum.result(acc)                     -> Any
 accum.pick(expr, reducer)             -> reducer
-accum.fold(fn)                        -> reducer
-accum.fold(fn, init)                  -> reducer
 ```
 
 ### 3.1 Lifecycle
@@ -109,18 +106,6 @@ to `nil` is passed on as `nil`, which the builtin accumulators skip, so
 `accum.pick(.x?, count)` counts the rows that have an `x`. The function `.x`
 fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
 `".x"` give `nil` for that row.
-
-### 3.3 `accum.fold`
-
-`accum.fold(fn)` and `accum.fold(fn, init)` turn a fold function into a reducer.
-For each value the accumulated value becomes `fn(acc, v)`; the result is the
-accumulated value. There is no final call of `fn`.
-
-- With `init`, the accumulated value starts as `init`.
-- Without it, the first value added becomes the accumulated value and `fn` is
-  first called for the second one. With nothing added the result is `nil`.
-
-`nil` values are passed to `fn` like any other.
 
 ## 4. The stat functions
 
@@ -168,8 +153,8 @@ mapreduce(iter, key, value, reducers)  -> Map
 what runs a reducer that has no iterator form of its own. It calls `reducer`
 also when `iter` is empty.
 
-`reduce` and `mapreduce` close `iter` on every path, also when a reducer fails.
-The iterator form of a stat function does not close its iterator, as before.
+`reduce`, `mapreduce` and the iterator form of a stat function close their
+iterator on every path, also when a reducer or a value fails.
 
 `mapreduce` groups the values of `iter` by `key(v)`:
 
@@ -228,8 +213,7 @@ func Start(m *vm.VM, reducer vm.Callable) (*Accum, error)
 ```
 
 `accum.setup` wraps its two callables in Go functions that call them with
-`m.Call`. `accum.pick` and `accum.fold` return a `vm.Callable` implemented in
-Go. `Accum` is a `vm.Value` with no traits: it is neither iterable nor callable,
+`m.Call`. `accum.pick` returns a `vm.Callable` implemented in Go. `Accum` is a `vm.Value` with no traits: it is neither iterable nor callable,
 which is what lets the overloads of section 6.2 tell it apart from an iterator.
 
 `reduce` and `mapreduce` use `Start`, `Add` and `Result`, and always the
@@ -246,8 +230,6 @@ func setup(acc Accum, on_add Callable, on_result Callable) Accum
 func add(acc Accum, v Any?)
 func result(acc Accum) Any
 func pick(expr Any, reducer Callable) Callable
-func fold(fn Callable) Callable
-func fold(fn Callable, init Any?) Callable
 
 // global.stubgen
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
@@ -303,7 +285,7 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
 
 | Before | After |
 | --- | --- |
-| `reduce(xs, func(a, v) {...})` | `reduce(xs, accum.fold(func(a, v) {...}))`. The function is no longer called a last time with one argument. |
+| `reduce(xs, func(a, v) {...})` | A reducer that keeps the folded value in a variable, as `product` does in section 1. Nothing is called a last time with one argument. |
 | `map_reduce(xs, key, [{ reduce: f, pick: e }, ...])` | `mapreduce(xs, key, { name: accum.pick(e, f), ... })`. The result of a group is a map by name, not a list by position. |
 | A reducer written as `func(accum, v)` | A function that takes an accumulator and calls `accum.setup`. |
 | `count(a, b, c)` | Removed. `count([a, b, c])`. |
@@ -322,11 +304,6 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
   rows.
 - `avg(nil, 1)` is an argument error although `avg(1, nil)` is 1: a first
   argument of `nil` selects the iterator form.
-- `accum.fold(fn, init)` starts every accumulator it sets up from the same
-  `init` value. With an `init` that is a list or a map and a `fn` that changes
-  it in place (`accum.fold(&a, v -> list.append(a, v), [])`), the groups of a
-  `mapreduce` share that one list. Have `fn` return a new value, or use
-  `group`.
 - A reducer cannot be told apart from any other callable before it is called, so
   passing a fold function to `reduce` fails only at the first call, with the
   error of `Start` or of the function itself.

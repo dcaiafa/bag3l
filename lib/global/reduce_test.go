@@ -19,15 +19,6 @@ func TestReduce(t *testing.T) {
 		print(reduce([2, 3, 4], product))
 	`, `24`)
 
-	// accum.fold turns a fold function into a reducer.
-	btesting.RunSubO(t, "fold", `
-		print(reduce([1, 2, 3], accum.fold(&a, v -> a + v)))
-		print(reduce([1, 2, 3], accum.fold(&a, v -> a + v, 10)))
-	`, `
-6
-16
-`)
-
 	// reduce closes the iterator that it consumes.
 	btesting.RunSubO(t, "iterator_close", `
 		var it = range(1, 5)
@@ -41,8 +32,8 @@ iter_closed=true
 	// nil is an empty iterator, as it is for every function that iterates. The
 	// reducer is still called: the result of nothing added is its own.
 	btesting.RunSubO(t, "nil", `
-		print(reduce(nil, accum.fold(&a, v -> a + v, 7)), reduce(nil, count))
-	`, `7 0`)
+		print(reduce(nil, sum), reduce(nil, count))
+	`, `<nil> 0`)
 
 	// A function that returns without setting up its accumulator is an error,
 	// also when there is nothing to add.

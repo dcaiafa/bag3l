@@ -7,5 +7,3 @@ func setup(acc Accum, on_add Callable, on_result Callable) Accum
 func add(acc Accum, v Any?)
 func result(acc Accum) Any
 func pick(expr Any, reducer Callable) Callable
-func fold(fn Callable) Callable
-func fold(fn Callable, init Any?) Callable

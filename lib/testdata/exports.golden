@@ -54,7 +54,6 @@ $global take_while func
 $global type func
 $global unique func
 accum add func
-accum fold func
 accum new func
 accum pick func
 accum result func

@@ -20,3 +20,23 @@ func runSubArgErr(t *testing.T, name string, call string, want error) {
 		}
 	`, want)
 }
+
+// The iterator form of a stat function closes its iterator when adding a value
+// fails. An iterator that is read to its end is closed already, so only the
+// functions that can fail on a value are here: count and hist cannot.
+func TestStatIterClosesIteratorOnFailure(t *testing.T) {
+	for _, fn := range []string{"avg", "max", "min", "sum"} {
+		btesting.RunSubO(t, fn, `
+			var it = [1, {}, 3] | map(&v -> v)
+			try {
+				`+fn+`(it)
+			} catch e {
+				print("caught")
+			}
+			print(f"iter_closed={harness.is_iter_closed(it)}")
+		`, `
+caught
+iter_closed=true
+`)
+	}
+}

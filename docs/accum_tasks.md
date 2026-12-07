@@ -301,11 +301,8 @@ different from the design.
 
 Nothing of the four tasks is left undone. For whoever picks this up next:
 
-- `accum.fold(fn, init)` shares `init` between the accumulators that it sets
-  up (section 8 of the design). Copying a list or map `init` for each
-  accumulator would be a change of the design.
-- The iterator forms of the stat functions do not close their iterator, as
-  before; `reduce` and `mapreduce` do (section 5 of the design).
+- `accum.fold` was removed after the four tasks (D6 of the design), so what
+  the tasks and notes above say about it is history.
 - The three points that the review of `lib/accum` left as they are (see the
   notes of T2).
 - `CLAUDE.md` lists the `accum` package but does not point at
