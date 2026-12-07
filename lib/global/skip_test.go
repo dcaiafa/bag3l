@@ -9,7 +9,7 @@ import (
 
 func TestSkip(t *testing.T) {
 	btesting.RunSubO(t, "list", `
-		[1, 2, 3, 4] | skip(2) | print
+		[1, 2, 3, 4] | skip(2) | print_iter
 	`, `
 3
 4
@@ -17,7 +17,7 @@ func TestSkip(t *testing.T) {
 
 	btesting.RunSubO(t, "iterator", `
 		var it = [1, 2, 3, 4] | iterate
-		it | skip(2) | print
+		it | skip(2) | print_iter
 	`, `
 3
 4
@@ -50,7 +50,7 @@ func TestSkip(t *testing.T) {
 	// Closing the result closes the source.
 	btesting.RunSubO(t, "close", `
 		var it = [1, 2, 3, 4] | iterate
-		it | skip(1) | take(1) | print
+		it | skip(1) | take(1) | print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 	`, `
 2

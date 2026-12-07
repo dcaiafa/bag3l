@@ -11,7 +11,7 @@ func TestTakeUntil(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
 		var it = [1, 2, 3, 4] |
 			take_until(&v -> v == 2)
-		it | print
+		it | print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 `, `
 1
@@ -23,7 +23,7 @@ iter_closed=true
 		it |
 			take_until(&v -> v == 3) |
 			take(1) |
-			print
+			print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 `, `
 1

@@ -10,14 +10,14 @@ func TestTakeWhile(t *testing.T) {
 	btesting.RunSubO(t, "exclusive", `
 		[1, 2, 3, 4] |
 			take_while(&v -> v != 2) |
-			print
+			print_iter
 `, `
 1
 `)
 	btesting.RunSubO(t, "inclusive", `
 		[1, 2, 3, 4] |
 			take_while(&v -> v != 2, true) |
-			print
+			print_iter
 `, `
 1
 2
@@ -27,7 +27,7 @@ func TestTakeWhile(t *testing.T) {
 		it |
 			take_while(&v -> v != 2) |
 			take(1) |
-			print
+			print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 `, `
 1
@@ -38,7 +38,7 @@ iter_closed=true
 	btesting.RunSubO(t, "explicit_exclusive", `
 		[1, 2, 3, 4] |
 			take_while(&v -> v != 2, false) |
-			print
+			print_iter
 `, `
 1
 `)

@@ -43,6 +43,7 @@ func mod(a Any?, b Any?) Any
 func narg() Int
 func next(iter Iterator) ...Any
 func print(args ...Any)
+func print_iter(iter Iter?)
 
 struct PrintTableOptions {
   alignright Bool

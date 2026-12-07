@@ -11,7 +11,7 @@ func TestSkipUntil(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
 		[1, 2, 3, 4, 5] |
 			skip_until(&v -> v == 3) |
-			print
+			print_iter
 `, `
 4
 5
@@ -21,7 +21,7 @@ func TestSkipUntil(t *testing.T) {
 		it |
 			skip_until(&v -> v == 3) |
 			take(1) |
-			print
+			print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 `, `
 4

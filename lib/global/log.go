@@ -6,5 +6,5 @@ import (
 )
 
 func log0(m *vm.VM, args []vm.Value) error {
-	return basePrint(libio.Stderr(m), m, args)
+	return basePrint(libio.Stderr(m), args)
 }

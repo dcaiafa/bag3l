@@ -171,7 +171,7 @@ func TestBreakpointInALambdaByColumn(t *testing.T) {
 	src := `
 func main() {
 	var xs = [1, 2, 3, 4]
-	xs | filter(func(x) { return x > 2 }) | print
+	xs | filter(func(x) { return x > 2 }) | print_iter
 }
 `
 	s := bpStart(t, src)

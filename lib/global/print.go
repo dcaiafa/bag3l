@@ -4,51 +4,41 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	libio "github.com/dcaiafa/bag3l/lib/io"
 )
 
+// print0 implements print(args...).
 func print0(m *vm.VM, args []vm.Value) error {
-	return basePrint(libio.Stdout(m), m, args)
+	return basePrint(libio.Stdout(m), args)
 }
 
-func basePrint(out io.Writer, m *vm.VM, args []vm.Value) error {
-	fprint := fmt.Fprintln
-
-	if len(args) == 1 {
-		switch arg := args[0].(type) {
-		case vm.Iterator:
-			for {
-				nret := arg.IterNRet()
-				v, err := m.IterNext(arg, nret)
-				if err != nil {
-					return err
-				}
-				if v == nil {
-					break
-				}
-				iargs := valuesToInterface(v)
-				_, err = fprint(out, iargs...)
-				if err != nil {
-					return err
-				}
-			}
-			return nil
-
-		case io.Reader:
-			_, err := io.Copy(out, arg)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintln(out, "")
+// print_iter0 implements print_iter(iter): it prints one line per entry of
+// iter, with the values of a multi-value entry separated by spaces.
+func print_iter0(m *vm.VM, iter vm.Iterator) error {
+	iter = stub.IterOrEmpty(m, iter)
+	defer m.IterClose(iter)
+	out := libio.Stdout(m)
+	for {
+		v, err := m.IterNext(iter, iter.IterNRet())
+		if err != nil {
+			return err
+		}
+		if v == nil {
 			return nil
 		}
+		_, err = fmt.Fprintln(out, valuesToInterface(v)...)
+		if err != nil {
+			return err
+		}
 	}
+}
 
-	iargs := valuesToInterface(args)
-	fprint(out, iargs...)
-
-	return nil
+// basePrint writes args to out separated by spaces and followed by a newline.
+func basePrint(out io.Writer, args []vm.Value) error {
+	_, err := fmt.Fprintln(out, valuesToInterface(args)...)
+	return err
 }
 
 func valuesToInterface(values []vm.Value) []any {

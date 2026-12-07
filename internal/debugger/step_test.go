@@ -177,7 +177,7 @@ func main() {
 	var xs = [1, 2]
 	xs | map(func(v) {
 		return v * 10
-	}) | print
+	}) | print_iter
 	print("after")
 }
 `
@@ -185,7 +185,7 @@ func main() {
 
 	t.Run("into", func(t *testing.T) {
 		s := stepStopAt(t, src, pipeline)
-		// The frames are the program, main, print, the iterator of map, and the lambda.
+		// The frames are the program, main, print_iter, the iterator of map, and the lambda.
 		require.Equal(t, stepAt{Name: "<lambda>", Text: "return v * 10", Depth: 5},
 			stepInto(t, s, src, debugger.GranularityStatement))
 		require.Empty(t, s.Output(), "the first element has not been printed yet")
@@ -264,13 +264,13 @@ func TestStepIntoAOneLineLambdaAtLineGranularity(t *testing.T) {
 	src := `
 func main() {
 	var xs = [1, 2, 3]
-	xs | map(func(x) { return x + 1 }) | print
+	xs | map(func(x) { return x + 1 }) | print_iter
 	print("after")
 }
 `
-	const pipeline = "xs | map(func(x) { return x + 1 }) | print"
+	const pipeline = "xs | map(func(x) { return x + 1 }) | print_iter"
 	line, statement := debugger.GranularityLine, debugger.GranularityStatement
-	// The frames of the lambda are the program, main, print, the iterator of map, and it.
+	// The frames of the lambda are the program, main, print_iter, the iterator of map, and it.
 	inLambda := stepAt{Name: "<lambda>", Text: pipeline, Depth: 5}
 	inMain := stepAt{Name: "main", Text: `print("after")`, Depth: 2}
 

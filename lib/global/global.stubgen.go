@@ -929,6 +929,32 @@ func _print(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return []_p2.Value{}, nil
 	}
 }
+func _print_iter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			err := print_iter0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _print_table(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1737,6 +1763,7 @@ var Exports = _p0.Exports{
 	{N: "narg", T: _p0.Func, F: _narg},
 	{N: "next", T: _p0.Func, F: _next},
 	{N: "print", T: _p0.Func, F: _print},
+	{N: "print_iter", T: _p0.Func, F: _print_iter},
 	{N: "print_table", T: _p0.Func, F: _print_table},
 	{N: "probe", T: _p0.Func, F: _probe},
 	{N: "prompt", T: _p0.Func, F: _prompt},

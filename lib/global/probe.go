@@ -23,7 +23,7 @@ func probe0(m *vm.VM, args []vm.Value) (vm.Value, error) {
 	}
 
 	printArgs := append(otherArgs, probeValue)
-	err := basePrint(libio.Stderr(m), m, printArgs)
+	err := basePrint(libio.Stderr(m), printArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (i *probeIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error
 		return nil, nil
 	}
 	printArgs := append(i.otherArgs, v...)
-	basePrint(libio.Stderr(m), m, printArgs)
+	basePrint(libio.Stderr(m), printArgs)
 
 	return v, nil
 }
