@@ -2257,7 +2257,7 @@ Implementation details (`internal/debugger/tui`, `cmd/bag3l`):
   spaces and a `»`, `name = value` for each variable that it assigns and that the frame has a value for, in
   the order that they are written: so a `var` that has not run yet shows nothing, and a global, which is in
   neither scope, is not shown. A statement that starts in the line assigns the names that it declares with
-  `var`, gives a value to with `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `++` or `--`, takes as the variables of a
+  `var`, gives a value to with `=`, `+=`, `-=`, `*=`, `/=`, `++` or `--`, takes as the variables of a
   `for`, or names after `catch`; `a.b = 1` and `a[0] = 1` assign none. Only the lines of the function that the
   selected frame is in show values, since another function may use the same names for other variables. They
   are found from the tokens of the file: the lines of the body of the function, between its braces, less the

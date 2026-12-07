@@ -199,8 +199,8 @@ var (
 	notEmittedOperators = map[vm.Op]string{
 		vm.OpUMinus: "a negation is compiled to OpUnaryMinus, which the interpreter " +
 			"evaluates with this operator itself",
-		vm.OpMod: "the grammar has no operator for it: `%` is the format token and `%=` " +
-			"is lexed and not parsed; mod() is a function",
+		vm.OpMod: "the grammar has no operator for it: `%` is the format token; " +
+			"mod() is a function",
 	}
 )
 

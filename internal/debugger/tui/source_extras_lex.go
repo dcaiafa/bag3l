@@ -154,7 +154,7 @@ func (f *sourceFile) idList(k, last int) (ids []int, next int) {
 // sourceAssigns reports whether the token is the operator of an assignment.
 func sourceAssigns(typ int) bool {
 	switch typ {
-	case parser.ASSIGN, parser.ASSIGN_ADD, parser.ASSIGN_SUB, parser.ASSIGN_MUL, parser.ASSIGN_DIV, parser.ASSIGN_MOD:
+	case parser.ASSIGN, parser.ASSIGN_ADD, parser.ASSIGN_SUB, parser.ASSIGN_MUL, parser.ASSIGN_DIV:
 		return true
 	}
 	return false
