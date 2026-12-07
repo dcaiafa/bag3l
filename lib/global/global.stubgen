@@ -53,7 +53,8 @@ struct PrintTableOptions {
 }
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
-func probe(args ...Any) Any
+func probe(v Any?, labels ...Any) Any
+func probe_iter(iter Iter?, labels ...Any) Iter
 func prompt(message Str) Any
 func prompt(opts Map) Any
 func range(end Int) Iter

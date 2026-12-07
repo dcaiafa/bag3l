@@ -35,6 +35,7 @@ $global print func
 $global print_iter func
 $global print_table func
 $global probe func
+$global probe_iter func
 $global prompt func
 $global range func
 $global read func
