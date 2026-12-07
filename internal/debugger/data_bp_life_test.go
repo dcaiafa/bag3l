@@ -597,7 +597,7 @@ func main() {
 		y = y + 1
 		return y
 	})
-	print(out)
+	print_iter(out)
 }
 `
 	env := varsStart(t, src)

@@ -11,7 +11,7 @@ func TestSkipWhile(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
 		[1, 2, 3, 4] |
 			skip_while(&v -> v != 2) |
-			print
+			print_iter
 `, `
 2
 3
@@ -22,7 +22,7 @@ func TestSkipWhile(t *testing.T) {
 		it |
 			skip_while(&v -> v != 2) |
 			take(1) |
-			print
+			print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 `, `
 2

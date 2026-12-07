@@ -31,22 +31,25 @@ func TestPrint(t *testing.T) {
 		print("count", 3, "pi", 3.14)
 	`, `count 3 pi 3.14`)
 
+	// An iterator is printed as a value, not iterated: see print_iter.
 	btesting.RunSubO(t, "iterator", `
 		print(range(3))
-	`, `0
-1
-2`)
+	`, `<Iterator>`)
 
-	btesting.RunSubO(t, "iterator_multi_ret", `
-		print(enumerate(["a", "b", "c"]))
-	`, `0 a
-1 b
-2 c`)
+	btesting.RunSubO(t, "iterator_not_consumed", `
+		var it = range(3)
+		print(it, "x")
+		print(it | list.into)
+	`, `<Iterator> x
+[0 1 2]`)
 
+	// A reader is printed as a value, not copied: use io.out for that.
 	btesting.RunSubO(t, "reader", `
 		var r = ["hello", "world"] | map(str.into) | stream
 		print(r)
-	`, `hello
+		r | io.out
+	`, `<reader>
+hello
 world`)
 
 	btesting.RunSubO(t, "list", `

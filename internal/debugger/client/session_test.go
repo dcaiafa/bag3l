@@ -29,7 +29,7 @@ func main() {
 	var xs = [1, 2]
 	xs | map(func(v) {
 		return v * 10
-	}) | print
+	}) | print_iter
 	dbg.block()
 }
 `

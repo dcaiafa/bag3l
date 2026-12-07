@@ -8,7 +8,7 @@ import (
 
 func TestTake(t *testing.T) {
 	btesting.RunSubO(t, "list", `
-		[1, 2, 3, 4] | take(2) | print
+		[1, 2, 3, 4] | take(2) | print_iter
 	`, `
 1
 2
@@ -16,7 +16,7 @@ func TestTake(t *testing.T) {
 
 	btesting.RunSubO(t, "iterator", `
 		var it = [1, 2, 3, 4] | iterate
-		it | take(2) | print
+		it | take(2) | print_iter
 	`, `
 1
 2
@@ -49,7 +49,7 @@ func TestTake(t *testing.T) {
 	// The source is closed once take has given what it was asked for.
 	btesting.RunSubO(t, "close", `
 		var it = [1, 2, 3, 4] | iterate
-		it | take(2) | print
+		it | take(2) | print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 	`, `
 1

@@ -19,7 +19,7 @@ func TestFlatten(t *testing.T) {
 	btesting.RunSubO(t, "iterator_close", `
 		var inner = range(1, 4)
 		var outer = iterate([inner, [9]])
-		flatten(outer) | take(1) | print
+		flatten(outer) | take(1) | print_iter
 		print(f"outer_closed={harness.is_iter_closed(outer)}")
 		print(f"inner_closed={harness.is_iter_closed(inner)}")
 `, `

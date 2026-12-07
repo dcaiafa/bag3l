@@ -18,7 +18,7 @@ func TestMap(t *testing.T) {
 		it |
 			map(&v -> v * 10) |
 			take(2) |
-			print
+			print_iter
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 	`, `
 10

@@ -43,6 +43,7 @@ func mod(a Any?, b Any?) Any
 func narg() Int
 func next(iter Iterator) ...Any
 func print(args ...Any)
+func print_iter(iter Iter?)
 
 struct PrintTableOptions {
   alignright Bool
@@ -52,7 +53,8 @@ struct PrintTableOptions {
 }
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
-func probe(args ...Any) Any
+func probe(v Any?, labels ...Any) Any
+func probe_iter(iter Iter?, labels ...Any) Iter
 func prompt(message Str) Any
 func prompt(opts Map) Any
 func range(end Int) Iter
