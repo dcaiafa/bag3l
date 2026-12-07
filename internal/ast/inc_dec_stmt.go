@@ -20,7 +20,7 @@ type IncDecStmt struct {
 
 func (s *IncDecStmt) RunPass(ctx *Context, pass Pass) {
 	if pass == Rewrite {
-		// a++   =>  a = a + 1
+		// a++   =>  a += 1
 		var binOp Operator
 		switch s.Op {
 		case IncDecOpInc:
@@ -31,23 +31,16 @@ func (s *IncDecStmt) RunPass(ctx *Context, pass Pass) {
 			panic("unreachable")
 		}
 
-		s.rewritten = &AssignStmt{
-			Lvalues: []LValue{s.LValue},
-			Rvalues: Exprs{
-				&BinaryExpr{
-					Left: lvalueReadExpr(s.LValue),
-					Op:   binOp,
-					Right: &LiteralExpr{
-						Val: token.Token{
-							Type: token.Int,
-							Int:  1,
-						},
-					},
+		s.rewritten = WithPos(s, &AssignOpStmt{
+			Op:     binOp,
+			LValue: s.LValue,
+			RValue: &LiteralExpr{
+				Val: token.Token{
+					Type: token.Int,
+					Int:  1,
 				},
 			},
-		}
-
-		s.rewritten.SetPos(s.Pos())
+		})
 	}
 
 	ctx.RunPassChild(s, s.rewritten, pass)
