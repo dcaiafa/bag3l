@@ -170,6 +170,47 @@ func TestErrorFieldIsAFault(t *testing.T) {
 	require.Empty(t, out)
 }
 
+// A list that contains itself can be the data of an error, or be named by the
+// message of one. Its string is <cycle> where it comes back to itself: it used to
+// overflow the Go stack.
+func TestErrorWithAListThatContainsItself(t *testing.T) {
+	// throw takes an error or a string, so the list goes as the data of an error.
+	RunSubO(t, "data", `
+		var xs = [1]
+		xs[0] = xs
+		try {
+			throw error.Error("boom", xs)
+		} catch e {
+			print(e.message, e.data)
+		}
+	`, `boom [<cycle>]`)
+
+	// Throwing the list itself is a fault, whose message names the type of the list
+	// and not the list.
+	t.Run("throw", func(t *testing.T) {
+		_, err := run(`
+			var xs = [1]
+			xs[0] = xs
+			throw xs
+		`, nil)
+		require.ErrorContains(t, err, `cannot throw "list": throw takes an error or a string`)
+	})
+
+	// The fault for a field that an error does not have names the field.
+	t.Run("field", func(t *testing.T) {
+		_, err := run(`
+			var xs = [1]
+			xs[0] = xs
+			try {
+				throw "s"
+			} catch e {
+				print(e[xs])
+			}
+		`, nil)
+		require.ErrorContains(t, err, "RuntimeError does not have field [<cycle>]")
+	})
+}
+
 // typedCatchTypes declares the error types that the programs below use: IntParser
 // descends from Parser, and Other is unrelated to both.
 const typedCatchTypes = `

@@ -49,3 +49,35 @@ c
 `)
 
 }
+
+// A list that contains itself can be printed: the string has <cycle> where it
+// comes back to a list or a map that it is writing. It used to overflow the Go
+// stack.
+func TestArrayCycle(t *testing.T) {
+	RunSubO(t, "contains_itself", `
+		var xs = [1]
+		xs[0] = xs
+		print(xs)
+	`, `[<cycle>]`)
+
+	RunSubO(t, "list_and_map", `
+		var xs = [nil]
+		var m = { xs: xs }
+		xs[0] = m
+		print(xs)
+		print(m)
+	`, `
+[{xs: <cycle>}]
+{xs: [<cycle>]}
+`)
+
+	// A list that appears twice and does not contain itself is not a cycle.
+	RunSubO(t, "shared", `
+		var xs = [1, "a"]
+		print([xs, xs])
+		print({ x: xs, y: xs })
+	`, `
+[[1 a] [1 a]]
+{x: [1 a], y: [1 a]}
+`)
+}

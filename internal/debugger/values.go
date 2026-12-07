@@ -47,8 +47,8 @@ import (
 // terminates for a value that contains itself. A list of n elements costs the
 // first previewItems of them, not n.
 //
-// Nothing here calls String() on a value of the VM's own collections: the String of
-// a list that contains itself does not return. Values of other types are asked for
+// Nothing here calls String() on a value of the VM's own collections: it writes every
+// element, and a preview shows a few. Values of other types are asked for
 // their String and their Type with a recover, so one that panics is shown as such
 // instead of taking the debugger down.
 
