@@ -1104,9 +1104,9 @@ Implementation details (`internal/debugger/values*.go`,
   An error in a preview is its message, whatever it carries as its `data`,
   which is a child that is expanded only when asked for: an error and a
   collection that hold each other do not make a preview endless.
-- The renderer never calls a collection's own `String()`: a list that
-  contains itself overflows the Go stack there (a bug that predates the
-  debugger; `print` of such a list crashes the process).
+- The renderer never calls a collection's own `String()`: that writes every
+  element, and a preview shows a few. (The `String()` of a list or a map that
+  contains itself writes `<cycle>` where it comes back to itself.)
 - Captures of a closure value and the fields of an error are read-only.
   Arguments of a native frame can be assigned.
 

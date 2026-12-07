@@ -150,6 +150,10 @@ func (o *Map) MakeIterator() Iterator {
 }
 
 type mapFormatter struct {
+	// visited holds the lists and maps that are being formatted: the ones on the
+	// path from the value that formatMap was given to the one that format is
+	// writing. A list or a map leaves it when it is written, so one that appears
+	// twice without containing itself is written in full both times.
 	visited map[Value]bool
 	w       *strings.Builder
 }
@@ -179,11 +183,10 @@ func (of *mapFormatter) format(v Value) {
 			of.str("false")
 		}
 	case *Map:
-		if of.visited[v] {
-			of.str("<cycle>")
+		if !of.enter(v) {
 			return
 		}
-		of.visited[v] = true
+		defer of.leave(v)
 		of.str("{")
 		first := true
 		v.ForEach(func(k, v Value) bool {
@@ -205,6 +208,10 @@ func (of *mapFormatter) format(v Value) {
 		})
 		of.str("}")
 	case *List:
+		if !of.enter(v) {
+			return
+		}
+		defer of.leave(v)
 		of.str("[")
 		first := true
 		for i := 0; i < v.Len(); i++ {
@@ -213,13 +220,40 @@ func (of *mapFormatter) format(v Value) {
 			} else {
 				first = false
 			}
-			of.str(ToString(v.Get(i)))
+			// A list writes a string bare, and format quotes it, so format writes
+			// only a list or a map. It cannot leave those to ToString: the String
+			// of one starts a formatter that does not know the lists and maps that
+			// of is writing, and would not see a cycle through them.
+			switch e := v.Get(i).(type) {
+			case *List, *Map:
+				of.format(e)
+			default:
+				of.str(ToString(e))
+			}
 		}
 		of.str("]")
 
 	default:
 		of.str(ToString(v))
 	}
+}
+
+// enter marks c, a list or a map that format is about to write, as being
+// written. If c is being written already, it is inside itself: enter writes
+// <cycle> in its place and returns false, and format must not write c. Otherwise
+// format calls leave when it is done with c.
+func (of *mapFormatter) enter(c Value) bool {
+	if of.visited[c] {
+		of.str("<cycle>")
+		return false
+	}
+	of.visited[c] = true
+	return true
+}
+
+// leave unmarks c, which enter marked.
+func (of *mapFormatter) leave(c Value) {
+	delete(of.visited, c)
 }
 
 func (of *mapFormatter) str(s string) {

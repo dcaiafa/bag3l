@@ -141,3 +141,23 @@ true false
 `)
 
 }
+
+// A map that contains itself can be printed: the string has <cycle> where it
+// comes back to a list or a map that it is writing.
+func TestObjectCycle(t *testing.T) {
+	RunSubO(t, "contains_itself", `
+		var m = { a: 1 }
+		m.self = m
+		print(m)
+	`, `{a: 1, self: <cycle>}`)
+
+	// A map that appears twice and does not contain itself is not a cycle.
+	RunSubO(t, "shared", `
+		var m = { a: 1 }
+		print({ x: m, y: m })
+		print([m, m])
+	`, `
+{x: {a: 1}, y: {a: 1}}
+[{a: 1} {a: 1}]
+`)
+}
