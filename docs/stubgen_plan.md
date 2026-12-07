@@ -653,8 +653,10 @@ Handoff notes (Phase 2):
   (`TestSkip`, `TestTake`). `LimitedReader` became the unexported
   `limitedReader` in `lib/global/take.go`; nothing else used it. Newly
   rejected: the third argument that `skip_until`, `skip_while` and
-  `take_until` ignored. Legacy quirk, kept: `take(it, -1)` takes everything
-  while `take(reader, -1)` takes nothing; `skip(x, -1)` skips nothing.
+  `take_until` ignored. Legacy quirk, kept in this task and fixed by
+  issue #53: `take(it, -1)` took everything while `take(reader, -1)` took
+  nothing. A count of 0 or less now takes nothing in both forms, as
+  `skip(x, -1)` skips nothing in both.
 - **Flaky test, again.** `TestConsoleWritesEachStopOnceInARealProgram`
   failed in 2 of the 8 `make test` runs of this phase's tech lead, and
   passes 200 times in a row when its package runs alone: it fails when the
