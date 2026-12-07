@@ -46,6 +46,14 @@ func (e *deepEqualContext) arrayEqual(a, b *vm.List) bool {
 		return false
 	}
 
+	if e.visiting[a] {
+		// Cycle detected.
+		return false
+	}
+
+	e.visiting[a] = true
+	defer delete(e.visiting, a)
+
 	for i := 0; i < a.Len(); i++ {
 		va := a.Get(i)
 		vb := b.Get(i)
