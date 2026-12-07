@@ -122,6 +122,24 @@ boom
 4
 `)
 
+	// A break leaves the innermost loop only: the outer loop goes on.
+	RunSubO(t, "break_nested", `
+		for i in [0, 1] {
+			for j in [0, 1, 2] {
+				if j == 1 {
+					break
+				}
+				print(i, j)
+			}
+			print("after", i)
+		}
+	`, `
+0 0
+after 0
+1 0
+after 1
+`)
+
 	RunSubO(t, "continue", `
 		for x in range(1,5) {
 			if x == 2 {

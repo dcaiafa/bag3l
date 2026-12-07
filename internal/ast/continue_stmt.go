@@ -21,7 +21,7 @@ func (s *ContinueStmt) RunPass(ctx *Context, pass Pass) {
 		}
 		if continuer == nil {
 			ctx.Failf(
-				s.Pos(), "'break' can only be used from inside a 'while' or 'for' loop")
+				s.Pos(), "'continue' can only be used from inside a 'while' or 'for' loop")
 			return
 		}
 		continuer.EmitContinue(s.Pos(), ctx.Emitter())
