@@ -9,9 +9,14 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-var defaultCharset = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
 func generate_secret0(m *vm.VM, size int64, charset string) (string, error) {
+	// make panics on a negative size. It is a wrong argument, like the ones
+	// that a stub rejects: non-recoverable, so a try does not catch it.
+	if size < 0 {
+		return "", vm.MakeNonRecoverableError(
+			fmt.Errorf("crypto.generate_secret: size cannot be negative: %d", size))
+	}
+
 	buf := make([]byte, size)
 	_, err := rand.Read(buf)
 	if err != nil {
@@ -24,7 +29,7 @@ func generate_secret0(m *vm.VM, size int64, charset string) (string, error) {
 		}
 
 		for i := range buf {
-			buf[i] = charset[int(buf[i])%len(defaultCharset)]
+			buf[i] = charset[int(buf[i])%len(charset)]
 		}
 	}
 	return string(buf), nil
