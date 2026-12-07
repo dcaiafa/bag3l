@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -188,7 +189,30 @@ func fields0(m *vm.VM, s string) (vm.Value, error) {
 	return vm.NewListWithSlice(fieldList), nil
 }
 
+// repeat0 returns s repeated n times. strings.Repeat panics on a negative count
+// and on a result that is longer than an int can count, so repeat0 returns
+// them as errors instead. They are wrong arguments, like the ones that a stub
+// rejects: non-recoverable, so a try does not catch them.
 func repeat0(m *vm.VM, s string, n int64) (string, error) {
+	if n < 0 {
+		return "", vm.MakeNonRecoverableError(
+			fmt.Errorf("str.repeat: count cannot be negative: %d", n))
+	}
+
+	// An empty string stays empty, whatever the count. It also keeps the
+	// division below from dividing by zero.
+	if s == "" {
+		return "", nil
+	}
+
+	// len(s)*n overflows when n > math.MaxInt/len(s). Otherwise n fits in an
+	// int.
+	if n > math.MaxInt/int64(len(s)) {
+		return "", vm.MakeNonRecoverableError(
+			fmt.Errorf("str.repeat: count %d is too large for a string of %d bytes",
+				n, len(s)))
+	}
+
 	return strings.Repeat(s, int(n)), nil
 }
 
