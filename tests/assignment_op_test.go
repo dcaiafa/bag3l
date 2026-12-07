@@ -146,6 +146,15 @@ rhs
 [11 12]`)
 }
 
+// There is no `%=`: the language has no `%` operator (`%` starts a format token, and
+// mod() is a function), so `%=` is a lexical error. It must not be a token of its own
+// that no rule of the grammar accepts, which is reported by the name of the token
+// ("unexpected ASSIGN_MOD").
+func TestAssignmentOpHasNoMod(t *testing.T) {
+	_, err := compile("var x = 5\nx %= 2\nprint(x)\n")
+	require.EqualError(t, err, "main.b3:2:3: unexpected character '='")
+}
+
 // The optional modifier is not allowed in the target of an assignment, whatever the
 // form of the assignment.
 func TestAssignmentOpOptionalTarget(t *testing.T) {

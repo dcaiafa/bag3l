@@ -9,7 +9,6 @@ const (
 	BinOpMinus
 	BinOpMult
 	BinOpDiv
-	BinOpMod
 	BinOpLT
 	BinOpLE
 	BinOpGT
@@ -47,8 +46,6 @@ func binOpAstToRuntime(op Operator) vm.Op {
 		return vm.OpMult
 	case BinOpDiv:
 		return vm.OpDiv
-	case BinOpMod:
-		return vm.OpMod
 	case BinOpLT:
 		return vm.OpLT
 	case BinOpLE:

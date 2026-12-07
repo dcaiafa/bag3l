@@ -32,55 +32,54 @@ const (
 	ASSIGN_SUB          int = 28
 	ASSIGN_MUL          int = 29
 	ASSIGN_DIV          int = 30
-	ASSIGN_MOD          int = 31
-	EQ                  int = 32
-	NE                  int = 33
-	LT                  int = 34
-	LE                  int = 35
-	GT                  int = 36
-	GE                  int = 37
-	ADD                 int = 38
-	SUB                 int = 39
-	MUL                 int = 40
-	DIV                 int = 41
-	INC                 int = 42
-	DEC                 int = 43
-	QUESTION_MARK       int = 44
-	DQUESTION_MARK      int = 45
-	SEMICOLON           int = 46
-	COMMA               int = 47
-	COLON               int = 48
-	PERIOD              int = 49
-	OPAREN              int = 50
-	CPAREN              int = 51
-	OBRACKET            int = 52
-	CBRACKET            int = 53
-	OCURLY              int = 54
-	CCURLY              int = 55
-	ARROW               int = 56
-	LAMBDA              int = 57
-	PIPE                int = 58
-	EXPAND              int = 59
-	NUMBER              int = 60
-	ID                  int = 61
-	REGEX               int = 62
-	NEWLINE             int = 63
-	CHAR                int = 64
-	SHEBANG             int = 65
-	FORMAT              int = 66
-	STRING              int = 67
-	RAW_STRING          int = 68
-	FSTR_OPEN           int = 69
-	FBSTR_LITERAL       int = 70
-	FBSTR_ESC_LITERAL   int = 71
-	FSTR_CLOSE          int = 72
-	EXEC_OPEN           int = 73
-	EXEC_WS             int = 74
-	EXEC_HOME           int = 75
-	EXEC_LITERAL        int = 76
-	EXEC_CLOSE          int = 77
-	EXEC_DQUOTE_LITERAL int = 78
-	EXEC_SQUOTE_LITERAL int = 79
+	EQ                  int = 31
+	NE                  int = 32
+	LT                  int = 33
+	LE                  int = 34
+	GT                  int = 35
+	GE                  int = 36
+	ADD                 int = 37
+	SUB                 int = 38
+	MUL                 int = 39
+	DIV                 int = 40
+	INC                 int = 41
+	DEC                 int = 42
+	QUESTION_MARK       int = 43
+	DQUESTION_MARK      int = 44
+	SEMICOLON           int = 45
+	COMMA               int = 46
+	COLON               int = 47
+	PERIOD              int = 48
+	OPAREN              int = 49
+	CPAREN              int = 50
+	OBRACKET            int = 51
+	CBRACKET            int = 52
+	OCURLY              int = 53
+	CCURLY              int = 54
+	ARROW               int = 55
+	LAMBDA              int = 56
+	PIPE                int = 57
+	EXPAND              int = 58
+	NUMBER              int = 59
+	ID                  int = 60
+	REGEX               int = 61
+	NEWLINE             int = 62
+	CHAR                int = 63
+	SHEBANG             int = 64
+	FORMAT              int = 65
+	STRING              int = 66
+	RAW_STRING          int = 67
+	FSTR_OPEN           int = 68
+	FBSTR_LITERAL       int = 69
+	FBSTR_ESC_LITERAL   int = 70
+	FSTR_CLOSE          int = 71
+	EXEC_OPEN           int = 72
+	EXEC_WS             int = 73
+	EXEC_HOME           int = 74
+	EXEC_LITERAL        int = 75
+	EXEC_CLOSE          int = 76
+	EXEC_DQUOTE_LITERAL int = 77
+	EXEC_SQUOTE_LITERAL int = 78
 )
 
 func _TokenToString(t int) string {
@@ -147,8 +146,6 @@ func _TokenToString(t int) string {
 		return "ASSIGN_MUL"
 	case ASSIGN_DIV:
 		return "ASSIGN_DIV"
-	case ASSIGN_MOD:
-		return "ASSIGN_MOD"
 	case EQ:
 		return "EQ"
 	case NE:
