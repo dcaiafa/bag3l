@@ -14,6 +14,7 @@ func (s *BreakStmt) RunPass(ctx *Context, pass Pass) {
 			switch ast := ctx.Peek(i).(type) {
 			case BreakContinueEmitter:
 				breaker = ast
+				break Loop
 			case *Func:
 				break Loop
 			}
