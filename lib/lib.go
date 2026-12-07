@@ -9,7 +9,6 @@ import (
 	libbool "github.com/dcaiafa/bag3l/lib/bool"
 	"github.com/dcaiafa/bag3l/lib/buf"
 	"github.com/dcaiafa/bag3l/lib/co"
-	"github.com/dcaiafa/bag3l/lib/crypto"
 	"github.com/dcaiafa/bag3l/lib/encoding/base64"
 	libcsv "github.com/dcaiafa/bag3l/lib/encoding/csv"
 	libhex "github.com/dcaiafa/bag3l/lib/encoding/hex"
@@ -59,7 +58,6 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("bool", libbool.Exports)
 	registry.RegisterBuiltins("buf", buf.Exports)
 	registry.RegisterBuiltins("co", co.Exports)
-	registry.RegisterBuiltins("crypto", crypto.Exports)
 	registry.RegisterBuiltins("encoding/base64", base64.Exports)
 	registry.RegisterBuiltins("encoding/csv", libcsv.Exports)
 	registry.RegisterBuiltins("encoding/hex", libhex.Exports)

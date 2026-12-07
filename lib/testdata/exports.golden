@@ -71,8 +71,6 @@ buf read_rune func
 buf unread_byte func
 co run_with_timeout func
 co start func
-crypto ALPHANUM value
-crypto generate_secret func
 encoding/base64 decode func
 encoding/base64 encode func
 encoding/csv decode func

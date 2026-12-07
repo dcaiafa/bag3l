@@ -1,7 +1,0 @@
-package "crypto"
-
-import vm "github.com/dcaiafa/bag3l/internal/vm"
-
-const ALPHANUM Str = `#vm.NewString("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")`
-
-func generate_secret(size Int, charset Str = `""`) Str

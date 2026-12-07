@@ -141,7 +141,7 @@ func (f FuncInfo) QualifiedName() string {
 //
 // The function is a Bag3l function (FuncRef.Fn) or a native one
 // (FuncRef.Native). Nothing is found for a name a package exports that is not a
-// function, such as "crypto.ALPHANUM".
+// function, such as "time.HOUR".
 //
 // When nothing matches the error is a *FuncNotFoundError, and when several
 // functions do it is an *AmbiguousFuncError that lists them, ordered by package
