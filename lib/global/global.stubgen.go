@@ -3,7 +3,8 @@ package global
 import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
-import _p3 "github.com/dcaiafa/bag3l/lib/time"
+import _p3 "github.com/dcaiafa/bag3l/lib/accum"
+import _p4 "github.com/dcaiafa/bag3l/lib/time"
 
 type PrintTableOptions struct {
 	Alignright bool
@@ -82,14 +83,61 @@ func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 func _avg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := avg0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := avg0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.Float:
+		var _a1 []_p2.Value = args[1:]
+		{
+			_ta0 := (_a0).Float64()
+			_ta1 := _a1
+			_r0, err := avg3(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.Int:
+		var _a1 []_p2.Value = args[1:]
+		{
+			_ta0 := (_a0).Int64()
+			_ta1 := _a1
+			_r0, err := avg2(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := avg1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -147,14 +195,39 @@ func _close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := count0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := count0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := count1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewInt(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _deep_equal(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -403,47 +476,17 @@ func _group(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.ErrInsufficientArgs
 	}
 	switch _a0 := args[0].(type) {
-	case nil, *_p2.List:
-		if len(args) == 1 {
-			var _a1 _p2.Value = nil
-			{
-				var _ta0 *_p2.List
-				if _a0 != nil {
-					_ta0 = _a0.(*_p2.List)
-				}
-				var _ta1 _p2.Value
-				if _a1 != nil {
-					_ta1 = _a1
-				}
-				_r0, err := group0(vm, _ta0, _ta1)
-				if err != nil {
-					return nil, err
-				}
-				return []_p2.Value{_r0}, nil
-			}
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		switch _a1 := args[1].(type) {
-		case nil, _p2.Value:
-			if len(args) > 2 {
-				return nil, _p1.ErrTooManyArgs
+		{
+			_ta0 := _a0
+			_r0, err := group0(vm, _ta0)
+			if err != nil {
+				return nil, err
 			}
-			{
-				var _ta0 *_p2.List
-				if _a0 != nil {
-					_ta0 = _a0.(*_p2.List)
-				}
-				var _ta1 _p2.Value
-				if _a1 != nil {
-					_ta1 = _a1
-				}
-				_r0, err := group0(vm, _ta0, _ta1)
-				if err != nil {
-					return nil, err
-				}
-				return []_p2.Value{_r0}, nil
-			}
-		default:
-			return nil, _p1.InvalidArg(args, 1)
+			return []_p2.Value{_r0}, nil
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
@@ -487,14 +530,39 @@ func _has(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 func _hist(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := hist0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := hist0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Iterator
+			if _a0 != nil {
+				_ta0 = _p1.MustMakeIter(vm, _a0)
+			}
+			_r0, err := hist1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -619,7 +687,7 @@ func _map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _map_reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+func _mapreduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
 	if len(args) < 3 {
@@ -630,22 +698,43 @@ func _map_reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		switch _a1 := args[1].(type) {
 		case _p2.Value:
 			switch _a2 := args[2].(type) {
-			case *_p2.List:
-				if len(args) > 3 {
-					return nil, _p1.ErrTooManyArgs
+			case _p2.Value:
+				if len(args) == 3 {
+					{
+						var _ta0 _p2.Iterator
+						if _a0 != nil {
+							_ta0 = _p1.MustMakeIter(vm, _a0)
+						}
+						_ta1 := _a1
+						_ta2 := _a2
+						_r0, err := mapreduce0(vm, _ta0, _ta1, _ta2)
+						if err != nil {
+							return nil, err
+						}
+						return []_p2.Value{_r0}, nil
+					}
 				}
-				{
-					var _ta0 _p2.Iterator
-					if _a0 != nil {
-						_ta0 = _p1.MustMakeIter(vm, _a0)
+				switch _a3 := args[3].(type) {
+				case _p2.Value:
+					if len(args) > 4 {
+						return nil, _p1.ErrTooManyArgs
 					}
-					_ta1 := _a1
-					_ta2 := _a2
-					_r0, err := map_reduce0(vm, _ta0, _ta1, _ta2)
-					if err != nil {
-						return nil, err
+					{
+						var _ta0 _p2.Iterator
+						if _a0 != nil {
+							_ta0 = _p1.MustMakeIter(vm, _a0)
+						}
+						_ta1 := _a1
+						_ta2 := _a2
+						_ta3 := _a3
+						_r0, err := mapreduce1(vm, _ta0, _ta1, _ta2, _ta3)
+						if err != nil {
+							return nil, err
+						}
+						return []_p2.Value{_r0}, nil
 					}
-					return []_p2.Value{_r0}, nil
+				default:
+					return nil, _p1.InvalidArg(args, 3)
 				}
 			default:
 				return nil, _p1.InvalidArg(args, 2)
@@ -660,27 +749,99 @@ func _map_reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := max0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := max0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_r0, err := max1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := max2(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _min(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := min0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := min0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_r0, err := min1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := min2(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -1202,7 +1363,7 @@ func _sleep(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.ErrInsufficientArgs
 	}
 	switch _a0 := args[0].(type) {
-	case _p3.Duration:
+	case _p4.Duration:
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
@@ -1284,14 +1445,50 @@ func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 func _sum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
-	var _a0 []_p2.Value = args[0:]
-	{
-		_ta0 := _a0
-		_r0, err := sum0(vm, _ta0)
-		if err != nil {
-			return nil, err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case *_p3.Accum:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
 		}
-		return []_p2.Value{_r0}, nil
+		{
+			_ta0 := _a0
+			_r0, err := sum0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_r0, err := sum1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	case nil, _p2.Value:
+		var _a1 []_p2.Value = args[1:]
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_ta1 := _a1
+			_r0, err := sum2(vm, _ta0, _ta1)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
 	}
 }
 func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -1533,7 +1730,7 @@ var Exports = _p0.Exports{
 	{N: "len", T: _p0.Func, F: _len},
 	{N: "log", T: _p0.Func, F: _log},
 	{N: "map", T: _p0.Func, F: _map},
-	{N: "map_reduce", T: _p0.Func, F: _map_reduce},
+	{N: "mapreduce", T: _p0.Func, F: _mapreduce},
 	{N: "max", T: _p0.Func, F: _max},
 	{N: "min", T: _p0.Func, F: _min},
 	{N: "mod", T: _p0.Func, F: _mod},

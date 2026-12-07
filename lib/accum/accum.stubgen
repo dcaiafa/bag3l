@@ -1,0 +1,9 @@
+package "accum"
+
+type Accum *Accum
+
+func new() Accum
+func setup(acc Accum, on_add Callable, on_result Callable) Accum
+func add(acc Accum, v Any?)
+func result(acc Accum) Any
+func pick(expr Any, reducer Callable) Callable

@@ -1,75 +1,37 @@
 package global
 
 import (
-	"errors"
-
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
-type countAccum struct {
-	count int
+// setupCount sets up acc to count the values that are added, but nil. The
+// result is the count, which is 0 with nothing added.
+func setupCount(acc *accum.Accum) error {
+	var count int64
+	return acc.Setup(
+		func(m *vm.VM, v vm.Value) error {
+			if v != nil {
+				count++
+			}
+			return nil
+		},
+		func(m *vm.VM) (vm.Value, error) {
+			return vm.NewInt(count), nil
+		},
+	)
 }
 
-func (a *countAccum) String() string    { return "<count>" }
-func (a *countAccum) Type() string      { return "count" }
-func (a *countAccum) Traits() vm.Traits { return vm.TraitNone }
+// count0 implements count(acc).
+func count0(m *vm.VM, acc *accum.Accum) (*accum.Accum, error) {
+	return statAccum(acc, setupCount)
+}
 
-var errCountUsage = errors.New(
-	`invalid usage. Expected count(accum, any) or count(iter) or count(any...)`)
-
-// REVISIT: stubgen cannot express count's three forms (an accumulator, an
-// iterator and values) as overloads: they are told apart by the value of the
-// first argument, which may be nil, and a variadic cannot share its position
-// with another overload; arguments are dispatched by hand.
-func count0(m *vm.VM, args []vm.Value) (vm.Value, error) {
-	if len(args) == 0 {
-		// Legacy quirk, kept: count() reports the usage of sum.
-		return nil, errSumUsage
+// count1 implements count(iter).
+func count1(m *vm.VM, iter vm.Iterator) (int64, error) {
+	res, err := statIter(m, setupCount, iter)
+	if err != nil {
+		return 0, err
 	}
-
-	// Form 1: avg(accum|nil, float|int|nil?)
-	accum, ok := args[0].(*countAccum)
-	if ok || args[0] == nil {
-		if len(args) != 1 && len(args) != 2 {
-			return nil, errCountUsage
-		}
-		if accum == nil {
-			accum = new(countAccum)
-		}
-		if len(args) == 1 || args[1] == nil {
-			return vm.NewInt(int64(accum.count)), nil
-		}
-		accum.count++
-		return accum, nil
-	}
-
-	if args[0] != nil {
-		iter, err := vm.MakeIterator(m, args[0])
-		if err == nil {
-			c := 0
-			for {
-				v, err := m.IterNext(iter, 1)
-				if err != nil {
-					return nil, err
-				}
-				if v == nil {
-					break
-				}
-				if v[0] == nil {
-					continue
-				}
-				c++
-			}
-			return vm.NewInt(int64(c)), nil
-		}
-	}
-
-	c := 0
-	for _, arg := range args {
-		if arg == nil {
-			continue
-		}
-		c++
-	}
-	return vm.NewInt(int64(c)), nil
+	return res.(vm.Int).Int64(), nil
 }

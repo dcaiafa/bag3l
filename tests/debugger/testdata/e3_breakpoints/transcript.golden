@@ -3,7 +3,7 @@ Entry, main () at prog.b3:7
 Breakpoint 1 (nosuch.b3:3) is not bound: file "nosuch.b3" is not part of the program
 Breakpoint 2 (prog.b3:99) is not bound: no statement at or after prog.b3:99
 Breakpoint 3 (nosuch) is not bound: function "nosuch" not found: there is no such function in the main package or in $global
-Breakpoint 4 (*0x0017000001000100) is not bound: invalid instruction address: 0x0017000001000100: ip 256 is outside the function, which has 7 instructions
+Breakpoint 4 (*0x0018000001000100) is not bound: invalid instruction address: 0x0018000001000100: ip 256 is outside the function, which has 7 instructions
 Breakpoint 5 at prog.b3:7 (main)
 Breakpoint 6 at prog.b3:9 (main)
 Breakpoint 7 at prog.b3:11 (main)
@@ -13,7 +13,7 @@ Num  Enb  Hits  What
 1    y    0     nosuch.b3:3 (not bound file "nosuch.b3" is not part of the program)
 2    y    0     prog.b3:99 (not bound no statement at or after prog.b3:99)
 3    y    0     nosuch (not bound function "nosuch" not found: there is no such function in the main package or in $global)
-4    y    0     *0x0017000001000100 (not bound invalid instruction address: 0x0017000001000100: ip 256 is outside the function, which has 7 instructions)
+4    y    0     *0x0018000001000100 (not bound invalid instruction address: 0x0018000001000100: ip 256 is outside the function, which has 7 instructions)
 5    y    0     prog.b3:7 (main)
 6    y    0     prog.b3:9 (main)
 7    y    0     prog.b3:11 (main)
@@ -43,7 +43,7 @@ Num  Enb  Hits  What
 1    y    0     nosuch.b3:3 (not bound file "nosuch.b3" is not part of the program)
 2    y    0     prog.b3:99 (not bound no statement at or after prog.b3:99)
 3    y    0     nosuch (not bound function "nosuch" not found: there is no such function in the main package or in $global)
-4    y    0     *0x0017000001000100 (not bound invalid instruction address: 0x0017000001000100: ip 256 is outside the function, which has 7 instructions)
+4    y    0     *0x0018000001000100 (not bound invalid instruction address: 0x0018000001000100: ip 256 is outside the function, which has 7 instructions)
 5    y    0     prog.b3:7 (main)
 6    n    2     prog.b3:9 (main)
 8    y    3     prog.b3:8 (main)

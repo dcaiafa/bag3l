@@ -1,71 +1,28 @@
 package global
 
 import (
-	"errors"
-
 	"github.com/dcaiafa/bag3l/internal/vm"
-	"github.com/dcaiafa/bag3l/lib/core"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
-var errMaxUsage = errors.New(
-	"invalid usage. Expected: max(int|float...) or max(iter)")
+// setupMax sets up acc to keep the greatest value that was added, which is its
+// result. Values are compared with the > operator, so max takes every type that
+// it takes, and an Int stays an Int.
+func setupMax(acc *accum.Accum) error {
+	return setupExtreme(acc, vm.OpGT)
+}
 
-// REVISIT: stubgen cannot express max's two forms (an iterator and values) as
-// overloads: a first argument that can be iterated makes the iterator form,
-// and a variadic cannot share its position with another overload; arguments
-// are dispatched by hand.
-func max0(m *vm.VM, args []vm.Value) (vm.Value, error) {
-	if len(args) == 0 {
-		return nil, errMaxUsage
-	}
+// max0 implements max(acc).
+func max0(m *vm.VM, acc *accum.Accum) (*accum.Accum, error) {
+	return statAccum(acc, setupMax)
+}
 
-	if args[0] != nil {
-		iter, err := vm.MakeIterator(m, args[0])
-		if err == nil {
-			var maxV vm.Value
-			for {
-				v, err := m.IterNext(iter, 1)
-				if err != nil {
-					return nil, err
-				}
-				if v == nil {
-					break
-				}
-				if v[0] == nil {
-					continue
-				}
-				if maxV == nil {
-					maxV = v[0]
-					continue
-				}
-				isGT, err := core.EvalCmpOp(vm.OpGT, v[0], maxV)
-				if err != nil {
-					return nil, err
-				}
-				if isGT {
-					maxV = v[0]
-				}
-			}
-			return maxV, nil
-		}
-	}
+// max1 implements max(iter).
+func max1(m *vm.VM, iter vm.Iterator) (vm.Value, error) {
+	return statIter(m, setupMax, iter)
+}
 
-	var maxV vm.Value
-	for _, arg := range args {
-		if arg == nil {
-			continue
-		}
-		if maxV == nil {
-			maxV = arg
-			continue
-		}
-		isGT, err := core.EvalCmpOp(vm.OpGT, arg, maxV)
-		if err != nil {
-			return nil, err
-		}
-		if isGT {
-			maxV = arg
-		}
-	}
-	return maxV, nil
+// max2 implements max(v, rest...).
+func max2(m *vm.VM, v vm.Value, rest []vm.Value) (vm.Value, error) {
+	return statValues(m, setupMax, v, rest)
 }

@@ -12,6 +12,30 @@ import (
 
 //go:generate go run ../stubgen stubtest.stubgen
 
+// Token is a value of a type of its own, with no traits: it is neither iterable
+// nor callable.
+type Token struct{}
+
+func (t *Token) String() string    { return "Token" }
+func (t *Token) Type() string      { return "Token" }
+func (t *Token) Traits() vm.Traits { return vm.TraitNone }
+
+// rank is overloaded on a type of its own (Token), on Iter, and on Any? followed
+// by the rest of the arguments. Each overload returns its own name, so that a
+// test can tell which one the wrapper called: the one on Any? must not take a
+// call that another overload matches.
+func rank0(m *vm.VM, t *Token) (string, error) {
+	return "Token", nil
+}
+
+func rank1(m *vm.VM, iter vm.Iterator) (string, error) {
+	return "Iter", nil
+}
+
+func rank2(m *vm.VM, v vm.Value, rest []vm.Value) (string, error) {
+	return "Any", nil
+}
+
 // Nothing ends a declaration in stubtest.stubgen, so the order of the
 // declarations is part of what the package tests: a variadic return ("...Any")
 // is followed by another func (repeat by shape, shape by three, three by type)

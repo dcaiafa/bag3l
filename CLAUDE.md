@@ -73,7 +73,7 @@ Pipeline from source to execution:
 ### Builtin library (`lib/`)
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
-`bool`, `buf`, `co`, `crypto`, `encoding/base64`, `encoding/csv`,
+`accum`, `bool`, `buf`, `co`, `crypto`, `encoding/base64`, `encoding/csv`,
 `encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
 `list`, `maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
 symbols of `lib/global` (registered as `$global`) need no import. `lib/core`
@@ -103,10 +103,11 @@ To add a builtin to `lib/<pkg>`:
 5. Update `lib/testdata/exports.golden` (see "Tests") and check its diff.
 
 `internal/stub/stubgen/README.md` has the details. A function that cannot be
-written as typed overloads is declared loosely (`func avg(args ...Any) Any`),
-dispatches by hand in `name0`, and has a `// REVISIT:` comment saying what
-stubgen cannot express: `grep -rn REVISIT lib` finds them, and section 8 of
-`docs/stubgen_plan.md` says what stubgen would need for each.
+written as typed overloads is declared loosely
+(`func sort(v Any?, args ...Any) List`), dispatches by hand in `name0`, and has
+a `// REVISIT:` comment saying what stubgen cannot express:
+`grep -rn REVISIT lib` finds them, and section 8 of `docs/stubgen_plan.md` says
+what stubgen would need for each.
 
 ### Debugger
 

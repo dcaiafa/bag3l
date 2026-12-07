@@ -1,19 +1,32 @@
 package global
 
 import (
+	"slices"
+
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/accum"
 )
 
-// group0 is a reducer that collects the values in a list. A nil accumulator
-// starts a new list, and a nil value is not added, which is also what an
-// omitted value does.
-func group0(m *vm.VM, accum *vm.List, v vm.Value) (*vm.List, error) {
-	if accum == nil {
-		accum = vm.NewList()
-	}
-	if v == nil {
-		return accum, nil
-	}
-	accum.Add(v)
-	return accum, nil
+// setupGroup sets up acc to collect the values that are added, but nil. The
+// result is a list of them in the order they were added, which is empty with
+// nothing added. It is a new list every time it is asked for, so that values
+// added afterwards do not change a list that was returned before.
+func setupGroup(acc *accum.Accum) error {
+	var values []vm.Value
+	return acc.Setup(
+		func(m *vm.VM, v vm.Value) error {
+			if v != nil {
+				values = append(values, v)
+			}
+			return nil
+		},
+		func(m *vm.VM) (vm.Value, error) {
+			return vm.NewListWithSlice(slices.Clone(values)), nil
+		},
+	)
+}
+
+// group0 implements group(acc).
+func group0(m *vm.VM, acc *accum.Accum) (*accum.Accum, error) {
+	return statAccum(acc, setupGroup)
 }

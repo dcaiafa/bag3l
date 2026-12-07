@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/dcaiafa/bag3l/internal/export"
+	"github.com/dcaiafa/bag3l/lib/accum"
 	libbool "github.com/dcaiafa/bag3l/lib/bool"
 	"github.com/dcaiafa/bag3l/lib/buf"
 	"github.com/dcaiafa/bag3l/lib/co"
@@ -54,6 +55,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	})
 
 	registry.RegisterBuiltins("$global", globalPackage)
+	registry.RegisterBuiltins("accum", accum.Exports)
 	registry.RegisterBuiltins("bool", libbool.Exports)
 	registry.RegisterBuiltins("buf", buf.Exports)
 	registry.RegisterBuiltins("co", co.Exports)

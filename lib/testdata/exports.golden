@@ -25,7 +25,7 @@ $global iterate func
 $global len func
 $global log func
 $global map func
-$global map_reduce func
+$global mapreduce func
 $global max func
 $global min func
 $global mod func
@@ -53,6 +53,11 @@ $global take_until func
 $global take_while func
 $global type func
 $global unique func
+accum add func
+accum new func
+accum pick func
+accum result func
+accum setup func
 bool into func
 buf cap func
 buf len func
