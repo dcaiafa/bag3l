@@ -482,7 +482,7 @@ Patterns and names written in the program are the caller's: an invalid
 | --- | --- |
 | `error.NotFound` | any `error.IO` below whose Go error is `fs.ErrNotExist` |
 | `error.IO` | `file.create`, `open`, `create_temp`, `stat`, `seek` (the seek itself), `read_all`, `write_to`, `remove`; `filepath.abs`, `eval_symlinks`, `is_dir`, `exists`, `rename`, `ls`, `remove`, `remove_all`, `mkdir`, `mkdir_all`, `mkdir_temp`; `os.home_dir`, `get_workdir`, `set_workdir`, `$home`; `prompt` when the terminal fails (no terminal, end of input); a failed read or write of a stream (below) |
-| `error.Parse` | `int.parse`, `float.parse`, `int.into` of a string, `json.decode`, `base64.decode` of a string, `csv.decode` (malformed input, a record without a requested column), `time.parse`, `str.lines` (a line longer than `max_line_size`) |
+| `error.Parse` | `int.parse`, `float.parse`, `int.into` of a string, `json.decode`, `base64.decode` (corrupt input, from a string or a reader), `csv.decode` (malformed input, a record without a requested column), `time.parse`, `str.lines` (a line longer than `max_line_size`) |
 | `error.Exec` | a `Process` (`exec.exec`, `$exec`) that cannot start, exits with a non-zero status while it is read, or is killed by a signal it did not send itself; `exec.read_all` for a start failure or a kill (a non-zero exit is its result, not an error, as before) |
 | `error.Timeout` | `sleep` and a read of a `Process` when the deadline of `co.run_with_timeout` passes |
 
