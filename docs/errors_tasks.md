@@ -86,7 +86,11 @@ tasks implement.
   - Tests:
     - `internal/vm`: `WrapError` gives `Message() == err.Error()`,
       `ErrType() == t`, `errors.Is(rerr, sentinel)` through it, and a nil
-      `t` is the root type.
+      `t` is the root type. `WrapError` of a `*RuntimeError` (a typed one,
+      and one with a stack) returns a new error: type `t`, the inner
+      `Message()` without its stack, no stack of its own, and `errors.As`
+      reaches the inner one. Do not add a guard that returns the inner error
+      (section 6.2, "`WrapError` overrides").
     - `lib/core`: each helper on `nil`, `io.EOF`, an `fs.ErrNotExist` error
       (`NotFound`), another error (`IO` / `Parse`), a `*RuntimeError` and an
       error wrapping one with `%w` (unchanged); `ContextError` on

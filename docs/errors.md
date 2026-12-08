@@ -75,7 +75,7 @@ try {
 | D8 | In native code, catchable is explicit. A builtin's error is catchable only when the builtin builds it with a type (`vm.NewError`, `vm.WrapError`, or a helper of `lib/core`). A plain Go error is a fault. `vm.MakeNonRecoverableError` is removed. |
 | D9 | The message of a library error that wraps a Go error is the Go error's text, unchanged. The type's description shows only in `T.description` (section 3.2). |
 | D10 | An interrupt (Ctrl-C, SIGTERM) is a fault: no clause catches it, and defers run (section 6.9). |
-| D11 | An error raised by Bag3l code passes through native code unchanged: same value, same type, same stack. A native that also fails while closing (an iterator, a reader) reports the close error only when nothing else failed (section 6.10). |
+| D11 | An error raised by Bag3l code passes through native code unchanged: same value, same type, same stack, unless the native replaces it on purpose with `vm.WrapError` (section 6.2). A native that also fails while closing (an iterator, a reader) reports the close error only when nothing else failed (section 6.10). |
 
 ## 3. Error types and errors
 
@@ -278,9 +278,10 @@ type RuntimeError struct {
 // NewError returns an error of type t (nil: RootErrorType), with no stack.
 func NewError(t *ErrorType, detail string, data Value) *RuntimeError
 
-// WrapError returns an error of type t (nil: RootErrorType) around the Go error
-// err, with no stack. Its message is err.Error() (D9), and Unwrap returns err,
-// so errors.Is and errors.As see through it from Go.
+// WrapError returns a new error of type t (nil: RootErrorType) around the Go
+// error err, with no stack. Its message is err.Error() (D9), and Unwrap returns
+// err, so errors.Is and errors.As see through it from Go. It always creates a
+// new error, also when err is or wraps a *RuntimeError: see below.
 func WrapError(t *ErrorType, err error, data Value) *RuntimeError
 
 // Recoverable reports whether a try can catch the error: whether it has a type.
@@ -294,8 +295,10 @@ func (e *RuntimeError) Data() Value
 The field `Recoverable` and the type `NonRecoverableError` are removed, and so
 is `MakeNonRecoverableError`.
 
-`Message()` returns `Err.Error()` when `Err` is set, the message of section
-3.2 when only `errType` is set, and `<no message>` otherwise. `Index` serves
+`Message()` returns the text of `Err` when `Err` is set, the message of
+section 3.2 when only `errType` is set, and `<no message>` otherwise. The text
+of `Err` is `Err.Error()`, except that when `Err` is itself a
+`*RuntimeError` it is `Err.Message()`, which leaves out its stack. `Index` serves
 `message`, `type` (an untyped nil for a fault) and `data`.
 
 A program never holds a fault, but a debugger does (`$error`), and
@@ -312,6 +315,15 @@ Go error a fault: this is D8, and it replaces the five call sites that passed
 `NewError` and `WrapError` leave `Stack` nil, so `wrapRuntimeError` captures
 the stack and calls `OnError` when the error is first raised, as it does for a
 fault.
+
+**`WrapError` overrides.** Wrapping an error that is or wraps a
+`*RuntimeError` (one thrown by a callback, or a fault) replaces it: the
+program sees a new error of type `t`, with the inner error's message, the
+stack of the native that wrapped it, and the debugger told again. A wrapped
+fault becomes catchable. The inner error stays reachable from Go through
+`Unwrap`. This is how a native reclassifies an error on purpose; a native that
+means to pass a Bag3l error through returns it as it is, and the helpers of
+`lib/core` (section 6.7) leave such an error unchanged.
 
 ### 6.3 `OpThrow`
 
@@ -417,7 +429,7 @@ things:
 
 | It returns | The program sees |
 | --- | --- |
-| a `*RuntimeError` with a type (`vm.NewError`, `vm.WrapError`, a helper of `lib/core`), or an error that wraps one with `%w` | that error, catchable by its type |
+| a `*RuntimeError` with a type (`vm.NewError`, `vm.WrapError`, a helper of `lib/core`), or an error that wraps one with `%w` | that error, catchable by its type. Built with `vm.WrapError`, it replaces any `*RuntimeError` inside it (section 6.2) |
 | an error raised by Bag3l code that the native called (a callback, `m.Call`, `m.IterNext`, a reader backed by `stream()`), returned as it is or wrapped with `%w` | that error, unchanged (D11): catchable if it was, a fault if it was |
 | any other error | a fault |
 
