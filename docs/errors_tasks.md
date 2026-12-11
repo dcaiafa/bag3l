@@ -165,7 +165,7 @@ tasks implement.
       `read_all0` and `write_to0` (`lib/file/file.go`) and of `out0` and
       `err0` (`lib/io/io.go`). Leave those lines as they are.
 
-- [ ] **T3 Parsers.** Design section 6.8 (the `error.Parse` row).
+- [x] **T3 Parsers.** Design section 6.8 (the `error.Parse` row).
   - Files: `lib/int`, `lib/float`, `lib/encoding/json`,
     `lib/encoding/base64`, `lib/encoding/csv`, `lib/time` (`time.parse`
     only), `lib/str/str.go` (`str.lines` only).
@@ -385,6 +385,11 @@ merge.)
   did so before this project (about 12 runs in 150 under load at `ec29971`,
   none when run alone). A red `make test` that shows only this test is not
   caused by a task: run the test alone, then the suite again.
+- `TestDebugEvalStress` (`tests`) is load-sensitive in the same way (`a
+  coroutine was stopped in its hook: "0" is not greater than or equal to
+  "1"`). With several suites running at once (load average above 30) it
+  failed about 10 runs in 40, at `ec29971` as well as after T3; the package
+  passes when it is run again.
 
 ### T1 (merged in `983b7ae`)
 
@@ -408,6 +413,33 @@ merge.)
 - For T6: the doc comments of `NewError`, `WrapError` and `ErrType` say
   "recoverable", and `lib/error/host_error_test.go` asserts the field
   `rerr.Recoverable`.
+
+### T3 (merged in `e08363a`)
+
+- `error.Parse` now comes from: `int.parse` and `float.parse` (the
+  `*strconv.NumError`), `int.into` of a string (only `String.ToInt` fails),
+  `json.decode`, `base64.decode` (string and reader overloads), `csv.decode`
+  (a `*csv.ParseError`, and a record too short for a requested column),
+  `time.parse`, `str.lines` (`bufio.ErrTooLong`).
+- `json.decode`: `ParseJSON` reads through a `recordingReader`. When the
+  input reader returned an error other than `io.EOF`, that error is the
+  result (wrapped with `%w` under the same `couldn't parse JSON: ` prefix),
+  whatever the decoder reported: the decoder can drop its reader's error
+  and report the end of the input. Everything else is `error.Parse`, the
+  empty input included (`couldn't parse JSON: EOF`).
+- `int.parse` checks the base before it calls `strconv`, so `int.parse("",
+  99)` now says `invalid base 99` and not `invalid syntax`. The text of the
+  invalid-base error is what `strconv` gave.
+- `csv.decode`: a negative column index is a mistake in the options and
+  stays a plain error, with the message it had (`column -1 requested, ...`).
+- For T6, these tests expect `catch e` to catch a plain error and become
+  "not caught" cases: `TestIntParse/invalid_base_is_not_parse_error`,
+  `TestBase64_DecodeErrors/invalid_mode_is_not_parse_error`,
+  `TestCsvDecodeErrors/columns_not_integers_is_not_parse_error` and
+  `.../negative_column_is_not_parse_error`, and `TestBuiltinError` in
+  `lib/error` (it now uses `time.load_location("nowhere")`, because
+  `int.into("x")` has a type). `TestJsonDecodeReaderPlainError` asserts on
+  the error that `Run` returns, with no `catch`, and needs no change.
 
 ### T2, before it started
 
