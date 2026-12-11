@@ -297,9 +297,10 @@ is `MakeNonRecoverableError`.
 
 `Message()` returns the text of `Err` when `Err` is set, the message of
 section 3.2 when only `errType` is set, and `<no message>` otherwise. The text
-of `Err` is `Err.Error()`, except that when `Err` is itself a
-`*RuntimeError` it is `Err.Message()`, which leaves out its stack. `Index` serves
-`message`, `type` (an untyped nil for a fault) and `data`.
+of `Err` is `Err.Error()` without the stack of a `*RuntimeError` that `Err` is
+or wraps: the `Error()` of a `*RuntimeError` ends with its stack, and a message
+never has one. `Index` serves `message`, `type` (an untyped nil for a fault)
+and `data`.
 
 A program never holds a fault, but a debugger does (`$error`), and
 `error.is($error, error.Error)` is false there, which agrees with no clause
@@ -553,6 +554,11 @@ an interrupt is a fault (D10): no clause catches it, every frame's defers run,
 and the program ends with it. The debugger's `ErrTerminated` is a plain error
 too.
 
+Only the fault that `SignalError` creates is marked injected. The VM takes
+over a `*RuntimeError` that it is given: it sets its stack when a coroutine
+raises it, so a host injects a new error each time and does not read the value
+afterwards.
+
 Ctrl-C at a `prompt` (survey's `terminal.InterruptErr`, which arrives while
 the terminal is in raw mode and SIGINT is not raised) is a fault as well.
 
@@ -602,8 +608,10 @@ D11 rules out three behaviors of the current natives:
   described in `docs/vm.md`. The answer is exact for a stack of Bag3l code,
   typed clauses included.
 - `ErrorInfo.Recoverable` is `RuntimeError.Recoverable()`. The `runtime`
-  filter therefore stops on every fault: a builtin used wrongly, an
-  interrupt, and every plain error of a native, as well as the VM's own.
+  filter therefore stops on every fault of the program: a builtin used
+  wrongly and every plain error of a native, as well as the VM's own. An
+  interrupt is a fault too, but the engine does not stop at an error injected
+  from outside, whatever the filters are (`docs/debugger.md` section 9.4).
 - An error's summary is its message. Its children are `message`, `type` (when
   the error has one), `data` (when not nil) and `stack`. An error type is a
   leaf rendered as its `String()`.
@@ -672,9 +680,29 @@ plain error is already a fault.
 - **`break`, `continue` and `return` do not pop the `try` they leave.** This
   is the quirk recorded in `docs/vm.md`. A stale entry carries its type and
   its `base`.
-- **A defer that throws during unwinding loses its error.** `resume` combines
-  the two as `defer threw error: ... while handling error: %w`; the original
-  error is the one that propagates, and the defer's survives only as text.
+- **An error raised by cleanup code during unwinding is lost, a fault
+  included.** When a defer fails while another error unwinds its frame,
+  `resume` combines the two as `defer threw error: ... while handling error:
+  %w`. The original error is the one that propagates, and the caller's frame
+  drops the rest: the text of the defer's error survives only when the frame
+  is the last of its coroutine. The same holds for the error of a close that
+  section 6.10 drops. The lost error can be a fault, or an interrupt that is
+  delivered while the cleanup runs. When the original error has a type and a
+  caller catches it, the program goes on, although D7 and D10 say that a
+  fault ends it. `1 / 0` in a defer behaved so before explicit native errors.
+- **A fault does not close the iterator of a `for` loop it leaves.** The loop
+  closes its iterator in an implicit `try`, and a fault is never offered to a
+  clause (section 4.2). The defers of the frames that the fault leaves run,
+  but those of a generator that the loop was reading do not. `1 / 0` always
+  behaved so; since explicit native errors, a builtin used wrongly and an
+  interrupt do too. Files and processes are still closed when the VM shuts
+  down.
+- **A typed error injected while a `try` is being entered can reach the wrong
+  clause.** `SignalError` with an error that has a type can deliver it
+  between the instructions that push the clauses of one `try`. Only the
+  clauses pushed so far are tested, so a catch-all can catch an error that a
+  typed clause before it should have. Only a host that injects typed errors
+  can see it.
 - **Most builtins ignore cancellation.** Only `sleep` and `Process` reads end
   when the deadline of `co.run_with_timeout` passes. CPU-bound code and every
   other blocking call (file I/O, standard input, `prompt`, file-system calls)
