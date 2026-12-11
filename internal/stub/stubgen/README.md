@@ -46,6 +46,18 @@ via `generator.go`, then emits and formats.
 
 ## `.stubgen` syntax
 
+### Comments
+
+A `//` comment runs to the end of the line. The generator ignores comments: they
+never change the generated file. A `#` outside a string is a lexical error
+(`unexpected character`), and a `//` inside a string is part of the string.
+
+A run of comment lines that ends on the line just before a `package`, `const`,
+`type`, `struct` or `func` declaration, or a struct field (no blank line
+between), is its doc comment, which the documentation tool reads. Any other
+comment is a plain comment, and so is one that follows code on its line
+(`func f() // note`). `specs/docs.md` section 4 has the rules.
+
 ### Package declaration
 
 Every `.stubgen` file starts with a package declaration. The name is quoted:

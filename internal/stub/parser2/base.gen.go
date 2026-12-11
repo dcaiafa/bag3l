@@ -23,6 +23,7 @@ const (
 	RSTRING  int = 19
 	ID       int = 20
 	ELLIPSIS int = 21
+	COMMENT  int = 22
 )
 
 func _TokenToString(t int) string {
@@ -71,6 +72,8 @@ func _TokenToString(t int) string {
 		return "ID"
 	case ELLIPSIS:
 		return "ELLIPSIS"
+	case COMMENT:
+		return "COMMENT"
 	default:
 		return "???"
 	}

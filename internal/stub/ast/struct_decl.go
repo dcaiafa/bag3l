@@ -5,7 +5,10 @@ import (
 	"github.com/dcaiafa/bag3l/internal/token"
 )
 
+// StructDecl is a `struct` declaration. Pos is the position of the keyword.
 type StructDecl struct {
+	Doc    *Doc
+	Pos    token.Pos
 	Name   string
 	Fields []*StructField
 }

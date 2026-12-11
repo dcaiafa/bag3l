@@ -5,8 +5,10 @@ import (
 	"github.com/dcaiafa/bag3l/internal/token"
 )
 
+// FuncDecl is a `func` declaration. Pos is the position of the keyword.
 type FuncDecl struct {
 	Doc    *Doc
+	Pos    token.Pos
 	ID     token.Token
 	Params []*FuncParam
 	Rets   []*TypeRef
