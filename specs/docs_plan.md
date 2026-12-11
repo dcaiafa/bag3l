@@ -634,6 +634,12 @@ empty.
   - Tech lead: a link resolves only to something that exists. Of the builtin
     value types only `Str` has a page after this task, so `[Str]` is a link
     and `[Int]`, `[List]`, ... are errors: write those as code (`` `Int` ``).
+  - Tech lead: what the system checks, beyond the first version of this plan
+    (design sections 4.3, 5.2, 6 and 8.2 have it all): a tag starts right
+    after the `// `; a code block's language is `b3`, `output`, `sh` or
+    `text`; a `|` inside a table cell is written `\|`; a front matter value
+    that starts with `!` is quoted; every unescaped bracket in prose is a
+    link.
   - Docs: `CLAUDE.md`:
     - Under "Common commands": `go run ./internal/doc/docgen -lint -o
       out.json` builds and checks the documentation; `go test ./internal/doc`
@@ -656,7 +662,7 @@ different files and run in parallel.
 Group A, `comment.go` (with `comment_test.go`, `spec_test.go`, and a helper in
 `markdown_block.go` if F1 needs one):
 
-- [ ] **F1 The tags start by the block structure.** `commentTagStart` scans
+- [x] **F1 The tags start by the block structure.** `commentTagStart` scans
   for fences line by line, and does not see what the Markdown parser sees. A
   doc comment with a list item whose fence opens on the marker line
   (``- ```b3``), then `@see Str` after a blank line: the closing fence opens a
@@ -666,19 +672,19 @@ Group A, `comment.go` (with `comment_test.go`, `spec_test.go`, and a helper in
   lines before it. A fence inside a list item ends with the item at the
   latest, so a line in the first column is never inside it; only a fence at
   the top level that is still open holds such a line.
-- [ ] **F2 A misplaced tag is an error.** A comment written with two spaces
+- [x] **F2 A misplaced tag is an error.** A comment written with two spaces
   after `//` has every tag one column to the right, and they all become prose
   without a word (`//  @param a the a.`). A line of the prose that is outside
   a code block and whose first characters, after white space, are `@` and the
   name of a tag (`@param`, `@see`, ...) is an error: a tag starts right after
   the `// `. Design 8.2: "an unknown or misplaced tag".
-- [ ] **F8a Tests that were missing:** a line indented by one space after a
+- [x] **F8a Tests that were missing:** a line indented by one space after a
   tag is prose after the tags (the continuation needs two); `@param x`,
   `@deprecated` and `@typename` given twice.
 
 Group B, `docfile.go` (with `docfile_test.go`):
 
-- [ ] **F3 The values of a front matter are checked strictly.** Today
+- [x] **F3 The values of a front matter are checked strictly.** Today
   `keywords: [!info, !param, flag]` gives `["", "", "flag"]` (a `!` starts a
   YAML tag), `order: 1.5` gives 1, `order: 010` gives 8, `keywords: [null, ~,
   none]` gives `["none"]`, and `summary: !info declares ...` loses its first
@@ -693,7 +699,7 @@ Group B, `docfile.go` (with `docfile_test.go`):
   Decoding the front matter into a `yaml.Node` and walking its pairs gives
   the line of every key and value, also of one with no value (`title:` on line
   3 is reported at line 1 today), and the unknown and the repeated keys.
-- [ ] **F4 A page keeps its id when its front matter is wrong.** The id of a
+- [x] **F4 A page keeps its id when its front matter is wrong.** The id of a
   topic and the name of a type must be the file name, so when the front
   matter does not give one (it does not decode, or the key is missing) the
   loader takes it from the file name. The page then stays in the model, and
@@ -701,23 +707,23 @@ Group B, `docfile.go` (with `docfile_test.go`):
 
 Group C, `build*.go` (with `build_test.go`, `testdata/build`), and one spec:
 
-- [ ] **F5 A type page is for a builtin value type.** `docs/types/File.md`
+- [x] **F5 A type page is for a builtin value type.** `docs/types/File.md`
   with `name: File` gives an entity `File` of kind `builtin_type`, with no
   diagnostic. The name of a type page must be one of the builtin value types
   (the ones of design C2 and `Any`: `Any`, `Bool`, `Callable`, `Float`, `Int`,
   `Iter`, `List`, `Map`, `Reader`, `Regex`, `Str`, `Writer`, `nil`); any other
   is an error at the first line of the file.
-- [ ] **F6 An id is of one thing.** Two packages with one id (two `.stubgen`
+- [x] **F6 An id is of one thing.** Two packages with one id (two `.stubgen`
   files in one directory), and two entities with one id (`type X *X` and
   `const X Int = ...` in one spec) are errors, at the second one. Today the
   model holds both and a link finds one of them.
-- [ ] **F7 `lib/path/filepath/filepath.stubgen` declares `from_slash` twice**
+- [x] **F7 `lib/path/filepath/filepath.stubgen` declares `from_slash` twice**
   (line 9, `from_slash(p Str) Str`, and line 16, `from_slash(path Str) Str`).
   The generator reaches only the first (there is no `from_slash1`), so the
   model shows two overloads of a function that has one. Delete line 16.
   `go generate ./lib/path/filepath/` must leave `filepath.stubgen.go`
   unchanged, and `lib/testdata/exports.golden` does not change.
-- [ ] **F8c Tests that were missing** (each mutation passes the suite today):
+- [x] **F8c Tests that were missing** (each mutation passes the suite today):
   the order of resolution (a topic whose id is also the name of a builtin, and
   one whose id is also a package: `[name]` is the builtin, and the package);
   the owner of a type found by its Go type when its stubgen name differs
@@ -860,3 +866,14 @@ use, and what turned out different from the plan.
     constant never gets it, so the sample of T7 has no warning at all.
   - `docgen` exits 1 when there is an error, and then writes nothing; 2 for a
     bad command line.
+- **Fix round** (merged, groups A, B and C). After it:
+  - The tags of a doc comment are found by the block structure, and a tag
+    that does not start right after the `// ` is an error.
+  - The front matter is read from its YAML nodes, value by value (design
+    5.2). A page always has an id: the name of its file when the front matter
+    gives none.
+  - `Build` also reports a page of `docs/types` that is not for a builtin
+    value type, and two packages or two entities with one id.
+  - `lib/path/filepath/filepath.stubgen` no longer declares `from_slash`
+    twice. The generated file did not change.
+  - The known bug of the T5a entry (the phantom fence) is fixed.
