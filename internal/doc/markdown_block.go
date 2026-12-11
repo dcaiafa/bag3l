@@ -23,6 +23,10 @@ type mdBlockParser struct {
 	shape      bool // Only the shape of the blocks is wanted: no inlines, no lazy lines.
 	depth      int  // The number of lists that are being parsed, one in the other.
 	diags      []Diag
+
+	// code is the first and the last line, as numbered, of the code of each fenced
+	// code block that was parsed, in the order of the text (see CodeLines).
+	code [][2]int
 }
 
 // mdMaxListDepth is how deep lists can be nested in one another. The parser
@@ -48,6 +52,14 @@ func (p *mdBlockParser) Parse(lines []mdLine) []*Block {
 // Diags returns the problems that Parse found.
 func (p *mdBlockParser) Diags() []Diag {
 	return p.diags
+}
+
+// CodeLines returns the first and the last line, as numbered, of the code of
+// each fenced code block that Parse found, at any depth and in the order of the
+// text: the lines between the fences, or up to the last line if the closing
+// fence is missing. A block that has no line of code has none.
+func (p *mdBlockParser) CodeLines() [][2]int {
+	return p.code
 }
 
 func (p *mdBlockParser) pos(line int) Source {
@@ -204,6 +216,9 @@ func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
 			break
 		}
 		text = append(text, mdDedent(lines[j].Text, f.Indent))
+	}
+	if j > i+1 {
+		p.code = append(p.code, [2]int{lines[i+1].Num, lines[j-1].Num})
 	}
 	if j == len(lines) {
 		p.errorf(lines[i].Num, "unclosed code block: the closing fence is missing")

@@ -24,7 +24,8 @@ func commentSrc(text string) string {
 // after it, without it; the tags start at the first line that begins with @,
 // whether or not a blank line precedes it. A tag's text continues on indented
 // lines, blank lines between tags are allowed, and a line in a fenced code block
-// never starts the tags.
+// never starts the tags: the blocks are those that the Markdown parser sees, so
+// a fence that opens on the marker line of a list item is a fence.
 func TestCommentParts(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -47,6 +48,13 @@ func TestCommentParts(t *testing.T) {
 		{"at_in_a_fenced_block_is_not_a_tag", "Returns x.\n\n```b3\n@see not_a_tag\n```\n\n@keywords k",
 			"Returns x.", []string{"code"}, nil, []string{"k"}},
 		{"at_inside_a_line_is_text", "Returns x@y.\n\nWrite to me @ home.", "Returns x@y.", []string{"p"}, nil, nil},
+		{"fence_on_the_marker_line_of_a_list_item", "Returns x.\n\n- ```b3\n  print(1)\n  ```\n\n@see Str",
+			"Returns x.", []string{"list"}, []string{"Str"}, nil},
+		// What looks like a tag in the code of a fence, at any depth, is code; and
+		// a word that is not the name of a tag is text.
+		{"indented_at_in_the_fence_of_a_list_item", "Returns x.\n\n- ```b3\n  @param a\n  ```",
+			"Returns x.", []string{"list"}, nil, nil},
+		{"at_word_that_is_not_a_tag", "Returns x.\n\n @mention is text, and so is @see here.", "Returns x.", []string{"p"}, nil, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,6 +91,10 @@ func TestCommentErrors(t *testing.T) {
 		{"summary_is_not_first", "```b3\nprint(1)\n```\n\nReturns x.", 3, "must start with its summary"},
 		{"prose_after_tags", "Returns x.\n\n@keywords a\n\nMore prose.", 7, "prose after the tags"},
 		{"unindented_continuation", "Returns x.\n@see a\nb", 5, "prose after the tags"},
+		// The text of a tag continues on lines indented by two spaces, not one.
+		{"one_space_continuation", "Returns x.\n@see a\n b", 5, "prose after the tags"},
+		{"tag_one_column_to_the_right", "Returns x.\n\n @see Str", 5, "misplaced"},
+		{"unclosed_fence_holds_the_tags", "Returns x.\n\n```b3\n@bogus", 5, "unclosed"},
 		{"heading_level", "Returns x.\n\n## Big", 5, "level 2 heading"},
 		{"bad_link_in_the_body", "Returns x.\n\nSee [no way].", 5, "escape the bracket"},
 		{"bad_link_in_a_tag", "Returns x.\n@return the value,\n  see [no way].", 5, "escape the bracket"},
@@ -101,4 +113,26 @@ func TestCommentErrors(t *testing.T) {
 	_, diags := doc.LoadSpec(specFile, "p", []byte(commentSrc("Returns x\n")))
 	require.Len(t, diags, 1)
 	require.True(t, strings.HasPrefix(diags[0].String(), "lib/p/p.stubgen:3: error: "), diags[0].String())
+}
+
+// A fence in a list item ends with the item at the latest, so a line in the first
+// column is not in it, though the fence is never closed.
+func TestCommentFenceOfAListItemEndsWithTheItem(t *testing.T) {
+	spec, diags := doc.LoadSpec(specFile, "p", []byte(commentSrc("Returns x.\n\n- ```b3\n  print(1)\n@see Str")))
+	require.Len(t, diags, 1)
+	require.Equal(t, 5, diags[0].Pos.Line)
+	require.Contains(t, diags[0].Msg, "unclosed")
+	require.Equal(t, []string{"Str"}, specEntity(t, spec, "p.f").See)
+}
+
+// A comment written with two spaces after // has every tag one column to the
+// right, which would make them prose without a word: each one is reported.
+func TestCommentMisplacedTags(t *testing.T) {
+	src := "package \"p\"\n\n//  Returns x.\n//\n//  @param a the a.\n//  @see Str\nfunc f(a Int)\n"
+	_, diags := doc.LoadSpec(specFile, "p", []byte(src))
+	require.Len(t, diags, 2)
+	for i, line := range []int{5, 6} {
+		require.Equal(t, line, diags[i].Pos.Line)
+		require.Contains(t, diags[i].Msg, "misplaced")
+	}
 }
