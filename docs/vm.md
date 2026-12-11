@@ -35,7 +35,7 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
-| `runtime_error.go` | `RuntimeError` (the one representation of an error), `NewError`, `ErrType`, sentinel errors, recoverability flag, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
+| `runtime_error.go` | `RuntimeError` (the one representation of an error and of a fault), `NewError`, `WrapError`, `Recoverable`, `ErrType`, sentinel errors, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
 | `error_type.go` | `ErrorType`, `RootErrorType` and `NewErrorType`: the error types that the `error` package creates. See "Values" and "Try / catch / throw" |
 | `try_catch.go` | `tryCatch`, the entry of `frame.tryCatches` that each catch clause of an active `try` pushes; `findCatch`, which finds the clause that catches an error and which `resume` and `DebugWillCatch` share; and `tryDepth`. See "Try / catch / throw" |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
@@ -204,8 +204,8 @@ Two limits turn runaway programs into `ErrStackOverflow`:
   its own operand stack, so a recursive generator would otherwise never run
   out of slots.
 
-`ErrStackOverflow` is a `NonRecoverableError`: it cannot be caught by
-`try`/`catch`.
+`ErrStackOverflow` is a plain error, so a fault: no `try`/`catch` catches it (see
+"Try / catch / throw").
 
 Building with `-tags bag3ldebug` turns on `debugStackCheck`, which asserts
 after every instruction that `sp` is within the frame's computed bound. Run
@@ -376,9 +376,8 @@ changes. `IsA(other)` says whether a type is `other` or descends from it. It is 
   an error, and `SetIndex` always fails.
 - `Call` creates an error: `T()`, `T(detail)` or `T(detail, data)` returns
   `NewError(T, detail, data)`, where `detail` is a string and `data` is any value.
-  A call with other arguments returns a `NonRecoverableError`, because `callExtFn`
-  makes recoverable any other error that a `Callable` returns, and `try` would catch
-  what is a fault of the program.
+  A call with other arguments returns a plain error, which is a fault: a call that is
+  wrong is a mistake of the program, and no `try` catches it.
 - It has no `TraitEq`, so `==` is Go interface equality: pointer identity. Two types
   are the same type only if they are the same value; the description does not
   identify a type.
@@ -636,8 +635,9 @@ already implement `Iterator`; call `MakeIterator()` for things that implement
 ## Try / catch / throw
 
 A `try` has one or more catch clauses. A catch-all clause (`catch e { ... }`)
-catches every recoverable error. A typed clause (`catch e of T { ... }`) catches an
-error whose type is `T` or descends from it (`ErrorType.IsA`), where `T` is any
+catches every error that has a type; a fault, which has none, is never offered to a
+clause (see "Errors and faults" below). A typed clause (`catch e of T { ... }`) catches
+an error whose type is `T` or descends from it (`ErrorType.IsA`), where `T` is any
 expression that evaluates to an error type (`docs/errors.md`, section 4). Each clause
 of an active `try` is one entry of the frame's `tryCatches` (`try_catch.go`):
 
@@ -692,19 +692,18 @@ type tryCatch struct {
   it as-is. A `String` `s` is thrown as `NewError(RootErrorType, s, nil)`, so
   `throw "s"` is `throw error.Error("s")`. Any other value, `nil` included, is a
   fault: `OpThrow` returns a plain `error`, `cannot throw "<type>": throw takes an
-  error or a string` (`<type>` is `TypeName` of the value), which `resume` makes
-  non-recoverable, so no `try` catches it. To throw a value, throw an error that
-  carries it as its data (`throw T("detail", value)`).
+  error or a string` (`<type>` is `TypeName` of the value), which `resume` makes a
+  fault, so no `try` catches it. To throw a value, throw an error that carries it as
+  its data (`throw T("detail", value)`).
 
 When an instruction returns an `error`, `resume` catches it:
 
-1. `wrapRuntimeError(err, recoverable=false)` either reuses an existing
-   `*RuntimeError` (preserving its `Recoverable` flag) or wraps the raw
-   error with `Recoverable: false`. A wrapped `*NonRecoverableError` always
-   forces `Recoverable: false`. The first time it sees an error it also
-   captures the stack trace and calls the debugger's `OnError` hook (see
-   "Debugger hooks").
-2. A non-recoverable error is never offered to a clause. For a recoverable one,
+1. `wrapRuntimeError(vm, &err)` makes `err` a `*RuntimeError` with `newRuntimeError`:
+   the `*RuntimeError` that `err` is or wraps (`errors.As`), as it is, and for any
+   other error a new fault around it. A plain Go error is therefore a fault, wherever
+   it comes from. The first time it sees an error it also captures the stack trace and
+   calls the debugger's `OnError` hook (see "Debugger hooks").
+2. A fault is never offered to a clause. For an error that has a type,
    `findCatch(f, n, err)` looks for the clause that catches it among the entries
    `f.tryCatches[:n]` (`n` is all of them here), and returns it with the `base` of its
    `try`. It does not change the frame. It looks at the `try` statements from the
@@ -713,10 +712,10 @@ When an instruction returns an `error`, `resume` catches it:
    when `err.ErrType().IsA(typ)`; the first that does wins. A statement none of whose
    clauses matches is passed over, and the search goes on with the entries below its
    `base`.
-3. If the error is non-recoverable, OR no clause of the frame matches, the frame is
-   popped and the error propagates up, after its defers run. It is the same
-   `*RuntimeError` that goes up, with its stack, and the `try` statements of the frame
-   that did not catch it go with the frame.
+3. If the error is a fault, OR no clause of the frame matches, the frame is popped and
+   the error propagates up, after its defers run. It is the same `*RuntimeError` that
+   goes up, with its stack, and the `try` statements of the frame that did not catch it
+   go with the frame.
 4. Otherwise, the catch block is entered: `tryCatches` is truncated to the `base` of the
    `try` that caught the error, which also drops the entries of the statements inside it
    that did not match; then `ip = catchAddr`, `sp = bp + nLocals + 1`, and the
@@ -726,74 +725,98 @@ When an instruction returns an `error`, `resume` catches it:
 `DebugWillCatch` calls `findCatch` as well, so that what the debugger predicts is what
 `resume` does.
 
-**The error value.** `*RuntimeError` is the one representation of an error: the
-value that an error type creates, the value that a catch block binds, and the Go
-`error` that propagates through the frames. Its fields:
+**The error value.** `*RuntimeError` is the one representation of an error and of a
+fault: the value that an error type creates, the value that a catch block binds, and
+the Go `error` that propagates through the frames. Its fields:
 
-- `Err` is the Go error of a builtin, of a fault or of an injected error. It is nil
-  for an error that a type created.
+- `Err` is the Go error: the one of a fault (what a native function or the
+  interpreter returned, an injected error), or the one that a typed error wraps
+  (`WrapError`). It is nil for an error that `NewError` created.
 - `Stack` is the stack that was captured when the error was first raised (see
-  "Stack traces"), and `Recoverable` says whether `try` can catch the error.
-- `errType`, `detail` and `data` are what `NewError(t, detail, data)` sets: the
+  "Stack traces").
+- `errType`, `detail` and `data`: `NewError(t, detail, data)` sets all three, the
   type (a nil `t` is `RootErrorType`), the detail and any value that the error
-  carries. `NewError` returns a recoverable error with no `Stack`, so
+  carries; `WrapError(t, err, data)` sets `Err`, the type and the data, and not the
+  detail. They are zero for a fault. `Recoverable()` says whether `try` can catch the
+  error: it is true when `errType` is set. Neither constructor sets `Stack`, so
   `wrapRuntimeError` captures the stack and calls `OnError` when the error is first
-  thrown, as for every other error. They are zero for an error that a type did not
-  create.
-- `injected` is set by `SignalError` (see `RuntimeError.Injected`).
+  thrown, as for every other error.
+- `injected` is set by `SignalError`, on the fault that it creates (see
+  `RuntimeError.Injected`).
 
-`ErrType()` is the type of the error: the one it was created with, `RootErrorType`
-for any other recoverable error (the error that a builtin returns, an injected
-error), and nil for a non-recoverable one, which no type describes. `Data()` is the
-data, nil if there is none.
+`ErrType()` is the type of the error: the one it was created with, and nil for a
+fault, which no type describes. `Data()` is the data, nil if there is none.
 
-`Message()` is the message, without the stack. For an error that a type created it
-is the description of the type and the detail joined by `": "`, leaving out
-whichever is empty, and `<no message>` when both are. For any other error it is the
-text of `Err`. `Error()` is the message followed by the stack.
+`Message()` is the message, without the stack. When `Err` is set it is the text of
+`Err`, without the stack of a `*RuntimeError` that `Err` is or wraps (the `Error()` of
+a `*RuntimeError` ends with its stack, and a message never has one). Otherwise, for an
+error that has a type, it is the description of the type and the detail joined by
+`": "`, leaving out whichever is empty, and `<no message>` when both are. `Error()` is
+the message followed by the stack.
 
-`Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped
-nil for a non-recoverable error) and `data`. Any other field is a fault.
+`Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped nil
+for a fault) and `data`. Any other field is a fault. A program never holds a fault, but
+a debugger does (`$error`), and `error.is($error, error.Error)` is false for one, which
+agrees with no clause catching it.
 
-A builtin returns an error of a type by returning `vm.NewError(t, detail, data)`:
-`newRuntimeError` finds the `*RuntimeError` with `errors.As` and uses it as it is,
-so the error that the program catches is that one, with its type and data.
+A builtin returns an error with a type by returning `vm.NewError(t, detail, data)`,
+`vm.WrapError(t, err, data)` or a helper of `lib/core/errors.go`: `newRuntimeError`
+finds the `*RuntimeError` with `errors.As` and uses it as it is, so the error that the
+program catches is that one, with its type and data. `WrapError` is for a Go error that
+the builtin classifies: the message of the error it creates is the text of `err`, and
+`Unwrap` returns `err`, so `errors.Is` and `errors.As` see through it from Go. It always
+creates a new error, also when `err` is or wraps a `*RuntimeError`: that one is
+replaced, and the program sees the type `t`, the message of the inner error, the stack
+of the native that wrapped it, and the debugger is told again. A wrapped fault becomes
+catchable.
 
-**Recoverability is intentional and asymmetric.** `throw x` is the
-language's `error`-equivalent: a recoverable condition the program chose to
-signal, catchable by `try`/`catch`, and defers run before propagation.
-Runtime-level errors (divide-by-zero, "type not indexable", etc.) are the
-panic-equivalent: a bug or invariant violation that leaves the program in
-an undefined state, so `try`/`catch` deliberately cannot catch them.
-Missing-data conditions that are *not* bugs have their own non-throwing
-syntax (`?.`, `?[]`) so users do not reach for `try` as a substitute.
+**Errors and faults.** An error is catchable if and only if it has a type
+(`docs/errors.md`, D7). `throw x` is the language's `error`-equivalent: a condition the
+program chose to signal, catchable by `try`/`catch` by its type, and defers run before
+propagation. A failure of the environment or of input data that a builtin reports (a
+missing file, malformed input, a failed command, a deadline) is such an error too, of
+one of the library types `error.IO`, `error.NotFound`, `error.Parse`, `error.Exec` and
+`error.Timeout`. Everything else is a **fault**, the panic-equivalent: divide by zero,
+"type not indexable", stack overflow, a builtin used wrongly. A fault is a bug or an
+invariant violation that leaves the program in an undefined state, so `try`/`catch`
+deliberately cannot catch it, a catch-all and `catch e of error.Error` included. An
+interrupt is a fault as well, so that no clause can swallow it (see "`SignalError`").
+The defers of every frame a fault leaves run, and the fault ends the coroutine that
+raised it (`Run` returns the first error that a coroutine ended with). Missing-data
+conditions that are *not* bugs have their own non-throwing syntax (`?.`, `?[]`) so
+users do not reach for `try` as a substitute.
 
-**The rule: runtime errors are never catchable.** That covers stack
-overflow, dereferencing or indexing nil, divide by zero, and every other
-fault the runtime detects. How it is enforced today depends on where the
-error comes from:
+A plain Go `error` is a fault (D8), wherever Go code gives it to the VM
+(`docs/errors.md`, sections 6.7 and 6.8):
 
-- An error returned by an instruction in the interpreter loop is wrapped
-  with `Recoverable: false` by `resume`. New VM-level errors get the right
-  behavior by just returning a plain `error`.
-- An error returned by a **native function** is wrapped with
-  `Recoverable: true` by `callExtFn` (and by `iterNext` for native
-  iterators), so it *is* catchable unless the function wraps it with
-  `MakeNonRecoverableError`. An error the VM hands to native code (e.g.
-  `ErrStackOverflow` from `VM.Call`) must therefore be a
-  `NonRecoverableError` to stay uncatchable on its way back out.
-
-> **TODO (audit pending).** The rule also applies to native functions: a
-> builtin that reports a runtime fault must not be catchable. This is a new
-> rule and `lib/` has not been audited against it, so today most such errors
-> are catchable by default. The argument errors of generated stubs are the
-> exception: `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
-> `stub.ErrInvalidArg` (which `stub.InvalidArg` and `stub.InvalidArgErr` wrap)
-> are `NonRecoverableError`s, so a stubgen function called with the wrong
-> number or types of arguments cannot be caught. The rest of the audit is still
-> pending: which other native errors count as runtime faults, and how to
-> enforce it (per call site with `MakeNonRecoverableError`, or by flipping the
-> default in `callExtFn`), is still to be decided.
+- An instruction of the interpreter loop that fails (divide by zero, a call of nil, a
+  type error, ...) returns a plain error, and so do the errors of the VM's own API
+  (`ErrCannotCallNil`, `cannot call "<type>"`, `ErrIteratorClosed`,
+  `ErrIteratorRunning`, `ErrStackOverflow`, the errors of `vm.EvalOp`): they are faults
+  wherever they surface, and a native function that gets one back from `VM.Call`,
+  `VM.IterNext` or `vm.EvalOp` and returns it as it is passes the fault on. New
+  VM-level errors get this behavior by just returning a plain `error`.
+- An error returned by a **native function**, or by the `next` function of a native
+  iterator, is a fault unless it is or wraps a `*RuntimeError` that has a type:
+  `callExtFn` and `iterNext` make a fault of any other (`wrapRuntimeError`). That
+  covers the argument errors of the generated stubs (`stub.ErrInsufficientArgs`,
+  `stub.ErrTooManyArgs`, `stub.ErrInvalidArg`), every builtin used wrongly, and the
+  errors that the VM raises about a native (it returned too few values).
+- A builtin makes an error catchable only by giving it a type, with `vm.NewError`,
+  `vm.WrapError` or a helper of `lib/core/errors.go` (`IOError`, `ParseError`,
+  `ContextError`), and only for a failure that the program could not have ruled out
+  beforehand: a failure of the environment or of data that comes from outside.
+  `docs/errors.md` section 6.8 lists which builtin raises which library type. A mistake
+  of the caller (an argument of the wrong type or value, an object in the wrong state, a
+  callback that returns the wrong shape) is a fault.
+- An error that Bag3l code raised and a native got back (from a callback, `VM.Call`,
+  `VM.IterNext`, a reader backed by `stream()`) passes through the native unchanged when
+  it returns it as it is or wraps it with `%w`: the program sees that error, catchable
+  if it was and a fault if it was (D11). The helpers of `lib/core` leave such an error
+  alone, and a native that rewraps it with `%v` makes a fault of it. A native that also
+  fails while it closes an iterator or a reader returns the error of the close only when
+  nothing else failed (`core.CloseIter`, `core.CloseReader`; `docs/errors.md`
+  section 6.10).
 
 **`try` assumes an empty operand stack.** Entering the catch block resets
 `sp` to `bp + nLocals + 1`, discarding any temporaries the frame had pushed
@@ -808,15 +831,17 @@ by this one, whose entries are not pushed yet.
 rewrites `for x in e { ... }` into a loop inside
 `try { ... } catch $e { $close_iter($iter, false); throw $e }`, which closes the
 iterator when an error leaves the loop. The frame of a function with a `for`
-loop therefore has an entry in `tryCatches` for as long as the loop runs. A
-recoverable error raised in the loop is caught there, the iterator is closed, and
+loop therefore has an entry in `tryCatches` for as long as the loop runs. An
+error with a type raised in the loop is caught there, the iterator is closed, and
 the same `*RuntimeError` is thrown again, which does not call `OnError` a second
 time (see "Debugger hooks"). `$close_iter` is called with `false`, so it drops
-an error from the iterator's defers. The compiler records the handler of such a
-block as implicit in the function's debug table (`Emitter.DeclareImplicitCatch`,
-the `ast.NewImplicitTryCatchStmt` of the `for` rewrite), which is how
-`DebugWillCatch` tells it from a `try` that the user wrote. The code emitted is
-the same as for a `try` of the user's.
+an error from the iterator's defers. A fault is never offered to a clause, so this
+one does not see it: the fault leaves the loop with the iterator open (see "Bugs and
+quirks"). The compiler records the handler of such a block as implicit in the
+function's debug table (`Emitter.DeclareImplicitCatch`, the
+`ast.NewImplicitTryCatchStmt` of the `for` rewrite), which is how `DebugWillCatch`
+tells it from a `try` that the user wrote. The code emitted is the same as for a `try`
+of the user's.
 
 **`break`, `continue` and `return` do not pop the try blocks they leave.** Only
 `OpEndTry` and the unwinder remove entries from `tryCatches`. A `return` from
@@ -831,14 +856,13 @@ pushes its entries above them, and its `base` is the current length minus `i`, s
 `OpEndTry` and the unwinder remove its own entries and no others. `DebugWillCatch` reads
 the entries as they are, so its answer follows.
 
-Defers run on the panic path as well: when a non-recoverable runtime error
-escapes a frame, the frame's `defers` are invoked LIFO before propagation
-continues. This preserves the "bugs can't be caught by `try`/`catch`"
-stance — only the cleanup side runs, not user error-handling logic. If a
-deferred closure itself errors, the new error is wrapped onto the
-propagating one (`defer threw error: … while handling error: …`), though
-this wrap is currently only visible at the immediately-enclosing frame —
-any further wrap-cycle collapses back to the original `*RuntimeError`.
+Defers run on the panic path as well: when a fault escapes a frame, the frame's
+`defers` are invoked LIFO before propagation continues. This preserves the "bugs can't
+be caught by `try`/`catch`" stance — only the cleanup side runs, not user error-handling
+logic. If a deferred closure itself errors, the new error is wrapped onto the
+propagating one (`defer threw error: … while handling error: …`). The next frame up
+collapses it back to the original `*RuntimeError`, so the error of the defer is lost
+(see "Bugs and quirks").
 
 ## Defer
 
@@ -848,12 +872,12 @@ of the stack, a `*Fn` or a `*NativeFn` for one, is a runtime error (`cannot defe
 `defer` statement's thunk.
 
 On normal frame return (`OpRet`), `resume` invokes `runDefers`, which calls
-each deferred closure in LIFO order. On any error that escapes the frame —
-recoverable or non-recoverable — `runDefers` also runs, and a defer-side
-error is wrapped onto the propagating error message. On the catch path
-(a recoverable error that a clause of the frame catches: `findCatch` finds
-one), defers do *not* run; they remain on the frame and run when it later
-returns or unwinds. A recoverable error that no clause of the frame catches,
+each deferred closure in LIFO order. On any error that escapes the frame — a
+fault, or an error with a type that no clause of the frame catches — `runDefers`
+also runs, and a defer-side error is wrapped onto the propagating error message. On
+the catch path (an error with a type that a clause of the frame catches: `findCatch`
+finds one), defers do *not* run; they remain on the frame and run when it later
+returns or unwinds. An error with a type that no clause of the frame catches,
 because every active `try` has only typed clauses of other types, escapes the
 frame like any other.
 
@@ -980,16 +1004,22 @@ not taken yet.
 ### `SignalError`
 
 `VM.SignalError(err)` is thread-safe and is the public way to push an error
-into the running program from outside the interpreter (e.g. Ctrl-C). It wraps
-`err` with `newInjectedRuntimeError`, which is `newRuntimeError` plus the mark
-behind `RuntimeError.Injected()`, and applies the rule `wrapRuntimeError` uses:
-the error is recoverable, so `try`/`catch` can catch it, unless it wraps a
-`NonRecoverableError`. (An `err` that already is or wraps a `*RuntimeError` is
-used as it is, unmarked: `SignalError` runs on any goroutine and must not write to
-an error the program may be reading.) It stores the result in `m.injectedErr`, ORs
-`intrError` into `interrupt`, and cancels every blocked fiber's context via
-`Scheduler.CancelBlocked`. Only one injected error is kept: a second call
-before the first is taken replaces it.
+into the running program from outside the interpreter (e.g. Ctrl-C). It applies the
+rule that every error from Go code follows (see "Try / catch / throw"), with
+`newInjectedRuntimeError`: an `err` that is or wraps a `*RuntimeError` is delivered as
+it is, so one that has a type is caught by its type like a thrown error, and any other
+`err` is delivered as a fault, marked as injected (`RuntimeError.Injected()`). An
+interrupt is therefore a fault: `cmd/bag3l` injects `errors.New("SIGINT")` for SIGINT
+and SIGTERM, no clause catches it, a catch-all included, the defers of every frame it
+leaves run, and `Run` returns it.
+
+Only the fault that `SignalError` creates is marked: it runs on any goroutine and must
+not write to an error that the program may be reading. The VM takes over a
+`*RuntimeError` that it is given, though: it sets its stack when a coroutine raises it,
+so a host injects a new error each time and does not read the value afterwards.
+`SignalError` stores the result in `m.injectedErr`, ORs `intrError` into `interrupt`,
+and cancels every blocked fiber's context via `Scheduler.CancelBlocked`. Only one
+injected error is kept: a second call before the first is taken replaces it.
 
 `SignalError` does not capture a stack trace. Doing it on the signalling
 goroutine read the running coroutine's state (`m.co`, its call stack) from
@@ -1053,7 +1083,7 @@ inlined into the loop:
   coroutine's `pendingErr`, so that whichever fiber resumes next surfaces it, and
   cancels the blocked fibers (see "A fiber that blocks after `SignalError`"). If the
   abort of a debugger evaluation is pending it hands that to the scratch coroutine
-  only, after the other, so that the abort, which is not recoverable, is what the
+  only, after the other, so that the abort, which no `try` can catch, is what the
   scratch coroutine surfaces when both are there. Then, if `intrDebug` is set, a
   debugger is attached, no error is pending for the running coroutine and no debugger
   evaluation is running (`DebugEvaluating`), it calls `Debugger.OnTrap`. When an error
@@ -1145,11 +1175,11 @@ first seen:
 
 | Site | What raised it | Top frame in the hook |
 | --- | --- | --- |
-| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a string, which makes a new recoverable error, or of a value that is neither an error nor a string, which is a fault; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
-| `callExtFn`, native function returned an error | A native function; recoverable unless it wrapped the error with `MakeNonRecoverableError` | The native frame, still pushed. `DebugCurrent` has no function |
-| `callExtFn`, native function returned too few values | The VM; not recoverable | The native frame |
-| `iterNext`, native iterator returned an error | The `next` function of a native iterator | The native frame |
-| `iterNext`, native iterator returned too few values | The VM; not recoverable. The wrap comes before `iter.Close`, which can run defers (closing the iterator of `map` closes the generator it maps) | The native frame |
+| `resume`, after `resumeWithoutRecovery` returned an error | An instruction that failed (divide by zero, a call of nil, a stack overflow in `OpInitCallFrame`, ...); an `OpThrow` of a string, which makes a new error of the root type, or of a value that is neither an error nor a string, which is a fault; an error injected by `SignalError`. Also every error that comes up from a callee, which is a re-wrap and does nothing | The failing Bag3l frame. `DebugCurrent` is its function and the ip of the instruction that failed |
+| `callExtFn`, native function returned an error | A native function: an error with a type if it returned one (`NewError`, `WrapError`, a helper of `lib/core`), a fault otherwise | The native frame, still pushed. `DebugCurrent` has no function |
+| `callExtFn`, native function returned too few values | The VM; a fault | The native frame |
+| `iterNext`, native iterator returned an error | The `next` function of a native iterator: an error with a type or a fault, as for a native function | The native frame |
+| `iterNext`, native iterator returned too few values | The VM; a fault. The wrap comes before `iter.Close`, which can run defers (closing the iterator of `map` closes the generator it maps) | The native frame |
 
 The same error goes on through the places that wrap it again without the hook: the
 `resume` of every frame it leaves; `callExtFn` and `iterNext` for the native
@@ -1165,8 +1195,10 @@ error raised in a catch block or in a defer: each calls the hook.
 An error injected with `SignalError` has no stack until the interpreter raises it,
 so the hook is called for it too: once, in the first coroutine that raises it,
 with that coroutine's stack. The other coroutines get the same `*RuntimeError`,
-which has its stack by then. `err.Injected()` is true for it, which is how a
-debugger tells it from a fault of the program. A coroutine that is blocked in a
+which has its stack by then. `err.Injected()` is true for the fault that `SignalError`
+makes of a plain error (an interrupt, the debugger's termination), which is how a
+debugger tells it from a fault of the program; a `*RuntimeError` that `SignalError`
+is given is delivered as it is, and is not marked. A coroutine that is blocked in a
 native function when `SignalError` is called is cancelled, and the function
 usually returns an error of its own (`sleep` returns `context.Canceled`). That
 one is raised first, by the native function, with `Injected()` false, and the
@@ -1220,14 +1252,15 @@ Neither is hooked. They would need the same test in `iterNext` and in
 
 `DebugWillCatch(err)` is the engine's answer to "will a catch block of the program
 catch this error?", asked from `OnError` for the `uncaught` filter. It is false for
-`nil` and for a non-recoverable error. Otherwise it follows what `resume` does with
-a recoverable error, from the top frame of the running coroutine's `callStack` down:
-a Bag3l frame in which `findCatch` finds a clause that catches the error, a catch-all
-or a typed clause of the type of the error or of one of its ancestors, catches it, and
-the answer is true; the frame that raised the error counts; native frames do not catch
-it, they are skipped; and the answer is false when the bottom of the stack is reached,
-where the coroutine ends. `resume` and `DebugWillCatch` use the same function on the
-same entries, so they cannot disagree about a stack of Bag3l code. Details:
+`nil` and for a fault (`Recoverable()` is false). Otherwise it follows what `resume`
+does with an error that has a type, from the top frame of the running coroutine's
+`callStack` down: a Bag3l frame in which `findCatch` finds a clause that catches the
+error, a catch-all or a typed clause of the type of the error or of one of its
+ancestors, catches it, and the answer is true; the frame that raised the error counts;
+native frames do not catch it, they are skipped; and the answer is false when the
+bottom of the stack is reached, where the coroutine ends. `resume` and
+`DebugWillCatch` use the same function on the same entries, so they cannot disagree
+about a stack of Bag3l code. Details:
 
 - The `tryCatches` list is the set of clauses of the try blocks that are active. Its
   entries go away when `OpEndTry` leaves the block and when the unwinder enters a catch
@@ -1572,29 +1605,30 @@ when the program throws it, it gets the program's stack and `OnError` is called.
 the evaluation, the error that a `catch` binds is therefore not the value that was
 thrown (`==` is false), though its type, message and data are the same.
 A Go panic in the expression, in a native function it reached, is recovered where the
-fiber begins and returned as a non-recoverable error; the fiber ends through its usual
-handler, so the scheduler is consistent. (A panic inside the function a native passes to
-`VM.Block` leaves that fiber in the blocked list: it is not contained.) A callable that
-is native, which never runs the interpreter loop, gets an error addressed to it from
-`DebugEval` itself, after the call.
+fiber begins and returned as a plain error, not a `*RuntimeError`; the fiber ends
+through its usual handler, so the scheduler is consistent. (A panic inside the function
+a native passes to `VM.Block` leaves that fiber in the blocked list: it is not
+contained.) A callable that is native, which never runs the interpreter loop, gets an
+error addressed to it from `DebugEval` itself, after the call.
 
 **Cancellation.** `ctx` is the engine's pause request or timeout (`watch` and `hover`: 1 s,
 `repl`: none). `context.AfterFunc(ctx, ...)` runs `abortEval` on a goroutine of its own
 when it ends, which does, in this order:
 
 1. *publish* the error: `debugEval.Publish` stores a `*RuntimeError` for the scratch
-   coroutine, non-recoverable so that a `try` in the expression cannot swallow it, with no
+   coroutine, a fault so that a `try` in the expression cannot swallow it, with no
    stack so that nothing reads `m.co` from the wrong goroutine (`resume` captures it where
    the interpreter raises it), and `abortEval` ORs `intrError` into the interrupt word;
 2. *cancel* the blocking context of the scratch coroutine.
 
-A cancelled native such as `sleep` returns an error of its own, which a `try` could
-catch. With the abort published first, it is already pending when the native returns, and
-the deferred check at the end of the interpreter loop replaces the native's error with
-it. In the other order there is a window where it is not. The scratch coroutine's
-blocking context is deliberately not a child of `ctx`: the `context` package cancels a
-child before `abortEval` publishes anything. It is `WithCancel(WithoutCancel(ctx))`, which
-has no parent registration and no goroutine.
+A cancelled native such as `sleep` returns an error of its own (`context.Canceled`), and
+the evaluation must fail with the abort and not with that. With the abort published
+first, it is already pending when the native returns, and the deferred check at the end
+of the interpreter loop replaces the native's error with it. In the other order there is
+a window where it is not. The scratch coroutine's blocking context is deliberately not a
+child of `ctx`: the `context` package cancels a child before `abortEval` publishes
+anything. It is `WithCancel(WithoutCancel(ctx))`, which has no parent registration and
+no goroutine.
 
 The abort is not `SignalError`, which injects into every coroutine, cancels every blocked
 fiber's operation and would fail the debuggee. It has a slot of its own, on the
@@ -1979,6 +2013,29 @@ candidates for fixing rather than as contracts to rely on.
   `tryCatches`**, and the frame's next error is caught by one of them if its clause
   matches it (see "Try / catch / throw").
 
+- **An error raised by cleanup code while another error unwinds is lost, a fault
+  included.** `resume` folds the error of a failing defer into the error that unwinds
+  the frame (`defer threw error: ... while handling error: ...`), and the next frame up
+  collapses the pair back to the original error: the text of the defer's error survives
+  only when the frame is the last of its coroutine. The error of a close that a native
+  drops because another error is leaving is lost the same way. The lost error can be a
+  fault, or an interrupt that arrives while the cleanup runs. When the original error
+  has a type and a caller catches it, the program goes on, although a fault ends the
+  program: a `1 / 0` in a defer behaves so. See `docs/errors.md` section 9.
+
+- **A fault does not close the iterator of a `for` loop that it leaves.** The loop closes
+  its iterator in an implicit `try`, and a fault is never offered to a clause. The defers
+  of the frames that the fault leaves run, but those of a generator that the loop was
+  reading do not (`for x in gen() { 1 / 0 }`). Files and processes are still closed when
+  the VM shuts down. See `docs/errors.md` section 9.
+
+- **A typed error injected while a `try` is being entered can reach the wrong clause.**
+  `SignalError` with an error that has a type can deliver it between the instructions
+  that push the clauses of one `try` (`OpBeginTry`, `OpBeginTryOf`). Only the clauses
+  pushed so far are tested, and the last clause is pushed first, so a later clause (a
+  catch-all, for one) can catch an error that an earlier clause should have. Only a host
+  that injects typed errors can see it. See `docs/errors.md` section 9.
+
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a
   `[]FrameInfo` proportional to `callStack` depth.
@@ -2022,7 +2079,7 @@ candidates for fixing rather than as contracts to rely on.
   as the compiler emitted them.
 
 - The exact contract between `runDefers` and the frame error path: defers
-  run on `OpRet`, on propagation regardless of recoverability, and at
+  run on `OpRet`, on propagation of any error, a fault or not, and at
   iterator end-of-life via `Close`. They do *not* run when an iterator
   yields (`OpIterYield` migrates the defers list from frame to iterator
   instead), nor on the catch path itself (defers stay on the frame and run
