@@ -79,6 +79,9 @@ type Package struct {
 	Summary    string   // plain text
 	Doc        []*Block
 	Members    []string // entity ids, sorted
+	See        []string  // tech lead: added by T3, as Keywords and Deprecated
+	Keywords   []string
+	Deprecated []*Inline
 	Source     Source
 }
 
@@ -345,7 +348,7 @@ empty.
     code block, another paragraph). Parsing the item's lines, with that
     indentation removed, as blocks gives this.
 
-- [ ] **T3 `internal/doc`: specs.** Depends on T1 and T2. Design sections 4.1
+- [x] **T3 `internal/doc`: specs.** Depends on T1 and T2. Design sections 4.1
   to 4.4.
   - `comment.go`: parses the `Text` of an `ast.Doc` into summary, body and
     tags. The first paragraph is the summary (`PlainText` of it); it must end
@@ -516,8 +519,20 @@ empty.
     id first (so `[list]` is the package, and the builtin is `[global.list]`
     if both exist). A `#anchor` is allowed on a topic only, with or without
     `topic:`.
-  - Tech lead: `Build` on this repository reports one error until T5b fixes
-    it: `io.to_crlf` has a default that cannot be derived and no `@default`.
+  - Tech lead: `Package` has `See`, `Keywords` and `Deprecated` since T3.
+    Resolve `Package.See` and the inlines of `Package.Deprecated` as an
+    entity's.
+  - Tech lead: the loaders return a value even when they report errors. Keep
+    it in the model unless it has no id, so that one mistake does not cause
+    other errors (a link to a topic whose front matter has a typo): the JSON
+    is never written when there is an error.
+  - Tech lead: drop duplicate diagnostics (same file, line, severity and
+    message). T3 clones the text of a function-level `@param` or `@return`
+    for each overload, so a link in it that does not resolve is met once per
+    overload.
+  - Tech lead: `Build` on this repository reports two errors until T5b fixes
+    them, one for each overload of `io.to_crlf` (`lib/io/io.stubgen:13` and
+    `:14`): a default that cannot be derived and no `@default`.
     Run `Build` on the repository root once, with a throwaway program or test
     that you do not commit, and list in your report every error it gives. Do
     not commit a test that builds the repository: that is T5b's.
@@ -690,3 +705,31 @@ use, and what turned out different from the plan.
     in topics only: a type page has no `Headings`.
   - Known limit: `yaml.v3` reports some syntax errors of the front matter one
     line early.
+- **T3** (merged). `LoadSpec(file, pkgID, src)`, in `spec.go`, with
+  `comment.go` for the doc comments. For the tasks that use it:
+  - It always returns a non-nil `Spec`, and diagnostics sorted by line. A spec
+    that does not parse gives a `Spec` with no entity and a `Package` that is
+    only its id and its file.
+  - `Spec.Entities` is in the order of the declarations: a struct is followed
+    by its fields, and a function is one entity, at the place of its first
+    overload. A field's `Name` is its own name (`read`) and its id is
+    `<pkg>.<Struct>.<field>`.
+  - Names are as written, for T5a to resolve: every `TypeRef.Type`
+    (parameters, returns, the type of a constant and of a field), `See` of an
+    entity and of a package, `ErrorDoc.Type`, and the `ID` of every `ref`
+    inline.
+  - `Package` has three fields more than the first version of the API: `See`,
+    `Keywords` and `Deprecated`. A package doc can carry `@see`, `@keywords`
+    and `@deprecated`, as the design's "any" says.
+  - `SpecType.Entity` is set for every `type` declaration, and is in
+    `Spec.Entities` only when `GoPkg == ""`. Its `Documented` says whether the
+    declaration has a doc comment.
+  - `Doc` (entity, package), `Overload.Params`, `Overload.Returns` and
+    `Package.Members` are never nil. The optional ones (`Note`, `Return`, a
+    parameter's `Doc`, `See`, ...) are nil when absent.
+  - The inlines of a function-level `@param` or `@return` are cloned for each
+    overload they apply to.
+  - A default that cannot be derived and has no `@default` is one error per
+    overload, at the line of the parameter.
+  - `Summary` is the plain text of the first paragraph, and `Doc` the blocks
+    after it. A note (`Overload.Note`) keeps all its blocks.
