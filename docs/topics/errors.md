@@ -3,7 +3,7 @@ id: errors
 title: Errors, try and catch
 section: language
 order: 30
-summary: Explains how a program raises errors, catches them by type, and what faults are.
+summary: How a program raises errors, catches them by type, and what faults are.
 keywords: [try, catch, throw]
 related: [error, error.new, error.is]
 ---
