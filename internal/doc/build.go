@@ -33,15 +33,17 @@ type Example struct {
 // The packages are the directories under root/lib that hold a .stubgen spec,
 // except lib/intrinsic, and the id of a package is the path of its directory
 // under lib/. The doc files are the Markdown files under root/docs: the ones of
-// docs/topics are topics and the ones of docs/types builtin types, and any other
-// is an error. A missing docs/ is not an error.
+// docs/topics are topics and the ones of docs/types builtin types (the page of a
+// type that is not a builtin value type is an error), and any other is an error.
+// A missing docs/ is not an error.
 //
 // Build derives what section 4.4 of specs/docs.md says: the owner of every type
 // (the declaration of a type that refers to the type of another package is not
 // an entity), the id of every type that a signature names, the functions that
 // each type takes (TakenBy), and the Members of each package. It resolves every
 // link, @see, related and @error type to a canonical id (section 7.1), and it
-// reports what that finds wrong, and the duplicate topics and keywords.
+// reports what that finds wrong, the packages and entities that have one id, and
+// the duplicate topics and keywords.
 //
 // When there is no error, the diagnostics have the warnings of section 8.2 of
 // specs/docs.md (lint.go): what is not documented, a summary that is too long,
@@ -127,6 +129,7 @@ func (r *buildRun) Run() (*Docs, []Diag) {
 	buildTakenBy(d, index)
 	buildMembers(d)
 	r.resolveLinks(d, index)
+	r.checkIDs(d)
 	r.checkTopics(d)
 	// The warnings wait until the errors are fixed: a model that has errors is
 	// not complete, and what it lacks would be told twice (a spec that does not
@@ -258,7 +261,9 @@ func (r *buildRun) loadTopics(files []string) []*Topic {
 }
 
 // loadTypePages loads the entities of the builtin types of the doc files, with
-// the same rule as loadTopics.
+// the same rule as loadTopics. The name of a page has to be one of the builtin
+// value types (buildPageTypes): any other is an error, at the first line of the
+// file, and the page is kept all the same.
 func (r *buildRun) loadTypePages(files []string) []*Entity {
 	var types []*Entity
 	for _, file := range files {
@@ -268,9 +273,14 @@ func (r *buildRun) loadTypePages(files []string) []*Entity {
 		}
 		e, diags := LoadType(file, src)
 		r.add(diags)
-		if e.ID != "" {
-			types = append(types, e)
+		if e.ID == "" {
+			continue
 		}
+		if !slices.Contains(buildPageTypes, e.ID) {
+			r.errorf(e.Source, "%s is not a builtin value type, and docs/types has pages for those only: %s",
+				e.ID, strings.Join(buildPageTypes, ", "))
+		}
+		types = append(types, e)
 	}
 	return types
 }
@@ -304,6 +314,30 @@ func (r *buildRun) resolveType(types *buildTypes, pkg string, pos Source, ref *T
 	}
 }
 
+// checkIDs reports the packages and the entities that have the id of an earlier
+// one: an id is of one thing, and a link could find only one. d.Packages and
+// d.Entities are sorted by id and then by where they are declared, so that the
+// one at fault is the one that is declared later.
+func (r *buildRun) checkIDs(d *Docs) {
+	var firstPackage *Package
+	for _, p := range d.Packages {
+		if firstPackage != nil && firstPackage.ID == p.ID {
+			r.errorf(p.Source, "the package %s is also declared in %s", p.ID, firstPackage.Source.File)
+		} else {
+			firstPackage = p
+		}
+	}
+	var firstEntity *Entity
+	for _, e := range d.Entities {
+		if firstEntity != nil && firstEntity.ID == e.ID {
+			r.errorf(e.Source, "%s is also the id of the %s declared at %s:%d",
+				e.ID, lintKindName(firstEntity.Kind), firstEntity.Source.File, firstEntity.Source.Line)
+		} else {
+			firstEntity = e
+		}
+	}
+}
+
 // checkTopics reports the topics that have the id of an earlier one and the
 // keywords that an earlier one claims (D12 of specs/docs.md). d.Topics is in the
 // order of the reader, so that the later topic is the one that is at fault.
@@ -329,16 +363,17 @@ func (r *buildRun) checkTopics(d *Docs) {
 	}
 }
 
-// buildSortModel puts the packages and the entities in the order of their ids,
-// and the topics in the order of section, order and title (then id, so that the
-// order is total). The sections, as strings, are in the order that the design
-// lists them in.
+// buildSortModel puts the packages and the entities in the order of their ids
+// (then the place where they are declared: a valid model has no two with one
+// id, and checkIDs reports the later of those that do), and the topics in the
+// order of section, order and title (then id, so that the order is total). The
+// sections, as strings, are in the order that the design lists them in.
 func buildSortModel(d *Docs) {
 	slices.SortStableFunc(d.Packages, func(a, b *Package) int {
-		return cmp.Compare(a.ID, b.ID)
+		return cmp.Or(cmp.Compare(a.ID, b.ID), buildCompareSources(a.Source, b.Source))
 	})
 	slices.SortStableFunc(d.Entities, func(a, b *Entity) int {
-		return cmp.Compare(a.ID, b.ID)
+		return cmp.Or(cmp.Compare(a.ID, b.ID), buildCompareSources(a.Source, b.Source))
 	})
 	slices.SortStableFunc(d.Topics, func(a, b *Topic) int {
 		return cmp.Or(
@@ -436,7 +471,12 @@ func buildSortDiags(diags []Diag) []Diag {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Diag) int {
-		return cmp.Or(cmp.Compare(a.Pos.File, b.Pos.File), cmp.Compare(a.Pos.Line, b.Pos.Line))
+		return buildCompareSources(a.Pos, b.Pos)
 	})
 	return out
+}
+
+// buildCompareSources orders places by file and then by line.
+func buildCompareSources(a, b Source) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
 }

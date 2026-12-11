@@ -24,6 +24,8 @@ The forms of a link:
 - [topic:errors#faults]
 - [errors#faults]
 - [with text][str.to_upper]
+- [topic:print]
+- [topic:str]
 
 | [str] | other |
 | --- | --- |
