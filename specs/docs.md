@@ -214,8 +214,10 @@ subset as the body.
 
 The tags start at the first line that begins with `@` and is not inside a
 fenced code block (an example may have such a line). Blank lines may separate
-them, and prose after the first tag is an error. `@see`, `@keywords` and
-`@error` may be given several times; any other tag given twice (for one
+them, and prose after the first tag is an error. A tag starts right after the
+`// `: a line of the prose that begins with a tag after white space (a comment
+written with two spaces after `//`) is an error, not prose. `@see`, `@keywords`
+and `@error` may be given several times; any other tag given twice (for one
 parameter, in the case of `@param` and `@default`) is an error.
 
 | Tag | Applies to | Meaning |
@@ -239,7 +241,7 @@ From the specs alone:
 | Fact | How |
 | --- | --- |
 | Signatures, parameter names, types, `?`, `...`, return shapes | The stubgen AST. |
-| A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. |
+| A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. A default of `nil` is derived also for a parameter that is not nullable (`opts EncodeOptions = "nil"`, `r Reader = "nil"`): it then says that the argument can be omitted, not that a program can pass `nil`, which such a parameter rejects. A front end tells the two apart by `nullable`. |
 | A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there, and a doc comment on a declaration that only refers to it is an error. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
 | Functions that take a type | Every overload whose first parameter is of that type; listed under the type. |
 
@@ -259,7 +261,8 @@ where they matter.
 | Builtin value types | `docs/types/<Name>.md` |
 
 Nothing else goes under `docs/`, and `docgen` rejects a Markdown file there
-that is in neither directory.
+that is in neither directory. A page of `docs/types` is for a builtin value
+type: one of C2, or `Any`.
 
 ### 5.2 Front matter
 
@@ -279,6 +282,17 @@ related: [error, error.new]     # see also
 
 A type: `name` (the file name without `.md`), `summary`, `keywords`, `related`.
 
+A value is text, kept as it is written, also when YAML would read it as a
+number or a boolean. What YAML would read as something else, and lose, is an
+error that says to quote it: a value with a tag (a word that starts with `!`,
+such as `!info`), a null, an empty value. `order` is an integer written in
+decimal, `keywords` and `related` are lists, and a key that is unknown or given
+twice is an error. The `summary` is prose of the subset, and ends in a period.
+
+A page whose front matter gives no id (it has a mistake, or lacks the key) is
+reported, and takes the name of its file, so that the links to it still
+resolve.
+
 A keyword of the language (`for`, `try`, `defer`, ...) listed in a topic's
 `keywords` makes that topic the one a search for the keyword lands on; two
 topics may not claim the same keyword. D12 says when every keyword must be
@@ -287,9 +301,11 @@ claimed.
 ### 5.3 Headings
 
 Headings of a topic get anchors from their text (`## Faults` is `faults`), and
-links can target them: `[topic:errors#faults]`. A topic's body starts at level
-2: the title is level 1. Doc comments may use level 3 and below only, so they
-nest under the entity's name wherever it is shown.
+links can target them: `[topic:errors#faults]`. Two headings of a topic with
+one anchor, and a heading with none (its title has no letter or digit), are
+errors. A topic's body starts at level 2: the title is level 1. Doc comments
+may use level 3 and below only, so they nest under the entity's name wherever
+it is shown.
 
 ## 6. The Markdown subset
 
@@ -347,10 +363,11 @@ A package's id is its path under `lib/` (`encoding/json`): the spec's
 
 In links, `global.` may be omitted (`[print]`), and so may `topic:` when no
 entity has that id (`[errors]`); `docgen` writes the canonical form to the JSON.
-Ids are case-sensitive. A name is tried as an id as it is first, then as a
-member of `global`, then as a topic: `[list]` is the package `list`, and a
-builtin of that name would be `[global.list]`. Only a topic takes a `#anchor`,
-with or without `topic:`.
+Ids are case-sensitive, and an id is of one thing: two packages or two
+entities with one id are an error. A name is tried as an id as it is first,
+then as a member of `global`, then as a topic: `[list]` is the package `list`,
+and a builtin of that name would be `[global.list]`. Only a topic takes a
+`#anchor`, with or without `topic:`.
 
 ### 7.2 Shape
 
@@ -471,24 +488,39 @@ list is the number of its first item, when that is not 1.
    output by default).
 
 `docgen` exits non-zero on an error. `-lint` also prints the warnings; `-check`
-stops before writing. The diagnostics are sorted by file and line, and the
-model is built as far as the sources allow, so that one mistake is reported
-once and does not cause other errors.
+stops before writing. The diagnostics are sorted by file and line. The model
+is built as far as the sources allow, so that one mistake is reported once: a
+doc file with a mistake in its front matter is still a page that links resolve
+to. A spec that does not parse declares nothing, though, and the links to what
+it would declare are errors too.
 
 ### 8.2 Checks
 
 Errors:
 
-- A doc comment whose first paragraph (the summary) does not end in a period.
+- A doc comment with no summary, and a summary (of a doc comment, a topic or a
+  type page) that does not end in a period.
 - A `@param` that names no parameter; an `@error` type that is not a constant of
-  the `error` package; an unknown or misplaced tag.
-- A default that cannot be derived and has no `@default`.
+  the `error` package; an unknown or misplaced tag: one that its entity cannot
+  have, that does not start its line, or that is given twice where one is
+  allowed; prose after the tags.
+- A default that cannot be derived and has no `@default`, and a `@default` for a
+  parameter that needs none.
 - A link, `@see` or `related` that resolves to nothing.
-- A construct outside the Markdown subset; a heading at a level not allowed
-  there.
+- A construct outside the Markdown subset (section 6: also a code block with no
+  language or an unknown one, a bracket that is not a link, a table row with
+  more cells than its header, lists nested more than 100 deep); a heading at a
+  level not allowed there.
+- A doc file with no front matter, with a key that is unknown, missing or
+  repeated, or with a value that is not what its key takes (section 5.2); a
+  heading of a topic with no anchor, or with the anchor of another.
 - Two topics with one id; a topic whose id is not its file name; two topics
   claiming one keyword; a Markdown file under `docs/` outside `topics/` and
-  `types/`.
+  `types/`; a page of `docs/types` that is not for a builtin value type.
+- Two packages or two entities with one id; a type that a signature names and
+  nothing declares; a doc comment on a `type` declaration that only refers to
+  another package's type; a Go type outside `lib` that two packages other than
+  `global` declare.
 - A `b3` example that does not compile, or whose output differs from its
   `output` block (section 8.3).
 
