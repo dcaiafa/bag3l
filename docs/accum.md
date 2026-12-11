@@ -93,9 +93,10 @@ variables that the two closures share (see `product` in section 1).
 rule of the builtin accumulators (D5), not of the package.
 
 Errors (D2): `add` or `result` on a blank accumulator, and `setup` on an
-accumulator that is already set up. They are ordinary errors that a builtin
-returns, so a `try` catches them. An error that `on_add` or `on_result` returns
-passes through `add` and `result` unchanged.
+accumulator that is already set up. They are plain errors that a builtin
+returns, for an object in the wrong state, so they are faults: a `try` does
+not catch them (`docs/errors.md`, sections 6.8 and 8.2). An error that `on_add`
+or `on_result` returns passes through `add` and `result` unchanged.
 
 ### 3.2 `accum.pick`
 
@@ -125,9 +126,9 @@ fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
 - The values form gives the result of adding every argument.
 - Every form skips `nil` (D5).
 - `avg` takes Ints and Floats and gives a Float. Any other value, in any form,
-  is an error: an argument error in the values form, and an ordinary error,
-  which a `try` catches, when the value comes from an iterator or is added to
-  an accumulator.
+  is an error that a `try` does not catch: an argument error in the values
+  form, and a plain error, which is a fault like it (`docs/errors.md`, section
+  8.2), when the value comes from an iterator or is added to an accumulator.
 - `max` and `min` compare with the `>` and `<` operators and `sum` adds with
   `+`, as they did before, so they take every type those operators take and an
   Int stays an Int.
@@ -154,7 +155,10 @@ what runs a reducer that has no iterator form of its own. It calls `reducer`
 also when `iter` is empty.
 
 `reduce`, `mapreduce` and the iterator form of a stat function close their
-iterator on every path, also when a reducer or a value fails.
+iterator on every path, also when a reducer or a value fails. An error of
+that close is their error when nothing else failed; when something else did,
+that error goes on, unless the error of the close is a fault and it is not
+(`docs/errors.md`, sections 6.5 and 6.10).
 
 `mapreduce` groups the values of `iter` by `key(v)`:
 

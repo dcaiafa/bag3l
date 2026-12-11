@@ -37,7 +37,7 @@ Stubgen references: `internal/stub/stubgen/README.md` (syntax, how to write
 |---|----------|
 | D1 | Functions too polymorphic for stubgen overloads are declared loosely (`func avg(args ...Any) Any`), keep their hand-written dispatch inside the implementation, and get a `// REVISIT:` comment. Stubgen is **not** extended for them. |
 | D2 | The compiler-internal builtins (`$close_iter`, `$concat`, `$format`, `$home`) go to a new stubgen package `lib/intrinsic` under plain names. `RegisterAll` adds the `$` prefix when it merges them into `$global`. `$exec` stays an alias of `exec.Exec`, which stubgen already generates. |
-| D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. |
+| D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. This plan did it with `vm.MakeNonRecoverableError`, which no longer exists: since `docs/errors.md` (D7, D8) an error is catchable only if it has a type, so the three are plain errors, which are faults. |
 | D4 | A converted builtin keeps accepting `nil` wherever the legacy code did: use `Iter?`, `Reader?`, `Any?`. Functions converted before this plan are left as they are. |
 | D5 | Every builtin this plan converts ends with adequate tests, whether it had tests before or not (requested by the user after Phase 1 started). Adequate means a case for: each call form (section 4.1, step 1); `nil` wherever it is accepted; the empty input (empty list, iterator, reader or string) where there is one; each error the implementation itself returns; each "Fix:" item; and each argument form the conversion newly rejects. A legacy test that misses some of these is extended. It does not mean exhaustive case matrices, fuzzing or timing. Where a task limits the tests for a stated reason (`prompt` needs a terminal, `shuffle` is random), the limit stands. Builtins converted before this plan are not audited. |
 
@@ -60,7 +60,10 @@ Anything else that changes for a valid program is a bug in the conversion.
   message.
 
 Errors that an implementation itself returns (`errAvgUsage`, "step argument
-cannot be zero", ...) keep their text and their recoverability.
+cannot be zero", ...) keep their text and their recoverability. (They were
+catchable when this plan ran. Since `docs/errors.md`, D8, every plain error
+of a builtin is a fault, and only the errors that its section 6.8 lists are
+catchable.)
 
 ## 4. Conversion guide (juniors read this section in full)
 
@@ -199,7 +202,7 @@ parser generators, as this bullet first said; they are run by hand with
 
 | bag3l name | Declaration | Notes |
 |---|---|---|
-| `$close_iter` | `close_iter(iter Iterator, throw_on_error Bool)` | Must not accept an Iterable. |
+| `$close_iter` | `close_iter(iter Iterator, leaving Any?)` | Must not accept an Iterable. The second parameter was `throw_on_error Bool` until `docs/errors.md` (D12): it is the error that is leaving the loop, nil when the loop ended. |
 | `$concat` | `concat(args ...Any) Str` | |
 | `$format` | `format(v Any?, f Str) Str` | |
 | `$home` | `home() Str` | |
@@ -373,6 +376,9 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
     the rest of the audit is still pending.
   - Risk: an existing test that catches an argument error. Report it; do not
     weaken D3.
+  - Superseded: `docs/errors.md` (D8) removed `vm.MakeNonRecoverableError`.
+    The three sentinels are plain errors now, and a plain error is a fault,
+    so D3 still holds.
 
 - [x] **P1-T4 Keywords as function names, and a generator test package.**
   - In `internal/stub/parser2/parser.lox`, let the name of a `func_decl` be an
@@ -470,8 +476,10 @@ Handoff notes (Phase 1):
   every line: a moved test whose expected output is indented needs
   `lib/global`'s `runSubO` helper or a dedent.
 - **P1-T3.** `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
-  `stub.ErrInvalidArg` are `vm.MakeNonRecoverableError(errors.New(...))` with
-  their old texts; `errors.Is` against them works, also for what
+  `stub.ErrInvalidArg` were `vm.MakeNonRecoverableError(errors.New(...))` with
+  their old texts (they are plain `errors.New(...)` since `docs/errors.md`,
+  D8, which makes every plain error a fault); `errors.Is` against them works,
+  also for what
   `stub.InvalidArg` / `stub.InvalidArgErr` build. No existing test caught an
   argument error. `stub.IterOrEmpty(m, it)` and `stub.ReaderOrEmpty(m, r)`
   exist. The legacy `lib/close_iter.go` and `lib/next.go` already return
@@ -541,7 +549,10 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   (D5) and add the missing cases to the same files; also add a `close_iter`
   argument check through `Exports`.
   Risk: `$close_iter` must keep rejecting a non-iterator, and must keep
-  swallowing the close error when `throw_on_error` is false.
+  swallowing the close error when `throw_on_error` is false. (Since
+  `docs/errors.md`, D12, its second parameter is the error that is leaving
+  the loop, and it returns the error of the close when that one is a fault
+  and the error that is leaving has a type.)
 
 - [x] **P2-T2 `lib/buf`.** New stubgen package from `lib/buf.go` (section 5,
   including the three "Fix:" items). `Buffer` and `newBuffer` move with it.
@@ -643,7 +654,8 @@ Handoff notes (Phase 2):
   generated wrapper. `Reader?` accepts a string (`sha1("abc")`), as
   `vm.MakeReader` did. Legacy behavior kept, no "Fix:" names it: `regex`
   reports "invalid usage. Expected regex(string)" for a pattern that does not
-  compile; `mod(1, 0)` fails with a catchable "divide by zero", unlike `/`;
+  compile; `mod(1, 0)` failed with a catchable "divide by zero", unlike `/`
+  (it is a fault now, as every plain error of a builtin is);
   `type` names differ in case (`Int`, `Bool`, `Func`, `Regex` but `float`,
   `str`, `list`, `map`).
 - **P2-T6.** `skip`, `skip_until`, `skip_while`, `take`, `take_until` and
