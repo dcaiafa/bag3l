@@ -1,0 +1,92 @@
+package io_test
+
+import (
+	"errors"
+	"io"
+	"os"
+	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
+	libio "github.com/dcaiafa/bag3l/lib/io"
+	"github.com/stretchr/testify/require"
+)
+
+// failingWriter is a plain writer, which is not a vm.Writer.
+type failingWriter struct {
+	err error
+}
+
+func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
+
+// run runs src with the standard streams that setup installs, which is called with the VM
+// before it runs, and returns the error of the run.
+func run(t *testing.T, src string, setup func(m *vm.VM)) error {
+	t.Helper()
+	m := vm.NewVM(btesting.CompileSource(t, src))
+	libio.SetStdout(m, io.Discard)
+	setup(m)
+	return m.Run(nil)
+}
+
+// requireIOError requires that err is an error.IO with the message.
+func requireIOError(t *testing.T, err error, message string) {
+	t.Helper()
+	var rerr *vm.RuntimeError
+	require.ErrorAs(t, err, &rerr)
+	require.Same(t, core.IOErrorType, rerr.ErrType())
+	require.Equal(t, message, rerr.Message())
+}
+
+// useClosedFile replaces the file of a standard stream with one that is closed, until
+// the end of the test, and returns the name of the file.
+func useClosedFile(t *testing.T, stream *core.IOFile) string {
+	t.Helper()
+	closed, err := os.CreateTemp(t.TempDir(), "closed")
+	require.NoError(t, err)
+	require.NoError(t, closed.Close())
+
+	original := stream.File
+	stream.File = closed
+	t.Cleanup(func() { stream.File = original })
+	return closed.Name()
+}
+
+// A writer that a host installs as the standard output or error of a VM is not a
+// vm.Writer: its errors become error.IO, with the text of the writer's error.
+func TestPlainWriterErrorsAreIO(t *testing.T) {
+	cause := errors.New("disk full")
+	w := failingWriter{err: cause}
+
+	t.Run("stdout", func(t *testing.T) {
+		err := run(t, `print("x")`, func(m *vm.VM) { libio.SetStdout(m, w) })
+		requireIOError(t, err, "disk full")
+		require.ErrorIs(t, err, cause)
+	})
+	t.Run("stderr", func(t *testing.T) {
+		err := run(t, `log("x")`, func(m *vm.VM) { libio.SetStderr(m, w) })
+		requireIOError(t, err, "disk full")
+		require.ErrorIs(t, err, cause)
+	})
+}
+
+// The standard input, output and error of the program are streams: they return the
+// errors of their file as error.IO themselves, and the consumers do not classify them.
+func TestStandardStreamErrorsAreIO(t *testing.T) {
+	t.Run("stdin", func(t *testing.T) {
+		name := useClosedFile(t, &libio.DefaultStdin.IOFile)
+		err := run(t, `read(io.in())`, func(m *vm.VM) {})
+		requireIOError(t, err, "read "+name+": file already closed")
+	})
+	t.Run("stdout", func(t *testing.T) {
+		name := useClosedFile(t, &libio.DefaultOut.IOFile)
+		err := run(t, `print("x")`, func(m *vm.VM) { libio.SetStdout(m, libio.DefaultOut) })
+		requireIOError(t, err, "write "+name+": file already closed")
+	})
+	t.Run("stderr", func(t *testing.T) {
+		name := useClosedFile(t, &libio.DefaultErr.IOFile)
+		err := run(t, `log("x")`, func(m *vm.VM) {})
+		requireIOError(t, err, "write "+name+": file already closed")
+	})
+}
