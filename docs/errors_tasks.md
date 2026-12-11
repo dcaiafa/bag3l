@@ -833,3 +833,59 @@ do not close the loop's iterator.
   in design section 9: a defer that fails leaves the defers of its frame
   that were declared before it uncalled (`runDefers` stops at the first
   error).
+
+### Review after T8
+
+A fresh agent reviewed the change of T8 (`git diff 11764fb..be74c43`) against
+design D12 and sections 4.2, 6.5, 6.10, 7 and 9, read-only, with its
+experiments on a copy. It found that no clause of a program can see a fault
+on any path it tried, that the debug table `findImplicitCatch` reads is
+always there, that `OnError` fires once per raise, and that a fault through
+10,000 frames with a loop over a generator each does not crash. It confirmed
+two defects by running them, and both are fixed (merged in `222c8d0`):
+
+- **A fault entered a stale implicit entry, and the stale handler replaced
+  it** (a regression of T8). A `break` or a `continue` inside a `try` in the
+  body of a `for` left that try's entries on top; the `OpEndTry` of the loop
+  removed them and left its own entry behind. A later fault in the frame
+  entered it, and `$close_iter` on a `$iter` that was nil by then raised
+  `invalid argument`, which replaced the fault, an interrupt included. Fixed
+  in `OpEndTry`: it drops the entries on top whose handler address is below
+  its own address, which are the ones of the statements inside it, and then
+  truncates to the base of its own. An implicit entry is never left stale
+  now. The same root turned an error with a type into that fault before T8
+  as well; a `try` around both loops catches it now. Design 6.4, 6.5 and 9
+  say so (`097e3b9`).
+- **`Process.Close` dropped the error of closing its stdin reader** (older
+  than T8). When a `Process` was closed early, by the loop that read it
+  throwing or breaking, or by `close(p)`, a fault from a defer of the stdin
+  generator was lost and the program went on. `closeStdin` returns the error
+  of the close and `Close` returns it; it is still recorded for `Read`.
+- Tests: `tests/stale_try_entries_test.go` and
+  `TestExecEarlyCloseReturnsTheErrorOfClosingStdin`,
+  `TestExecEarlyCloseInterruptDuringTheCloseOfStdin` in `lib/exec`. Each
+  fails without its fix, except the two guards that say so in their
+  comments.
+- The cost of the extra work in `OpEndTry` is one comparison when nothing is
+  stale; it runs once for each `try` statement and each `for` loop, not for
+  each iteration.
+
+Recorded as limitations in design section 9, and not fixed:
+
+- An error with a type that a host injects replaces the error that a frame
+  is returning, and the one that the handler of a `for` loop is about to
+  rethrow, a fault included. `cmd/bag3l` and the debugger inject plain
+  errors, so no host in the repository can see it.
+- An interrupt that arrives in the few instructions between the entry of
+  the handler of a `for` loop and its call of `$close_iter` leaves that
+  loop's iterator open.
+- The close of a file is not classified (the open item of T8).
+- `Process.setError` keeps the first error also against a fault that the
+  stdin reader's `Read` raises later.
+
+Not fixed, and older than this project: the entries that a `break` or a
+`continue` leaves stay until the `OpEndTry` of the enclosing statement or
+the end of the frame, so a loop that does `continue` inside a `try` on every
+iteration grows `tryCatches` by one statement's entries each time until the
+loop ends. Popping them where the `break` or `continue` is compiled would
+remove the quirk at its root.
