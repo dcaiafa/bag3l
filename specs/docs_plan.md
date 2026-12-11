@@ -251,7 +251,7 @@ empty.
 
 ## Tasks
 
-- [ ] **T1 stubgen: doc comments.** Design section 4.1.
+- [x] **T1 stubgen: doc comments.** Design section 4.1.
   - `internal/stub/parser2/parser.lox`: a `COMMENT` token, `'//' ~[\n]*`, in the
     default mode only (a `//` inside a string stays part of the string). The
     grammar does not mention it. Regenerate with `lox .`.
@@ -635,4 +635,12 @@ are tasks of their own.
 The tech lead keeps this section: what each merged task built that later tasks
 use, and what turned out different from the plan.
 
-(Nothing is merged yet.)
+- **T1** (merged). `parser.Parse` of `internal/stub/parser2` attaches the doc
+  comments. `ast.Unit`, `ConstDecl`, `TypeDecl`, `StructDecl`, `StructField`
+  and `FuncDecl` have `Doc *ast.Doc` and `Pos token.Pos` (`internal/token`:
+  `Filename`, `Line`, `Col`); `ImportDecl` has `Pos` only. `Doc` is nil when
+  there is no doc comment. `Doc.Text` is the comment lines without `//`, one
+  following space and the `\r` of a CRLF file, joined with `\n`, so line `i`
+  of `Text` (from 0) is line `Doc.Pos.Line + i` of the file. A comment
+  documents one declaration: before a struct written on one line
+  (`struct S { a Int }`) it is the struct's, not also its first field's.
