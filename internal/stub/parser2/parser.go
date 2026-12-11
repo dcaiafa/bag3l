@@ -11,6 +11,9 @@ import (
 	"github.com/dcaiafa/loxlex/simplelexer"
 )
 
+// Parse parses a `.stubgen` file. A `//` comment is not part of the grammar: the
+// parser never sees it, and the doc comments are attached to the declarations
+// that they document afterwards (see attachDocs).
 func Parse(
 	filename string,
 	input []byte,
@@ -22,11 +25,7 @@ func Parse(
 		errLogger: errlogger.NewErrLoggerBase(errLogger),
 	}
 
-	lexer := simplelexer.New(simplelexer.Config{
-		StateMachine: new(_LexerStateMachine),
-		File:         file,
-		Input:        input,
-	})
+	lexer := newLexer(file, input)
 
 	ok := parser.parse(lexer)
 	if parser.errLogger.Error() != nil {
@@ -35,6 +34,8 @@ func Parse(
 	if !ok {
 		return nil, fmt.Errorf("parsing failed")
 	}
+
+	attachDocs(parser.unit, lexer.Comments())
 	return parser.unit, nil
 }
 
@@ -68,8 +69,9 @@ func (p *parser) on_unit(u *ast.Unit, decls []ast.AST) *ast.Unit {
 	return u
 }
 
-func (p *parser) on_package(_ Token, n token.Token) *ast.Unit {
+func (p *parser) on_package(kw Token, n token.Token) *ast.Unit {
 	return &ast.Unit{
+		Pos:     p.tokenPos(kw),
 		Package: n,
 	}
 }
@@ -78,8 +80,9 @@ func (p *parser) on_decl(decl ast.AST) ast.AST {
 	return decl
 }
 
-func (p *parser) on_const_decl(_ Token, id Token, t *ast.TypeRef, _ Token, v *ast.ConstValue) *ast.ConstDecl {
+func (p *parser) on_const_decl(kw Token, id Token, t *ast.TypeRef, _ Token, v *ast.ConstValue) *ast.ConstDecl {
 	return &ast.ConstDecl{
+		Pos:     p.tokenPos(kw),
 		ID:      p.tokenToNitro(id),
 		TypeRef: t,
 		Value:   v,
@@ -90,15 +93,17 @@ func (p *parser) on_const_value(v token.Token) *ast.ConstValue {
 	return &ast.ConstValue{Expr: v.Str}
 }
 
-func (p *parser) on_import_decl(_ Token, a Token, i token.Token) *ast.ImportDecl {
+func (p *parser) on_import_decl(kw Token, a Token, i token.Token) *ast.ImportDecl {
 	return &ast.ImportDecl{
+		Pos:    p.tokenPos(kw),
 		Alias:  p.tokenToNitro(a).Str,
 		Import: i.Str,
 	}
 }
 
-func (p *parser) on_struct_decl(_, n, _ Token, fields []*ast.StructField, _ Token) *ast.StructDecl {
+func (p *parser) on_struct_decl(kw, n, _ Token, fields []*ast.StructField, _ Token) *ast.StructDecl {
 	return &ast.StructDecl{
+		Pos:    p.tokenPos(kw),
 		Name:   p.tokenToNitro(n).Str,
 		Fields: fields,
 	}
@@ -106,13 +111,15 @@ func (p *parser) on_struct_decl(_, n, _ Token, fields []*ast.StructField, _ Toke
 
 func (p *parser) on_struct_field(n Token, t *ast.TypeRef) *ast.StructField {
 	return &ast.StructField{
+		Pos:  p.tokenPos(n),
 		Name: p.tokenToNitro(n).Str,
 		Type: t,
 	}
 }
 
-func (p *parser) on_type_decl(_ Token, n Token, gt *ast.GoType) *ast.TypeDecl {
+func (p *parser) on_type_decl(kw Token, n Token, gt *ast.GoType) *ast.TypeDecl {
 	return &ast.TypeDecl{
+		Pos:    p.tokenPos(kw),
 		ID:     p.tokenToNitro(n),
 		GoType: gt,
 	}
@@ -143,8 +150,9 @@ type funcRets struct {
 	Variadic bool
 }
 
-func (p *parser) on_func_decl(_, n, _ Token, ps []*ast.FuncParam, _ Token, rets *funcRets) *ast.FuncDecl {
+func (p *parser) on_func_decl(kw, n, _ Token, ps []*ast.FuncParam, _ Token, rets *funcRets) *ast.FuncDecl {
 	d := &ast.FuncDecl{
+		Pos:    p.tokenPos(kw),
 		ID:     p.tokenToNitro(n),
 		Params: ps,
 	}
@@ -266,7 +274,12 @@ func expandEscapeSequences(s string) (string, error) {
 }
 
 func (p *parser) tokenPos(t Token) token.Pos {
-	position := p.file.Position(t.Pos)
+	return newPos(p.file, t.Pos)
+}
+
+// newPos returns the position of pos in file.
+func newPos(file *gotoken.File, pos gotoken.Pos) token.Pos {
+	position := file.Position(pos)
 	return token.Pos{
 		Filename: position.Filename,
 		Line:     position.Line,

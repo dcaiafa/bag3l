@@ -5,8 +5,10 @@ import (
 	"github.com/dcaiafa/bag3l/internal/token"
 )
 
+// TypeDecl is a `type` declaration. Pos is the position of the keyword.
 type TypeDecl struct {
 	Doc    *Doc
+	Pos    token.Pos
 	ID     token.Token
 	GoType *GoType
 }

@@ -2,7 +2,10 @@ package ast
 
 import "github.com/dcaiafa/bag3l/internal/token"
 
+// ImportDecl is an `import` declaration. Pos is the position of the keyword.
+// It has no Doc: a comment before an import documents nothing.
 type ImportDecl struct {
+	Pos    token.Pos
 	Alias  string
 	Import string
 }
