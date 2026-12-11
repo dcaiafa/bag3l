@@ -57,7 +57,8 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 	record, err := i.csvReader.Read()
 	if err != nil {
 		// The VM closes the iterator after next returns no values or an error,
-		// and reports the error of the close when next returned no error.
+		// and reports the error of the close when next returned no error, or a
+		// fault of the close in place of an error with a type (vm.CleanupError).
 		// Closing the reader here too would close it twice.
 		if err == io.EOF {
 			return nil, nil
