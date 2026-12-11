@@ -543,7 +543,7 @@ func main() {
 	})
 
 	// The native function that is woken up returns its own error first, which is not the
-	// injected one and can be caught: it is the termination all the same.
+	// injected one: it is the termination all the same.
 	t.Run("terminated in a native function", func(t *testing.T) {
 		s := errbpStart(t, `
 import "dbg"
