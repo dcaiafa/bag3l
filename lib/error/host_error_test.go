@@ -1,6 +1,7 @@
 package error_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/fs"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib"
+	"github.com/dcaiafa/bag3l/lib/core"
 	libio "github.com/dcaiafa/bag3l/lib/io"
 	"github.com/stretchr/testify/require"
 )
@@ -73,4 +75,25 @@ func TestBuiltinReturnsTypedError(t *testing.T) {
 	require.Equal(t, vm.NewInt(7), rerr.Data())
 	require.True(t, rerr.Recoverable)
 	require.NotEmpty(t, rerr.Stack)
+}
+
+// A builtin returns an error of a library type around a Go error with
+// vm.WrapError: the program catches it by that type, and its message is the text of
+// the Go error, without the description of the type.
+func TestBuiltinReturnsWrappedError(t *testing.T) {
+	host := export.Exports{
+		{N: "fail", T: export.Func, F: func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
+			return nil, vm.WrapError(core.IOErrorType, errors.New("disk full"), nil)
+		}},
+	}
+
+	out, err := runWithHost(t, `
+		try {
+			host.fail()
+		} catch e of error.IO {
+			print(e.type == error.IO, e.message)
+		}
+	`, host)
+	require.NoError(t, err)
+	require.Equal(t, "true disk full", out)
 }

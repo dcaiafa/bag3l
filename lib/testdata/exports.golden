@@ -80,6 +80,11 @@ encoding/json decode func
 encoding/json encode func
 encoding/json pretty func
 error Error value
+error Exec value
+error IO value
+error NotFound value
+error Parse value
+error Timeout value
 error is func
 error new func
 exec exec func
