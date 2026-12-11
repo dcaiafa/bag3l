@@ -20,6 +20,13 @@ func commentSrc(text string) string {
 	return b.String()
 }
 
+// commentParamDoc returns the doc of the parameter a of the function f that
+// commentSrc declares, as plain text.
+func commentParamDoc(t *testing.T, spec *doc.Spec) string {
+	t.Helper()
+	return doc.PlainText(specEntity(t, spec, "p.f").Overloads[0].Params[0].Doc)
+}
+
 // The summary is the first paragraph, in plain text; the body is the blocks
 // after it, without it; the tags start at the first line that begins with @,
 // whether or not a blank line precedes it. A tag's text continues on indented
@@ -135,4 +142,48 @@ func TestCommentMisplacedTags(t *testing.T) {
 		require.Equal(t, line, diags[i].Pos.Line)
 		require.Contains(t, diags[i].Msg, "misplaced")
 	}
+}
+
+// A line that continues a tag and begins with a tag, whichever it is, is an error
+// at its line (the comment starts on line 3 of the file), as in the prose: a tag
+// starts right after the "// ". It is not part of the text of the tag before it.
+func TestCommentIndentedTag(t *testing.T) {
+	names := []string{"param", "return", "error", "default", "see", "keywords", "typename", "deprecated"}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			src := commentSrc("Returns x.\n@param a the a.\n  @" + name + " b the b.")
+			spec, diags := doc.LoadSpec(specFile, "p", []byte(src))
+			require.Len(t, diags, 1)
+			require.Equal(t, doc.Source{File: specFile, Line: 5}, diags[0].Pos)
+			require.Equal(t, doc.Error, diags[0].Severity)
+			require.Contains(t, diags[0].Msg, "the tag @"+name+" is misplaced")
+			require.Equal(t, "the a.", commentParamDoc(t, spec))
+		})
+	}
+}
+
+// The line that is reported is skipped and nothing else changes: the tag before it
+// is still the one that the lines that follow it continue, and the mistake is
+// reported once.
+func TestCommentIndentedTagIsSkipped(t *testing.T) {
+	src := commentSrc("Returns x.\n@param a the a.\n  @param b the b.\n  more of a.")
+	spec, diags := doc.LoadSpec(specFile, "p", []byte(src))
+	require.Len(t, diags, 1)
+	require.Equal(t, 5, diags[0].Pos.Line)
+	require.Contains(t, diags[0].Msg, "misplaced")
+	require.Equal(t, "the a. more of a.", commentParamDoc(t, spec))
+}
+
+// A word after the @ that is not the name of a tag is text, as in the prose.
+func TestCommentIndentedAtWordIsText(t *testing.T) {
+	spec := specLoad(t, commentSrc("Returns x.\n@param a the a.\n  @foo bar"))
+	require.Equal(t, "the a. @foo bar", commentParamDoc(t, spec))
+}
+
+// A line in the code of a fenced block is not reported, though it continues a
+// tag. The fence is an error of its own, at its first line, since a tag has only
+// inline text: that is the one diagnostic.
+func TestCommentIndentedTagInAFence(t *testing.T) {
+	src := commentSrc("Returns x.\n@param a the a.\n  ```b3\n  @param b\n  ```")
+	specRequireDiag(t, src, 5, "only inline text")
 }

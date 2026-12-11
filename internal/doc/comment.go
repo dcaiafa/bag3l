@@ -130,12 +130,14 @@ type commentTag struct {
 // paragraph is the summary, which must end in a period (a note has none, and
 // keeps all its blocks). The tags start at the first line that begins with @
 // and is not in the code of a fenced block, as the Markdown parser sees the
-// blocks. A line of the prose that begins with a tag after white space is an
-// error: a tag starts right after the "// ". A tag's text continues on the
-// lines indented by two spaces or more; a blank line ends it, and a line that
-// is neither a tag nor part of one is prose after the tags, which is an error.
-// Doc.Text maps line by line to the file, so every diagnostic has the line of
-// the file that it is about.
+// blocks. A tag's text continues on the lines indented by two spaces or more; a
+// blank line ends it, and a line that is neither a tag nor part of one is prose
+// after the tags, which is an error. A line that begins with a tag after white
+// space, in the prose or in the text of a tag, is an error too: a tag starts
+// right after the "// ". In the text of a tag the line is left out of it, and
+// the lines that follow it still continue the tag. A line in the code of a
+// fenced block is never reported. Doc.Text maps line by line to the file, so
+// every diagnostic has the line of the file that it is about.
 func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc, []Diag) {
 	lines := commentLines(doc.Text)
 	code := commentCodeLines(lines)
@@ -154,7 +156,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 		diags = append(diags, summaryDiags...)
 	}
 
-	tags, splitDiags := commentSplitTags(file, lines, split, first)
+	tags, splitDiags := commentSplitTags(file, lines, code, split, first)
 	diags = append(diags, splitDiags...)
 	seen := make(map[string]bool)
 	for _, t := range tags {
@@ -242,21 +244,33 @@ func commentMisplacedTags(file string, prose []string, first int, code []bool) [
 		if code[i] {
 			continue
 		}
-		name, ok := strings.CutPrefix(strings.TrimLeft(line, " \t"), "@")
-		if !ok {
-			continue
-		}
-		end := strings.IndexAny(name, " \t")
-		if end >= 0 {
-			name = name[:end]
-		}
-		_, known := tagUsage[name]
-		if known {
-			diags = append(diags, commentError(file, first+i,
-				"the tag @%s is misplaced: a tag starts right after the \"// \", with no space before the @", name))
+		d, misplaced := commentMisplaced(file, line, first+i)
+		if misplaced {
+			diags = append(diags, d)
 		}
 	}
 	return diags
+}
+
+// commentMisplaced returns the error for line, which is on line n of the file,
+// if it begins with @ and the name of a tag after white space: a tag starts
+// right after the "// ". The name is the word that follows the @, up to a space,
+// a tab or the end of the line. It returns false for any other line.
+func commentMisplaced(file, line string, n int) (Diag, bool) {
+	name, ok := strings.CutPrefix(strings.TrimLeft(line, " \t"), "@")
+	if !ok {
+		return Diag{}, false
+	}
+	end := strings.IndexAny(name, " \t")
+	if end >= 0 {
+		name = name[:end]
+	}
+	_, known := tagUsage[name]
+	if !known {
+		return Diag{}, false
+	}
+	return commentError(file, n,
+		"the tag @%s is misplaced: a tag starts right after the \"// \", with no space before the @", name), true
 }
 
 // commentSplitSummary takes the summary, which is the first paragraph, off the
@@ -281,7 +295,11 @@ func commentSplitSummary(file string, line int, blocks []*Block) (string, []*Blo
 
 // commentSplitTags returns the tags of lines[from:], which is where the tags
 // start, as lines of a comment whose first line is the line first of the file.
-func commentSplitTags(file string, lines []string, from, first int) ([]*commentTag, []Diag) {
+// code says which lines are code, as commentCodeLines does. A line that continues
+// a tag and begins with a tag after white space is reported, and left out of the
+// text of the tag, which the lines that follow it still continue; but one in the
+// code of a fenced block is not reported, and is part of the text as any other.
+func commentSplitTags(file string, lines []string, code []bool, from, first int) ([]*commentTag, []Diag) {
 	var tags []*commentTag
 	var diags []Diag
 	var cur *commentTag // The tag that an indented line continues.
@@ -297,7 +315,12 @@ func commentSplitTags(file string, lines []string, from, first int) ([]*commentT
 			cur, prose = commentNewTag(line, n), false
 			tags = append(tags, cur)
 		case cur != nil && cols >= 2:
-			cur.Add(strings.TrimSpace(line), n)
+			d, misplaced := commentMisplaced(file, line, n)
+			if misplaced && !code[i] {
+				diags = append(diags, d)
+			} else {
+				cur.Add(strings.TrimSpace(line), n)
+			}
 		default:
 			cur = nil
 			if !prose {
