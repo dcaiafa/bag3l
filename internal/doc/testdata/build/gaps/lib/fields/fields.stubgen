@@ -1,0 +1,6 @@
+package "fields"
+
+struct S {
+  a Int
+  b Nope
+}
