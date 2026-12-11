@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the requests that make the program run (docs/debugger.md sections 8
+// This file is the requests that make the program run (specs/debugger.md sections 8
 // and 13.3): continue, next, stepIn, stepOut and pause. They answer when the engine has
 // committed to what they ask, not when it has happened: the program runs on, and what
 // comes of it, the stop at the end of a step or the pause, is the stopped event that

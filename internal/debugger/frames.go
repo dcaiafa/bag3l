@@ -8,7 +8,7 @@ import (
 )
 
 // This file is the first of the engine's data view of a stopped program: the call
-// stacks (docs/debugger.md, sections 10 and 13.3, stackTrace). The others are
+// stacks (specs/debugger.md, sections 10 and 13.3, stackTrace). The others are
 // scopes.go (the scopes of a frame) and variables.go (the variables in them, and
 // setting them), on top of the handle table of handles.go and the rendering of
 // values.go.

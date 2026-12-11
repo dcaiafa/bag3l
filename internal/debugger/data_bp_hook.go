@@ -5,7 +5,7 @@ import (
 )
 
 // This file is what the engine does for the watchpoints while the program runs
-// (docs/debugger.md, section 9.5; data_bp.go has the rules): the part of OnTrap that
+// (specs/debugger.md, section 9.5; data_bp.go has the rules): the part of OnTrap that
 // finds out whether the instruction that just ran changed a watched location, the stop
 // that follows, and the end of a watchpoint whose frame is gone.
 //

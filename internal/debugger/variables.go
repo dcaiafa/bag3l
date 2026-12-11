@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the variables of the data view (docs/debugger.md, sections 10.2 and
+// This file is the variables of the data view (specs/debugger.md, sections 10.2 and
 // 10.3): reading the children of a scope or of a value, and setting them. The rules
 // every method of the data view follows are in frames.go.
 

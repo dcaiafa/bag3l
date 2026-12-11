@@ -11,7 +11,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is completion (docs/debugger.md, section 13.3, completions): what the text
+// This file is completion (specs/debugger.md, section 13.3, completions): what the text
 // that a user is typing can be completed to, in the scope of a frame of the stopped
 // program. Complete is its one method. It answers three questions, by what stands left
 // of the word that is being typed:

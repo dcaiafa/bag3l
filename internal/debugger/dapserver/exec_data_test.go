@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The data breakpoints over DAP (docs/debugger.md, sections 9.5 and 13.3): the locations that
+// The data breakpoints over DAP (specs/debugger.md, sections 9.5 and 13.3): the locations that
 // dataBreakpointInfo finds, the watchpoints that setDataBreakpoints makes of them, what the
 // stopped event and bag3l/status say of a stop at one, and the breakpoint event that tells
 // of one that the engine removed.

@@ -8,7 +8,7 @@ iterators, exceptions, `defer`, and cooperative coroutines.
 This document describes the runtime architecture: the data structures, the
 calling convention, the instruction set, and how the moving parts fit together.
 
-The debugger (`docs/debugger.md`) lives outside the VM, and the VM has what it needs
+The debugger (`specs/debugger.md`) lives outside the VM, and the VM has what it needs
 in the places where it belongs: the host stack links of a generator body's frame under
 "Frames", the scheduler's hold under "Hold and exclusive execution", the bits of the
 interrupt word, the hooks, `OpBreak`, the inspection API and the evaluation on a scratch
@@ -383,7 +383,7 @@ changes. `IsA(other)` says whether a type is `other` or descends from it. It is 
   are the same type only if they are the same value; the description does not
   identify a type.
 
-The specification is `docs/errors.md`.
+The specification is `specs/errors.md`.
 
 ## Instruction format
 
@@ -640,7 +640,7 @@ catches every error that has a type; a fault, which has none, is never offered t
 clause of the program (see "Errors and faults" below). A typed clause
 (`catch e of T { ... }`) catches an error whose type is `T` or descends from it
 (`ErrorType.IsA`), where `T` is any expression that evaluates to an error type
-(`docs/errors.md`, section 4). Each clause of an active `try` is one entry of the
+(`specs/errors.md`, section 4). Each clause of an active `try` is one entry of the
 frame's `tryCatches` (`try_catch.go`):
 
 ```go
@@ -783,7 +783,7 @@ of the native that wrapped it, and the debugger is told again. A wrapped fault b
 catchable.
 
 **Errors and faults.** An error is catchable if and only if it has a type
-(`docs/errors.md`, D7). `throw x` is the language's `error`-equivalent: a condition the
+(`specs/errors.md`, D7). `throw x` is the language's `error`-equivalent: a condition the
 program chose to signal, catchable by `try`/`catch` by its type, and defers run before
 propagation. A failure of the environment or of input data that a builtin reports (a
 missing file, malformed input, a failed command, a deadline) is such an error too, of
@@ -800,7 +800,7 @@ Missing-data conditions that are *not* bugs have their own non-throwing syntax (
 `?[]`) so users do not reach for `try` as a substitute.
 
 A plain Go `error` is a fault (D8), wherever Go code gives it to the VM
-(`docs/errors.md`, sections 6.7 and 6.8):
+(`specs/errors.md`, sections 6.7 and 6.8):
 
 - An instruction of the interpreter loop that fails (divide by zero, a call of nil, a
   type error, ...) returns a plain error, and so do the errors of the VM's own API
@@ -819,7 +819,7 @@ A plain Go `error` is a fault (D8), wherever Go code gives it to the VM
   `vm.WrapError` or a helper of `lib/core/errors.go` (`IOError`, `ParseError`,
   `ContextError`), and only for a failure that the program could not have ruled out
   beforehand: a failure of the environment or of data that comes from outside.
-  `docs/errors.md` section 6.8 lists which builtin raises which library type. A mistake
+  `specs/errors.md` section 6.8 lists which builtin raises which library type. A mistake
   of the caller (an argument of the wrong type or value, an object in the wrong state, a
   callback that returns the wrong shape) is a fault.
 - An error that Bag3l code raised and a native got back (from a callback, `VM.Call`,
@@ -829,12 +829,12 @@ A plain Go `error` is a fault (D8), wherever Go code gives it to the VM
   alone, and a native that rewraps it with `%v` makes a fault of it. A native that also
   fails while it closes an iterator or a reader returns the error of the close when
   nothing else failed, and otherwise combines the two with `vm.CleanupError` (below;
-  `core.CloseIter`, `core.CloseReader`; `docs/errors.md` section 6.10).
+  `core.CloseIter`, `core.CloseReader`; `specs/errors.md` section 6.10).
 
 **Two errors.** Cleanup code can fail while an error is leaving: a defer of the frame that
 is being unwound, the close of an iterator, the close of a reader. One error goes on: the
 one that was leaving, unless the error of the cleanup is a fault and the one leaving is
-not (`docs/errors.md`, D12 and section 6.5). A fault ends the program, so it is never
+not (`specs/errors.md`, D12 and section 6.5). A fault ends the program, so it is never
 lost to an error that a caller could catch, and that includes an interrupt that is
 delivered while the cleanup runs. `vm.CleanupError(err, cleanupErr)` is the only place
 that decides, and every site of cleanup code calls it: with a nil `err` it is
@@ -1006,7 +1006,7 @@ a different fiber. The loop has no preemption point of its own (apart from
 
 ### Hold and exclusive execution
 
-For the debugger (`docs/debugger.md` section 7.5) `fiber.Scheduler` can stop
+For the debugger (`specs/debugger.md` section 7.5) `fiber.Scheduler` can stop
 the world and run code of its own on the stopped program. The VM passes `Hold`
 and `Release` on to the debugger engine as `VM.DebugHold` and `VM.DebugRelease`
 (`debug_hold.go`, whose doc comments restate what the caller has to know).
@@ -1206,7 +1206,7 @@ argument error, and takes none.
 debugger is using the stopped program and the hooks hold off, for the scratch
 coroutine and for the program coroutines that the evaluation starts and that run
 meanwhile ("Breakpoints, watchpoints, stepping and error stops are disabled",
-`docs/debugger.md` section 11.2): `OnTrap`, `OnError` and `OnNativeCall` are not
+`specs/debugger.md` section 11.2): `OnTrap`, `OnError` and `OnNativeCall` are not
 called, `OnBreak` is, and has to return the original instruction without stopping,
 and `OnCoroutineStart` and `OnCoroutineExit` are called for the coroutines the
 evaluation starts and not for the scratch one. The checks are in the paths that are
@@ -1600,7 +1600,7 @@ iterator has what the `Iterator` interface has: `Type`, `IterNRet` and `IsClosed
 
 ### Debugger evaluation
 
-`debug_eval.go` runs the expressions of the debugger (`docs/debugger.md` section 11.2).
+`debug_eval.go` runs the expressions of the debugger (`specs/debugger.md` section 11.2).
 The engine compiles the text with `compiler.CompileEval`, binds the variables it names
 to boxes, builds the closure with `NewClosure` and calls
 
@@ -1913,7 +1913,7 @@ table.
 
 `Disassemble(fn, from, count, opts)` (`disasm.go`) decodes the bytecode of a function
 into `DisasmLine`s for the debugger: the Disassembly pane and DAP's `disassemble`
-request (`docs/debugger.md`, "Instruction addresses" and section 16.1). It reads what
+request (`specs/debugger.md`, "Instruction addresses" and section 16.1). It reads what
 `Fn` and `CompiledPackage` export: the bytecode, the position table and the debug
 tables.
 
@@ -2045,7 +2045,7 @@ debug table; off by default).
 
 The debugger compiles the text a user types in the scope of a stopped frame with
 `compiler.CompileEval(scope, text)` (`internal/compiler/eval.go`; see also
-`docs/debugger.md` section 11). It does not use
+`specs/debugger.md` section 11). It does not use
 `Compiler` or the scopes of the program's own compilation, which are gone: it
 parses the text as a unit (`parser.ParseEvalUnit`), accepts one expression or one
 assignment, and compiles it as the body of a function of a new package, the *eval
@@ -2091,7 +2091,7 @@ candidates for fixing rather than as contracts to rely on.
   `tryCatches`**, and the frame's next error with a type is caught by one of them if its
   clause matches it, until the `OpEndTry` of a `try` that encloses it drops them, or the
   frame ends (see "Try / catch / throw"). A fault never finds one: it is offered to the
-  implicit entries only, and those are never stale. See `docs/errors.md` section 9.
+  implicit entries only, and those are never stale. See `specs/errors.md` section 9.
 
 - **An error with a type raised by cleanup code while another error unwinds is lost.**
   `resume` folds the error of a failing defer into the error that unwinds the frame
@@ -2101,7 +2101,7 @@ candidates for fixing rather than as contracts to rely on.
   the frame is the last of its coroutine. The error of a close that a native drops
   because another error is leaving is lost the same way. A fault of the cleanup is lost
   in the same way when the error that is leaving is a fault too: the program ends with
-  the first one. See `docs/errors.md` section 9.
+  the first one. See `specs/errors.md` section 9.
 
 - **`return` in a `for` body, and closing a generator that is suspended in a `for` loop,
   do not close the loop's iterator.** `return` leaves the loop without running its
@@ -2109,7 +2109,7 @@ candidates for fixing rather than as contracts to rely on.
   throw"), and closing a generator runs its defers but not the cleanup of the loops it
   is suspended in. So an error or a fault that closes a generator does not close the
   iterators that the generator itself was reading. Both are older than typed errors. See
-  `docs/errors.md` section 9.
+  `specs/errors.md` section 9.
 
 - **An error with a type that a host injects is delivered wherever the coroutine is.**
   `SignalError` with an error that has a type can deliver it between the instructions
@@ -2120,19 +2120,19 @@ candidates for fixing rather than as contracts to rely on.
   the handler of a `for` loop is about to rethrow, a fault included, without going
   through `CleanupError`, against D12. Only a host that injects errors with a type can
   see either: `cmd/bag3l` and the debugger inject plain errors, which are faults. See
-  `docs/errors.md` section 9.
+  `specs/errors.md` section 9.
 
 - **An interrupt that arrives as the handler of a `for` loop starts leaves that loop's
   iterator open.** `resume` removes the entry of the loop when it enters the handler,
   and the handler closes the iterator a few instructions later. An error that is
   injected in between goes to the next entry, so that one iterator is not closed. The
-  same holds for a second interrupt while a first one unwinds. See `docs/errors.md`
+  same holds for a second interrupt while a first one unwinds. See `specs/errors.md`
   section 9.
 
 - **A `Process` keeps its first error also against a fault of its stdin reader's
   `Read`.** `Process.setError` keeps the first error, so a fault that the stdin reader
   raises after the `Process` recorded an error with a type is dropped; only the close of
-  the stdin reader follows D12. See `docs/errors.md` sections 6.10 and 9.
+  the stdin reader follows D12. See `specs/errors.md` sections 6.10 and 9.
 
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a

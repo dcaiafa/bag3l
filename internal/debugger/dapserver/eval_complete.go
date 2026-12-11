@@ -7,7 +7,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is completions (docs/debugger.md section 13.3): the names that the text of
+// This file is completions (specs/debugger.md section 13.3): the names that the text of
 // the request can be completed with at the cursor, in the scope of a frame. The engine
 // does the work (Engine.Complete, which has the rules of what is offered); this is how
 // a position and a completion look on the wire.

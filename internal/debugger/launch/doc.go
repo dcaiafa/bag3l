@@ -1,4 +1,4 @@
-// Package launch starts a debuggee for the debugger, as "bag3l --debug" does (docs/debugger.md
+// Package launch starts a debuggee for the debugger, as "bag3l --debug" does (specs/debugger.md
 // section 4, "Launch"): it runs the bag3l command as a child process that listens for a
 // debugger, attaches a session to it, and does what launch mode adds to the commands of
 // the debugger (restart, signal and stdin, section 15). It is process management and

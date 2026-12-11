@@ -10,7 +10,7 @@ import (
 )
 
 // This file lists the names that an expression of the debugger can use in a scope,
-// which is what completion needs (docs/debugger.md, section 13.3, completions). The
+// which is what completion needs (specs/debugger.md, section 13.3, completions). The
 // list is made from the resolver of CompileEval (eval_resolver.go), which is the one
 // place of the order of resolution: a name is listed if, and as what, the resolver
 // finds it.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// This file is the flags of bag3l that make it a debugger (docs/debugger.md section 4):
+// This file is the flags of bag3l that make it a debugger (specs/debugger.md section 4):
 //
 //	bag3l --debug [flags] program.b3 [program-args...]
 //	bag3l --debug [flags] -c CODE [program-args...]

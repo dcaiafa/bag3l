@@ -45,7 +45,7 @@ import (
 // CompileEval with its function, ip and package, and bind the captures it returns.
 // The harness finds the frames through the inspection API (DebugFrame), from a
 // native function, where nothing else runs, and binds the captures as the design
-// says (docs/debugger.md section 11.2):
+// says (specs/debugger.md section 11.2):
 //
 //   - a variable of the frame that is lifted, and a capture of the frame, are
 //     bound to the box it already has: the variable is shared;

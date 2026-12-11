@@ -8,7 +8,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the error breakpoints of the engine (docs/debugger.md, section 9.4): the
+// This file is the error breakpoints of the engine (specs/debugger.md, section 9.4): the
 // three filters that say which errors of the program stop it, and the description of the
 // error that a stop is at. The hook that makes the stop is in err_bp_hook.go, and $error,
 // which gives the error to expressions and to the Locals scope, is in err_bp_vars.go.

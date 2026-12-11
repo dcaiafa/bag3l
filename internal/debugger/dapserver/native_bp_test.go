@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A function breakpoint on a native function (docs/debugger.md, section 9.2), over DAP:
+// A function breakpoint on a native function (specs/debugger.md, section 9.2), over DAP:
 // it is verified and has no place to point at, neither a source nor an instruction; the
 // program stops in the call, with the reason of a function breakpoint; the native
 // function is the top frame, shown as subtle and with no source; and its one scope is

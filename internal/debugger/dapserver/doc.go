@@ -1,4 +1,4 @@
-// Package dapserver is the debuggee's end of the debugger protocol (docs/debugger.md
+// Package dapserver is the debuggee's end of the debugger protocol (specs/debugger.md
 // sections 4, 5 and 13): the listener, the authentication of a client, the life of
 // its session, and a dispatcher that maps the requests it sends onto the engine
 // and onto handlers that other files register. It speaks DAP through

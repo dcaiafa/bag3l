@@ -1,0 +1,507 @@
+# Documentation
+
+This document specifies how Bag3l's user documentation is written and checked:
+doc comments in `.stubgen` specs, doc files under `docs/` for topics and the
+builtin value types, and `docgen`, the tool that collects them, checks them and
+writes one structured JSON file.
+
+The JSON is an intermediate product: nothing reads it yet. How the
+documentation is served (a `bag3l doc` command, a TUI browser, a website, and
+whether the binary embeds it) is the subject of the next design. This one fixes
+only what an author writes, what `docgen` checks, and what the JSON holds,
+with an eye on what those front ends will need (section 2.4).
+
+`docs/` holds the user documentation and nothing else. The internal design
+documents, this one included, are in `specs/`.
+
+## 1. The author's view
+
+A builtin is documented where it is declared, in `lib/str/str.stubgen`:
+
+```
+// Works with strings: case, search, splitting and trimming.
+//
+// Strings are immutable sequences of bytes, usually UTF-8. Indexes and
+// lengths count bytes, not characters; see [Str].
+package "str"
+
+// Returns s with every letter mapped to its upper case.
+//
+// ```b3
+// import "str"
+//
+// print(str.to_upper("héllo"))
+// ```
+// ```output
+// HÉLLO
+// ```
+//
+// @see str.to_lower, str.to_title
+func to_upper(s Str) Str
+```
+
+A theme that belongs to no single symbol is a topic, `docs/topics/errors.md`:
+
+```
+---
+id: errors
+title: Errors, try and catch
+section: language
+summary: How a program raises errors, catches them by type, and what faults are.
+keywords: [try, catch, throw, fault]
+related: [error, error.new, error.is]
+---
+
+An **error type** is a value that [error.new] creates...
+```
+
+`go run ./internal/doc/docgen -o docs.json` checks everything and writes the
+JSON; `go test ./internal/doc` runs the same checks and the examples.
+
+## 2. Requirements
+
+### 2.1 Content
+
+| # | Requirement |
+| --- | --- |
+| C1 | Every symbol that a program can name can be documented: each package, function (and each of its overloads), constant, type, and option struct with its fields. The builtins of `$global` are documented as "builtins", without a package prefix. The intrinsics of `lib/intrinsic` are not documented: a program cannot name them. |
+| C2 | The builtin value types that no package declares (`Str`, `Int`, `Float`, `Bool`, `List`, `Map`, `Iter`, `Reader`, `Writer`, `Callable`, `Regex`, `nil`) can be documented, since every signature names them. |
+| C3 | Topics: documents about a theme rather than a symbol, such as errors and `try`/`catch`, iterators and pipelines, readers, writers and streams, accumulators, coroutines, exec literals, program parameters and flags (`!info`, `!param`, `!flag`), modules and imports. The language itself (statements, operators, literals, keywords) is written as topics. |
+| C4 | Each documented thing has a one-sentence summary, for wherever things are listed (a package's members, search results, completion), and a body. |
+| C5 | A function's documentation can say, beyond prose: what each parameter is, what it returns, which catchable error types it raises and when, examples, and related symbols. Each overload can carry its own note. |
+| C6 | Examples are runnable programs with their expected output, and `make test` runs them: an example that stops working fails the build. |
+| C7 | Documentation can link to any symbol, topic, or heading of a topic, and every link is checked. |
+| C8 | What the specs already say is derived, never written twice: signatures, overloads, parameter types, nullability, variadics, defaults, struct fields. |
+
+This design does not write the documentation. Phase 1 (section 9) documents a
+sample, enough to exercise every part of the system; the rest comes later.
+
+### 2.2 Sources
+
+| # | Requirement |
+| --- | --- |
+| S1 | The documentation of a builtin lives next to its declaration, in the `.stubgen` spec, so adding or changing a builtin and its documentation is one edit in one file. |
+| S2 | Topics and the builtin value types are Markdown files under `docs/`, which read well as plain files and on GitHub. |
+| S3 | One Markdown dialect for all of it: a small subset (section 6) that a terminal, a TUI and a web page can all render. |
+| S4 | Doc comments change nothing in the generated `<pkg>.stubgen.go`: documentation edits do not churn generated code. |
+| S5 | The model does not assume that every symbol comes from a `.stubgen` spec. A later extractor for the doc comments of Bag3l modules (`.b3` files) produces the same model. |
+
+### 2.3 Tool
+
+| # | Requirement |
+| --- | --- |
+| T1 | One tool (`docgen`) collects all sources, builds the model, checks it and writes the JSON. |
+| T2 | It reads only sources: the `.stubgen` specs and the files of `docs/`. It neither imports nor runs `lib`. |
+| T3 | It reports every problem with a file and line, and distinguishes errors (fail) from warnings (style; printed on request). |
+| T4 | Its checks and the examples run in `make test`. |
+
+### 2.4 Output, and what shapes it
+
+| # | Requirement |
+| --- | --- |
+| O1 | One JSON file with a versioned schema, enough for any front end without the sources. It is written on request and not committed. |
+| O2 | Prose is stored pre-parsed (a tree of blocks and inlines, section 7.3), so no front end needs a Markdown parser and all of them render the same thing. Links are stored resolved. |
+| O3 | Every entity has a stable id (section 7.1), its kind, its package, its summary, its keywords (aliases a reader may search for: "length" and "size" for `len`) and structured signatures. |
+| O4 | Every entity carries its source location (`lib/str/str.stubgen:12`). |
+
+The front ends to come, and what each needs from the format:
+
+| Consumer | Needs |
+| --- | --- |
+| `bag3l doc QUERY` (a `go doc` style command) | Ids, kinds, summaries; keywords, so `bag3l doc for` finds the topic about `for`; text rendering of blocks. |
+| TUI browser | A tree (sections, packages, topics, members); the headings of a topic as a table of contents; resolved links to follow; search as you type. |
+| Website | Ids that map to URLs, headings with anchors, source locations. |
+| Debugger | Summaries for its completion; `doc NAME` in its command language. |
+| Editor support (hover, signature help) | Per-overload signatures and per-parameter docs. |
+| Usage faults of builtins | The signatures of a function, to print when it is called wrongly. |
+
+## 3. Decisions
+
+| # | Decision |
+| --- | --- |
+| D1 | Symbol docs are `//` comments in `.stubgen` specs, attached to the declaration they precede (section 4). |
+| D2 | A package is documented only by the doc comment of its `package` declaration. A longer explanation is a topic that the package links to. |
+| D3 | Topics are `docs/topics/<id>.md` and the builtin value types `docs/types/<Name>.md`, Markdown with YAML front matter (section 5). |
+| D4 | All prose is one Markdown subset (section 6), with links written `[id]` or `[text][id]`. A bracketed name that resolves to nothing is an error. |
+| D5 | Facts that prose cannot carry are tags at the end of a doc comment (`@param`, `@return`, `@error`, `@see`, `@keywords`, `@default`, `@deprecated`, `@typename`). Everything else is prose. |
+| D6 | `docgen` is an in-tree Go program, `internal/doc/docgen`. Package `internal/doc` holds the model, the JSON schema (as Go types), the Markdown subset parser and the checks; `docgen` is a thin `main` over it. |
+| D7 | A missing doc is a warning, not an error: most builtins have none yet. Undocumented symbols are still in the JSON, with their derived facts and `"documented": false`. |
+| D8 | A returned `Map` with a known shape (`file.stat`, `time.to_map`) is described in prose for now. Letting a stubgen `struct` be a return type, which would document the shape and check it, is later work. |
+| D9 | A summary is a sentence that starts with a verb and omits the name, which every listing shows already: "Returns s with ...", not "to_upper returns ...". This holds for packages too: "Works with strings ...". |
+| D10 | Topics are in `docs/topics/` and the builtin value types in `docs/types/`, the file name being the id: the kind is visible in the tree. |
+| D11 | Entities carry no `@since` until there are releases that users pin. |
+| D12 | Once the language topics are written (phase 3), a check requires every keyword of the language to be claimed by exactly one topic, so that a search for any keyword lands somewhere. Until then only a keyword claimed twice is an error. |
+
+Alternatives considered:
+
+- **stubgen writes the docs into `<pkg>.stubgen.go`, beside `Exports`.** The
+  docs would travel with the registration, but topics and cross-package links
+  still need a central pass, and every doc edit would churn generated code
+  (against S4).
+- **Docs in Go comments on the implementation (`to_upper0`).** These are for the
+  implementer, and there is one per overload; the user's documentation belongs
+  to the declaration a program sees.
+- **Checking the documented set against what `lib.RegisterAll` registers.** The
+  specs are where every builtin is declared, so reading them is enough, and the
+  tool stays free of the runtime (T2).
+
+## 4. Doc comments in `.stubgen`
+
+### 4.1 Comments in the stubgen language
+
+Today a `.stubgen` file has no comments: `#` and `//` are lexical errors. The
+lexer gains `//` line comments (not `#`, which stays an error outside a
+string). The generator ignores them (S4). The parser keeps each run of comment
+lines with its position, and attaches it:
+
+- A run of comment lines that ends on the line just before a declaration (no
+  blank line between) is that declaration's doc comment.
+- The doc comment of `package` is the package's doc.
+- A doc comment on a struct field documents the field.
+- Any other comment is a plain comment: allowed and ignored. A note for
+  maintainers is separated from the doc below it by a blank line.
+
+A comment that follows a token on its own line (`func f() // note`) is a
+trailing comment: plain, never a doc comment.
+
+The doc text is the comment lines with the leading `// ` (or `//`) removed.
+Its first paragraph is the **summary**: one sentence, ending in a period (D9).
+The rest, up to the tags, is the body.
+
+### 4.2 Functions and overloads
+
+The overloads of a function are one entity with several signatures. In source
+order:
+
+- The first overload that has a doc comment gives the **function doc**: the
+  summary, the body and the tags.
+- A doc comment on a later overload is that overload's **note**, shown under
+  its signature. It may carry `@param`, `@return` and `@default` tags, which
+  override the function's for that overload.
+
+This rule leaves the order of declarations alone: reordering them to put the
+main form first would renumber the implementations (`name0`, `name1`). For
+`avg`, whose first overload is the accumulator form:
+
+```
+func avg(acc Accum) Accum
+
+// Returns the arithmetic mean of the numbers of iter, or of the arguments.
+//
+// An empty iter yields nil. Ints and Floats can be mixed; the result is a
+// Float.
+//
+// @param iter the numbers; nil is an empty sequence.
+// @keywords average, mean
+func avg(iter Iter?) Any
+func avg(n Int, rest ...Any) Any
+func avg(n Float, rest ...Any) Any
+```
+
+The accumulator overload `avg(acc Accum)`, with no note, is still listed with
+the others. A pattern shared by many functions (the accumulator forms of `avg`,
+`count`, `sum`, ...) is explained once in a topic that their docs link to.
+
+### 4.3 Tags
+
+Tags follow the prose, one per line; a tag's text continues on the following
+lines indented by at least two spaces. A tag's text is in the same Markdown
+subset as the body.
+
+| Tag | Applies to | Meaning |
+| --- | --- | --- |
+| `@param NAME TEXT` | function, overload | Documents parameter NAME. On the function doc it applies to every overload that has a parameter of that name; on a note, to that overload only. NAME must exist. |
+| `@return TEXT` | function, overload | What it returns, when the type alone (`Any`, `Map`, `...Any`) does not say. |
+| `@error TYPE TEXT` | function | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package. Faults are not listed: a fault is a mistake of the caller. |
+| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). |
+| `@see ID, ID...` | any | Related entities or topics. |
+| `@keywords WORD, WORD...` | any | Search aliases. |
+| `@typename NAME` | type | What `type(v)` returns for a value of this type (`"time"` for `time.Time`). |
+| `@deprecated TEXT` | any | Kept for compatibility; TEXT says what to use instead. |
+
+### 4.4 Derived facts
+
+From the specs alone:
+
+| Fact | How |
+| --- | --- |
+| Signatures, parameter names, types, `?`, `...`, return shapes | The stubgen AST. |
+| A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. |
+| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
+| Functions that take a type | Every overload whose first parameter is of that type; listed under the type. |
+
+What only the runtime knows is not derived, since `docgen` does not run `lib`
+(T2): the value of a constant (`time.HOUR`), the parent of an error type
+(`error.NotFound` descends from `error.IO`), which interfaces a type implements
+(Reader, Writer, Callable), the operators it supports. These are said in prose
+where they matter.
+
+## 5. Doc files
+
+### 5.1 Layout of `docs/`
+
+| What | Where |
+| --- | --- |
+| Topics | `docs/topics/<id>.md` |
+| Builtin value types | `docs/types/<Name>.md` |
+
+Nothing else goes under `docs/`, and `docgen` rejects a Markdown file there
+that is in neither directory.
+
+### 5.2 Front matter
+
+A topic:
+
+```
+---
+id: errors                      # required; [a-z0-9-]+; the file name without .md
+title: Errors, try and catch    # required
+summary: How a program ...      # required; one sentence
+section: language               # required: language | library | programs | tools
+order: 30                       # position within its section (default: by title)
+keywords: [try, catch, throw]   # search aliases
+related: [error, error.new]     # see also
+---
+```
+
+A type: `name` (the file name without `.md`), `summary`, `keywords`, `related`.
+
+A keyword of the language (`for`, `try`, `defer`, ...) listed in a topic's
+`keywords` makes that topic the one a search for the keyword lands on; two
+topics may not claim the same keyword. D12 says when every keyword must be
+claimed.
+
+### 5.3 Headings
+
+Headings of a topic get anchors from their text (`## Faults` is `faults`), and
+links can target them: `[topic:errors#faults]`. A topic's body starts at level
+2: the title is level 1. Doc comments may use level 3 and below only, so they
+nest under the entity's name wherever it is shown.
+
+## 6. The Markdown subset
+
+Allowed:
+
+- Paragraphs; single line breaks are not significant.
+- Headings (section 5.3 says which levels where).
+- Bullet and numbered lists, nested.
+- Fenced code blocks with a language: `b3` (Bag3l, highlighted and checked),
+  `output` (the expected output of the `b3` block just before it), `sh`,
+  `text`. A `b3` block is a whole program: it imports what it uses, so it runs
+  as it is copied. A fragment that does not compile (one with `...`) is
+  `text`. Indented code blocks are not allowed: with fences the language is
+  always known.
+- Inline code, emphasis, strong.
+- Links: `[id]` and `[text][id]` to entities and topics; `[text](https://...)` to
+  the web. Relative file links are not allowed: they would break outside the
+  repository.
+- Tables (GitHub syntax), for small reference tables.
+
+Not allowed: HTML, images, footnotes, setext headings. `docgen` rejects them,
+so no front end meets a construct it cannot render. A bracket meant literally
+is escaped (`\[`) or, if it is code, written in backticks.
+
+The parser is part of `internal/doc` and covers only this subset; there is no
+Markdown dependency.
+
+## 7. The JSON
+
+### 7.1 Ids
+
+| Kind | Id | Shown as |
+| --- | --- | --- |
+| package | `str`, `encoding/json`, `global` | `str`, `encoding/json`, "builtins" |
+| function | `str.to_upper`, `global.print` | `str.to_upper`, `print` |
+| constant | `time.HOUR`, `error.IO` | same |
+| type | `time.Time`, `file.File` | same |
+| option struct | `file.OpenOptions` | same |
+| field | `file.OpenOptions.read` | same |
+| builtin value type | `Str`, `List` | same |
+| topic | `topic:errors`, `topic:errors#faults` | its title |
+
+A package's id is its path under `lib/` (`encoding/json`): the spec's
+`package "json"` gives only the last element.
+
+In links, `global.` may be omitted (`[print]`), and so may `topic:` when no
+entity has that id (`[errors]`); `docgen` writes the canonical form to the JSON.
+Ids are case-sensitive.
+
+### 7.2 Shape
+
+Abridged; the Go types of `internal/doc` define it, and `schema` changes with
+any incompatible change.
+
+```json
+{
+  "schema": 1,
+  "packages": [
+    {
+      "id": "str",
+      "summary": "Works with strings: case, search, splitting and trimming.",
+      "doc": [ /* blocks */ ],
+      "members": ["str.to_upper", "str.to_lower", "..."],
+      "source": {"file": "lib/str/str.stubgen", "line": 4}
+    }
+  ],
+  "entities": [
+    {
+      "id": "str.to_upper",
+      "kind": "func",
+      "package": "str",
+      "name": "to_upper",
+      "documented": true,
+      "summary": "Returns s with every letter mapped to its upper case.",
+      "doc": [ /* blocks */ ],
+      "overloads": [
+        {
+          "signature": "to_upper(s Str) Str",
+          "params": [
+            {"name": "s", "type": "Str", "nullable": false, "variadic": false,
+             "default": null, "doc": [ /* inlines */ ]}
+          ],
+          "returns": [{"type": "Str", "nullable": false}],
+          "variadic_return": false,
+          "note": [],
+          "source": {"file": "lib/str/str.stubgen", "line": 18}
+        }
+      ],
+      "errors": [],
+      "see": ["str.to_lower", "str.to_title"],
+      "keywords": [],
+      "deprecated": null,
+      "source": {"file": "lib/str/str.stubgen", "line": 18}
+    },
+    {
+      "id": "file.File",
+      "kind": "type",
+      "package": "file",
+      "typename": "File",
+      "taken_by": ["file.stat", "file.seek", "file.name", "..."]
+    }
+  ],
+  "topics": [
+    {
+      "id": "topic:errors",
+      "title": "Errors, try and catch",
+      "section": "language",
+      "order": 30,
+      "summary": "How a program raises errors, catches them by type, and what faults are.",
+      "keywords": ["try", "catch", "throw", "fault"],
+      "related": ["error", "error.new", "error.is"],
+      "headings": [{"anchor": "faults", "level": 2, "title": "Faults"}],
+      "doc": [ /* blocks */ ],
+      "source": {"file": "docs/topics/errors.md", "line": 1}
+    }
+  ]
+}
+```
+
+Types in signatures are ids, so a front end can link each one. Examples are
+not a field of their own: they are the `b3` code blocks of `doc`, left where
+the prose puts them.
+
+### 7.3 Blocks and inlines
+
+```
+block  = {"t": "p",     "c": [inline]}
+       | {"t": "h",     "level": N, "anchor": "...", "c": [inline]}
+       | {"t": "code",  "lang": "b3", "text": "...", "output": "..."?}
+       | {"t": "list",  "ordered": bool, "items": [[block]]}
+       | {"t": "table", "head": [[inline]], "rows": [[[inline]]]}
+inline = {"t": "text",  "s": "..."}
+       | {"t": "code",  "s": "..."}
+       | {"t": "em" | "strong", "c": [inline]}
+       | {"t": "ref",   "id": "str.to_lower", "c": [inline]}   // a resolved link to an entity or topic
+       | {"t": "url",   "href": "https://...", "c": [inline]}
+```
+
+An `output` block is folded into the `code` block before it. A `ref` with an
+empty `c` is shown as the target's display name.
+
+## 8. `docgen`
+
+### 8.1 Pipeline
+
+1. **Discover.** The packages are the directories under `lib/` that hold a
+   `.stubgen`, except `lib/intrinsic`. The doc files are the Markdown files
+   under `docs/`.
+2. **Parse** each spec with `internal/stub/parser2`, which now keeps doc
+   comments, and each doc file: the front matter with `gopkg.in/yaml.v3`
+   (already a dependency), the body with the subset parser of section 6.
+3. **Build** the model, merging overloads and attaching tags.
+4. **Derive** the facts of section 4.4.
+5. **Resolve** links, `@see`, `@error` types and `related`.
+6. **Check** (section 8.2).
+7. **Write** the JSON, sorted and indented, to the file of `-o` (standard
+   output by default).
+
+`docgen` exits non-zero on an error. `-lint` also prints the warnings; `-check`
+stops before writing.
+
+### 8.2 Checks
+
+Errors:
+
+- A doc comment whose first paragraph (the summary) does not end in a period.
+- A `@param` that names no parameter; an `@error` type that is not a constant of
+  the `error` package; an unknown or misplaced tag.
+- A default that cannot be derived and has no `@default`.
+- A link, `@see` or `related` that resolves to nothing.
+- A construct outside the Markdown subset; a heading at a level not allowed
+  there.
+- Two topics with one id; a topic whose id is not its file name; two topics
+  claiming one keyword; a Markdown file under `docs/` outside `topics/` and
+  `types/`.
+- A `b3` example that does not compile, or whose output differs from its
+  `output` block (section 8.3).
+
+Warnings (`-lint`):
+
+- A symbol with no doc.
+- A function with two or more parameters and no `@param` for some of them.
+- A summary longer than 100 characters.
+- A function with no example.
+- A topic that nothing links to.
+
+### 8.3 Tests
+
+`go test ./internal/doc` builds the model from the repository in memory:
+
+- `TestDocsCheck`: no errors.
+- `TestDocExamples`: compiles every `b3` example and runs, through
+  `internal/btesting`, each one that has an `output` block, comparing its
+  output. An example without an `output` block (one that writes files, say) is
+  only compiled.
+
+Tests of the parser, the tags and each check use their own small fixtures, not
+the repository.
+
+## 9. Phases
+
+1. **The system, on a sample.** `//` comments in the stubgen lexer and parser,
+   attached to declarations (`go generate ./lib/...` must leave every
+   `.stubgen.go` unchanged); `internal/doc` (model, schema, subset parser,
+   checks); `docgen`; the tests. Then a sample that exercises every part:
+   - the package doc of `str`, and `str.to_upper` (an example with output),
+     `str.replace` (overloads, a note, a derived default) and `str.lines` (an
+     option struct with documented fields);
+   - `range` (a builtin with three overloads);
+   - `file.read_all` (`@error error.NotFound`, `@error error.IO`);
+   - `io.to_crlf`, whose default (`` `#goruntime.GOOS == "windows"` ``) cannot
+     be derived and needs `@default`;
+   - the type `time.Time` (`@typename`);
+   - the topic `docs/topics/errors.md`, with headings and links to the symbols
+     above;
+   - the builtin type `docs/types/Str.md`.
+2. **Serving.** The next design: how the documentation reaches readers (the
+   `bag3l doc` command, the TUI browser, the website, and whether the binary
+   embeds the JSON or the sources).
+3. **Content.** Documenting the rest of `lib/`, the builtin types and the
+   topics of C3. `@error` tags could then replace the hand-kept table of
+   `specs/errors.md` section 6.8.
+4. **Later.** A stubgen `struct` as a return type (D8); doc comments in `.b3`
+   modules; the program's own docs (`!info`, `!param`, `!flag`).
+
+## 10. Open questions
+
+None. The questions of the first drafts are settled as D9 to D12.

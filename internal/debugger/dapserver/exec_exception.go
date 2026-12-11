@@ -9,7 +9,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the error breakpoints over DAP (docs/debugger.md sections 9.4 and 13.3):
+// This file is the error breakpoints over DAP (specs/debugger.md sections 9.4 and 13.3):
 // setExceptionBreakpoints, which turns the three filters of the engine on and off, and
 // exceptionInfo, which describes the error that the program is stopped at. It also has
 // what the stopped event of such a stop says of the error (events.go calls it).

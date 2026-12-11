@@ -537,7 +537,7 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 }
 
 // A try that is left by a break or a continue leaves its entries on the frame
-// (see "Try / catch / throw" in docs/vm.md). The try that is entered after it, in
+// (see "Try / catch / throw" in specs/vm.md). The try that is entered after it, in
 // the next iteration, has its entries above those, and catches by its own.
 func TestTypedCatchInLoops(t *testing.T) {
 	RunSubO(t, "continue", typedCatchTypes+`

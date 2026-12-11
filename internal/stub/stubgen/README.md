@@ -385,7 +385,7 @@ out beforehand, such as a missing file or malformed input; a mistake of the call
 argument of the wrong type or value, an object in the wrong state) stays a plain error.
 An error that bag3l code raised (a callback, an iterator, a reader backed by `stream()`)
 is returned as it is, or wrapped with `%w`, and reaches the program unchanged.
-`docs/errors.md` has the rule and the library types (`error.IO`, `error.NotFound`,
+`specs/errors.md` has the rule and the library types (`error.IO`, `error.NotFound`,
 `error.Parse`, `error.Exec`, `error.Timeout`) in section 6.7, and which builtin raises
 which type in section 6.8.
 

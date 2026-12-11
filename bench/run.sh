@@ -9,7 +9,7 @@
 #   RUNS    runs of each program (default 5). The minimum and the median of
 #           the wall time are printed.
 #   PREFIX  a command to run the binary under, e.g. PREFIX="taskset -c 0" for
-#           the one-CPU case (docs/debugger.md section 18).
+#           the one-CPU case (specs/debugger.md section 18).
 #
 # One build's wall time moves by about 3% with the layout of the code alone:
 # this is a quick look, and a claim needs comparisons over several code

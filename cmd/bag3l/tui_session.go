@@ -22,7 +22,7 @@ import (
 	"golang.org/x/term"
 )
 
-// This file is what the debugger modes that debug with the TUI (docs/debugger.md sections 4 and
+// This file is what the debugger modes that debug with the TUI (specs/debugger.md sections 4 and
 // 16) have in common: attach (attach.go) and debug (debug_cmd.go). The TUI is the front end when both the
 // standard input and the standard output are terminals and none of --no-tui, --exec and --json asks for
 // line mode (tui.Selection); line mode, which line_session.go is the front end of, is the other.

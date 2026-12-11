@@ -11,7 +11,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
 )
 
-// This file is the renderer of --json (docs/debugger.md section 17.1): everything that the
+// This file is the renderer of --json (specs/debugger.md section 17.1): everything that the
 // front end shows is one JSON object on a line of its own, and nothing else is written.
 // The objects are made of the result types of internal/debugger/cmds, which are the
 // schema: their fields have the names that they have in JSON.

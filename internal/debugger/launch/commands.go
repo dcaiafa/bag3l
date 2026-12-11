@@ -8,7 +8,7 @@ import (
 )
 
 // This file is what a Launcher does for the commands of launch mode: restart, signal and
-// stdin (docs/debugger.md section 15). A *Launcher is the Launch of internal/debugger/cmds.
+// stdin (specs/debugger.md section 15). A *Launcher is the Launch of internal/debugger/cmds.
 
 var errClosed = errors.New("the launcher is closed")
 

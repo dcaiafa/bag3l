@@ -14,7 +14,7 @@ import (
 )
 
 // This file is the threads of the client, which are the coroutines of the program
-// (docs/debugger.md section 12.1): the threads request, and the record of the
+// (specs/debugger.md section 12.1): the threads request, and the record of the
 // coroutines that it answers from while the program runs.
 //
 // The engine can list the coroutines only at a stop (Engine.Coroutines), and a client

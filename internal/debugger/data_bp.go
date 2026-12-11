@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// This file is the data breakpoints of the engine, the watchpoints (docs/debugger.md,
+// This file is the data breakpoints of the engine, the watchpoints (specs/debugger.md,
 // section 9.5): the types a caller sees. A watchpoint stops the program when the value of
 // a location changes. The rest of it is in files of the same prefix:
 //

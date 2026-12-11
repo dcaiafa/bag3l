@@ -10,7 +10,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the rendering of values (docs/debugger.md, section 10.2): the
+// This file is the rendering of values (specs/debugger.md, section 10.2): the
 // summary line a debugger shows for a value, its type name and how many children
 // it has. It is the pure part of the data view: what a value looks like depends on
 // the value alone, plus the names of the program's functions, which the renderer

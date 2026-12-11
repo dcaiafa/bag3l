@@ -37,7 +37,7 @@ Stubgen references: `internal/stub/stubgen/README.md` (syntax, how to write
 |---|----------|
 | D1 | Functions too polymorphic for stubgen overloads are declared loosely (`func avg(args ...Any) Any`), keep their hand-written dispatch inside the implementation, and get a `// REVISIT:` comment. Stubgen is **not** extended for them. |
 | D2 | The compiler-internal builtins (`$close_iter`, `$concat`, `$format`, `$home`) go to a new stubgen package `lib/intrinsic` under plain names. `RegisterAll` adds the `$` prefix when it merges them into `$global`. `$exec` stays an alias of `exec.Exec`, which stubgen already generates. |
-| D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. This plan did it with `vm.MakeNonRecoverableError`, which no longer exists: since `docs/errors.md` (D7, D8) an error is catchable only if it has a type, so the three are plain errors, which are faults. |
+| D3 | The argument errors of `internal/stub` become non-recoverable (not catchable by `try`), for every stubgen package. This plan did it with `vm.MakeNonRecoverableError`, which no longer exists: since `specs/errors.md` (D7, D8) an error is catchable only if it has a type, so the three are plain errors, which are faults. |
 | D4 | A converted builtin keeps accepting `nil` wherever the legacy code did: use `Iter?`, `Reader?`, `Any?`. Functions converted before this plan are left as they are. |
 | D5 | Every builtin this plan converts ends with adequate tests, whether it had tests before or not (requested by the user after Phase 1 started). Adequate means a case for: each call form (section 4.1, step 1); `nil` wherever it is accepted; the empty input (empty list, iterator, reader or string) where there is one; each error the implementation itself returns; each "Fix:" item; and each argument form the conversion newly rejects. A legacy test that misses some of these is extended. It does not mean exhaustive case matrices, fuzzing or timing. Where a task limits the tests for a stated reason (`prompt` needs a terminal, `shuffle` is random), the limit stands. Builtins converted before this plan are not audited. |
 
@@ -61,7 +61,7 @@ Anything else that changes for a valid program is a bug in the conversion.
 
 Errors that an implementation itself returns (`errAvgUsage`, "step argument
 cannot be zero", ...) keep their text and their recoverability. (They were
-catchable when this plan ran. Since `docs/errors.md`, D8, every plain error
+catchable when this plan ran. Since `specs/errors.md`, D8, every plain error
 of a builtin is a fault, and only the errors that its section 6.8 lists are
 catchable.)
 
@@ -202,7 +202,7 @@ parser generators, as this bullet first said; they are run by hand with
 
 | bag3l name | Declaration | Notes |
 |---|---|---|
-| `$close_iter` | `close_iter(iter Iterator, leaving Any?)` | Must not accept an Iterable. The second parameter was `throw_on_error Bool` until `docs/errors.md` (D12): it is the error that is leaving the loop, nil when the loop ended. |
+| `$close_iter` | `close_iter(iter Iterator, leaving Any?)` | Must not accept an Iterable. The second parameter was `throw_on_error Bool` until `specs/errors.md` (D12): it is the error that is leaving the loop, nil when the loop ended. |
 | `$concat` | `concat(args ...Any) Str` | |
 | `$format` | `format(v Any?, f Str) Str` | |
 | `$home` | `home() Str` | |
@@ -372,11 +372,11 @@ Wave A (parallel): P1-T1, P1-T2, P1-T3, P1-T4. Wave B (parallel): P1-T5, P1-T6.
     one around `str.to_upper()` do not catch (`btesting.RunErr` with the
     sentinel). Unit tests for the two helpers.
   - Update the "TODO (audit pending)" note under "Try / catch / throw" in
-    `docs/vm.md`: argument errors of generated stubs are now non-recoverable;
+    `specs/vm.md`: argument errors of generated stubs are now non-recoverable;
     the rest of the audit is still pending.
   - Risk: an existing test that catches an argument error. Report it; do not
     weaken D3.
-  - Superseded: `docs/errors.md` (D8) removed `vm.MakeNonRecoverableError`.
+  - Superseded: `specs/errors.md` (D8) removed `vm.MakeNonRecoverableError`.
     The three sentinels are plain errors now, and a plain error is a fault,
     so D3 still holds.
 
@@ -477,7 +477,7 @@ Handoff notes (Phase 1):
   `lib/global`'s `runSubO` helper or a dedent.
 - **P1-T3.** `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` and
   `stub.ErrInvalidArg` were `vm.MakeNonRecoverableError(errors.New(...))` with
-  their old texts (they are plain `errors.New(...)` since `docs/errors.md`,
+  their old texts (they are plain `errors.New(...)` since `specs/errors.md`,
   D8, which makes every plain error a fault); `errors.Is` against them works,
   also for what
   `stub.InvalidArg` / `stub.InvalidArgErr` build. No existing test caught an
@@ -550,7 +550,7 @@ Wave A (parallel): P2-T1, P2-T2, P2-T3, P2-T4. Wave B (parallel): P2-T5, P2-T6.
   argument check through `Exports`.
   Risk: `$close_iter` must keep rejecting a non-iterator, and must keep
   swallowing the close error when `throw_on_error` is false. (Since
-  `docs/errors.md`, D12, its second parameter is the error that is leaving
+  `specs/errors.md`, D12, its second parameter is the error that is leaving
   the loop, and it returns the error of the close when that one is a fault
   and the error that is leaving has a type.)
 
@@ -638,7 +638,7 @@ Handoff notes (Phase 2):
   because `VM.StartCoroutine` accepts only `*Closure` and `*Fn`. So
   `co.start(nil)` and `co.start(1)` now fail with `stub.ErrInvalidArg`,
   uncatchable (the legacy error was a plain one that `try` caught), and no
-  longer take a coroutine id (`docs/vm.md` updated); a native callable
+  longer take a coroutine id (`specs/vm.md` updated); a native callable
   (`co.start(print)`) still fails inside `StartCoroutine` with its old text.
   `run_with_timeout(fn Any?, timeout Duration)` is as in section 5: `m.Call`
   also runs iterators, which are not `Callable`. The VM runs inside a
@@ -767,7 +767,7 @@ Handoff notes (Phase 3):
   `lib/global/map.go`). `global.stubgen` now declares
   `type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator`, and
   `next([1, 2])` fails with `stub.ErrInvalidArg` (`TestNext`). The 8 frame
-  assertions under `tests/` now say `[global._next]`, and `docs/debugger.md`
+  assertions under `tests/` now say `[global._next]`, and `specs/debugger.md`
   names `global.(*mapIter).Next-fm`; no golden file changed.
   `errReduceUsage` is gone: the usage errors of `reduce` are the stub's, so
   `try` no longer catches them (D3). Legacy behavior kept, no "Fix:" names
@@ -882,7 +882,7 @@ column says what the generator (`emitFunc` in
 `internal/stub/analysis/analysis.go`) lacks to express the forms as overloads;
 the groups A and B are explained under the table.
 
-There were seven comments until the accumulators work (`docs/accum.md`): `avg`,
+There were seven comments until the accumulators work (`specs/accum.md`): `avg`,
 `count`, `hist`, `max`, `min` and `sum` are now declared with typed overloads
 and have none. A call of them that matches no form fails with the stub's
 argument errors (D10 there), and their usage errors are gone.
@@ -897,7 +897,7 @@ one position in this order: the types that match one Go type by name, then
 `internal/stub/analysis/analysis.go`; "Function Overloading" in
 `internal/stub/README.md`), so an overload on `Any` no longer shadows one on
 another type. `max`, `min` and `sum` rely on it: `max(acc Accum)`,
-`max(iter Iter)` and `max(v Any?, rest ...Any)` (`docs/accum.md`, section 6.2).
+`max(iter Iter)` and `max(v Any?, rest ...Any)` (`specs/accum.md`, section 6.2).
 
 **B. Nothing (`sort`).** The reason in the comment holds for `args ...Any`, but
 another declaration avoids it: the variadic starts after a parameter that tells

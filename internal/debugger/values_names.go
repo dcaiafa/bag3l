@@ -8,7 +8,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file builds evaluate names (docs/debugger.md, section 10.2): for a variable,
+// This file builds evaluate names (specs/debugger.md, section 10.2): for a variable,
 // a Bag3l expression that gives the variable's value again when it is evaluated in
 // the scope of the frame it was found in, which is what a client uses to watch it,
 // to hover over it or to set it. The rules:

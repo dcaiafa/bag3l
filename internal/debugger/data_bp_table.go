@@ -6,7 +6,7 @@ import (
 )
 
 // This file is the part of the breakpoint table that is particular to the data
-// breakpoints (docs/debugger.md, section 9.5). A watchpoint is a breakpoint of the table
+// breakpoints (specs/debugger.md, section 9.5). A watchpoint is a breakpoint of the table
 // like the others: it has an id from the same sequence, an enabled flag and a hit
 // count, and the table's operations (Replace, Add, Delete, Clear, SetEnabled, Seal)
 // treat it as they do the others. What it has of its own is the registry of the enabled

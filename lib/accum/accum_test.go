@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// productReducer is the reducer of section 1 of docs/accum.md.
+// productReducer is the reducer of section 1 of specs/accum.md.
 const productReducer = `
 	func product(acc) {
 		var p = 1

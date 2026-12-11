@@ -10,7 +10,7 @@ import (
 
 // This file is the part of an evaluation that touches the frame: the scope an
 // expression is compiled in, and the binding of the variables it names to the closure
-// that it compiled to (docs/debugger.md, section 11.2, steps 1 and 2). The rest of the
+// that it compiled to (specs/debugger.md, section 11.2, steps 1 and 2). The rest of the
 // evaluation, and its rules, are in eval.go.
 
 // evalTarget is the frame an expression is evaluated in, as code that is in a stop sees

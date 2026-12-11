@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The error breakpoints over DAP (docs/debugger.md, sections 9.4 and 13.3): the filters
+// The error breakpoints over DAP (specs/debugger.md, sections 9.4 and 13.3): the filters
 // that setExceptionBreakpoints sets, and what a stop at an error tells, in the stopped
 // event and in exceptionInfo.
 

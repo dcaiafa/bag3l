@@ -9,6 +9,9 @@ runs `.b3` programs on a custom stack-based VM. The standard library lives
 under `lib/`: every builtin is declared in a `.stubgen` spec, and the code that
 checks its arguments and registers it is generated from the spec.
 
+`specs/` holds the internal design documents (for contributors). `docs/` is
+reserved for the user documentation, whose system `specs/docs.md` designs.
+
 ## Common commands
 
 - Build the CLI: `go build ./cmd/bag3l`
@@ -58,12 +61,12 @@ Pipeline from source to execution:
    flow through `internal/errlogger`. `compiler.CompileEval`
    (`internal/compiler/eval.go`) compiles one expression for the debugger in the
    scope of a stopped frame, from the debug tables and without touching the
-   program; see "Expressions in the scope of a frame" in `docs/vm.md`.
+   program; see "Expressions in the scope of a frame" in `specs/vm.md`.
 3. **Execute** (`internal/vm`): Stack-based VM (`vm.go`, `instr.go`) with
    first-class iterators (`iterator.go`), regex, maps (`Object`), lists
    (`Array`), and closures. Concurrency uses cooperative coroutines built on
    `internal/fiber`. Read/write streaming uses `Reader`/`Writer` abstractions
-   backed by `internal/ioqueue` / `internal/bytequeue`. See `docs/vm.md` for
+   backed by `internal/ioqueue` / `internal/bytequeue`. See `specs/vm.md` for
    the runtime architecture in depth: data structures, calling convention,
    instruction set, iterators, defer/try-catch, coroutines, and known quirks.
 4. **Metadata** (`internal/meta`): `@info`, `@param`, `@flag` directives at the
@@ -106,7 +109,7 @@ To add a builtin to `lib/<pkg>`:
 written as typed overloads is declared loosely
 (`func sort(v Any?, args ...Any) List`), dispatches by hand in `name0`, and has
 a `// REVISIT:` comment saying what stubgen cannot express:
-`grep -rn REVISIT lib` finds them, and section 8 of `docs/stubgen_plan.md` says
+`grep -rn REVISIT lib` finds them, and section 8 of `specs/stubgen_plan.md` says
 what stubgen would need for each.
 
 ### Debugger
@@ -114,10 +117,10 @@ what stubgen would need for each.
 `bag3l --debug PROGRAM` launches a program under the debugger, and `bag3l --debug-attach=ADDR`
 attaches to one started with `bag3l --debug-listen=ADDR PROGRAM` (the only way to turn
 the debug API on; it speaks DAP). Both open the TUI at a terminal and line mode
-otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `docs/debugger.md` describes
+otherwise (`--no-tui`, `--exec`, `--init`, `--json`). `specs/debugger.md` describes
 how it works (its quick start is the user's view, and section 20 lists its known
 limitations). The VM side
-(hooks, `OpBreak`, inspection, evaluation, debug tables) is in `docs/vm.md`.
+(hooks, `OpBreak`, inspection, evaluation, debug tables) is in `specs/vm.md`.
 
 Packages under `internal/debugger` (the debuggee side, `.` and `dapserver`, must not
 import `tui`):
@@ -179,7 +182,7 @@ says how to add a case.
   Run `make test` afterwards — its `bag3ldebug` pass checks the computed stack
   bound on every instruction.
 - An error is catchable by `try`/`catch` if and only if it has a type
-  (`docs/errors.md`, D7). One that has none is a fault (stack overflow, nil
+  (`specs/errors.md`, D7). One that has none is a fault (stack overflow, nil
   dereference, divide by zero, a builtin used wrongly, an interrupt): no clause
   catches it, `error.Error` included, and the defers of the frames it leaves
   still run, and the iterator of every `for` loop it leaves is closed. A typed
@@ -191,7 +194,7 @@ says how to add a case.
   `error`. A builtin makes an error catchable only with `vm.WrapError`,
   `vm.NewError` or a helper of `lib/core/errors.go` (`core.IOError`,
   `core.ParseError`, `core.ContextError`), and only for a failure that
-  `docs/errors.md` section 6.8 lists: a failure of the environment or of input
+  `specs/errors.md` section 6.8 lists: a failure of the environment or of input
   data, never a mistake of the caller. An error that Bag3l code raised passes
   through a native unchanged: return it as it is, or wrap it with `%w`, never
   with `%v`. A native that closes an iterator or a reader while an error of its
@@ -199,7 +202,7 @@ says how to add a case.
   does it for an iterator): the error that is leaving goes on, unless the close
   fails with a fault while that error has a type, because a fault is never lost
   to an error that a clause can catch (D12). There is no
-  `vm.MakeNonRecoverableError`: a plain error is already a fault. `docs/vm.md`
+  `vm.MakeNonRecoverableError`: a plain error is already a fault. `specs/vm.md`
   ("Try / catch / throw") says how the VM applies the rule.
 - After modifying a `*.stubgen` spec, run `go generate ./lib/<pkg>/`; after
   modifying a `*.lox` grammar, run `lox .` in its directory. Commit the

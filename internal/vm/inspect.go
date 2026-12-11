@@ -488,7 +488,7 @@ type DebugFrameInfo struct {
 	// PendingDefers the number of defers it has registered and not run. A try
 	// block counts once, however many catch clauses it has, and the compiler's
 	// own try block of a `for` loop counts as one (see "Try / catch / throw" in
-	// docs/vm.md). The pending defers of a suspended generator are the ones saved
+	// specs/vm.md). The pending defers of a suspended generator are the ones saved
 	// with it.
 	TryDepth, PendingDefers int
 }

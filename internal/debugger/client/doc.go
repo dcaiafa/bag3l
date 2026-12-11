@@ -1,4 +1,4 @@
-// Package client is the debugger's end of the debugger protocol (docs/debugger.md
+// Package client is the debugger's end of the debugger protocol (specs/debugger.md
 // sections 5, 13 and 14): the connection that the debugger process opens to a
 // debuggee, authenticates and speaks DAP over, through internal/debugger/dapwire. It
 // is what both front ends (the TUI and line mode) share, and it knows neither: no UI

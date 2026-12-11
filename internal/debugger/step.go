@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is stepping (docs/debugger.md, section 8): the methods that run the
+// This file is stepping (specs/debugger.md, section 8): the methods that run the
 // program until the next statement, line or instruction of one coroutine, and the
 // rules they follow. The state machine that the VM's hooks drive is in step_hooks.go,
 // and $ret, the values a step out reports, in step_ret.go.
@@ -60,7 +60,7 @@ import (
 // statement start of the frame that called it, whatever the line.
 
 // StepGranularity is the unit of a step: how far the program goes before it stops
-// (docs/debugger.md, section 8). The zero value is not one.
+// (specs/debugger.md, section 8). The zero value is not one.
 type StepGranularity int
 
 const (

@@ -4,7 +4,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is $error (docs/debugger.md, 9.4 and 10.1): the pseudo-variable that gives the
+// This file is $error (specs/debugger.md, 9.4 and 10.1): the pseudo-variable that gives the
 // error of an error stop to the Locals scope and to expressions, until the program runs
 // again.
 //

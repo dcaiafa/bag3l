@@ -288,7 +288,7 @@ func (m *VM) PopContext() context.Context {
 // cancelled by SignalError, which is how an injected error cuts the operation
 // short: f returns, usually with an error of its own, and the interpreter
 // replaces it with the injected one (see "Interrupts and shutdown" in
-// docs/vm.md).
+// specs/vm.md).
 //
 // An injected error that has not reached the coroutine yet cannot be left to
 // SignalError's cancellation, which only reaches the fibers that are blocked when
@@ -715,7 +715,7 @@ func (m *VM) resume() (err error) {
 				// A defer failed while the error unwinds the frame: CleanupError says
 				// which of the two goes on. When the error that was unwinding does,
 				// the error of the defer is folded into its text, and the next frame
-				// up collapses the pair back to the original (docs/vm.md, "Bugs and
+				// up collapses the pair back to the original (specs/vm.md, "Bugs and
 				// quirks"). When the fault of the defer does, it is the error of the
 				// frame as it is: it has been raised and wrapped already, in the
 				// frame of the defer.
@@ -1232,7 +1232,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			// The entries of this try statement go: they start at the base of the
 			// entry that is on top, once the stale ones are out of the way. A break
 			// or a continue that left a try statement inside this one left its
-			// entries on top of ours (see "Try / catch / throw" in docs/vm.md). The
+			// entries on top of ours (see "Try / catch / throw" in specs/vm.md). The
 			// handlers of a statement are emitted after its OpEndTry and those of
 			// the statements inside it before, so the entries on top whose handler
 			// is below this instruction are the stale ones, and ours are the first

@@ -1,6 +1,6 @@
 #! program: wc.b3 notes.txt
 #
-# The example of docs/debugger.md section 17, which is run there as
+# The example of specs/debugger.md section 17, which is run there as
 #
 #     bag3l --debug --no-tui -x 'break count; continue; print path; bt' wc.b3 notes.txt
 #

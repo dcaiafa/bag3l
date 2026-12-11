@@ -1,6 +1,6 @@
 # Tasks: explicit native errors
 
-The design is `docs/errors.md`; section numbers below refer to it. Its section
+The design is `specs/errors.md`; section numbers below refer to it. Its section
 2 lists the decisions that are settled, and section 10 the work items these
 tasks implement.
 
@@ -356,13 +356,13 @@ tasks implement.
       read every hunk.
 
 - [x] **T7 Docs.** Design section 10, item 6.
-  - Files: `docs/vm.md`, `docs/debugger.md`, `CLAUDE.md`,
+  - Files: `specs/vm.md`, `specs/debugger.md`, `CLAUDE.md`,
     `internal/stub/README.md`, `internal/stub/stubgen/README.md`.
-  - `docs/vm.md`, "Try / catch / throw": replace the "TODO (audit pending)"
+  - `specs/vm.md`, "Try / catch / throw": replace the "TODO (audit pending)"
     note and the description of recoverability with the rule of D7 and D8,
-    pointing at `docs/errors.md` sections 6.7 and 6.8; `NonRecoverableError`
+    pointing at `specs/errors.md` sections 6.7 and 6.8; `NonRecoverableError`
     no longer exists.
-  - `docs/debugger.md` section 9.4: the `runtime` filter stops on every
+  - `specs/debugger.md` section 9.4: the `runtime` filter stops on every
     fault of the program, which now includes a builtin used wrongly and any
     plain error of a native. An interrupt is a fault too, but the engine
     does not stop at an error injected from outside, as 9.4 already says.
@@ -371,7 +371,7 @@ tasks implement.
   - `CLAUDE.md`, "Conventions": rewrite the paragraph on runtime errors. A
     new VM-level or native error is a plain `error` (a fault); a builtin
     makes an error catchable only with `vm.WrapError`, `vm.NewError` or the
-    helpers of `lib/core/errors.go`, following `docs/errors.md` section 6.8;
+    helpers of `lib/core/errors.go`, following `specs/errors.md` section 6.8;
     `vm.MakeNonRecoverableError` is gone.
   - The two stub READMEs: one paragraph on how a builtin returns a catchable
     error, pointing at the design.
@@ -379,14 +379,14 @@ tasks implement.
     recorded a difference from the design in their notes, the docs follow
     the code.
   - Lead notes:
-    - Sweep the whole of `docs/vm.md` and `docs/debugger.md`, not only the
+    - Sweep the whole of `specs/vm.md` and `specs/debugger.md`, not only the
       sections named above, for statements that the code has made false:
       `NonRecoverableError`, `MakeNonRecoverableError`, the `Recoverable`
       field, an injected error or an interrupt that a `try` catches, a
       builtin's error that is catchable because it is a builtin's. The
-      review found some in `docs/vm.md` outside "Try / catch / throw"
-      (`grep -n "ecoverable\|SignalError\|interrupt" docs/vm.md`).
-    - Where `docs/vm.md` lists quirks or limitations of the unwinder, add
+      review found some in `specs/vm.md` outside "Try / catch / throw"
+      (`grep -n "ecoverable\|SignalError\|interrupt" specs/vm.md`).
+    - Where `specs/vm.md` lists quirks or limitations of the unwinder, add
       the three that design section 9 gained after the review (cleanup
       errors lost during unwinding, a fault and the iterator of a `for`
       loop, a typed error injected while a `try` is entered), each in a
@@ -402,7 +402,7 @@ tasks implement.
     `runtime_error.go`), `internal/ast/for_stmt.go`, `lib/intrinsic`
     (`close_iter.go`, `intrinsic.stubgen` and its `.stubgen.go`),
     `lib/core/close.go`, the natives of the "natives" bullet below,
-    `lib/exec/exec.go` (`closeStdin` only), `docs/vm.md`, `docs/debugger.md`,
+    `lib/exec/exec.go` (`closeStdin` only), `specs/vm.md`, `specs/debugger.md`,
     `CLAUDE.md`, and the tests and goldens that change.
   - `vm.IsFault(err)` and `vm.CleanupError(err, cleanupErr)`, as section 6.5
     declares them, in `runtime_error.go`.
@@ -433,9 +433,9 @@ tasks implement.
     as it is; in `Process.closeStdin` the error of the close replaces the
     recorded error when `CleanupError` says so, with `io.EOF` counting as no
     error.
-  - Docs: `docs/vm.md` (the `for` paragraph, "Defer", "Errors and faults",
+  - Docs: `specs/vm.md` (the `for` paragraph, "Defer", "Errors and faults",
     and "Bugs and quirks": the two quirks that this task removes go, and the
-    two that design section 9 gained come), `docs/debugger.md` 9.4, and the
+    two that design section 9 gained come), `specs/debugger.md` 9.4, and the
     conventions paragraph of `CLAUDE.md`, wherever they now say otherwise.
   - Tests:
     - `tests/`: a fault in the body of a `for` over a generator runs the
@@ -744,13 +744,13 @@ the flip correct on every path an error is raised by, and:
 
 ### T7 (merged in `dff0b45`)
 
-- `docs/vm.md`: "Try / catch / throw" has the paragraphs "The error value"
+- `specs/vm.md`: "Try / catch / throw" has the paragraphs "The error value"
   and "Errors and faults" (D7, D8, D11, the close errors of 6.10, pointing
   at design 6.7, 6.8 and 6.10); the `for` paragraph, "Defer", "`SignalError`",
   "Debugger hooks" and "Debugger evaluation" say fault where they said
   non-recoverable; "Bugs and quirks" has the three limitations that design
   section 9 gained after the review.
-- `docs/debugger.md` 9.4: the `runtime` row is every fault of the program
+- `specs/debugger.md` 9.4: the `runtime` row is every fault of the program
   and never an interrupt or the termination; "No stop for" says which
   injected errors are skipped. The bullet of section 20 on the pending audit
   of native errors is removed.
@@ -758,14 +758,14 @@ the flip correct on every path an error is raised by, and:
 - The two stub READMEs have an "Errors" subsection, and the `time.parse`
   example of `internal/stub/README.md` returns `core.ParseError(err)`, as
   the code does.
-- Not touched, because T7 does not list them: `docs/accum.md` (lines 97 and
+- Not touched, because T7 does not list them: `specs/accum.md` (lines 97 and
   129 still say that a `try` catches the errors that a reducer's callbacks
   and `accum` return; the state errors of `accum` are faults now) and
-  `docs/stubgen_plan.md` (it names `vm.MakeNonRecoverableError`). Both are
+  `specs/stubgen_plan.md` (it names `vm.MakeNonRecoverableError`). Both are
   the records of earlier projects. `CLAUDE.md`'s "Tests" section does not
   mention `btesting.RunFault`.
 - Design section 1 says that a fault ends the program. In a coroutine
-  started with `co.start` it ends that coroutine (section 9, and `docs/vm.md`
+  started with `co.start` it ends that coroutine (section 9, and `specs/vm.md`
   says so).
 
 ### Left open after T7, and what became of it

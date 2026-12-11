@@ -10,11 +10,11 @@ type Instr struct {
 func (i Instr) Op() OpCode { return i.opc }
 
 // Op1 returns the instruction's first operand. Which opcodes use it, and how, is
-// described in "Instruction format" in docs/vm.md.
+// described in "Instruction format" in specs/vm.md.
 func (i Instr) Op1() uint32 { return i.op1 }
 
 // Op2 returns the instruction's second operand. Which opcodes use it, and how, is
-// described in "Instruction format" in docs/vm.md.
+// described in "Instruction format" in specs/vm.md.
 func (i Instr) Op2() uint16 { return i.op2 }
 
 type OpCode byte

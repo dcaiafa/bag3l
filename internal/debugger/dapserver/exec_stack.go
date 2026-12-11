@@ -7,7 +7,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the inspection requests (docs/debugger.md sections 10 and 13.3):
+// This file is the inspection requests (specs/debugger.md sections 10 and 13.3):
 // stackTrace, scopes, variables and setVariable. They map the engine's data view
 // (Frames, Scopes, Children, SetChildExpr) onto DAP, and are valid only while the program
 // is stopped: otherwise the engine says so, and the error response is the

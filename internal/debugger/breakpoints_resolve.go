@@ -5,7 +5,7 @@ import (
 )
 
 // This file binds what a client asks for to the instructions of the program, with
-// the program index (docs/debugger.md, sections 9.1 to 9.3). It runs before the
+// the program index (specs/debugger.md, sections 9.1 to 9.3). It runs before the
 // table is touched, outside the safepoint: the index is immutable and reads nothing
 // of the running program, so the time the program is stopped is only the time of
 // the patching. A request that cannot be bound is a spec that is not verified, with a

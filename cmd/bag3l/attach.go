@@ -16,7 +16,7 @@ import (
 	"golang.org/x/term"
 )
 
-// This file is the debugger that attaches to a debuggee (docs/debugger.md sections 4
+// This file is the debugger that attaches to a debuggee (specs/debugger.md sections 4
 // and 17):
 //
 //	bag3l --debug-attach=ADDR [--token=T | --token-file=PATH] [flags]

@@ -218,7 +218,7 @@ func IsFault(err error) bool {
 // one exception is not cleanup code: an error with a type that a host injects
 // (SignalError) replaces the error that a frame is returning, and the one that the
 // handler of a for loop is about to rethrow, without going through it (see "Known
-// limitations" in docs/errors.md).
+// limitations" in specs/errors.md).
 func CleanupError(err, cleanupErr error) error {
 	if err == nil {
 		return cleanupErr
