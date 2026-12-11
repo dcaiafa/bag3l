@@ -72,7 +72,7 @@ func TestSignalErrorInterruptsBlockedProgram(t *testing.T) {
 				// delivered: the native function has already returned.
 				var rerr *vm.RuntimeError
 				require.ErrorAs(t, runErr, &rerr)
-				require.True(t, rerr.Recoverable)
+				require.False(t, rerr.Recoverable(), "an interrupt is a fault")
 				require.NotEmpty(t, rerr.Stack)
 				require.Equal(t, "main", rerr.Stack[0].Func)
 				require.Equal(t, "$main", rerr.Stack[len(rerr.Stack)-1].Func)

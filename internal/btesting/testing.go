@@ -145,12 +145,8 @@ func run(prog string, params map[string]vm.Value) (output string, err error) {
 	}
 
 	err = vm.Run(nil)
-	if err != nil {
-		return "", err
-	}
-
 	output = strings.Trim(outBuilder.String(), "\r\n\t ")
-	return output, nil
+	return output, err
 }
 
 // Run compiles and executes a bag3l program, returning its stdout output.
@@ -202,5 +198,40 @@ func RunSubErr(t *testing.T, name string, prog string, expectedErr error) {
 	t.Run(name, func(t *testing.T) {
 		t.Helper()
 		RunErr(t, prog, expectedErr)
+	})
+}
+
+// RunFault compiles and executes a bag3l program that must end with a fault: an
+// error that has no type (vm.RuntimeError.Recoverable() is false), which no
+// try/catch of the program catches. Its message must be wantMsg. A test of an
+// error that a builtin does not make catchable keeps the try/catch around the
+// call, so that RunFault shows that it does not catch the error. It returns what
+// the program printed, the defers that ran as the fault unwound its frames
+// included.
+func RunFault(t testing.TB, prog string, wantMsg string) (output string) {
+	t.Helper()
+
+	output, err := run(prog, nil)
+	if err == nil {
+		t.Fatalf("Fault expected but operation succeeded")
+	}
+
+	var rerr *vm.RuntimeError
+	if !errors.As(err, &rerr) {
+		t.Fatalf("Fault expected, but received %v", err)
+	}
+	if rerr.Recoverable() {
+		t.Fatalf("Fault expected, but received an error with a type: %v", err)
+	}
+	if rerr.Message() != wantMsg {
+		t.Fatalf("Expected message:\n%v\nActual:\n%v", wantMsg, rerr.Message())
+	}
+	return output
+}
+
+func RunSubFault(t *testing.T, name string, prog string, wantMsg string) {
+	t.Run(name, func(t *testing.T) {
+		t.Helper()
+		RunFault(t, prog, wantMsg)
 	})
 }

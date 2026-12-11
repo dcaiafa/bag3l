@@ -674,7 +674,7 @@ func requireSameError(t *testing.T, want, got error) {
 	require.ErrorAs(t, want, &wantErr)
 	require.ErrorAs(t, got, &gotErr)
 	require.Equal(t, wantErr.Stack, gotErr.Stack)
-	require.Equal(t, wantErr.Recoverable, gotErr.Recoverable)
+	require.Equal(t, wantErr.Recoverable(), gotErr.Recoverable())
 }
 
 // An error that the original instruction raises at a patched site is the error
@@ -694,7 +694,7 @@ func TestBreakRuntimeErrorAtPatchedSite(t *testing.T) {
 	require.ErrorIs(t, want.err, vm.ErrDivideByZero)
 	var wantErr *vm.RuntimeError
 	require.ErrorAs(t, want.err, &wantErr)
-	require.False(t, wantErr.Recoverable)
+	require.False(t, wantErr.Recoverable())
 	require.Equal(t, []vm.FrameInfo{
 		{Filename: "main.b3", Line: 3, Func: "f"},
 		{Filename: "main.b3", Line: 6, Func: "main"},

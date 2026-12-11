@@ -21,9 +21,10 @@ import (
 // before any defer runs, and the engine decides from the error whether the program stops
 // there. Three filters, independent of each other, say which errors do:
 //
-//	runtime   the error is not recoverable (vm.RuntimeError.Recoverable is false): a
+//	runtime   the error is not recoverable (vm.RuntimeError.Recoverable() is false): a
 //	          fault that no try/catch can catch, such as a nil dereference, a division
-//	          by zero, a stack overflow or an operation on the wrong type
+//	          by zero, a stack overflow, an operation on the wrong type, a builtin used
+//	          wrongly, an interrupt, or any plain error that a native function returns
 //	uncaught  the error is recoverable, and no try block of the program will catch it
 //	          (vm.VM.DebugWillCatch): a throw, or an error that a native function
 //	          returns, that is going to leave its coroutine
@@ -225,9 +226,10 @@ type ErrorInfo struct {
 	// 2^20 characters.
 	Message string
 
-	// Recoverable says whether a try/catch of the program can catch the error: false
-	// for the errors of the runtime filter (the recoverable flag of spec 9.4, and the
-	// catchable of exceptionInfo).
+	// Recoverable says whether a try/catch of the program can catch the error, which
+	// it can when the error has a type (vm.RuntimeError.Recoverable()): false for the
+	// errors of the runtime filter, the faults (the recoverable flag of spec 9.4, and
+	// the catchable of exceptionInfo).
 	Recoverable bool
 
 	// WillBeCaught says that a try block of the program will catch the error as it

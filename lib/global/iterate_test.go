@@ -33,10 +33,15 @@ func TestIterate(t *testing.T) {
 		print(list.into(iterate([])))
 	`, `[]`)
 
-	// An iterator that was closed cannot be iterated again.
+	// An iterator that was closed cannot be iterated again. The error is a fault,
+	// which a try does not catch, so the program ends with it.
 	btesting.RunSubErr(t, "closed", `
 		var it = range(3)
 		close(it)
-		iterate(it)
+		try {
+			iterate(it)
+		} catch e {
+			print("caught")
+		}
 	`, vm.ErrIteratorClosed)
 }

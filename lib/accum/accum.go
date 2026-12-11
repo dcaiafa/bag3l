@@ -14,11 +14,11 @@ import (
 
 // ErrNotSetUp is the error of Add and Result on an accumulator that was not set
 // up, and the one that Start wraps when a reducer returns without setting up
-// its accumulator. It is an ordinary error: a try catches it.
+// its accumulator. It is a plain error, so a fault: a try does not catch it.
 var ErrNotSetUp = errors.New("accumulator is not set up")
 
 // ErrAlreadySetUp is the error of Setup on an accumulator that is already set
-// up. It is an ordinary error: a try catches it.
+// up. It is a plain error, so a fault: a try does not catch it.
 var ErrAlreadySetUp = errors.New("accumulator is already set up")
 
 // Accum is the accumulator that a reducer sets up and that reduce and

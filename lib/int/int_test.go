@@ -25,9 +25,9 @@ func TestIntParse(t *testing.T) {
 		}
 	`, `strconv.ParseInt: parsing "abc": invalid syntax`)
 
-	// An invalid base is a mistake of the caller, not an error.Parse. Its message
-	// is the same that it had when strconv found it.
-	btesting.RunSubO(t, "invalid_base_is_not_parse_error", `
+	// An invalid base is a mistake of the caller, not an error.Parse: a fault, which
+	// no clause catches. Its message is the same that it had when strconv found it.
+	btesting.RunSubFault(t, "invalid_base_is_not_parse_error", `
 		try {
 			int.parse("42", 1)
 		} catch e of error.Parse {

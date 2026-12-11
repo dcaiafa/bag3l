@@ -60,9 +60,9 @@ true
 }
 
 func TestNotSetUp(t *testing.T) {
-	// add and result on a blank accumulator, and a second setup, are errors
-	// that a try catches.
-	btesting.RunSubO(t, `add`, `
+	// add and result on a blank accumulator, and a second setup, are mistakes
+	// of the caller: faults, which a try does not catch.
+	btesting.RunSubFault(t, `add`, `
 		try {
 			accum.add(accum.new(), 1)
 		} catch e {
@@ -70,7 +70,7 @@ func TestNotSetUp(t *testing.T) {
 		}
 	`, accum.ErrNotSetUp.Error())
 
-	btesting.RunSubO(t, `result`, `
+	btesting.RunSubFault(t, `result`, `
 		try {
 			accum.result(accum.new())
 		} catch e {
@@ -78,18 +78,20 @@ func TestNotSetUp(t *testing.T) {
 		}
 	`, accum.ErrNotSetUp.Error())
 
-	// The failed setup leaves the accumulator as the first one made it.
-	btesting.RunSubO(t, `setup_twice`, `
-		var acc = accum.setup(accum.new(), func(v) { }, & -> "first")
-		try {
-			accum.setup(acc, func(v) { }, & -> "second")
-		} catch e {
-			print(e.message)
-		}
-		print(accum.result(acc))
-	`, accum.ErrAlreadySetUp.Error()+`
-first
-`)
+	// The failed setup leaves the accumulator as the first one made it: the
+	// defer, which runs as the fault leaves the program, reads its result.
+	t.Run(`setup_twice`, func(t *testing.T) {
+		out := btesting.RunFault(t, `
+			var acc = accum.setup(accum.new(), func(v) { }, & -> "first")
+			defer print(accum.result(acc))
+			try {
+				accum.setup(acc, func(v) { }, & -> "second")
+			} catch e {
+				print(e.message)
+			}
+		`, accum.ErrAlreadySetUp.Error())
+		require.Equal(t, "first", out)
+	})
 }
 
 func TestCallbackErrors(t *testing.T) {

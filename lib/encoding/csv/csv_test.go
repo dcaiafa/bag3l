@@ -58,7 +58,9 @@ func TestCsvDecodeErrors(t *testing.T) {
 		}
 	`, `column 5 requested, but csv record has 2 columns`)
 
-	btesting.RunSubO(t, "negative_column_is_not_parse_error", `
+	// A column that the options name wrongly is a mistake of the caller: a fault,
+	// which no clause catches.
+	btesting.RunSubFault(t, "negative_column_is_not_parse_error", `
 		var data = buf.new()
 		"a,b\n1,2\n" | data
 		try {
@@ -71,7 +73,7 @@ func TestCsvDecodeErrors(t *testing.T) {
 		}
 	`, `column -1 requested, but csv record has 2 columns`)
 
-	btesting.RunSubO(t, "columns_not_integers_is_not_parse_error", `
+	btesting.RunSubFault(t, "columns_not_integers_is_not_parse_error", `
 		var data = buf.new()
 		"a,b\n" | data
 		try {

@@ -49,8 +49,9 @@ add <nil>
 `)
 
 	// An expression that is neither a function nor a string fails when pick is
-	// called, not at the first value.
-	btesting.RunSubO(t, `err_expression`, `
+	// called, not at the first value. It is a fault, which a try does not
+	// catch.
+	btesting.RunSubFault(t, `err_expression`, `
 		try {
 			accum.pick(5, func(acc) { })
 		} catch e {
@@ -59,8 +60,9 @@ add <nil>
 	`, `accum.pick: invalid expression: path expression must be a string or a function`)
 
 	// The reducer that pick returns starts an accumulator of the inner
-	// reducer, which fails if that reducer returns without setting it up.
-	btesting.RunSubO(t, `err_inner_not_set_up`, `
+	// reducer, which fails if that reducer returns without setting it up: a
+	// fault too.
+	btesting.RunSubFault(t, `err_inner_not_set_up`, `
 		var r = accum.pick(.x, func(acc) { })
 		try {
 			r(accum.new())

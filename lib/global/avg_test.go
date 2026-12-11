@@ -35,16 +35,16 @@ func TestAvg(t *testing.T) {
 `)
 
 	// A value that is not an Int or a Float, from an iterator or added to an
-	// accumulator, is an ordinary error that names the function and the type
-	// it got. A try catches it.
-	btesting.RunSubO(t, `err_iter_not_num`, `
+	// accumulator, is a plain error that names the function and the type it
+	// got: a fault, which a try does not catch.
+	btesting.RunSubFault(t, `err_iter_not_num`, `
 		try {
 			avg([1, 2, "foo", 4.5])
 		} catch e {
 			print(e.message)
 		}
 	`, `avg: expected Int or Float, got str`)
-	btesting.RunSubO(t, `err_reduce_not_num`, `
+	btesting.RunSubFault(t, `err_reduce_not_num`, `
 		try {
 			reduce(["a"], avg)
 		} catch e {

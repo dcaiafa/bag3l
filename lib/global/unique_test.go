@@ -45,8 +45,9 @@ func TestUnique(t *testing.T) {
 	`, `[1 2]`)
 
 	// A key that is not a path expression is an error of unique itself: it
-	// has no sentinel, so it is checked by its text, which a try catches.
-	btesting.RunSubO(t, "key_not_a_path_expression", `
+	// has no sentinel, so it is checked by its text. It is a fault, which a try
+	// does not catch.
+	btesting.RunSubFault(t, "key_not_a_path_expression", `
 		try {
 			unique([1], 5)
 		} catch e {

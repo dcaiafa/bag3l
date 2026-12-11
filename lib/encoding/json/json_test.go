@@ -12,7 +12,8 @@ import (
 
 // A list or a map that contains itself, directly or through others, has no JSON
 // form: encode and pretty return an error. They used to recurse until the Go stack
-// overflowed, which ended the process (issue #74).
+// overflowed, which ended the process (issue #74). The error is a fault, which a try
+// does not catch: a value that cannot be encoded is a mistake of the caller.
 func TestJsonEncodeCycle(t *testing.T) {
 	values := []struct {
 		name string
@@ -37,9 +38,18 @@ func TestJsonEncodeCycle(t *testing.T) {
 	for _, fn := range []string{"encode", "pretty"} {
 		for _, c := range values {
 			t.Run(fn+"_"+c.name, func(t *testing.T) {
-				m := vm.NewVM(btesting.CompileSource(t, c.decl+"json."+fn+"(v)"))
+				m := vm.NewVM(btesting.CompileSource(t, c.decl+`
+					try {
+						json.`+fn+`(v)
+					} catch e {
+						print("caught")
+					}
+				`))
 				err := m.Run(nil)
 				require.ErrorContains(t, err, "json: cannot encode a value that contains itself")
+				var rerr *vm.RuntimeError
+				require.ErrorAs(t, err, &rerr)
+				require.False(t, rerr.Recoverable())
 			})
 		}
 	}
