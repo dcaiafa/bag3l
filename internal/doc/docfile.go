@@ -1,7 +1,6 @@
 package doc
 
 import (
-	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -26,27 +25,30 @@ var docfileTopicID = regexp.MustCompile(`^[a-z0-9-]+$`)
 // docfileSections are the values that the section of a topic can have.
 var docfileSections = []string{"language", "library", "programs", "tools"}
 
-// What the message about an unknown key of a front matter says that the keys
-// are.
-const (
-	frontMatterTopicKeys = "the keys of a topic are id, title, summary, section, order, keywords and related"
-	frontMatterTypeKeys  = "the keys of a type are name, summary, keywords and related"
-)
-
 // LoadTopic reads the doc file of a topic, docs/topics/<id>.md. file is the
 // path of the file relative to the repository root, with "/": it is in every
 // Source, and its name without ".md" has to be the id that the front matter
 // gives.
 //
 // The front matter has the keys id, title, summary and section (language,
-// library, programs or tools), which are required, and order (0 when it is not
-// there), keywords and related. A key that is not one of these is an error. The
-// ID of the Topic is "topic:<id>". The summary is prose in the Markdown subset,
-// as every summary of the model is, and Summary is its plain text. The
-// Headings are the headings of the body in the order of the text, also the ones
-// in list items; a heading whose anchor is empty or is the anchor of an earlier
-// one is an error, since a link could not tell it apart. Keywords and Related
-// are as the file has them: Build resolves them.
+// library, programs or tools), which are required, and order, keywords and
+// related. A key that is not one of these, or is given twice, is an error. The
+// value of id, title, summary and section, and each element of the lists
+// keywords and related, is a string: text, a number or a boolean, kept as its
+// text as written, without the white space around it. A null, an empty value,
+// a value with a tag (!info) and a list or a map where a string goes are
+// errors, which say to write the value in quotes. The order is an integer
+// written in decimal, and 0 when it is not there.
+//
+// The ID of the Topic is "topic:<id>". The id has to be the name of the file,
+// so when the front matter gives none (there is no front matter, it cannot be
+// read, or its id is missing or is not a string) the loader takes it from the
+// name of the file: the page stays a target of links. The summary is prose in
+// the Markdown subset, as every summary of the model is, and Summary is its
+// plain text. The Headings are the headings of the body in the order of the
+// text, also the ones in list items; a heading whose anchor is empty or is the
+// anchor of an earlier one is an error, since a link could not tell it apart.
+// Keywords and Related are as the file has them: Build resolves them.
 //
 // The diagnostics are in the order of their lines, and each is at a line of the
 // file. The Topic is returned also when there are errors, filled with what
@@ -54,25 +56,30 @@ const (
 // then.
 func LoadTopic(file string, src []byte) (*Topic, []Diag) {
 	r := newDocfileReport(file)
+	name := docfileName(file)
 	t := &Topic{Headings: []*Heading{}, Doc: []*Block{}, Source: Source{File: file, Line: 1}}
+	if name != "" {
+		// Until the front matter gives an id, it is the name of the file.
+		t.ID = "topic:" + name
+	}
 	parts := docfileSplit(r, src)
 	if parts == nil {
 		return t, r.Diags()
 	}
 
 	var fm frontMatterTopic
-	valid := frontMatterDecode(r, parts.Front, &fm, frontMatterTopicKeys)
-	if fm.ID.Value != "" {
-		t.ID = "topic:" + fm.ID.Value
+	valid := frontMatterRead(r, parts.Front, "topic", fm.Keys())
+	if fm.ID.Text != "" {
+		t.ID = "topic:" + fm.ID.Text
 	}
-	t.Title = fm.Title.Value
-	t.Section = fm.Section.Value
-	t.Order = fm.Order
+	t.Title = fm.Title.Text
+	t.Section = fm.Section.Text
+	t.Order = fm.Order.Int
 	t.Summary = r.Summary(&fm.Summary)
-	t.Keywords = fm.Keywords
-	t.Related = fm.Related
+	t.Keywords = fm.Keywords.List
+	t.Related = fm.Related.List
 	if valid {
-		fm.Check(r, docfileName(file), t.Summary)
+		fm.Check(r, name, t.Summary)
 	}
 
 	blocks, diags := ParseMarkdown(parts.Body, Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
@@ -87,31 +94,35 @@ func LoadTopic(file string, src []byte) (*Topic, []Diag) {
 // the front matter gives.
 //
 // The front matter has the keys name and summary, which are required, and
-// keywords and related. A key that is not one of these is an error. The Entity
-// is of the kind KindBuiltinType: its ID and its Name are the name, it has no
-// Package, and it is documented. The summary is as in LoadTopic. Keywords and
-// See (the related key) are as the file has them: Build resolves them. The body
-// is a page of its own, not nested under anything, so its headings start at
-// level 2 as the ones of a topic do.
+// keywords and related. The keys and their values are as in LoadTopic. The
+// Entity is of the kind KindBuiltinType: its ID and its Name are the name, it
+// has no Package, and it is documented. The name is taken from the name of the
+// file when the front matter gives none, as the id of a topic is. The summary
+// is as in LoadTopic. Keywords and See (the related key) are as the file has
+// them: Build resolves them. The body is a page of its own, not nested under
+// anything, so its headings start at level 2 as the ones of a topic do.
 //
 // The diagnostics and the Entity that comes with errors are as in LoadTopic.
 func LoadType(file string, src []byte) (*Entity, []Diag) {
 	r := newDocfileReport(file)
-	e := &Entity{Kind: KindBuiltinType, Documented: true, Doc: []*Block{}, Source: Source{File: file, Line: 1}}
+	name := docfileName(file)
+	e := &Entity{ID: name, Name: name, Kind: KindBuiltinType, Documented: true, Doc: []*Block{}, Source: Source{File: file, Line: 1}}
 	parts := docfileSplit(r, src)
 	if parts == nil {
 		return e, r.Diags()
 	}
 
 	var fm frontMatterType
-	valid := frontMatterDecode(r, parts.Front, &fm, frontMatterTypeKeys)
-	e.ID = fm.Name.Value
-	e.Name = fm.Name.Value
+	valid := frontMatterRead(r, parts.Front, "type", fm.Keys())
+	if fm.Name.Text != "" {
+		e.ID = fm.Name.Text
+		e.Name = fm.Name.Text
+	}
 	e.Summary = r.Summary(&fm.Summary)
-	e.Keywords = fm.Keywords
-	e.See = fm.Related
+	e.Keywords = fm.Keywords.List
+	e.See = fm.Related.List
 	if valid {
-		fm.Check(r, docfileName(file), e.Summary)
+		fm.Check(r, name, e.Summary)
 	}
 
 	blocks, diags := ParseMarkdown(parts.Body, Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
@@ -156,21 +167,20 @@ func (r *docfileReport) Diags() []Diag {
 	return mdSortDiags(r.diags)
 }
 
-// Require reports a key that is missing or has no value, and says whether it
-// has one.
-func (r *docfileReport) Require(key string, f *frontMatterField) bool {
-	if f.Value != "" {
+// Require reports a key that is missing, and says whether it has a value.
+func (r *docfileReport) Require(key string, v *frontMatterValue) bool {
+	if v.Text != "" {
 		return true
 	}
-	r.Errorf(f.At(), "the key %q is required and must not be empty", key)
+	r.Errorf(v.At(), "the key %q is required and must not be empty", key)
 	return false
 }
 
 // Summary parses the summary key, which is prose in the Markdown subset like
 // every summary of the model, and returns its plain text. What is outside the
 // subset is reported at the line of the key.
-func (r *docfileReport) Summary(f *frontMatterField) string {
-	inlines, diags := ParseInlines(f.Value, Source{File: r.file, Line: f.At()})
+func (r *docfileReport) Summary(v *frontMatterValue) string {
+	inlines, diags := ParseInlines(v.Text, Source{File: r.file, Line: v.At()})
 	r.Add(diags)
 	return PlainText(inlines)
 }
@@ -178,9 +188,9 @@ func (r *docfileReport) Summary(f *frontMatterField) string {
 // RequireSummary checks the summary key: it is required, and its text is a
 // sentence that ends in a period (D9). plain is the text of the key without its
 // markup, which is what has to end in the period.
-func (r *docfileReport) RequireSummary(f *frontMatterField, plain string) {
-	if r.Require("summary", f) && !strings.HasSuffix(plain, ".") {
-		r.Errorf(f.At(), "the summary must be a sentence that ends in a period")
+func (r *docfileReport) RequireSummary(v *frontMatterValue, plain string) {
+	if r.Require("summary", v) && !strings.HasSuffix(plain, ".") {
+		r.Errorf(v.At(), "the summary must be a sentence that ends in a period")
 	}
 }
 
@@ -277,121 +287,300 @@ func docfileHeadingBlocks(blocks []*Block) []*Block {
 	return out
 }
 
-// frontMatterField is a key of a front matter whose value is a string: the
-// string, without the white space around it, and the line of the file that it
-// is on. Line is 0 when the key is missing, and also when it has no value: the
-// YAML package does not give a null to UnmarshalYAML.
-type frontMatterField struct {
-	Value string
-	Line  int
-}
+// frontMatterKind says what the value of a key of a front matter is.
+type frontMatterKind int
 
-// UnmarshalYAML implements yaml.Unmarshaler.
-func (f *frontMatterField) UnmarshalYAML(n *yaml.Node) error {
-	f.Line = n.Line
-	err := n.Decode(&f.Value)
-	f.Value = strings.TrimSpace(f.Value)
-	return err
+const (
+	// frontMatterText is a string: text, a number or a boolean, kept as its
+	// text.
+	frontMatterText frontMatterKind = iota
+	// frontMatterInt is an integer written in decimal.
+	frontMatterInt
+	// frontMatterList is a list of strings.
+	frontMatterList
+)
+
+// frontMatterValue is the value of a key of a front matter: Text, Int or List,
+// as the kind of the key says. Line is the line of the file that the value is
+// on, and 0 when the key is missing or its value is wrong.
+type frontMatterValue struct {
+	Text string
+	Int  int
+	List []string
+	Line int
 }
 
 // At returns the line to report a problem with the key at: the line of its
 // value, or the first line of the file when it has none.
-func (f *frontMatterField) At() int {
-	if f.Line == 0 {
+func (v *frontMatterValue) At() int {
+	if v.Line == 0 {
 		return 1
 	}
-	return f.Line
+	return v.Line
+}
+
+// frontMatterKey is a key that a front matter can have, and the value that
+// reading it fills in.
+type frontMatterKey struct {
+	Name  string
+	Kind  frontMatterKind
+	Value *frontMatterValue
+}
+
+// Read reads n, the value of the key, into the Value of the key, and reports to
+// r what is wrong with it. It says whether the value is what the key takes.
+func (k *frontMatterKey) Read(r *docfileReport, n *yaml.Node) bool {
+	var ok bool
+	switch k.Kind {
+	case frontMatterInt:
+		k.Value.Int, ok = k.readInt(r, n)
+	case frontMatterList:
+		k.Value.List, ok = k.readList(r, n)
+	default:
+		k.Value.Text, ok = frontMatterReadText(r, fmt.Sprintf("the key %q", k.Name), n)
+	}
+	if ok {
+		k.Value.Line = n.Line
+	}
+	return ok
+}
+
+// frontMatterDecimal is an integer written in decimal: without a plus sign, and
+// without a zero in front, which YAML reads as octal.
+var frontMatterDecimal = regexp.MustCompile(`^(0|-?[1-9][0-9]*)$`)
+
+// readInt reads the value of a key that is an integer written in decimal.
+func (k *frontMatterKey) readInt(r *docfileReport, n *yaml.Node) (int, bool) {
+	isInt := n.Kind == yaml.ScalarNode && n.Style&yaml.TaggedStyle == 0 && n.Tag == "!!int"
+	if isInt && frontMatterDecimal.MatchString(n.Value) {
+		v, err := strconv.Atoi(n.Value)
+		if err == nil {
+			return v, true
+		}
+	}
+	r.Errorf(n.Line, "the key %q must be an integer written in decimal, such as 30 or -3", k.Name)
+	return 0, false
+}
+
+// readList reads the value of a key that is a list of strings. It returns the
+// elements that are strings, and says whether all of them are.
+func (k *frontMatterKey) readList(r *docfileReport, n *yaml.Node) ([]string, bool) {
+	if n.Kind != yaml.SequenceNode {
+		r.Errorf(n.Line, "the key %q must be a list, such as [one, two], or [] for none", k.Name)
+		return nil, false
+	}
+	what := fmt.Sprintf("an element of %q", k.Name)
+	list := make([]string, 0, len(n.Content))
+	ok := true
+	for _, item := range n.Content {
+		text, itemOK := frontMatterReadText(r, what, item)
+		if !itemOK {
+			ok = false
+			continue
+		}
+		list = append(list, text)
+	}
+	return list, ok
+}
+
+// frontMatterReadText reads n as a string: a scalar that YAML reads as a
+// string, a number or a boolean, which is kept as its text as written, without
+// the white space around it. what says what n is in the messages. What YAML
+// would read as something else, and loses the text in doing so, is an error at
+// the line of n that says to write the value in quotes: a value with a tag
+// (!info), a null (null, ~), and a list or a map. So is an empty value.
+func frontMatterReadText(r *docfileReport, what string, n *yaml.Node) (string, bool) {
+	text := strings.TrimSpace(n.Value)
+	switch {
+	case n.Kind != yaml.ScalarNode:
+		r.Errorf(n.Line, "%s must be text, not %s: write it in quotes to use it as text", what, frontMatterDescribe(n))
+	case n.Style&yaml.TaggedStyle != 0:
+		r.Errorf(n.Line, "%s has the tag %s: write the value in quotes to use it as text", what, n.Tag)
+	case n.Tag == "!!null" && text != "":
+		r.Errorf(n.Line, "%s is %s, which YAML reads as no value: write it in quotes to use it as text", what, text)
+	case text == "":
+		r.Errorf(n.Line, "%s must not be empty", what)
+	default:
+		return text, true
+	}
+	return "", false
+}
+
+// frontMatterDescribe says what n is, for a message: "text", "a list", "a map"
+// or "an alias".
+func frontMatterDescribe(n *yaml.Node) string {
+	switch n.Kind {
+	case yaml.SequenceNode:
+		return "a list"
+	case yaml.MappingNode:
+		return "a map"
+	case yaml.AliasNode:
+		return "an alias"
+	}
+	return "text"
 }
 
 // frontMatterTopic is the front matter of a topic.
 type frontMatterTopic struct {
-	ID       frontMatterField `yaml:"id"`
-	Title    frontMatterField `yaml:"title"`
-	Summary  frontMatterField `yaml:"summary"`
-	Section  frontMatterField `yaml:"section"`
-	Order    int              `yaml:"order"`
-	Keywords []string         `yaml:"keywords"`
-	Related  []string         `yaml:"related"`
+	ID       frontMatterValue
+	Title    frontMatterValue
+	Summary  frontMatterValue
+	Section  frontMatterValue
+	Order    frontMatterValue
+	Keywords frontMatterValue
+	Related  frontMatterValue
 }
 
-// Check reports what is wrong with the values of a front matter that decoded.
+// Keys returns the keys that a topic has, in the order that the messages list
+// them, with the values that reading them fills in.
+func (fm *frontMatterTopic) Keys() []frontMatterKey {
+	return []frontMatterKey{
+		{"id", frontMatterText, &fm.ID},
+		{"title", frontMatterText, &fm.Title},
+		{"summary", frontMatterText, &fm.Summary},
+		{"section", frontMatterText, &fm.Section},
+		{"order", frontMatterInt, &fm.Order},
+		{"keywords", frontMatterList, &fm.Keywords},
+		{"related", frontMatterList, &fm.Related},
+	}
+}
+
+// Check reports what is wrong with the values of a front matter that was read.
 // name is the name of the file, without ".md", and summary is the plain text of
 // the summary.
 func (fm *frontMatterTopic) Check(r *docfileReport, name, summary string) {
 	if r.Require("id", &fm.ID) {
 		switch {
-		case !docfileTopicID.MatchString(fm.ID.Value):
-			r.Errorf(fm.ID.At(), "the id %q is not valid: use lower case letters, digits and hyphens", fm.ID.Value)
-		case fm.ID.Value != name:
-			r.Errorf(fm.ID.At(), "the id %q must be the name of the file, %q", fm.ID.Value, name)
+		case !docfileTopicID.MatchString(fm.ID.Text):
+			r.Errorf(fm.ID.At(), "the id %q is not valid: use lower case letters, digits and hyphens", fm.ID.Text)
+		case fm.ID.Text != name:
+			r.Errorf(fm.ID.At(), "the id %q must be the name of the file, %q", fm.ID.Text, name)
 		}
 	}
 	r.Require("title", &fm.Title)
 	r.RequireSummary(&fm.Summary, summary)
-	if r.Require("section", &fm.Section) && !slices.Contains(docfileSections, fm.Section.Value) {
-		r.Errorf(fm.Section.At(), "the section %q is not one of %s", fm.Section.Value, strings.Join(docfileSections, ", "))
+	if r.Require("section", &fm.Section) && !slices.Contains(docfileSections, fm.Section.Text) {
+		r.Errorf(fm.Section.At(), "the section %q is not one of %s", fm.Section.Text, strings.Join(docfileSections, ", "))
 	}
 }
 
 // frontMatterType is the front matter of a builtin value type.
 type frontMatterType struct {
-	Name     frontMatterField `yaml:"name"`
-	Summary  frontMatterField `yaml:"summary"`
-	Keywords []string         `yaml:"keywords"`
-	Related  []string         `yaml:"related"`
+	Name     frontMatterValue
+	Summary  frontMatterValue
+	Keywords frontMatterValue
+	Related  frontMatterValue
+}
+
+// Keys is the Keys of frontMatterTopic, for a type.
+func (fm *frontMatterType) Keys() []frontMatterKey {
+	return []frontMatterKey{
+		{"name", frontMatterText, &fm.Name},
+		{"summary", frontMatterText, &fm.Summary},
+		{"keywords", frontMatterList, &fm.Keywords},
+		{"related", frontMatterList, &fm.Related},
+	}
 }
 
 // Check is the Check of frontMatterTopic, for a type.
 func (fm *frontMatterType) Check(r *docfileReport, name, summary string) {
-	if r.Require("name", &fm.Name) && fm.Name.Value != name {
-		r.Errorf(fm.Name.At(), "the name %q must be the name of the file, %q", fm.Name.Value, name)
+	if r.Require("name", &fm.Name) && fm.Name.Text != name {
+		r.Errorf(fm.Name.At(), "the name %q must be the name of the file, %q", fm.Name.Text, name)
 	}
 	r.RequireSummary(&fm.Summary, summary)
 }
 
-var (
-	// frontMatterAtLine starts a message of the YAML package that says its
-	// line.
-	frontMatterAtLine = regexp.MustCompile(`^line (\d+): `)
-	// frontMatterUnknownField is the message of the YAML package for a key that
-	// the struct has no field for.
-	frontMatterUnknownField = regexp.MustCompile(`^field (.*) not found in type \S+$`)
-)
+// frontMatterAtLine starts a message of the YAML package that says its line.
+var frontMatterAtLine = regexp.MustCompile(`^line (\d+): `)
 
-// frontMatterDecode decodes front, the Front of a docfileParts, into v, a
-// pointer to a struct that has a field for each key. It reports to r what is
-// wrong with the YAML and says whether there is nothing: a key that v has no
-// field for is an error (keys says which ones there are), and so is a value of
-// the wrong type. When something is wrong, the values that v holds are not to
-// be checked: they may be missing for that reason, and more errors would only
-// repeat it.
+// frontMatterRead reads front, the Front of a docfileParts, into the values of
+// keys, which are the keys that a file of the kind noun ("topic" or "type") can
+// have. It reports to r what is wrong with the YAML, and says whether there is
+// nothing: a syntax error, a key that is not one of keys or is given twice, and
+// a value that is not what its key takes are errors. When something is wrong,
+// the values that were read are not to be checked: they may be missing for that
+// reason, and more errors would only repeat it.
 //
-// The line of a message of the YAML package is a line of the file, because
-// front starts at the first line of it. The package is not exact about it for
-// the syntax errors that its parser finds (as opposed to its scanner): it gives
-// the line before the start of the construct that has the error.
-func frontMatterDecode(r *docfileReport, front string, v any, keys string) bool {
-	dec := yaml.NewDecoder(strings.NewReader(front))
-	dec.KnownFields(true)
-	err := dec.Decode(v)
-	if err == nil {
-		return true
+// The front matter is decoded into a yaml.Node, which has the line of every key
+// and every value, also of one that has no value, and does not drop the keys
+// that are repeated, or that nothing reads. The line of a message of the YAML
+// package about the syntax is a line of the file, because front starts at the
+// first line of it. The package is not exact about it for the syntax errors
+// that its parser finds (as opposed to its scanner): it gives the line before
+// the start of the construct that has the error.
+func frontMatterRead(r *docfileReport, front, noun string, keys []frontMatterKey) bool {
+	var node yaml.Node
+	err := yaml.Unmarshal([]byte(front), &node)
+	if err != nil {
+		frontMatterReport(r, strings.TrimPrefix(err.Error(), "yaml: "))
+		return false
 	}
-	var terr *yaml.TypeError
-	if errors.As(err, &terr) {
-		for _, msg := range terr.Errors {
-			frontMatterReport(r, msg, keys)
+	// The text starts with "---", so it has a document, with one node in it.
+	root := node.Content[0]
+	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
+		return true // An empty front matter has no key.
+	}
+	if root.Kind != yaml.MappingNode {
+		r.Errorf(root.Line, "the front matter must be lines of key: value, not %s", frontMatterDescribe(root))
+		return false
+	}
+
+	names := frontMatterKeyNames(keys)
+	ok := true
+	// The line of the first pair that has each key.
+	lines := map[string]int{}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		key, value := root.Content[i], root.Content[i+1]
+		if key.Kind != yaml.ScalarNode {
+			r.Errorf(key.Line, "a key must be a word, not %s: the keys of a %s are %s", frontMatterDescribe(key), noun, names)
+			ok = false
+			continue
 		}
-	} else {
-		frontMatterReport(r, strings.TrimPrefix(err.Error(), "yaml: "), keys)
+		k := frontMatterFind(keys, key.Value)
+		if k == nil {
+			r.Errorf(key.Line, "unknown key %q: the keys of a %s are %s", key.Value, noun, names)
+			ok = false
+			continue
+		}
+		first, repeated := lines[k.Name]
+		if repeated {
+			r.Errorf(key.Line, "the key %q is repeated: it is also on line %d", k.Name, first)
+			ok = false
+			continue
+		}
+		lines[k.Name] = key.Line
+		if !k.Read(r, value) {
+			ok = false
+		}
 	}
-	return false
+	return ok
 }
 
-// frontMatterReport reports to r a message of the YAML package: at the line
-// that it says at its start (the first line of the file when it says none), and
-// without it.
-func frontMatterReport(r *docfileReport, msg, keys string) {
+// frontMatterFind returns the key of keys that is called name, or nil.
+func frontMatterFind(keys []frontMatterKey, name string) *frontMatterKey {
+	for i := range keys {
+		if keys[i].Name == name {
+			return &keys[i]
+		}
+	}
+	return nil
+}
+
+// frontMatterKeyNames returns the names of keys, which are at least two, as a
+// list in prose: "id, title and summary".
+func frontMatterKeyNames(keys []frontMatterKey) string {
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = k.Name
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last]
+}
+
+// frontMatterReport reports to r a message of the YAML package about the syntax
+// of the front matter: at the line that it says at its start (the first line of
+// the file when it says none), and without it.
+func frontMatterReport(r *docfileReport, msg string) {
 	line := 1
 	m := frontMatterAtLine.FindStringSubmatch(msg)
 	if m != nil {
@@ -400,10 +589,6 @@ func frontMatterReport(r *docfileReport, msg, keys string) {
 			line = n
 		}
 		msg = msg[len(m[0]):]
-	}
-	m = frontMatterUnknownField.FindStringSubmatch(msg)
-	if m != nil {
-		msg = fmt.Sprintf("unknown key %q: %s", m[1], keys)
 	}
 	r.Errorf(line, "%s", msg)
 }

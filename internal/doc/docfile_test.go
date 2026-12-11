@@ -126,10 +126,8 @@ func TestLoadTopicErrors(t *testing.T) {
 		{"summary_without_period", docfileEdit(docfileTopic, "raises errors.", "raises errors"), 4, "period"},
 		{"no_front_matter", "Just text.\n", 1, "no front matter"},
 		{"front_matter_not_closed", "---\nid: errors\ntitle: Errors\n", 1, "not closed"},
-		// The line of an error of the YAML decoder is the line of the file: a
-		// syntax error, and a value of the wrong type.
+		// The line of an error of the YAML parser is the line of the file.
 		{"yaml_syntax_error", docfileEdit(docfileTopic, "Errors, try", "Errors: try"), 3, "mapping values"},
-		{"yaml_type_error", docfileEdit(docfileTopic, "order: 30", "order: abc"), 6, "cannot unmarshal"},
 		{"heading_level", docfileEdit(docfileTopic, "## Faults", "# Faults"), 13, "level 1 heading"},
 		{"body_error", docfileEdit(docfileTopic, "Text.\n", "Text <div> here.\n"), 15, "raw HTML"},
 		// The headings that these two add after the text are on line 17.
@@ -272,6 +270,146 @@ func TestLoadTopicAndTypeSummary(t *testing.T) {
 			require.Len(t, diags, 1)
 			require.Equal(t, l.line, diags[0].Pos.Line)
 			require.Contains(t, diags[0].Msg, "raw HTML")
+		})
+	}
+}
+
+// The values of a front matter are checked strictly, and each rule has its row,
+// with the line of its diagnostic. The base is docfileTopic, which has its keys
+// on lines 2 to 8.
+func TestLoadTopicFrontMatterValues(t *testing.T) {
+	const file = "docs/topics/errors.md"
+	edit := func(from, to string) string { return docfileEdit(docfileTopic, from, to) }
+	tests := []docfileCase{
+		// A value with a tag: YAML drops the tag from it, and the text too when
+		// there is nothing else.
+		{"tag_in_summary", edit("How a program raises errors.", "!info declares info."), 4, "tag !info"},
+		{"tag_in_flow_list", edit("[try, catch]", "[!info x, catch]"), 7, "tag !info"},
+		{"tag_in_block_list", edit("keywords: [try, catch]", "keywords:\n  - !info\n  - catch"), 8, "tag !info"},
+		{"explicit_tag", edit("Errors, try and catch", "!!str 123"), 3, "tag !!str"},
+		// A null, written as YAML does, and an empty value.
+		{"null_in_list", edit("[try, catch]", "[try, null]"), 7, "is null"},
+		{"tilde_in_list", edit("[error, error.new]", "[error, ~]"), 8, "is ~"},
+		{"null_value", edit("Errors, try and catch", "~"), 3, "is ~"},
+		{"empty_value", edit("title: Errors, try and catch", "title:"), 3, "must not be empty"},
+		{"empty_string", edit("Errors, try and catch", `""`), 3, "must not be empty"},
+		{"empty_list_element", edit("keywords: [try, catch]", "keywords:\n  - try\n  -"), 9, "must not be empty"},
+		// A list or a map where a string goes.
+		{"list_for_a_string", edit("Errors, try and catch", "[Errors]"), 3, "not a list"},
+		{"map_for_a_string", edit("How a program raises errors.", "{a: b}"), 4, "not a map"},
+		{"list_in_a_list", edit("[try, catch]", "[[try], catch]"), 7, "not a list"},
+		// The order is an integer written in decimal.
+		{"order_is_a_float", edit("order: 30", "order: 1.5"), 6, "integer written in decimal"},
+		{"order_with_a_leading_zero", edit("order: 30", "order: 010"), 6, "integer written in decimal"},
+		{"order_is_text", edit("order: 30", "order: abc"), 6, "integer written in decimal"},
+		{"order_is_quoted", edit("order: 30", `order: "30"`), 6, "integer written in decimal"},
+		{"order_has_no_value", edit("order: 30", "order:"), 6, "integer written in decimal"},
+		// Keywords and related are lists.
+		{"keywords_is_text", edit("keywords: [try, catch]", "keywords: try"), 7, "must be a list"},
+		{"related_has_no_value", edit("related: [error, error.new]", "related:"), 8, "must be a list"},
+		// A repeated key is reported at the second one.
+		{"repeated_key", edit("order: 30\n", "title: Again\n"), 6, "line 3"},
+		// The line is the one of the value, which can be after its key's.
+		{"value_on_the_next_line", edit("summary: How a program raises errors.", "summary:\n  !info raises errors."), 5, "tag !info"},
+		// The front matter is a mapping.
+		{"front_matter_is_a_list", "---\n- a\n---\n", 2, "not a list"},
+		{"front_matter_is_text", "---\nJust text\n---\n", 2, "not text"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			topic, diags := doc.LoadTopic(file, []byte(tc.src))
+			require.NotNil(t, topic)
+			docfileRequireError(t, tc, file, diags)
+		})
+	}
+}
+
+// A string is kept as its text as written, also a number, a boolean and a
+// quoted null; the white space around it goes. An order can be negative or 0.
+func TestLoadTopicStringsAsWritten(t *testing.T) {
+	const file = "docs/topics/errors.md"
+	src := docfileEdit(docfileTopic, "Errors, try and catch", "3.10")
+	src = docfileEdit(src, "order: 30", "order: -3")
+	src = docfileEdit(src, "[try, catch]", `[1.5, yes, 010, "null", ' a ', 2024-01-02]`)
+	src = docfileEdit(src, "[error, error.new]", "[true, 0x1F]")
+	topic, diags := doc.LoadTopic(file, []byte(src))
+	require.Empty(t, diags)
+	require.Equal(t, "3.10", topic.Title)
+	require.Equal(t, -3, topic.Order)
+	require.Equal(t, []string{"1.5", "yes", "010", "null", "a", "2024-01-02"}, topic.Keywords)
+	require.Equal(t, []string{"true", "0x1F"}, topic.Related)
+
+	topic, diags = doc.LoadTopic(file, []byte(docfileEdit(docfileTopic, "order: 30", "order: 0")))
+	require.Empty(t, diags)
+	require.Equal(t, 0, topic.Order)
+}
+
+// An empty front matter has no key, so it lacks the ones that are required.
+func TestLoadTopicEmptyFrontMatter(t *testing.T) {
+	topic, diags := doc.LoadTopic("docs/topics/errors.md", []byte("---\n---\n"))
+	require.Len(t, diags, 4)
+	for _, d := range diags {
+		require.Equal(t, 1, d.Pos.Line)
+		require.Contains(t, d.Msg, "is required")
+	}
+	require.Equal(t, "topic:errors", topic.ID)
+}
+
+// The id of a topic has to be the name of its file, so when the front matter
+// gives none the loader takes it from there, and the page stays a target of
+// links. The diagnostics are the ones of the front matter only. The file is
+// other.md, and the front matter says errors.
+func TestLoadTopicIDFromFileName(t *testing.T) {
+	const file = "docs/topics/other.md"
+	tests := []struct {
+		name string
+		src  string
+		id   string
+		line int
+		msg  string
+	}{
+		// The front matter gives an id, which is wrong: it stays.
+		{"given", docfileTopic, "topic:errors", 2, "name of the file"},
+		{"missing_key", docfileEdit(docfileTopic, "id: errors\n", ""), "topic:other", 1, `"id" is required`},
+		{"empty_value", docfileEdit(docfileTopic, "id: errors", "id:"), "topic:other", 2, "must not be empty"},
+		{"list_for_a_string", docfileEdit(docfileTopic, "id: errors", "id: [errors]"), "topic:other", 2, "not a list"},
+		{"yaml_syntax_error", docfileEdit(docfileTopic, "Errors, try", "Errors: try"), "topic:other", 3, "mapping values"},
+		{"no_front_matter", "Just text.\n", "topic:other", 1, "no front matter"},
+		{"front_matter_not_closed", "---\nid: errors\n", "topic:other", 1, "not closed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			topic, diags := doc.LoadTopic(file, []byte(tc.src))
+			docfileRequireError(t, docfileCase{line: tc.line, msg: tc.msg}, file, diags)
+			require.Equal(t, tc.id, topic.ID)
+		})
+	}
+}
+
+// The name of a type is the name of its file, as the id of a topic is. The file
+// is Other.md, and the front matter says Str.
+func TestLoadTypeNameFromFileName(t *testing.T) {
+	const file = "docs/types/Other.md"
+	tests := []struct {
+		name string
+		src  string
+		want string
+		line int
+		msg  string
+	}{
+		{"given", docfileType, "Str", 2, "name of the file"},
+		{"missing_key", docfileEdit(docfileType, "name: Str\n", ""), "Other", 1, `"name" is required`},
+		{"empty_value", docfileEdit(docfileType, "name: Str", "name:"), "Other", 2, "must not be empty"},
+		{"yaml_syntax_error", docfileEdit(docfileType, "Holds an", "Holds: an"), "Other", 3, "mapping values"},
+		{"no_front_matter", "Just text.\n", "Other", 1, "no front matter"},
+		{"front_matter_not_closed", "---\nname: Str\n", "Other", 1, "not closed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			typ, diags := doc.LoadType(file, []byte(tc.src))
+			docfileRequireError(t, docfileCase{line: tc.line, msg: tc.msg}, file, diags)
+			require.Equal(t, tc.want, typ.ID)
+			require.Equal(t, tc.want, typ.Name)
 		})
 	}
 }

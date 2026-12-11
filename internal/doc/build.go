@@ -241,9 +241,10 @@ func (r *buildRun) loadSpecs(files []buildSpecFile) []*Spec {
 	return specs
 }
 
-// loadTopics loads the topics of the doc files. A topic that has no id, which a
-// link could not name, is not kept; the other ones are, also when they have
-// errors, so that one mistake does not cause others.
+// loadTopics loads the topics of the doc files. A topic is kept also when it
+// has errors, so that one mistake does not cause others: LoadTopic gives it the
+// name of its file as its id when its front matter gives none. One that has no
+// id at all could not be named by a link, and is not kept.
 func (r *buildRun) loadTopics(files []string) []*Topic {
 	var topics []*Topic
 	for _, file := range files {

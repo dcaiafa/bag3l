@@ -436,7 +436,7 @@ func TestBuildErrors(t *testing.T) {
 	// Sorted by file and then by line. One of each:
 	//   - a Markdown file that is not in docs/topics or docs/types, directly in
 	//     docs or deeper in docs/topics;
-	//   - a topic that has no id (a mistake of the front matter, from LoadTopic);
+	//   - a topic whose front matter has no id (from LoadTopic);
 	//   - a related that resolves to nothing; two topics with one id; two topics
 	//     that claim one keyword;
 	//   - a page of docs/types for a type that is not a builtin value type (File);
@@ -495,13 +495,15 @@ func TestBuildErrors(t *testing.T) {
 	require.Empty(t, buildDiagStrings(buildWarningsOf(diags)))
 
 	// A topic with a mistake in its front matter is still in the model, so
-	// that the link to it (typo, in c.stubgen) is not one more error; one that
-	// has no id is not.
+	// that the link to it (typo, in c.stubgen) is not one more error. So is one
+	// whose front matter gives no id: it has the name of its file.
 	var files []string
 	for _, topic := range d.Topics {
 		files = append(files, topic.Source.File)
 	}
-	require.Equal(t, []string{"docs/topics/one.md", "docs/topics/three.md", "docs/topics/two.md", "docs/topics/typo.md"}, files)
+	require.Equal(t, []string{
+		"docs/topics/noid.md", "docs/topics/one.md", "docs/topics/three.md", "docs/topics/two.md", "docs/topics/typo.md",
+	}, files)
 }
 
 func TestBuildReportsAParamOfOverloadsOnce(t *testing.T) {
