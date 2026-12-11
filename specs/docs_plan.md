@@ -168,6 +168,7 @@ type Block struct {
 	Text    string      `json:"text,omitempty"`
 	Output  *string     `json:"output,omitempty"`
 	Ordered bool        `json:"ordered,omitempty"`
+	Start   int         `json:"start,omitempty"` // tech lead: added by T2's review
 	Items   [][]*Block  `json:"items,omitempty"`
 	Head    [][]*Inline `json:"head,omitempty"`
 	Rows    [][][]*Inline `json:"rows,omitempty"`
@@ -287,7 +288,7 @@ empty.
     line. A backtick string can span lines, so compare with the line of the
     token's last byte, not of its first.
 
-- [ ] **T2 `internal/doc`: the model and the Markdown subset.** Design
+- [x] **T2 `internal/doc`: the model and the Markdown subset.** Design
   sections 6, 7.2 and 7.3, and "The API of `internal/doc`" above.
   - `internal/doc/doc.go`: the package comment (what the package is; points to
     `specs/docs.md`). `model.go`: the model types, `Schema`, the kinds. A
@@ -441,6 +442,9 @@ empty.
   - Tech lead: T3 runs in parallel and adds files to this package. Start the
     name of every unexported package-level identifier you add with `docfile`
     or `frontMatter`, so that the two cannot clash.
+  - Tech lead: a heading of a topic whose anchor is empty (a title with no
+    letter or digit, like ``## `+` ``) is an error too: nothing could link to
+    it.
 
 - **T5 `internal/doc`: build, resolve, check; `docgen`.** Depends on T3 and
   T4. Design sections 4.4, 7.1, 8.1 and 8.2. Split by the tech lead into T5a
@@ -644,3 +648,28 @@ use, and what turned out different from the plan.
   of `Text` (from 0) is line `Doc.Pos.Line + i` of the file. A comment
   documents one declaration: before a struct written on one line
   (`struct S { a Int }`) it is the struct's, not also its first field's.
+- **T2** (merged, then reviewed by a fresh agent and fixed). `internal/doc`
+  has the model (`model.go`), `Diag` (`diag.go`) and the Markdown subset
+  (`markdown*.go`). For the tasks that use it:
+  - `ParseMarkdown(src, at, minHeading)` and `ParseInlines(src, at)` never
+    return a nil slice, and report every problem as a `Diag` with the line of
+    the file: `at.Line` is the line of the first line of `src`. The tree that
+    comes with an error is well formed, but not meant to be used.
+  - `ParseInlines` trims each line of its input, so the continuation lines of
+    a tag can be passed with their indentation.
+  - The values of `Block.T` and `Inline.T` are the unexported constants of
+    `model.go` (`blockPara`, `blockHeading`, `blockCode`, `blockList`,
+    `blockTable`; `inlineText`, `inlineCode`, `inlineEm`, `inlineStrong`,
+    `inlineRef`, `inlineURL`): use them, not string literals.
+  - A code block's `Lang` is `b3`, `sh` or `text` (an `output` block is folded
+    into the `Output` of the `b3` block before it, also inside a list item),
+    and its `Text` has no final newline. Blocks nest: the items of a list
+    hold blocks.
+  - A `ref` inline holds its target as written in `ID`; `C` is empty for
+    `[id]`. `PlainText` of it is then the id.
+  - `Block` has one field more than the first version of the API: `Start`,
+    the number of the first item of an ordered list when it is not 1.
+  - The unexported package-level identifiers of the parser start with `md`.
+  - Known limits, left alone: a tab inside a list item's indentation can be
+    reported as an indented code block; pathological input (tens of thousands
+    of `[` or of emphasis pairs in one paragraph) takes seconds.
