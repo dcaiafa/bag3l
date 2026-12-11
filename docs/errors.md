@@ -59,7 +59,8 @@ try {
 - Runtime faults (divide by zero, nil dereference, a builtin used wrongly,
   stack overflow, Ctrl-C, ...) are not errors in this sense. No clause catches
   them, `catch e of error.Error` included. They end the program; the defers of
-  every frame they leave still run.
+  every frame they leave still run, and the iterator of every `for` loop they
+  leave is closed.
 
 ## 2. Decisions
 
@@ -75,7 +76,8 @@ try {
 | D8 | In native code, catchable is explicit. A builtin's error is catchable only when the builtin builds it with a type (`vm.NewError`, `vm.WrapError`, or a helper of `lib/core`). A plain Go error is a fault. `vm.MakeNonRecoverableError` is removed. |
 | D9 | The message of a library error that wraps a Go error is the Go error's text, unchanged. The type's description shows only in `T.description` (section 3.2). |
 | D10 | An interrupt (Ctrl-C, SIGTERM) is a fault: no clause catches it, and defers run (section 6.9). |
-| D11 | An error raised by Bag3l code passes through native code unchanged: same value, same type, same stack, unless the native replaces it on purpose with `vm.WrapError` (section 6.2). A native that also fails while closing (an iterator, a reader) reports the close error only when nothing else failed (section 6.10). |
+| D11 | An error raised by Bag3l code passes through native code unchanged: same value, same type, same stack, unless the native replaces it on purpose with `vm.WrapError` (section 6.2). A native that also fails while closing (an iterator, a reader) reports the close error only when nothing else failed, or when it is a fault and the other error is not (D12, section 6.10). |
+| D12 | A fault is never lost to an error that a clause can catch. When cleanup code (a defer, the close of an iterator or of a reader) raises a fault while an error with a type is leaving, the fault goes on. A fault also runs the cleanup of the `for` loops it leaves: their iterators are closed, and still no clause of the program sees the fault (sections 4.2 and 6.5). |
 
 ## 3. Error types and errors
 
@@ -191,7 +193,10 @@ active) and the next one out is considered. When none in the frame matches,
 the frame is unwound as for an error with no `try`: its defers run and the
 error goes to the caller.
 
-A fault is never offered to a clause.
+A fault is never offered to a clause of the program. The clause that the
+`for` statement adds around its loop, to close its iterator (section 6.6), is
+not one: a fault enters it as an error does, the iterator is closed, and the
+same fault goes on (D12).
 
 ## 5. The `error` package
 
@@ -404,10 +409,53 @@ It walks the `try` statements from the top (`top := f.tryCatches[n-1]`, group
 `n = top.base` when none matches.
 
 `resume`, for an error with a type: call it with `n = len(tryCatches)`. On a
-match, truncate `tryCatches` to `base` and enter the handler. Otherwise, and
-for every fault, take the path of an error with no `try`: the frame's defers
-run and the error goes to the caller. In both cases the entries of the `try`
-statements that did not match are gone, as section 4.2 says.
+match, truncate `tryCatches` to `base` and enter the handler. Otherwise take
+the path of an error with no `try`: the frame's defers run and the error goes
+to the caller. In both cases the entries of the `try` statements that did not
+match are gone, as section 4.2 says.
+
+For a fault only the implicit entries count: those of the `for` rewrite,
+which `Fn.isImplicitCatch` tells from a `try` of the program.
+
+```go
+// findImplicitCatch returns the innermost entry of f.tryCatches[:n] that the
+// compiler added (the for rewrite), and the base of its try. ok is false
+// when there is none.
+func findImplicitCatch(f *frame, n int) (tc tryCatch, base int, ok bool)
+```
+
+`resume` enters that entry as it enters a clause that matched: the `try`
+statements of the program above it are left, the handler closes the iterator
+and rethrows the same `*RuntimeError`, and `resume` looks for the next
+implicit entry. With none left, the frame's defers run and the fault goes to
+the caller. So a fault closes the iterator of every `for` loop that it leaves
+in a frame, innermost first, before the defers of that frame run.
+
+**Two errors.** Cleanup code can fail while an error is leaving: a defer of
+the frame that is being unwound, the close of an iterator or of a reader
+(section 6.10). One error goes on: the one that was leaving, unless the error
+of the cleanup is a fault and the one leaving is not (D12). A fault ends the
+program, so it is never lost to an error that a caller could catch. That
+includes an interrupt that is delivered while the cleanup runs.
+
+```go
+// IsFault reports whether err is a fault: an error that no try can catch. A
+// nil err is not one. Any other is, unless it is or wraps a *RuntimeError
+// that has a type.
+func IsFault(err error) bool
+
+// CleanupError returns the error that goes on when cleanup code fails with
+// cleanupErr while err is leaving: err, unless cleanupErr is a fault and err
+// is not. With a nil err it is cleanupErr.
+func CleanupError(err, cleanupErr error) error
+```
+
+`resume` applies it to a defer that fails while an error unwinds its frame.
+When the error that was unwinding goes on, the error of the defer is folded
+into text (`defer threw error: ... while handling error: %w`) and lost at the
+next frame (section 9). When the fault of the defer goes on, it is the error
+of the frame as it is. `iterNext` applies the rule to the close of a native
+iterator whose `next` failed.
 
 ### 6.6 Compiler
 
@@ -420,7 +468,9 @@ statements that did not match are gone, as section 4.2 says.
 - The Check pass reports a catch-all that is not last.
 - A catch variable named `_` declares no local; the handler pops the error.
 - `NewImplicitTryCatchStmt` (the `for` rewrite) makes a `try` with one
-  catch-all clause, declared implicit.
+  catch-all clause, declared implicit. Its handler calls `$close_iter($iter,
+  $e)` and rethrows `$e`; at the end of the loop the rewrite calls
+  `$close_iter($iter, nil)` (section 6.10).
 
 ### 6.7 Errors from Go
 
@@ -572,7 +622,9 @@ D11 rules out three behaviors of the current natives:
   The `Process` keeps its first error: a later error replaces only `nil` and
   `io.EOF`, and the status of a kill that the `Process` sent itself never
   replaces anything. An error from a Bag3l stdin reader reaches the program
-  unchanged, and a deadline reaches it as `error.Timeout`.
+  unchanged, and a deadline reaches it as `error.Timeout`. The error of
+  closing the stdin reader follows the rule of two errors instead (section
+  6.5): a fault of that close replaces a recorded error that has a type.
 - **`prompt` swallows its validator's errors.** An error with a type that the
   validator throws becomes the validation message, and the prompt asks again,
   as now. A fault, or an injected error, ends the prompt and propagates
@@ -580,21 +632,33 @@ D11 rules out three behaviors of the current natives:
 - **Close errors are dropped.** A generator that throws from a `defer` when it
   is closed, or a `stream()` whose iterator does, raises an error at close.
   Every native that closes an iterator or a reader returns that error when
-  nothing else failed; when another error is already leaving, that one wins
-  and the close error is dropped, as Go does with deferred closes. This
-  concerns the `Close` methods of the iterators of `batch`, `filter`,
-  `flatten`, `map`, `probe_iter` and `take`; the closes in `filter` and
-  `next`; every `defer m.IterClose(...)` (`first`, `print_iter`,
+  nothing else failed. When another error is already leaving, that one wins
+  and the close error is dropped, as Go does with deferred closes, unless the
+  close error is a fault and the one leaving is not: `vm.CleanupError` is the
+  rule (section 6.5). This concerns the `Close` methods of the iterators of
+  `batch`, `filter`, `flatten`, `map`, `probe_iter` and `take`; the closes in
+  `filter` and `next`; every `defer m.IterClose(...)` (`first`, `print_iter`,
   `print_table`, `reduce`, the iterator forms of `avg`/`count`/`hist`/`max`/
   `min`/`sum`/`collect`, `has`, `mapreduce`, `str.join`, `core.ListFromIter`);
   and `core.CloseReader`. A helper in `lib/core` does it:
 
   ```go
-  // CloseIter closes iter and stores its error in *err when *err is nil.
+  // CloseIter closes iter and stores in *err the error that goes on:
+  // vm.CleanupError(*err, the error of the close).
   func CloseIter(m *vm.VM, iter vm.Iterator, err *error)
   ```
 
-  `$close_iter` with `throw_on_error` false still drops the error on purpose.
+  The closes that a native makes on an error path follow the same rule: the
+  one in `filter` after its callback failed, those in the `Next` of `map`,
+  `probe_iter`, `flatten` and `take`, and the closes of a reader after a
+  failed read (`file.read_all`, `file.write_to`, `json.decode`,
+  `buf.read_from`, `core.ReadString`).
+
+  `$close_iter(iter, leaving)` takes the error that is leaving the loop, nil
+  when the loop ended or broke. With nil it returns the error of the close.
+  Otherwise it returns the error of the close only when that one goes on (a
+  fault, while `leaving` has a type), and nil when `leaving` does.
+
   `core.CloseReader` returns nil for `os.ErrClosed`, as the builtin `close`
   does: the program, or another native, may have closed the file that a
   native closes when it is done with it, and a second close is not a failure.
@@ -606,7 +670,9 @@ D11 rules out three behaviors of the current natives:
   continues below that entry's `base` in the same frame. A match on any other
   entry answers true. The rest of the walk (native frames, `deferring`) is
   described in `docs/vm.md`. The answer is exact for a stack of Bag3l code,
-  typed clauses included.
+  typed clauses included. A fault enters the implicit entries (section 6.5),
+  but `DebugWillCatch` is false for a fault before it looks at any entry, and
+  the debugger is not told again when the handler rethrows it.
 - `ErrorInfo.Recoverable` is `RuntimeError.Recoverable()`. The `runtime`
   filter therefore stops on every fault of the program: a builtin used
   wrongly and every plain error of a native, as well as the VM's own. An
@@ -682,23 +748,21 @@ plain error is already a fault.
 - **`break`, `continue` and `return` do not pop the `try` they leave.** This
   is the quirk recorded in `docs/vm.md`. A stale entry carries its type and
   its `base`.
-- **An error raised by cleanup code during unwinding is lost, a fault
-  included.** When a defer fails while another error unwinds its frame,
-  `resume` combines the two as `defer threw error: ... while handling error:
-  %w`. The original error is the one that propagates, and the caller's frame
-  drops the rest: the text of the defer's error survives only when the frame
-  is the last of its coroutine. The same holds for the error of a close that
-  section 6.10 drops. The lost error can be a fault, or an interrupt that is
-  delivered while the cleanup runs. When the original error has a type and a
-  caller catches it, the program goes on, although D7 and D10 say that a
-  fault ends it. `1 / 0` in a defer behaved so before explicit native errors.
-- **A fault does not close the iterator of a `for` loop it leaves.** The loop
-  closes its iterator in an implicit `try`, and a fault is never offered to a
-  clause (section 4.2). The defers of the frames that the fault leaves run,
-  but those of a generator that the loop was reading do not. `1 / 0` always
-  behaved so; since explicit native errors, a builtin used wrongly and an
-  interrupt do too. Files and processes are still closed when the VM shuts
-  down.
+- **An error with a type raised by cleanup code during unwinding is lost.**
+  When a defer fails while another error unwinds its frame, the error that
+  was unwinding goes on, unless the defer's is a fault and that one is not
+  (section 6.5). `resume` combines the two as `defer threw error: ... while
+  handling error: %w`, and the caller's frame drops the rest: the text of the
+  defer's error survives only when the frame is the last of its coroutine.
+  The same holds for the error of a close that section 6.10 drops. A fault of
+  the cleanup is lost in the same way when the error that is leaving is a
+  fault too: the program ends with the first one.
+- **`return` in a `for` body, and closing a generator that is suspended in a
+  `for` loop, do not close the loop's iterator.** `return` leaves the loop
+  without running its cleanup (the quirk above), and closing a generator runs
+  its defers but not the cleanup of the loops it is suspended in. So an error
+  or a fault that closes a generator does not close the iterators that the
+  generator itself was reading. Both are older than typed errors.
 - **A typed error injected while a `try` is being entered can reach the wrong
   clause.** `SignalError` with an error that has a type can deliver it
   between the instructions that push the clauses of one `try`. Only the
