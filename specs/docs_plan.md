@@ -646,6 +646,89 @@ empty.
       comment with a summary and an example.
     - Under "Architecture", one line for `internal/doc`.
 
+## Fix round
+
+A fresh agent reviewed `comment.go`, `spec.go`, `docfile.go` and `build*.go`
+after T5a, as one had reviewed T2. These are its findings that are fixed before
+T6 and T7, with the bug that T5a's junior found (F1). Three groups, which touch
+different files and run in parallel.
+
+Group A, `comment.go` (with `comment_test.go`, `spec_test.go`, and a helper in
+`markdown_block.go` if F1 needs one):
+
+- [ ] **F1 The tags start by the block structure.** `commentTagStart` scans
+  for fences line by line, and does not see what the Markdown parser sees. A
+  doc comment with a list item whose fence opens on the marker line
+  (``- ```b3``), then `@see Str` after a blank line: the closing fence opens a
+  phantom fence, `See` stays empty, and the body gets a paragraph `@see Str`,
+  with no diagnostic. The rule: the tags start at the first line that begins
+  with `@` and is not inside a fenced code block, as the block parser sees the
+  lines before it. A fence inside a list item ends with the item at the
+  latest, so a line in the first column is never inside it; only a fence at
+  the top level that is still open holds such a line.
+- [ ] **F2 A misplaced tag is an error.** A comment written with two spaces
+  after `//` has every tag one column to the right, and they all become prose
+  without a word (`//  @param a the a.`). A line of the prose that is outside
+  a code block and whose first characters, after white space, are `@` and the
+  name of a tag (`@param`, `@see`, ...) is an error: a tag starts right after
+  the `// `. Design 8.2: "an unknown or misplaced tag".
+- [ ] **F8a Tests that were missing:** a line indented by one space after a
+  tag is prose after the tags (the continuation needs two); `@param x`,
+  `@deprecated` and `@typename` given twice.
+
+Group B, `docfile.go` (with `docfile_test.go`):
+
+- [ ] **F3 The values of a front matter are checked strictly.** Today
+  `keywords: [!info, !param, flag]` gives `["", "", "flag"]` (a `!` starts a
+  YAML tag), `order: 1.5` gives 1, `order: 010` gives 8, `keywords: [null, ~,
+  none]` gives `["none"]`, and `summary: !info declares ...` loses its first
+  word, all without a diagnostic. `!info`, `!param` and `!flag` are words that
+  a topic will want as keywords. The rule: a value of `id`, `name`, `title`,
+  `summary`, `section`, and each element of `keywords` and `related`, is a
+  scalar that YAML reads as a string, a number or a boolean, kept as its text
+  as written; a null, an empty value, a value with a tag (`!info`) and a list
+  or a map where a string goes are errors, at the line of the value, and the
+  message says to quote it. `order` is an integer written in decimal (`-3`,
+  `0`, `30`): anything else is an error. `keywords` and `related` are lists.
+  Decoding the front matter into a `yaml.Node` and walking its pairs gives
+  the line of every key and value, also of one with no value (`title:` on line
+  3 is reported at line 1 today), and the unknown and the repeated keys.
+- [ ] **F4 A page keeps its id when its front matter is wrong.** The id of a
+  topic and the name of a type must be the file name, so when the front
+  matter does not give one (it does not decode, or the key is missing) the
+  loader takes it from the file name. The page then stays in the model, and
+  a link to it resolves instead of being one more error.
+
+Group C, `build*.go` (with `build_test.go`, `testdata/build`), and one spec:
+
+- [ ] **F5 A type page is for a builtin value type.** `docs/types/File.md`
+  with `name: File` gives an entity `File` of kind `builtin_type`, with no
+  diagnostic. The name of a type page must be one of the builtin value types
+  (the ones of design C2 and `Any`: `Any`, `Bool`, `Callable`, `Float`, `Int`,
+  `Iter`, `List`, `Map`, `Reader`, `Regex`, `Str`, `Writer`, `nil`); any other
+  is an error at the first line of the file.
+- [ ] **F6 An id is of one thing.** Two packages with one id (two `.stubgen`
+  files in one directory), and two entities with one id (`type X *X` and
+  `const X Int = ...` in one spec) are errors, at the second one. Today the
+  model holds both and a link finds one of them.
+- [ ] **F7 `lib/path/filepath/filepath.stubgen` declares `from_slash` twice**
+  (line 9, `from_slash(p Str) Str`, and line 16, `from_slash(path Str) Str`).
+  The generator reaches only the first (there is no `from_slash1`), so the
+  model shows two overloads of a function that has one. Delete line 16.
+  `go generate ./lib/path/filepath/` must leave `filepath.stubgen.go`
+  unchanged, and `lib/testdata/exports.golden` does not change.
+- [ ] **F8c Tests that were missing** (each mutation passes the suite today):
+  the order of resolution (a topic whose id is also the name of a builtin, and
+  one whose id is also a package: `[name]` is the builtin, and the package);
+  the owner of a type found by its Go type when its stubgen name differs
+  (`type File *fileHandle` in one package, `type F *".../lib/<p>".fileHandle`
+  in another); the doc comment on the declaration that does not own a Go type
+  outside `lib` (two packages declare it); an `@error` that names a constant
+  of type `error.ErrorType` of a package that is not `error`.
+
+Not fixed, and recorded in the design instead: a default of `nil` is derived
+also for a parameter that is not nullable (design 4.4).
+
 ## Review
 
 After T7 and T6 are merged, a fresh agent reviews the whole of `internal/doc`
