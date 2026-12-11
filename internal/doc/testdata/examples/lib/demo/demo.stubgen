@@ -1,0 +1,46 @@
+// Holds the examples that the tests of examples_test.go run: two pass and three fail.
+package "demo"
+
+// Passes: it prints what its output block says.
+//
+// ```b3
+// print(1 + 1)
+// ```
+// ```output
+// 2
+// ```
+func passes() Int
+
+// Passes with no output block, so it is only compiled: it would fail if it ran.
+//
+// ```b3
+// throw "an example with no output block is not run"
+// ```
+func compile_only() Int
+
+// Fails: it prints something else than its output block says.
+//
+// ```b3
+// print("hello")
+// ```
+// ```output
+// goodbye
+// ```
+func wrong_output() Int
+
+// Fails: it does not compile, and it has an output block, so it is run.
+//
+// ```b3
+// nosuch_run(1)
+// ```
+// ```output
+// 1
+// ```
+func no_compile() Int
+
+// Fails: it does not compile, and it has no output block, so it is only compiled.
+//
+// ```b3
+// nosuch_compile(2)
+// ```
+func no_compile_only() Int

@@ -150,7 +150,7 @@ func run(prog string, params map[string]vm.Value) (output string, err error) {
 }
 
 // Run compiles and executes a bag3l program, returning its stdout output.
-func Run(t *testing.T, prog string) string {
+func Run(t testing.TB, prog string) string {
 	t.Helper()
 	output, err := run(prog, nil)
 	if err != nil {
@@ -159,7 +159,7 @@ func Run(t *testing.T, prog string) string {
 	return output
 }
 
-func RunO(t *testing.T, prog string, expectedOutput string) {
+func RunO(t testing.TB, prog string, expectedOutput string) {
 	t.Helper()
 
 	expectedOutput = strings.Trim(expectedOutput, "\r\n\t ")
