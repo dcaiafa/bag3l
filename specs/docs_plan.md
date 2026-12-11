@@ -749,7 +749,9 @@ The review ran on the finished branch. Its answers: every check of section 8.2
 is implemented, and each fails a test when it is removed as a whole (M1 and M3
 are the holes); the JSON matches sections 7.1 and 7.2, and differs from 7.3 in
 H1 and M2; the sample's prose agrees with the code except H2, H3, L1 and L2.
-None of the findings is fixed: each is a task of its own, or a decision for the
+Fix round 2 fixed H2, H3, M1 and M3. H1 and M2 are fixed on the branch of R1,
+which is not merged yet ("Status and handoff" says what it waits for). The low
+findings are not fixed: each is a task of its own, or a decision for the
 design.
 
 - [ ] **H1 The JSON omits keys of blocks and inlines that section 7.3 gives
@@ -859,6 +861,18 @@ test files (`*_gaps_test.go`) and new fixture directories under
   - `specs/docs.md` 7.3: after the grammar, one sentence: every key shown
     without `?` is always written, as `""`, `false`, `0` or `[]` when it is
     empty.
+  - Tech lead: `MarshalJSON` has a value receiver on both types, so that a
+    `Block` and a `*Block` encode alike. Each kind is a local struct with the
+    keys of its `t`, encoded by `encoding/json`. A nil list is `[]` at every
+    depth (an item, a row, a cell), and the value that is encoded is not
+    changed. `start` is written only when `Ordered` is true and `Start` is
+    not 1.
+  - Tech lead: the file list above lacks `spec_test.go`. Line 178
+    (`TestLoadSpecPackage`) pins the `deprecated` of a package, which has a
+    `[str]` link, as `{"t":"ref","id":"str"}`; with R1 it is
+    `{"t":"ref","id":"str","c":[]}`. It is the only shape of a block or an
+    inline that a test outside `markdown_test.go` pins. R1 is not merged
+    until that line is changed: see "Status and handoff".
 
 - [x] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
   doc comment, a line that continues a tag (indented by two spaces or more)
@@ -1085,6 +1099,32 @@ use, and what turned out different from the plan.
 - **Every task of the plan is merged.** What is left is the review below, whose
   findings are not fixed here.
 - **Fix round 2** (R2, R3 and R4 merged; R1 is not yet). After it:
+  - R1 is implemented on the branch `task/r1-json-shapes` (two commits: the
+    code with its tests, then the sentence of design 7.3) and is **not
+    merged**. One test is red on it: `TestLoadSpecPackage`, at the line of
+    `spec_test.go` that the tech lead's note under R1 gives. That file was
+    outside the files the junior was given; the permission system denied its
+    edit of it, and the junior asked the tech lead to make the edit instead.
+    An action that was denied is the user's to allow, so the tech lead did not
+    make it. What is left once the user allows it: change that one expectation
+    on the branch, merge the branch (a trial merge on top of R2 to R4 was
+    clean, and that test was the only failure of `internal/doc`), run
+    `make test`, and mark R1, H1 and M2.
+    - The tech lead read the diff line by line, and checked with a script the
+      JSON that `docgen` writes from the branch, for this repository and for
+      the fixture `ok`: every block and inline has exactly the keys of 7.3, in
+      its order, and nothing is `null`.
+    - For the tasks that follow, once it is merged: `Block.Start` is the
+      number of the first item of every ordered list, and 0 for a bullet list;
+      the struct tags of `Block` and `Inline` are for decoding only; a nil
+      pointer in a list of blocks or inlines still encodes as `null` (the
+      parser makes none); `Schema` stays 1.
+  - No fresh agent reviewed the tasks of this round: the tech lead read each
+    diff line by line, ran the mutations of R3 again and the claims of R4 by
+    hand. Seen once while testing the trial merge, and not part of this
+    round: `TestConnectionLostWhileStopped` (`internal/debugger/dapserver`)
+    failed with "close of closed channel" in its connection-lost hook, which
+    closes a channel each time it runs; it passed 600 runs on its own.
   - R4: the doc of `str.lines` counts a `\r` that ends the input among the
     line endings, and the doc of `time.Time` says which operators are a fault
     on a time and that a time is true in a condition, with a second example
