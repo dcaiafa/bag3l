@@ -351,7 +351,7 @@ tasks implement.
     - Rewrite the debugger goldens that change (see "How to run this") and
       read every hunk.
 
-- [ ] **T7 Docs.** Design section 10, item 6.
+- [x] **T7 Docs.** Design section 10, item 6.
   - Files: `docs/vm.md`, `docs/debugger.md`, `CLAUDE.md`,
     `internal/stub/README.md`, `internal/stub/stubgen/README.md`.
   - `docs/vm.md`, "Try / catch / throw": replace the "TODO (audit pending)"
@@ -418,7 +418,9 @@ merge.)
   guard for a nil `err`: the message is then the description of the type.
 - `Message()` tests `Err` first: `Err.Message()` when `Err` is itself a
   `*RuntimeError` (a type assertion, not `errors.As`), `Err.Error()`
-  otherwise, then the rule of an error that a type created.
+  otherwise, then the rule of an error that a type created. (Changed after
+  the review: it now leaves out the stack of a `*RuntimeError` that `Err`
+  is or wraps. See "Review after T6".)
 - `lib/core/errors.go` has `IOErrorType`, `NotFoundErrorType`,
   `ParseErrorType`, `ExecErrorType`, `TimeoutErrorType`, and `IOError`,
   `ParseError`, `ContextError`. All three return unchanged a nil error,
@@ -660,3 +662,43 @@ the flip correct on every path an error is raised by, and:
   with the message `<no message>`; `errors.Join(plain, typed)` raises the
   typed error and drops the plain one; `tryCatch.Catches` is true for a
   fault and a catch-all, and only its two callers test `Recoverable()`.
+
+### T7 (merged in `dff0b45`)
+
+- `docs/vm.md`: "Try / catch / throw" has the paragraphs "The error value"
+  and "Errors and faults" (D7, D8, D11, the close errors of 6.10, pointing
+  at design 6.7, 6.8 and 6.10); the `for` paragraph, "Defer", "`SignalError`",
+  "Debugger hooks" and "Debugger evaluation" say fault where they said
+  non-recoverable; "Bugs and quirks" has the three limitations that design
+  section 9 gained after the review.
+- `docs/debugger.md` 9.4: the `runtime` row is every fault of the program
+  and never an interrupt or the termination; "No stop for" says which
+  injected errors are skipped. The bullet of section 20 on the pending audit
+  of native errors is removed.
+- `CLAUDE.md`: only the paragraph on runtime errors under "Conventions".
+- The two stub READMEs have an "Errors" subsection, and the `time.parse`
+  example of `internal/stub/README.md` returns `core.ParseError(err)`, as
+  the code does.
+- Not touched, because T7 does not list them: `docs/accum.md` (lines 97 and
+  129 still say that a `try` catches the errors that a reducer's callbacks
+  and `accum` return; the state errors of `accum` are faults now) and
+  `docs/stubgen_plan.md` (it names `vm.MakeNonRecoverableError`). Both are
+  the records of earlier projects. `CLAUDE.md`'s "Tests" section does not
+  mention `btesting.RunFault`.
+- Design section 1 says that a fault ends the program. In a coroutine
+  started with `co.start` it ends that coroutine (section 9, and `docs/vm.md`
+  says so).
+
+### Left open at the end of the phase
+
+Decisions for the user, both reported to the coordinator, both described in
+design section 9 as limitations of the code as it is:
+
+1. A fault that leaves a `for` loop does not close the loop's iterator
+   (see T6). Option: `resume` offers a fault to the implicit entries only.
+2. A fault raised by cleanup code while a typed error unwinds is lost (see
+   "Review after T6"). Option: a fault outranks a typed error in `resume`,
+   `iterNext`, `core.CloseIter` and `$close_iter`.
+
+Smaller items, none of them in the design: see "Left as they were" under T2
+and T4, and "Not done" under "Review after T6".
