@@ -232,13 +232,13 @@ func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
 // list returns the list that starts at lines[i], which is a list item, and the
 // index of the first line after it. A list is the items that follow each other
 // of one kind, bulleted or numbered, with blank lines allowed between them. A
-// numbered list says where it starts, when that is not 1. Lists nest up to
-// mdMaxListDepth levels: the items of a list that is deeper are not parsed, and
-// that is an error.
+// numbered list keeps the number it starts at, even if it is 1 or 0: its Start.
+// Lists nest up to mdMaxListDepth levels: the items of a list that is deeper
+// are not parsed, and that is an error.
 func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 	first, _ := mdListItemStart(lines[i].Text)
 	b := &Block{T: blockList, Ordered: first.Ordered, Items: [][]*Block{}, Pos: p.pos(lines[i].Num)}
-	if first.Ordered && first.Number != 1 {
+	if first.Ordered {
 		b.Start = first.Number
 	}
 	p.depth++

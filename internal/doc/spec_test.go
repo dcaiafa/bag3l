@@ -175,7 +175,7 @@ func TestLoadSpecPackage(t *testing.T) {
 	require.Equal(t, "use str instead.", doc.PlainText(spec.Package.Deprecated))
 	requireJSON(t, `{"id":"p","documented":true,"summary":"Works.","doc":[],"members":[],`+
 		`"see":["str","topic:errors"],"keywords":["things","stuff"],`+
-		`"deprecated":[{"t":"text","s":"use "},{"t":"ref","id":"str"},{"t":"text","s":" instead."}],`+
+		`"deprecated":[{"t":"text","s":"use "},{"t":"ref","id":"str","c":[]},{"t":"text","s":" instead."}],`+
 		`"source":{"file":"lib/p/p.stubgen","line":6}}`, spec.Package)
 }
 

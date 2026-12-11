@@ -1,5 +1,10 @@
 package doc
 
+import (
+	"encoding/json"
+	"fmt"
+)
+
 // Schema is the version of the JSON that Docs encodes to. It changes with any
 // incompatible change of the model.
 const Schema = 1
@@ -148,11 +153,13 @@ const (
 //	"p"      C
 //	"h"      Level, Anchor, C
 //	"code"   Lang (b3, sh or text), Text, Output (the expected output of a "b3" block)
-//	"list"   Ordered, Start (the number of the first item of an ordered list when
-//	         it is not 1), Items (each item is a list of blocks)
+//	"list"   Ordered, Start (the number of the first item of an ordered list,
+//	         and 0 for a bullet list), Items (each item is a list of blocks)
 //	"table"  Head, Rows (a row is a list of cells, each a list of inlines)
 //
 // Pos is where the block starts. It is not part of the JSON.
+//
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
 type Block struct {
 	T       string        `json:"t"`
 	Level   int           `json:"level,omitempty"`
@@ -169,6 +176,62 @@ type Block struct {
 	Pos     Source        `json:"-"`
 }
 
+// MarshalJSON writes b with the keys that section 7.3 of specs/docs.md gives to
+// its T, in the order of that section, and no other. A key that the section
+// shows without a "?" is always written, as "", false, 0 or [] when it is
+// empty; a list that is nil is [] at every depth, never null. The keys with a
+// "?" are output, written when Output is not nil, and start, written when the
+// list is ordered and Start is not 1. A T that is none of the kinds of the
+// section is a bug of the package, and an error.
+//
+// The receiver is a value, so that a Block and a *Block encode alike. b is not
+// changed: a nil list is replaced in a copy.
+func (b Block) MarshalJSON() ([]byte, error) {
+	switch b.T {
+	case blockPara:
+		return json.Marshal(struct {
+			T string    `json:"t"`
+			C []*Inline `json:"c"`
+		}{b.T, jsonList(b.C)})
+	case blockHeading:
+		return json.Marshal(struct {
+			T      string    `json:"t"`
+			Level  int       `json:"level"`
+			Anchor string    `json:"anchor"`
+			C      []*Inline `json:"c"`
+		}{b.T, b.Level, b.Anchor, jsonList(b.C)})
+	case blockCode:
+		return json.Marshal(struct {
+			T      string  `json:"t"`
+			Lang   string  `json:"lang"`
+			Text   string  `json:"text"`
+			Output *string `json:"output,omitempty"`
+		}{b.T, b.Lang, b.Text, b.Output})
+	case blockList:
+		var start *int
+		if b.Ordered && b.Start != 1 {
+			start = &b.Start // b is a copy.
+		}
+		return json.Marshal(struct {
+			T       string     `json:"t"`
+			Ordered bool       `json:"ordered"`
+			Start   *int       `json:"start,omitempty"`
+			Items   [][]*Block `json:"items"`
+		}{b.T, b.Ordered, start, jsonLists(b.Items)})
+	case blockTable:
+		rows := make([][][]*Inline, len(b.Rows))
+		for i, row := range b.Rows {
+			rows[i] = jsonLists(row)
+		}
+		return json.Marshal(struct {
+			T    string        `json:"t"`
+			Head [][]*Inline   `json:"head"`
+			Rows [][][]*Inline `json:"rows"`
+		}{b.T, jsonLists(b.Head), rows})
+	}
+	return nil, fmt.Errorf("unknown block type %q", b.T)
+}
+
 // Inline is a piece of the text of a block. T is the "t" of the JSON, and says
 // which of the other fields are used:
 //
@@ -181,6 +244,8 @@ type Block struct {
 //	"url"     Href, C
 //
 // Pos is where the inline starts. It is not part of the JSON.
+//
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
 type Inline struct {
 	T    string    `json:"t"`
 	S    string    `json:"s,omitempty"`
@@ -188,4 +253,57 @@ type Inline struct {
 	Href string    `json:"href,omitempty"`
 	C    []*Inline `json:"c,omitempty"`
 	Pos  Source    `json:"-"`
+}
+
+// MarshalJSON writes in with the keys that section 7.3 of specs/docs.md gives
+// to its T, in the order of that section, and no other. Every key is always
+// written, as "" when it is empty, and a C that is nil is []. A T that is none
+// of the kinds of the section is a bug of the package, and an error.
+//
+// The receiver is a value, so that an Inline and an *Inline encode alike.
+func (in Inline) MarshalJSON() ([]byte, error) {
+	switch in.T {
+	case inlineText, inlineCode:
+		return json.Marshal(struct {
+			T string `json:"t"`
+			S string `json:"s"`
+		}{in.T, in.S})
+	case inlineEm, inlineStrong:
+		return json.Marshal(struct {
+			T string    `json:"t"`
+			C []*Inline `json:"c"`
+		}{in.T, jsonList(in.C)})
+	case inlineRef:
+		return json.Marshal(struct {
+			T  string    `json:"t"`
+			ID string    `json:"id"`
+			C  []*Inline `json:"c"`
+		}{in.T, in.ID, jsonList(in.C)})
+	case inlineURL:
+		return json.Marshal(struct {
+			T    string    `json:"t"`
+			Href string    `json:"href"`
+			C    []*Inline `json:"c"`
+		}{in.T, in.Href, jsonList(in.C)})
+	}
+	return nil, fmt.Errorf("unknown inline type %q", in.T)
+}
+
+// jsonList returns s, or an empty list if s is nil, so that it encodes as [] and
+// not as null.
+func jsonList[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// jsonLists returns a copy of lists in which every nil list, and lists itself if
+// it is nil, is an empty one. lists is not changed.
+func jsonLists[T any](lists [][]T) [][]T {
+	out := make([][]T, len(lists))
+	for i, list := range lists {
+		out[i] = jsonList(list)
+	}
+	return out
 }
