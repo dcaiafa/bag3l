@@ -1229,13 +1229,22 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 				newTryCatch(int(instr.op1), errType, len(tryCatches)-int(instr.op2)))
 
 		case OpEndTry:
-			// The entries of the try statement on top go: they start at the base of
-			// the top entry. That is this statement, unless a break, a continue or
-			// a return left an inner one on top, in which case it is that one that
-			// goes and this one stays behind (see "Try / catch / throw" in
-			// docs/vm.md).
+			// The entries of this try statement go: they start at the base of the
+			// entry that is on top, once the stale ones are out of the way. A break
+			// or a continue that left a try statement inside this one left its
+			// entries on top of ours (see "Try / catch / throw" in docs/vm.md). The
+			// handlers of a statement are emitted after its OpEndTry and those of
+			// the statements inside it before, so the entries on top whose handler
+			// is below this instruction are the stale ones, and ours are the first
+			// whose handler is above it. Without this, the stale entries would go
+			// and ours would stay, with no statement around them: for the try of a
+			// for loop, an implicit entry that a fault would enter later.
 			tryCatches := m.co.frame.tryCatches
-			m.co.frame.tryCatches = tryCatches[:tryCatches[len(tryCatches)-1].Base()]
+			n := len(tryCatches)
+			for tryCatches[n-1].CatchAddr < m.co.ip {
+				n--
+			}
+			m.co.frame.tryCatches = tryCatches[:tryCatches[n-1].Base()]
 			m.co.ip = int(instr.op1) - 1
 
 		case OpSwap:

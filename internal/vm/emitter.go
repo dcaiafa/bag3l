@@ -156,9 +156,9 @@ type FnDesc struct {
 
 // The methods below record the debug table of the current function (see
 // FnDebugInfo). They only record: none of them emits an instruction, and the
-// interpreter never reads what they store. They must be called while the
-// function is being emitted, in the order its code is emitted, because the
-// instruction count at the time of the call is part of what they record.
+// interpreter reads only what DeclareImplicitCatch stores. They must be called
+// while the function is being emitted, in the order its code is emitted, because
+// the instruction count at the time of the call is part of what they record.
 
 // DescribeFn records the kind, extent and number of locals of the current
 // function. The compiler calls it once per function, right after PushFn.
