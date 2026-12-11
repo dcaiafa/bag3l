@@ -164,6 +164,10 @@ lines with its position, and attaches it:
 A comment that follows a token on its own line (`func f() // note`) is a
 trailing comment: plain, never a doc comment.
 
+A doc comment documents one declaration. Before a struct written on one line
+(`struct S { a Int }`), it is the doc of the struct, not also of its first
+field, though both start on the next line.
+
 The doc text is the comment lines with the leading `// ` (or `//`) removed.
 Its first paragraph is the **summary**: one sentence, ending in a period (D9).
 The rest, up to the tags, is the body.
