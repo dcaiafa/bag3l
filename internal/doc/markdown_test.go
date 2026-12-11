@@ -38,34 +38,34 @@ func TestParseMarkdownBlocks(t *testing.T) {
 		{"heading", "## A `b` c ##",
 			`[{"t":"h","level":2,"anchor":"a-b-c","c":[` + jt("A ") + `,{"t":"code","s":"b"},` + jt(" c") + `]}]`},
 		{"bullet_list", "- a\n* b",
-			`[{"t":"list","items":[[` + jp("a") + `],[` + jp("b") + `]]}]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("a") + `],[` + jp("b") + `]]}]`},
 		{"numbered_list", "1. a\n2. b",
 			`[{"t":"list","ordered":true,"items":[[` + jp("a") + `],[` + jp("b") + `]]}]`},
 		{"nested_lists", "- a\n  - b\n  - c\n\n    more c\n- d\n  ```b3\n  print(1)\n  ```\n1. n",
-			`[{"t":"list","items":[` +
-				`[` + jp("a") + `,{"t":"list","items":[[` + jp("b") + `],[` + jp("c") + `,` + jp("more c") + `]]}],` +
+			`[{"t":"list","ordered":false,"items":[` +
+				`[` + jp("a") + `,{"t":"list","ordered":false,"items":[[` + jp("b") + `],[` + jp("c") + `,` + jp("more c") + `]]}],` +
 				`[` + jp("d") + `,{"t":"code","lang":"b3","text":"print(1)"}]]},` +
 				`{"t":"list","ordered":true,"items":[[` + jp("n") + `]]}]`},
 		{"tabs_indent_the_content", "-\ta\n\t- b",
-			`[{"t":"list","items":[[` + jp("a") + `,{"t":"list","items":[[` + jp("b") + `]]}]]}]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("a") + `,{"t":"list","ordered":false,"items":[[` + jp("b") + `]]}]]}]`},
 		{"list_interrupts_paragraph", "text\n- a\n\ntext\n1. b",
-			"[" + jp("text") + `,{"t":"list","items":[[` + jp("a") + `]]},` + jp("text") +
+			"[" + jp("text") + `,{"t":"list","ordered":false,"items":[[` + jp("a") + `]]},` + jp("text") +
 				`,{"t":"list","ordered":true,"items":[[` + jp("b") + `]]}]`},
 		// A line that is not indented to the content of an item, and starts no
 		// block, continues the paragraph of the item: the innermost one.
 		{"lazy_numbered", "1. one\n  continued\n2. two",
 			`[{"t":"list","ordered":true,"items":[[` + jp("one continued") + `],[` + jp("two") + `]]}]`},
 		{"lazy_bullet", "- one\ncontinued\n- two",
-			`[{"t":"list","items":[[` + jp("one continued") + `],[` + jp("two") + `]]}]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("one continued") + `],[` + jp("two") + `]]}]`},
 		{"lazy_after_blank_is_a_paragraph", "- one\n\ntext",
-			`[{"t":"list","items":[[` + jp("one") + `]]},` + jp("text") + `]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("one") + `]]},` + jp("text") + `]`},
 		{"lazy_nested", "- a\n  - b\nlazy",
-			`[{"t":"list","items":[[` + jp("a") + `,{"t":"list","items":[[` + jp("b lazy") + `]]}]]}]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("a") + `,{"t":"list","ordered":false,"items":[[` + jp("b lazy") + `]]}]]}]`},
 		{"lazy_not_before_a_block", "- one\n## Two\n```sh\nls\n```",
-			`[{"t":"list","items":[[` + jp("one") + `]]},` + `{"t":"h","level":2,"anchor":"two","c":[` + jt("Two") + `]},` +
+			`[{"t":"list","ordered":false,"items":[[` + jp("one") + `]]},` + `{"t":"h","level":2,"anchor":"two","c":[` + jt("Two") + `]},` +
 				`{"t":"code","lang":"sh","text":"ls"}]`},
 		{"lazy_not_after_code", "- one\n  ```sh\n  ls\n  ```\ntext",
-			`[{"t":"list","items":[[` + jp("one") + `,{"t":"code","lang":"sh","text":"ls"}]]},` + jp("text") + `]`},
+			`[{"t":"list","ordered":false,"items":[[` + jp("one") + `,{"t":"code","lang":"sh","text":"ls"}]]},` + jp("text") + `]`},
 		// A number other than 1 does not start a list in the middle of a paragraph.
 		{"number_does_not_interrupt_paragraph", "text\n2019. more text", "[" + jp("text 2019. more text") + "]"},
 		{"code_and_output", "```b3\nprint(1)\n\n  x\n```\n```output\n1\n```\n\n```text\nplain\n```",
@@ -86,13 +86,13 @@ func TestParseMarkdownBlocks(t *testing.T) {
 		{"fence_of_four_backticks", "````b3\n```\nprint(1)\n````",
 			`[{"t":"code","lang":"b3","text":"` + "```" + `\nprint(1)"}]`},
 		{"output_in_list_item", "- ```b3\n  print(1)\n  ```\n  ```output\n  1\n  ```",
-			`[{"t":"list","items":[[{"t":"code","lang":"b3","text":"print(1)","output":"1"}]]}]`},
+			`[{"t":"list","ordered":false,"items":[[{"t":"code","lang":"b3","text":"print(1)","output":"1"}]]}]`},
 		// What the subset does not list as an error is text.
 		{"ordinary_text", "> quote\n\n---\n\ntext  \nmore",
 			"[" + jp("> quote") + "," + jp("---") + "," + jp("text more") + "]"},
 		{"tree", "## Title\n\nSee `code` and [error.new].\n\n```b3\nprint(1)\n```\n```output\n1\n```",
 			`[{"t":"h","level":2,"anchor":"title","c":[` + jt("Title") + `]},` +
-				`{"t":"p","c":[` + jt("See ") + `,{"t":"code","s":"code"},` + jt(" and ") + `,{"t":"ref","id":"error.new"},` + jt(".") + `]},` +
+				`{"t":"p","c":[` + jt("See ") + `,{"t":"code","s":"code"},` + jt(" and ") + `,{"t":"ref","id":"error.new","c":[]},` + jt(".") + `]},` +
 				`{"t":"code","lang":"b3","text":"print(1)","output":"1"}]`},
 	}
 	for _, tc := range tests {
@@ -121,7 +121,7 @@ func TestParseInlines(t *testing.T) {
 			`[{"t":"em","c":[{"t":"strong","c":[` + jt("a") + `]}]},` + jt(" ") +
 				`,{"t":"strong","c":[` + jt("b ") + `,` + em("c") + `]}]`},
 		{"refs", "[error.new] [see **x**][str.to_upper]",
-			`[{"t":"ref","id":"error.new"},` + jt(" ") +
+			`[{"t":"ref","id":"error.new","c":[]},` + jt(" ") +
 				`,{"t":"ref","id":"str.to_upper","c":[` + jt("see ") + `,{"t":"strong","c":[` + jt("x") + `]}]}]`},
 		{"url", "[the *Go* site](https://go.dev/doc)",
 			`[{"t":"url","href":"https://go.dev/doc","c":[` + jt("the ") + `,` + em("Go") + `,` + jt(" site") + `]}]`},
@@ -131,7 +131,7 @@ func TestParseInlines(t *testing.T) {
 		{"bare_url_is_text", "see https://github.com/x/y/pkg/__init__.py or **https://x.y**",
 			"[" + jt("see https://github.com/x/y/pkg/__init__.py or ") + `,{"t":"strong","c":[` + jt("https://x.y") + `]}]`},
 		// The anchor of a heading can have any letter.
-		{"ref_to_a_heading", "[topic:x#\u00fcber-uns]", `[{"t":"ref","id":"topic:x#\u00fcber-uns"}]`},
+		{"ref_to_a_heading", "[topic:x#\u00fcber-uns]", `[{"t":"ref","id":"topic:x#\u00fcber-uns","c":[]}]`},
 		{"unmatched_delimiters_are_text", "*a _b **c ` [d", "[" + jt("*a _b **c ` [d") + "]"},
 	}
 	for _, tc := range tests {
@@ -409,6 +409,134 @@ func TestModelJSON(t *testing.T) {
 	"topics":[{"id":"topic:errors","title":"Errors","section":"language","order":30,"summary":"",
 		"related":[],"headings":[{"anchor":"faults","level":2,"title":"Faults"}],"doc":[],"source":` + srcJSON + `}]}`
 	requireJSON(t, want, docs)
+}
+
+// jsonMarshal returns the JSON that v encodes to, as written: the order of the
+// keys is part of it.
+func jsonMarshal(t *testing.T, v any) string {
+	t.Helper()
+	got, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(got)
+}
+
+// Each kind of block is written with the keys that section 7.3 of the design
+// gives it, in the order of that section. The bytes are compared, since JSONEq
+// does not see the order of the keys.
+func TestBlockJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"paragraph", "a", jp("a")},
+		{"heading", "## A", `{"t":"h","level":2,"anchor":"a","c":[` + jt("A") + `]}`},
+		{"heading_with_no_anchor", "## !", `{"t":"h","level":2,"anchor":"","c":[` + jt("!") + `]}`},
+		{"code", "```b3\nx\n```", `{"t":"code","lang":"b3","text":"x"}`},
+		{"empty_code", "```sh\n```", `{"t":"code","lang":"sh","text":""}`},
+		{"code_with_output", "```b3\nx\n```\n```output\ny\n```", `{"t":"code","lang":"b3","text":"x","output":"y"}`},
+		{"code_with_empty_output", "```b3\nx\n```\n```output\n```", `{"t":"code","lang":"b3","text":"x","output":""}`},
+		{"bullet_list", "- a", `{"t":"list","ordered":false,"items":[[` + jp("a") + `]]}`},
+		{"list_from_0", "0. a", `{"t":"list","ordered":true,"start":0,"items":[[` + jp("a") + `]]}`},
+		{"list_from_1", "1. a", `{"t":"list","ordered":true,"items":[[` + jp("a") + `]]}`},
+		{"list_from_3", "3. a", `{"t":"list","ordered":true,"start":3,"items":[[` + jp("a") + `]]}`},
+		{"table", "| a |\n|---|\n| 1 |", `{"t":"table","head":[[` + jt("a") + `]],"rows":[[[` + jt("1") + `]]]}`},
+		{"table_with_only_a_header", "| a |\n|---|", `{"t":"table","head":[[` + jt("a") + `]],"rows":[]}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			blocks, diags := doc.ParseMarkdown(tc.src, testAt, 2)
+			require.Empty(t, diags)
+			require.Equal(t, "["+tc.want+"]", jsonMarshal(t, blocks))
+		})
+	}
+}
+
+// The same for each kind of inline.
+func TestInlineJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"text", "a", jt("a")},
+		{"code", "`a`", `{"t":"code","s":"a"}`},
+		{"em", "*a*", `{"t":"em","c":[` + jt("a") + `]}`},
+		{"strong", "**a**", `{"t":"strong","c":[` + jt("a") + `]}`},
+		{"ref_without_text", "[x.y]", `{"t":"ref","id":"x.y","c":[]}`},
+		{"ref_with_text", "[a][x.y]", `{"t":"ref","id":"x.y","c":[` + jt("a") + `]}`},
+		{"url", "[a](https://x.y)", `{"t":"url","href":"https://x.y","c":[` + jt("a") + `]}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			inlines, diags := doc.ParseInlines(tc.src, testAt)
+			require.Empty(t, diags)
+			require.Equal(t, "["+tc.want+"]", jsonMarshal(t, inlines))
+		})
+	}
+}
+
+// A key that section 7.3 gives without a "?" is written also when it is empty,
+// and a list that is nil, at any depth, is [] and never null: in a value that is
+// built by hand, since the parser leaves none. Encoding does not change the
+// value, so the lists that were nil still are.
+func TestJSONEmptyKeys(t *testing.T) {
+	list := doc.Block{T: "list", Items: [][]*doc.Block{nil}}
+	table := doc.Block{T: "table", Head: [][]*doc.Inline{nil}, Rows: [][][]*doc.Inline{nil, {nil}}}
+	tests := []struct {
+		name string
+		v    any
+		want string
+	}{
+		{"paragraph", doc.Block{T: "p"}, `{"t":"p","c":[]}`},
+		{"heading", doc.Block{T: "h"}, `{"t":"h","level":0,"anchor":"","c":[]}`},
+		{"code", doc.Block{T: "code"}, `{"t":"code","lang":"","text":""}`},
+		{"list", doc.Block{T: "list"}, `{"t":"list","ordered":false,"items":[]}`},
+		{"list_item", list, `{"t":"list","ordered":false,"items":[[]]}`},
+		{"table", doc.Block{T: "table"}, `{"t":"table","head":[],"rows":[]}`},
+		{"table_row_and_cells", table, `{"t":"table","head":[[]],"rows":[[],[[]]]}`},
+		{"text", doc.Inline{T: "text"}, `{"t":"text","s":""}`},
+		{"code_inline", doc.Inline{T: "code"}, `{"t":"code","s":""}`},
+		{"em", doc.Inline{T: "em"}, `{"t":"em","c":[]}`},
+		{"strong", doc.Inline{T: "strong"}, `{"t":"strong","c":[]}`},
+		{"ref", doc.Inline{T: "ref"}, `{"t":"ref","id":"","c":[]}`},
+		{"url", doc.Inline{T: "url"}, `{"t":"url","href":"","c":[]}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, jsonMarshal(t, tc.v))
+		})
+	}
+
+	require.Nil(t, list.Items[0])
+	require.Nil(t, table.Head[0])
+	require.Nil(t, table.Rows[0])
+	require.Nil(t, table.Rows[1][0])
+}
+
+// A Block and a *Block encode alike, and so do an Inline and an *Inline: with a
+// method of a pointer receiver, the value would be written by its tags.
+func TestJSONValueAndPointer(t *testing.T) {
+	b := doc.Block{T: "list"}
+	require.Equal(t, `{"t":"list","ordered":false,"items":[]}`, jsonMarshal(t, b))
+	require.Equal(t, jsonMarshal(t, b), jsonMarshal(t, &b))
+
+	in := doc.Inline{T: "ref", ID: "x.y"}
+	require.Equal(t, `{"t":"ref","id":"x.y","c":[]}`, jsonMarshal(t, in))
+	require.Equal(t, jsonMarshal(t, in), jsonMarshal(t, &in))
+}
+
+// A T that is none of the kinds of section 7.3 is a bug of the package: the
+// encoding fails, also deep in a tree, instead of guessing a shape.
+func TestJSONUnknownType(t *testing.T) {
+	_, err := json.Marshal(doc.Block{T: "bogus"})
+	require.ErrorContains(t, err, "bogus")
+	_, err = json.Marshal(doc.Inline{T: "bogus"})
+	require.ErrorContains(t, err, "bogus")
+
+	deep := &doc.Block{T: "list", Items: [][]*doc.Block{{{T: "p", C: []*doc.Inline{{T: "bogus"}}}}}}
+	_, err = json.Marshal(deep)
+	require.ErrorContains(t, err, "bogus")
 }
 
 var fuzzSeeds = []string{
