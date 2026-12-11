@@ -205,7 +205,7 @@ tasks implement.
       (`lib/encoding/csv/csv.go`) and of the close of the `lines` iterator
       (`lib/str/str.go`). Leave those lines as they are.
 
-- [ ] **T4 Exec, timeouts and prompt.** Design sections 6.8 (the
+- [x] **T4 Exec, timeouts and prompt.** Design sections 6.8 (the
   `error.Exec` and `error.Timeout` rows, "Exec", "Cancellation"), 6.9 (the
   `prompt` paragraph) and 6.10 (the `exec` and `prompt` bullets).
   - Files: `lib/exec`, `lib/global/sleep.go`, `lib/global/prompt.go`.
@@ -513,3 +513,48 @@ merge.)
   ... } catch e { ... }` become "not caught" cases
   (`TestMkdirTempPatternWithASeparatorIsNotIO`,
   `TestCreateTempPatternWithASeparatorIsNotIO`).
+
+### T4 (merged in `8dfd628`)
+
+- `Process.setError` is the one place that records an error: the first one
+  wins, and a later one replaces only nil and `io.EOF`. Each site classifies
+  before it calls it: `startError(err)` (the pipes and `cmd.Start`:
+  `error.Exec`, no data), `p.exitError(err)` (the status of `Wait`:
+  `error.Exec`, with the exit status as data when the command exited and no
+  data when a signal ended it; the message is the text of `Wait` and the
+  tail of standard error, as before), `core.IOError` (a read of a pipe) and
+  `core.ContextError` (the context). The errors of the stdin reader and of
+  the stderr writer are recorded as they came. `Close` records the status
+  of `Wait` only when it did not kill the command itself.
+- The three loops start after `cmd.Start` succeeded. A command that fails
+  to start has its pipes closed, and a loop that was already reading
+  recorded `file already closed` before the failure to start (about one
+  run in four, before T4).
+- `Process.closeStdin` (the tech lead, after T4 and T5 were merged) closes
+  the stdin reader once and records the error of the close through
+  `setError`, at the three places that called `core.CloseReader(p.stdin)`.
+  `TestExecStdinCloseErrorIsReported` covers it.
+- `sleep` returns `core.ContextError(ctx.Err())`.
+- `prompt`: `surveyValidator` (`lib/global/prompt.go`) has `Validate`, which
+  turns an error with a type into the validation message and keeps any
+  other error, returning nil, and `Err`, which `runPrompt` returns instead
+  of the answer. `promptError` classifies survey's errors: the interrupt
+  stays plain, and everything else is `error.IO`. It wraps `io.EOF` (the
+  end of the terminal's input) with `vm.WrapError` itself, because
+  `core.IOError` leaves `io.EOF` alone. For tests: `NewPromptValidatorForTest`
+  and `PromptErrorForTest` in `lib/global/fortest.go`.
+- **Different from the task:** the hazard test runs `cat >/dev/null; exec
+  >&-; sleep 3`, not `cat >/dev/null; sleep 3`. With the task's command the
+  old code passed too, three seconds late, because the command had exited
+  before the `Process` killed it. Closing standard output wakes `Read` while
+  the command still runs.
+- Left as they were, and not in the design:
+  - After its stdin reader fails, a `Process` notices only when the command
+    next writes, closes its output, or the deadline passes: `Read` waits in
+    its `select`, which does not watch the error. The error is the right
+    one, but it can be late.
+  - The validator wrapper asserts `ans.(string)`, which panics for a
+    `select` or `multi-select` prompt that has `validate` (survey passes an
+    `OptionAnswer`).
+  - Survey's own usage errors (a `select` default that is not an option)
+    become `error.IO` with the rest: survey does not tell them apart.
