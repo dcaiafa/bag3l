@@ -106,11 +106,13 @@ func (e *RuntimeError) Data() Value {
 // the two apart: the hook is called for an injected error like for any other,
 // when the interpreter raises it, but it is not a fault of the program.
 //
-// It is a property of the error, so it holds for as long as the error lives: a
-// program that catches an injected error and rethrows it still has the same one.
-// It is false for the error a native function returns because SignalError
-// cancelled it (a cancelled sleep returns context.Canceled): that one is raised
-// by the native function, and the injected error replaces it right after.
+// Only an error that SignalError created is marked: the fault that it makes of a
+// plain error. A *RuntimeError that is given to SignalError is delivered as it
+// is, and is not marked. It is a property of the error, so it holds for as long
+// as the error lives. It is false for the error a native function returns
+// because SignalError cancelled it (a cancelled sleep returns context.Canceled):
+// that one is raised by the native function, and the injected error replaces it
+// right after.
 func (e *RuntimeError) Injected() bool {
 	return e.injected
 }
@@ -174,6 +176,8 @@ func newRuntimeError(err error) *RuntimeError {
 // otherwise a new fault, marked as injected (an interrupt is a fault: no clause
 // catches it). SignalError runs on any goroutine, so this must not write to an
 // error the program may be reading: it only ever writes to the one it creates.
+// The VM does write to a *RuntimeError that it was given, later and on its own
+// goroutine: the stack, when a coroutine raises it (see SignalError).
 func newInjectedRuntimeError(err error) *RuntimeError {
 	var existing *RuntimeError
 	if errors.As(err, &existing) {
@@ -221,24 +225,40 @@ func (e *RuntimeError) Type() string   { return "error" }
 func (e *RuntimeError) Traits() Traits { return TraitNone }
 
 // Message returns the message of the error, without the stack. When Err is set it
-// is the text of Err: Err.Error(), or Err.Message() when Err is itself a
-// *RuntimeError, which leaves out the stack of that error. For an error that a
-// type created (NewError) it is the description of the type and the detail joined
-// by ": ", leaving out whichever is empty, and "<no message>" when both are. An
-// error with none of these has the message "<no message>".
+// is the text of Err, without the stack of a *RuntimeError that Err is or wraps
+// (messageOf). For an error that a type created (NewError) it is the description
+// of the type and the detail joined by ": ", leaving out whichever is empty, and
+// "<no message>" when both are. An error with none of these has the message
+// "<no message>".
 func (e *RuntimeError) Message() string {
 	switch {
 	case e.Err != nil:
-		inner, ok := e.Err.(*RuntimeError)
-		if ok {
-			return inner.Message()
-		}
-		return e.Err.Error()
+		return messageOf(e.Err)
 	case e.errType != nil:
 		return joinMessage(e.errType.desc, e.detail)
 	default:
 		return "<no message>"
 	}
+}
+
+// messageOf returns the text of err as the message of the error that wraps it:
+// err.Error(), without the stack of a *RuntimeError that err is or wraps. The
+// Error() of a *RuntimeError ends with its stack, which is not part of a message.
+// So the message of WrapError(t, inner, nil) is that of inner, and the message of
+// WrapError(t, fmt.Errorf("reading: %w", inner), nil) is "reading: " and that of
+// inner.
+func messageOf(err error) string {
+	var inner *RuntimeError
+	if !errors.As(err, &inner) {
+		return err.Error()
+	}
+	if err == error(inner) {
+		return inner.Message()
+	}
+	// err wraps inner, so the text of err has the text of inner in it, with the
+	// stack. A wrapper that does not show the text of inner as it is keeps its
+	// own text.
+	return strings.Replace(err.Error(), inner.Error(), inner.Message(), 1)
 }
 
 // joinMessage returns the message of an error whose type has the description desc

@@ -130,8 +130,10 @@ type Debugger interface {
 	//     function the coroutine is running returns. The hook is called once, in
 	//     the first coroutine that raises it, and err.Stack is that coroutine's
 	//     stack. Every other coroutine gets the same *RuntimeError, which has its
-	//     stack by then, so the hook is not called again. err.Injected() is true,
-	//     which is how a debugger tells it from a fault of the program. A
+	//     stack by then, so the hook is not called again. err.Injected() is true
+	//     when SignalError was given a plain error, which is how a debugger tells
+	//     it from a fault of the program (a *RuntimeError that SignalError was
+	//     given is delivered as it is, and is not marked). A
 	//     coroutine that is blocked in a native function when SignalError is
 	//     called is cancelled, and the function usually returns an error of its
 	//     own (sleep returns context.Canceled). That error is raised first, with

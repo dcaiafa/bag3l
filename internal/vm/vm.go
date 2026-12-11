@@ -1341,6 +1341,10 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 // Only one error is kept: if several are injected before the program surfaces
 // the first, the last one wins.
 //
+// The VM takes over a *RuntimeError that it is given: it sets its stack when a
+// coroutine raises it, on the VM's goroutine. The caller must not read the value
+// or inject it again afterwards; it injects a new error each time.
+//
 // A coroutine that is stopped in a debugger hook when the error is injected, and
 // goes on to call a function that blocks (sleep), is cancelled when it blocks:
 // see Block.

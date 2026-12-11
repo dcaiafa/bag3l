@@ -79,3 +79,38 @@ func TestWrapErrorOfRuntimeError(t *testing.T) {
 		})
 	}
 }
+
+// WrapError of an error that wraps a *RuntimeError with %w: the message is the text
+// of the Go error without the stack of the inner error, which is not part of a
+// message.
+func TestWrapErrorOfAnErrorThatWrapsARuntimeError(t *testing.T) {
+	outerType := vm.NewErrorType("outer", nil)
+	stack := []vm.FrameInfo{{Filename: "f.b3", Line: 3, Func: "main"}}
+
+	tests := []struct {
+		name  string
+		inner *vm.RuntimeError
+		want  string
+	}{
+		{
+			name:  "fault_with_stack",
+			inner: &vm.RuntimeError{Err: errors.New("boom"), Stack: stack},
+			want:  "callback failed: boom",
+		},
+		{
+			name:  "typed_without_stack",
+			inner: vm.NewError(vm.NewErrorType("inner", nil), "detail", nil),
+			want:  "callback failed: inner: detail",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cause := fmt.Errorf("callback failed: %w", tt.inner)
+			rerr := vm.WrapError(outerType, cause, nil)
+
+			require.Equal(t, tt.want, rerr.Message())
+			require.Same(t, outerType, rerr.ErrType())
+			require.ErrorIs(t, rerr, tt.inner)
+		})
+	}
+}
