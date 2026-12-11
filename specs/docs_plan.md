@@ -575,7 +575,7 @@ empty.
     (runes), not bytes. An example in an overload's note counts as the
     function's.
 
-- [ ] **T6 `internal/doc`: run the examples.** Depends on T5. Design section
+- [x] **T6 `internal/doc`: run the examples.** Depends on T5. Design section
   8.3.
   - `examples_test.go`, package `doc_test`: `TestDocExamples` runs
     `Build("../..")` (failing on errors) and, for each `Example`, a subtest
@@ -877,3 +877,11 @@ use, and what turned out different from the plan.
   - `lib/path/filepath/filepath.stubgen` no longer declares `from_slash`
     twice. The generated file did not change.
   - The known bug of the T5a entry (the phantom fence) is fixed.
+- **T6** (merged). `TestDocExamples` (`examples_test.go`) runs every example
+  of the repository: one subtest for each, named `<Where>/<N>` with N counted
+  from 0 among the examples of that `Where` (`go test ./internal/doc -run
+  '^TestDocExamples$/str.replace/1'`). An example with an `output` block goes
+  through `btesting.RunO`, one without through `btesting.CompileSource`. A
+  failure starts with the file and the line of the example's opening fence,
+  relative to the root of the repository. `btesting.Run` and `RunO` take a
+  `testing.TB`.
