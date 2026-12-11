@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 	btime "github.com/dcaiafa/bag3l/lib/time"
 )
 
@@ -18,7 +19,8 @@ func sleep1(m *vm.VM, secs int64) error {
 }
 
 // sleepFor blocks for dur, or until the context of the VM is canceled, which
-// fails with the error of the context.
+// fails with the error of the context: an error.Timeout when its deadline passed
+// (core.ContextError).
 func sleepFor(m *vm.VM, dur time.Duration) error {
 	timer := time.NewTimer(dur)
 	defer timer.Stop()
@@ -28,7 +30,7 @@ func sleepFor(m *vm.VM, dur time.Duration) error {
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
-			err = ctx.Err()
+			err = core.ContextError(ctx.Err())
 		}
 	})
 

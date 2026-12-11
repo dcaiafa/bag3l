@@ -130,10 +130,8 @@ func (p *Process) start() error {
 		} else {
 			p.stdinPipe, err = p.cmd.StdinPipe()
 			if err != nil {
-				return err
+				return startError(err)
 			}
-			p.wg.Add(1)
-			go p.inputLoop()
 		}
 	} else {
 		p.stdinQueue.Close()
@@ -154,16 +152,14 @@ func (p *Process) start() error {
 		} else {
 			p.stderrPipe, err = p.cmd.StderrPipe()
 			if err != nil {
-				return err
+				return startError(err)
 			}
-			p.wg.Add(1)
-			go p.errLoop()
 		}
 	}
 
 	p.stdoutPipe, err = p.cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return startError(err)
 	}
 	if p.combined {
 		// StdoutPipe sets cmd.Stdout to the pipe's write end (an *os.File).
@@ -171,17 +167,54 @@ func (p *Process) start() error {
 		// file descriptor.
 		p.cmd.Stderr = p.cmd.Stdout
 	}
-	p.wg.Add(1)
-	go p.outputLoop()
 
 	err = p.cmd.Start()
 	if err != nil {
+		err = startError(err)
 		p.setError(err)
 		p.Close()
 		return err
 	}
 
+	// The loops start once the command has. A command that fails to start has its
+	// pipes closed, and a loop that was reading one would record its error before
+	// the failure to start, which is the error of the Process.
+	if p.stdinPipe != nil {
+		p.wg.Add(1)
+		go p.inputLoop()
+	}
+	if p.stderrPipe != nil {
+		p.wg.Add(1)
+		go p.errLoop()
+	}
+	p.wg.Add(1)
+	go p.outputLoop()
+
 	return nil
+}
+
+// startError returns the error of a command that could not be started (or whose
+// pipes could not be created) as an error.Exec with no data. Its message is the
+// text of err.
+func startError(err error) error {
+	return vm.WrapError(core.ExecErrorType, err, nil)
+}
+
+// exitError returns the error of a command that did not end well, as an error.Exec.
+// err is what cmd.Wait returned. The data of the error is the exit status when the
+// command exited, and nil when a signal ended it. Its message is the text of err
+// followed by the tail of the standard error of the command, if the Process
+// captured it.
+func (p *Process) exitError(err error) error {
+	var data vm.Value
+	var exitErr *osexec.ExitError
+	if errors.As(err, &exitErr) && exitErr.Exited() {
+		data = vm.NewInt(int64(exitErr.ExitCode()))
+	}
+	if p.errSaver != nil {
+		err = fmt.Errorf("%w\n%v", err, string(p.errSaver.Bytes()))
+	}
+	return vm.WrapError(core.ExecErrorType, err, data)
 }
 
 // inputLoop transfers data from p.stdin (via p.stdinQueue) to the process's
@@ -223,7 +256,7 @@ func (p *Process) outputLoop() {
 		n, err := p.stdoutPipe.Read(data.Data)
 		if err != nil {
 			if err != io.EOF {
-				p.setError(err)
+				p.setError(core.IOError(err))
 			}
 			p.stdoutQueue.Close()
 			return
@@ -245,7 +278,7 @@ func (p *Process) errLoop() {
 		n, err := p.stderrPipe.Read(data.Data)
 		if err != nil {
 			if err != io.EOF {
-				p.setError(err)
+				p.setError(core.IOError(err))
 			}
 			p.stderrQueue.Close()
 			return
@@ -266,9 +299,18 @@ func (p *Process) getError() error {
 	return p.err
 }
 
+// setError records err as the error of the Process and tells the loops to stop. The
+// first error wins: a later one replaces only nil (no error yet) and io.EOF (the
+// output ended, and the exit status of the command may follow). So the error that
+// made the Process kill its command is not replaced by the status of the kill.
+//
+// Every error of the Process is recorded here, as the site that found it classified
+// it: the failure to start (startError), the exit status (exitError), a read error of
+// a pipe (core.IOError) and the error of the context (core.ContextError). The error
+// of the stdin reader and the one of the stderr writer are recorded as they came.
 func (p *Process) setError(err error) {
 	p.mu.Lock()
-	if p.err == nil {
+	if p.err == nil || p.err == io.EOF {
 		p.err = err
 	}
 	p.mu.Unlock()
@@ -293,23 +335,27 @@ func (p *Process) Close() error {
 	}
 	p.vm.UnregisterCloser(p)
 
-	p.setError(ErrAborted)
+	// Closing a Process whose output has not ended aborts it, and kills its command.
+	// After io.EOF there is nothing to abort: the command is about to exit, and its
+	// exit status is the result.
+	aborted := p.getError() != io.EOF
+	if aborted {
+		p.setError(ErrAborted)
+	}
 
 	if p.cmd != nil && p.cmd.Process != nil {
-		if err := p.getError(); err != io.EOF {
+		if aborted {
 			p.killed = true
 			p.cmd.Process.Kill()
 		}
 
 		wait := func(ctx context.Context) {
 			err := p.cmd.Wait()
-			if err != nil {
-				if p.errSaver != nil {
-					err = fmt.Errorf("%w\n%v", err, string(p.errSaver.Bytes()))
-				}
-				p.mu.Lock()
-				p.err = err
-				p.mu.Unlock()
+			// The status of a command that Close killed is the kill's. It is not an
+			// error of the command, and the error that made Close kill it is
+			// already recorded.
+			if err != nil && !p.killed {
+				p.setError(p.exitError(err))
 			}
 		}
 
@@ -434,7 +480,7 @@ func (p *Process) Read(b []byte) (written int, err error) {
 					stderrC = nil
 				}
 			case <-ctx.Done():
-				p.setError(ctx.Err())
+				p.setError(core.ContextError(ctx.Err()))
 			}
 		})
 
