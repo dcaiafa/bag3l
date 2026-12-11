@@ -26,18 +26,20 @@ type mdNode struct {
 // or ends with white space.
 //
 // Everything outside of code spans is parsed as CommonMark does, except that a
-// [ that closes is always a link (to an id, or to an http(s) URL), and that what
-// the subset does not allow is an error: raw HTML, images and footnotes.
+// [ that closes is always a link (to an id, or to an http(s) URL), that what
+// the subset does not allow is an error (raw HTML, images and footnotes), and
+// that an underscore in a bare URL is text.
 type mdInlineParser struct {
 	src   string
 	file  string
-	line  int   // The line of the start of src.
-	nl    []int // The offsets of the line breaks of src.
+	line  int      // The line of the start of src.
+	nl    []int    // The offsets of the line breaks of src.
+	urls  [][2]int // The spans of the bare URLs of src.
 	diags []Diag
 }
 
 func newMDInlineParser(src string, at Source) *mdInlineParser {
-	p := &mdInlineParser{src: src, file: at.File, line: at.Line}
+	p := &mdInlineParser{src: src, file: at.File, line: at.Line, urls: mdBareURLs(src)}
 	for i := 0; i < len(src); i++ {
 		if src[i] == '\n' {
 			p.nl = append(p.nl, i)
@@ -54,6 +56,36 @@ func (p *mdInlineParser) Parse() []*Inline {
 // Diags returns the problems that Parse found.
 func (p *mdInlineParser) Diags() []Diag {
 	return p.diags
+}
+
+// mdBareURLs returns the spans of the bare URLs of src, in order: each is from
+// http:// or https:// to the next white space.
+func mdBareURLs(src string) [][2]int {
+	var urls [][2]int
+	for i := 0; i < len(src); {
+		k := strings.Index(src[i:], "http")
+		if k < 0 {
+			break
+		}
+		i += k
+		if !strings.HasPrefix(src[i:], "http://") && !strings.HasPrefix(src[i:], "https://") {
+			i++
+			continue
+		}
+		end := i
+		for end < len(src) && strings.IndexByte(" \t\n\r", src[end]) < 0 {
+			end++
+		}
+		urls = append(urls, [2]int{i, end})
+		i = end
+	}
+	return urls
+}
+
+// inBareURL reports whether the offset off of the text is in a bare URL.
+func (p *mdInlineParser) inBareURL(off int) bool {
+	k := sort.Search(len(p.urls), func(k int) bool { return p.urls[k][1] > off })
+	return k < len(p.urls) && p.urls[k][0] <= off
 }
 
 // pos returns the position of the offset off of the text.
@@ -112,6 +144,12 @@ func (p *mdInlineParser) parse(start, end int) []*Inline {
 			}
 			addNode(&mdNode{In: &Inline{T: inlineCode, S: mdCodeSpanText(p.src[j:k]), Pos: p.pos(i)}})
 			i = k + (j - i)
+
+		case c == '_' && p.inBareURL(i):
+			// An underscore of a bare URL is text (pkg/__init__.py). A * is not
+			// special there, so that **https://x.y** is strong.
+			addText(i, "_")
+			i++
 
 		case c == '*' || c == '_':
 			j := i
@@ -302,6 +340,10 @@ func (p *mdInlineParser) link(open, closing, end int) (*Inline, int) {
 				p.errorf(open, "the link target %q must be an http(s) URL (a relative link is not allowed: write [id] to link to an entity or a topic)", target)
 				return p.literal(open, rp+1), rp + 1
 			}
+			if strings.TrimSpace(p.src[open+1:closing]) == "" {
+				p.errorf(open, "a link to a URL needs text: write [text](%s)", target)
+				return p.literal(open, rp+1), rp + 1
+			}
 			return &Inline{T: inlineURL, Href: target, C: p.parse(open+1, closing), Pos: pos}, rp + 1
 		}
 	}
@@ -339,18 +381,23 @@ func (p *mdInlineParser) rawText(from, to int) string {
 }
 
 // mdIsID reports whether s looks like the id of an entity or of a topic:
-// [A-Za-z0-9_][A-Za-z0-9_./:#-]*.
+// [A-Za-z0-9_][A-Za-z0-9_./:#-]*. What follows the first # can also be what an
+// anchor is made of, a Unicode letter or digit (topic:errors#über-uns).
 func mdIsID(s string) bool {
 	if s == "" {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	anchor := false
+	for i, r := range s {
 		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_':
-		case i > 0 && strings.IndexByte("./:#-", c) >= 0:
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
+		case i > 0 && r < utf8.RuneSelf && strings.IndexByte("./:#-", byte(r)) >= 0:
+		case anchor && (unicode.IsLetter(r) || unicode.IsDigit(r)):
 		default:
 			return false
+		}
+		if r == '#' {
+			anchor = true
 		}
 	}
 	return true

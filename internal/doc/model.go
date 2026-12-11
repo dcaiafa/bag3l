@@ -145,7 +145,8 @@ const (
 //	"p"      C
 //	"h"      Level, Anchor, C
 //	"code"   Lang (b3, sh or text), Text, Output (the expected output of a "b3" block)
-//	"list"   Ordered, Items (each item is a list of blocks)
+//	"list"   Ordered, Start (the number of the first item of an ordered list when
+//	         it is not 1), Items (each item is a list of blocks)
 //	"table"  Head, Rows (a row is a list of cells, each a list of inlines)
 //
 // Pos is where the block starts. It is not part of the JSON.
@@ -157,6 +158,7 @@ type Block struct {
 	Text    string        `json:"text,omitempty"`
 	Output  *string       `json:"output,omitempty"`
 	Ordered bool          `json:"ordered,omitempty"`
+	Start   int           `json:"start,omitempty"`
 	Items   [][]*Block    `json:"items,omitempty"`
 	Head    [][]*Inline   `json:"head,omitempty"`
 	Rows    [][][]*Inline `json:"rows,omitempty"`
