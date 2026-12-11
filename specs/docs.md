@@ -492,7 +492,8 @@ Errors:
 - A `b3` example that does not compile, or whose output differs from its
   `output` block (section 8.3).
 
-Warnings (`-lint`):
+Warnings (`-lint`), reported only when there is no error: a model with an
+error is not complete, and what it lacks would be told a second time.
 
 - A symbol with no doc.
 - A function with two or more parameters and no `@param` for some of them.
