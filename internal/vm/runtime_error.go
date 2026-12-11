@@ -26,8 +26,9 @@ func MakeNonRecoverableError(err error) error {
 // type creates (NewError), the value that a catch block binds, and the Go error
 // that propagates through the frames.
 type RuntimeError struct {
-	// Err is the Go error of a builtin, of a fault or of an injected error. It is
-	// nil for an error that a type created.
+	// Err is the Go error of a builtin, of a fault or of an injected error, or the
+	// one that a typed error wraps (WrapError). It is nil for an error that
+	// NewError created.
 	Err error
 
 	Stack       []FrameInfo
@@ -35,7 +36,9 @@ type RuntimeError struct {
 
 	// errType, detail and data are what NewError sets: the type of the error, the
 	// detail that it was created with (together with the description of the type,
-	// the message) and its data. They are zero for any other error.
+	// the message) and its data. WrapError sets errType and data, but not detail:
+	// the message of the error it creates is the text of Err. They are zero for
+	// any other error.
 	errType *ErrorType
 	detail  string
 	data    Value
@@ -61,6 +64,33 @@ func NewError(t *ErrorType, detail string, data Value) *RuntimeError {
 		Recoverable: true,
 		errType:     t,
 		detail:      detail,
+		data:        data,
+	}
+}
+
+// WrapError returns a recoverable error of type t around the Go error err, with
+// no stack: wrapRuntimeError captures it, and calls the OnError hook, when the
+// error is first raised. A nil t is RootErrorType, and data is any value that the
+// error carries, which may be nil.
+//
+// The message of the error is the text of err, without the description of t, and
+// Unwrap returns err, so errors.Is and errors.As see through it from Go. When err
+// is itself a *RuntimeError, the message is err.Message(), which leaves out its
+// stack.
+//
+// WrapError always creates a new error, also when err is or wraps a *RuntimeError
+// (one that a callback threw, or a fault): that error is replaced. The program
+// sees type t, with the message of the inner error, the stack of the native that
+// wrapped it, and the debugger is told again. A wrapped fault becomes catchable.
+// A builtin that means to pass an error of Bag3l code through returns it as it is.
+func WrapError(t *ErrorType, err error, data Value) *RuntimeError {
+	if t == nil {
+		t = RootErrorType
+	}
+	return &RuntimeError{
+		Err:         err,
+		Recoverable: true,
+		errType:     t,
 		data:        data,
 	}
 }
@@ -211,16 +241,22 @@ func (e *RuntimeError) String() string { return e.Error() }
 func (e *RuntimeError) Type() string   { return "error" }
 func (e *RuntimeError) Traits() Traits { return TraitNone }
 
-// Message returns the message of the error, without the stack. For an error that
-// a type created it is the description of the type and the detail joined by ": ",
-// leaving out whichever is empty, and "<no message>" when both are. For any other
-// error it is the text of Err.
+// Message returns the message of the error, without the stack. When Err is set it
+// is the text of Err: Err.Error(), or Err.Message() when Err is itself a
+// *RuntimeError, which leaves out the stack of that error. For an error that a
+// type created (NewError) it is the description of the type and the detail joined
+// by ": ", leaving out whichever is empty, and "<no message>" when both are. An
+// error with none of these has the message "<no message>".
 func (e *RuntimeError) Message() string {
 	switch {
+	case e.Err != nil:
+		inner, ok := e.Err.(*RuntimeError)
+		if ok {
+			return inner.Message()
+		}
+		return e.Err.Error()
 	case e.errType != nil:
 		return joinMessage(e.errType.desc, e.detail)
-	case e.Err != nil:
-		return e.Err.Error()
 	default:
 		return "<no message>"
 	}

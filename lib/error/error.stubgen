@@ -1,10 +1,16 @@
 package "error"
 
 import vm "github.com/dcaiafa/bag3l/internal/vm"
+import core "github.com/dcaiafa/bag3l/lib/core"
 
 type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
 
 const Error ErrorType = `#vm.RootErrorType`
+const IO ErrorType = `#core.IOErrorType`
+const NotFound ErrorType = `#core.NotFoundErrorType`
+const Parse ErrorType = `#core.ParseErrorType`
+const Exec ErrorType = `#core.ExecErrorType`
+const Timeout ErrorType = `#core.TimeoutErrorType`
 
 func new(description Str, parent ErrorType? = `nil`) ErrorType
 func is(v Any?, t ErrorType) Bool
