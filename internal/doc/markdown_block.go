@@ -21,8 +21,13 @@ type mdBlockParser struct {
 	file       string
 	minHeading int
 	shape      bool // Only the shape of the blocks is wanted: no inlines, no lazy lines.
+	depth      int  // The number of lists that are being parsed, one in the other.
 	diags      []Diag
 }
+
+// mdMaxListDepth is how deep lists can be nested in one another. The parser
+// recurses once for each level, so there has to be a limit.
+const mdMaxListDepth = 100
 
 func newMDBlockParser(file string, minHeading int) *mdBlockParser {
 	return &mdBlockParser{file: file, minHeading: minHeading}
@@ -182,11 +187,9 @@ func (p *mdBlockParser) heading(line mdLine, level int, title string) *Block {
 // fence returns the fenced code block that starts at lines[i], and the index of
 // the first line after it.
 func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
-	b := &Block{T: blockCode, Pos: p.pos(lines[i].Num)}
-	words := strings.Fields(f.Info)
-	if len(words) > 0 {
-		b.Lang = words[0]
-	}
+	// The language is the whole info string, so that a word that follows it is
+	// reported and not dropped.
+	b := &Block{T: blockCode, Lang: f.Info, Pos: p.pos(lines[i].Num)}
 	switch {
 	case b.Lang == "":
 		p.errorf(lines[i].Num, "a code block needs a language: write it after the opening fence (b3, output, sh or text)")
@@ -213,15 +216,31 @@ func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
 
 // list returns the list that starts at lines[i], which is a list item, and the
 // index of the first line after it. A list is the items that follow each other
-// of one kind, bulleted or numbered, with blank lines allowed between them.
+// of one kind, bulleted or numbered, with blank lines allowed between them. A
+// numbered list says where it starts, when that is not 1. Lists nest up to
+// mdMaxListDepth levels: the items of a list that is deeper are not parsed, and
+// that is an error.
 func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 	first, _ := mdListItemStart(lines[i].Text)
 	b := &Block{T: blockList, Ordered: first.Ordered, Items: [][]*Block{}, Pos: p.pos(lines[i].Num)}
+	if first.Ordered && first.Number != 1 {
+		b.Start = first.Number
+	}
+	p.depth++
+	tooDeep := p.depth > mdMaxListDepth
+	if tooDeep {
+		p.errorf(lines[i].Num, "lists are nested more than %d levels deep", mdMaxListDepth)
+	}
 	for {
 		it, _ := mdListItemStart(lines[i].Text)
 		var item []mdLine
 		item, i = p.itemLines(lines, i, it)
-		b.Items = append(b.Items, p.blocks(item))
+		if tooDeep {
+			// The items are not parsed: the recursion stops here.
+			b.Items = append(b.Items, []*Block{})
+		} else {
+			b.Items = append(b.Items, p.blocks(item))
+		}
 
 		// The list goes on if the next line that is not blank is an item of its kind.
 		next := mdNextNonBlank(lines, i)
@@ -234,6 +253,7 @@ func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 		}
 		i = next
 	}
+	p.depth--
 	return b, i
 }
 
@@ -315,15 +335,19 @@ func mdEndsInParagraph(blocks []*Block) bool {
 }
 
 // table returns the table that starts at lines[i], and the index of the first
-// line after it. A table ends at a blank line, or at a line that starts another
-// block.
+// line after it. A row that has more cells than the header is an error: a | in
+// a cell (a pipeline in code, say) has to be written \|.
 func (p *mdBlockParser) table(lines []mdLine, i int) (*Block, int) {
 	head := mdSplitRow(lines[i].Text)
 	b := &Block{T: blockTable, Pos: p.pos(lines[i].Num)}
 	b.Head = p.row(head, len(head), lines[i].Num)
 	j := i + 2
-	for j < len(lines) && !mdBlank(lines[j].Text) && !mdInterrupts(lines[j].Text) {
-		b.Rows = append(b.Rows, p.row(mdSplitRow(lines[j].Text), len(head), lines[j].Num))
+	for j < len(lines) && mdContinuesTable(lines[j].Text) {
+		cells := mdSplitRow(lines[j].Text)
+		if len(cells) > len(head) {
+			p.errorf(lines[j].Num, "this table row has %d cells and the header has %d: write a | that is part of a cell as \\|", len(cells), len(head))
+		}
+		b.Rows = append(b.Rows, p.row(cells, len(head), lines[j].Num))
 		j++
 	}
 	return b, j

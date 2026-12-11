@@ -75,6 +75,18 @@ func TestParseMarkdownBlocks(t *testing.T) {
 		{"table", "| Name | Type |\n|:-----|-----:|\n| a \\| b | `x` |\n| only one |",
 			`[{"t":"table","head":[[` + jt("Name") + `],[` + jt("Type") + `]],"rows":[` +
 				`[[` + jt("a | b") + `],[{"t":"code","s":"x"}]],[[` + jt("only one") + `],[]]]}]`},
+		// A table ends at a list item of any number, as a paragraph does not.
+		{"table_ends_at_a_list_item", "| a |\n|---|\n| 1 |\n2. two",
+			`[{"t":"table","head":[[` + jt("a") + `]],"rows":[[[` + jt("1") + `]]]},` +
+				`{"t":"list","ordered":true,"start":2,"items":[[` + jp("two") + `]]}]`},
+		// A list that is not numbered from 1 says where it starts.
+		{"ordered_list_start", "1. a\n```sh\nx\n```\n2. b",
+			`[{"t":"list","ordered":true,"items":[[` + jp("a") + `]]},{"t":"code","lang":"sh","text":"x"},` +
+				`{"t":"list","ordered":true,"start":2,"items":[[` + jp("b") + `]]}]`},
+		{"fence_of_four_backticks", "````b3\n```\nprint(1)\n````",
+			`[{"t":"code","lang":"b3","text":"` + "```" + `\nprint(1)"}]`},
+		{"output_in_list_item", "- ```b3\n  print(1)\n  ```\n  ```output\n  1\n  ```",
+			`[{"t":"list","items":[[{"t":"code","lang":"b3","text":"print(1)","output":"1"}]]}]`},
 		// What the subset does not list as an error is text.
 		{"ordinary_text", "> quote\n\n---\n\ntext  \nmore",
 			"[" + jp("> quote") + "," + jp("---") + "," + jp("text more") + "]"},
@@ -114,7 +126,12 @@ func TestParseInlines(t *testing.T) {
 		{"url", "[the *Go* site](https://go.dev/doc)",
 			`[{"t":"url","href":"https://go.dev/doc","c":[` + jt("the ") + `,` + em("Go") + `,` + jt(" site") + `]}]`},
 		{"escapes", `\*a\* \[b\] \a`, "[" + jt(`*a* [b] \\a`) + "]"},
-		{"bare_url_is_text", "see https://go.dev/x_y.", "[" + jt("see https://go.dev/x_y.") + "]"},
+		// A bare URL is text, and its underscores are not emphasis (a * is: it
+		// works around the URL).
+		{"bare_url_is_text", "see https://github.com/x/y/pkg/__init__.py or **https://x.y**",
+			"[" + jt("see https://github.com/x/y/pkg/__init__.py or ") + `,{"t":"strong","c":[` + jt("https://x.y") + `]}]`},
+		// The anchor of a heading can have any letter.
+		{"ref_to_a_heading", "[topic:x#\u00fcber-uns]", `[{"t":"ref","id":"topic:x#\u00fcber-uns"}]`},
 		{"unmatched_delimiters_are_text", "*a _b **c ` [d", "[" + jt("*a _b **c ` [d") + "]"},
 	}
 	for _, tc := range tests {
@@ -177,6 +194,12 @@ func TestParseMarkdownErrors(t *testing.T) {
 		{"link_target_is_not_an_id", "[text][not an id]", 2, 1, "escape the bracket"},
 		{"in_list_item", "- a\n\n  ```\n  x\n  ```", 2, 3, "needs a language"},
 		{"in_table_cell", "| a |\n|---|\n| <b> |", 2, 3, "raw HTML"},
+		{"table_row_with_more_cells", "| a | b |\n|---|---|\n| `range(3) | sum()` | x |", 2, 3, "as \\|"},
+		{"table_ends_at_an_indented_line", "| a |\n|---|\n| 1 |\n    code", 2, 4, "indented code"},
+		{"fence_info_is_the_language", "```b3 title=x\nx\n```", 2, 1, `"b3 title=x"`},
+		{"url_link_without_text", "[](https://x.y)", 2, 1, "needs text"},
+		{"setext_in_list_item", "- Title\n  =====", 2, 2, "setext"},
+		{"indented_code_in_list_item", "- a\n\n      code", 2, 3, "indented code"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -204,6 +227,21 @@ func TestParseMarkdownCodeLanguage(t *testing.T) {
 
 	_, diags = doc.ParseMarkdown("```b3\nx\n```\n```output\nx\n```\n```sh\nx\n```\n```text\nx\n```", testAt, 2)
 	require.Empty(t, diags)
+}
+
+// Lists nest 100 levels deep and no more: the parser recurses once for each.
+func TestParseMarkdownNestingLimit(t *testing.T) {
+	_, diags := doc.ParseMarkdown(strings.Repeat("- ", 100)+"x", testAt, 2)
+	require.Empty(t, diags)
+
+	for _, n := range []int{101, 200000} {
+		src := strings.Repeat("- ", n) + "x"
+		_, diags = doc.ParseMarkdown(src, testAt, 2)
+		require.Len(t, diags, 1)
+		require.Contains(t, diags[0].Msg, "lists are nested more than 100 levels deep")
+		_, diags = doc.ParseInlines(src, testAt)
+		require.True(t, doc.HasErrors(diags))
+	}
 }
 
 func TestParseInlinesBlockConstructs(t *testing.T) {
@@ -277,6 +315,31 @@ func TestParseMarkdownPos(t *testing.T) {
 
 	require.Len(t, diags, 1)
 	require.Equal(t, "docs/x.md:17: error: raw HTML is not allowed: write \\< for a literal <, or put it in backticks", diags[0].String())
+}
+
+// ParseInlines gives the lines of the file, from the line that it is given.
+func TestParseInlinesPos(t *testing.T) {
+	at := doc.Source{File: "lib/str/str.stubgen", Line: 40}
+	inlines, diags := doc.ParseInlines("the [str.lower] and\nthen `code`", at)
+	require.Empty(t, diags)
+	require.Len(t, inlines, 4)
+	require.Equal(t, doc.Source{File: at.File, Line: 40}, inlines[1].Pos)
+	require.Equal(t, "code", inlines[3].T)
+	require.Equal(t, doc.Source{File: at.File, Line: 41}, inlines[3].Pos)
+
+	_, diags = doc.ParseInlines("a\nb [ ]", at)
+	require.Len(t, diags, 1)
+	require.Equal(t, doc.Source{File: at.File, Line: 41}, diags[0].Pos)
+}
+
+func TestDiag(t *testing.T) {
+	warning := doc.Diag{Pos: doc.Source{File: "lib/str/str.stubgen", Line: 12}, Severity: doc.Warning, Msg: "no doc"}
+	failure := doc.Diag{Pos: doc.Source{File: "docs/topics/errors.md", Line: 3}, Severity: doc.Error, Msg: "bad"}
+	require.Equal(t, "lib/str/str.stubgen:12: warning: no doc", warning.String())
+	require.Equal(t, "docs/topics/errors.md:3: error: bad", failure.String())
+	require.False(t, doc.HasErrors(nil))
+	require.False(t, doc.HasErrors([]doc.Diag{warning, warning}))
+	require.True(t, doc.HasErrors([]doc.Diag{warning, failure}))
 }
 
 func TestPlainText(t *testing.T) {
@@ -357,6 +420,7 @@ var fuzzSeeds = []string{
 	"- - - - x\n  ```\n\t- y\n\n[[[[a]]]](((\n",
 	"0\xf7*![* 0", // Delimiters on both sides of an image that is reported.
 	"1. a\n  b\n2. c\n- d\n  - e\nf\n\ng\n- ```\nh\n",
+	"| a |\n|---|\n| 1 | 2 |\n2. x\n    y\nhttps://x/__a__ _b_ [topic:x#\u00fcber] [](https://x)\n```b3 t\n",
 }
 
 // ParseMarkdown and ParseInlines report a malformed text, and never fail on it.

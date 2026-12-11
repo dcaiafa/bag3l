@@ -240,6 +240,31 @@ func mdInterrupts(s string) bool {
 	return ok && !it.Empty && (!it.Ordered || it.Number == 1)
 }
 
+// mdContinuesTable reports whether the line s, which follows the lines of a
+// table, is another row of it. A table ends where CommonMark ends it: at a blank
+// line, at a line that starts another block (a fence, a heading, a list item of
+// any number), and at a line indented by 4 columns or more, which is an indented
+// code block.
+func mdContinuesTable(s string) bool {
+	if mdBlank(s) {
+		return false
+	}
+	cols, _ := mdIndent(s)
+	if cols >= 4 {
+		return false
+	}
+	_, ok := mdFenceOpen(s)
+	if ok {
+		return false
+	}
+	_, _, ok = mdATXHeading(s)
+	if ok {
+		return false
+	}
+	_, ok = mdListItemStart(s)
+	return !ok
+}
+
 // mdTableStart reports whether the two lines head and delim are the first two
 // lines of a table: a row, and the row of delimiters under it (| --- | :---: |)
 // with as many cells.
