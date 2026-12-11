@@ -4,7 +4,7 @@ package "file"
 // Is an open file.
 //
 // @typename File
-type File *File
+type File *fileHandle
 
 // Holds the options of open.
 struct OpenOptions {

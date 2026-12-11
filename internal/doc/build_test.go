@@ -142,8 +142,8 @@ func TestBuildPackages(t *testing.T) {
 	require.Equal(t, []string{"error.ErrorType", "error.NotFound", "error.new"}, members["error"])
 	require.Equal(t, []string{"list.Cursor", "list.sort"}, members["list"])
 	require.Equal(t, []string{
-		"global.Iterator", "global.PrintTableOptions", "global.advance", "global.avg", "global.format_options",
-		"global.list", "global.next", "global.print", "global.print_table", "global.raise",
+		"global.Iterator", "global.PrintTableOptions", "global.advance", "global.avg", "global.flush",
+		"global.format_options", "global.list", "global.next", "global.print", "global.print_table", "global.raise",
 	}, members["global"])
 }
 
@@ -158,6 +158,9 @@ func TestBuildTypeOwners(t *testing.T) {
 	//     before global (error) or after it (list).
 	//   - global.Iterator: only global declares it, since lib/intrinsic is not a
 	//     package.
+	//   - file.File: the Go type of file is fileHandle, and global.F refers to it
+	//     by that Go type. The owner is found by the Go type, not by the name:
+	//     File is not F, and not fileHandle.
 	//   - Str and nil: the pages of docs/types, which are for builtin value types.
 	var ids []string
 	for _, e := range d.Entities {
@@ -172,7 +175,7 @@ func TestBuildTypeOwners(t *testing.T) {
 		"file.File", "file.OpenOptions", "file.OpenOptions.read", "file.OpenOptions.write",
 		"file.open", "file.read_all", "file.stat",
 		"global.Iterator", "global.PrintTableOptions", "global.PrintTableOptions.alignright",
-		"global.advance", "global.avg", "global.format_options", "global.list", "global.next",
+		"global.advance", "global.avg", "global.flush", "global.format_options", "global.list", "global.next",
 		"global.print", "global.print_table", "global.raise",
 		"list.Cursor", "list.sort",
 		"nil",
@@ -201,6 +204,9 @@ func TestBuildTypeIDs(t *testing.T) {
 		// A Go type outside lib that global declares and another package owns.
 		{"global.raise", []string{"t error.ErrorType ->"}},
 		{"global.advance", []string{"c list.Cursor ->"}},
+		// A type that refers to another package's by its Go type, with a name
+		// (F) that is neither the owner's (File) nor the Go type's (fileHandle).
+		{"global.flush", []string{"f file.File ->"}},
 		// A struct; a nullable; a builtin type stays as it is.
 		{"file.open", []string{"name Str, opt file.OpenOptions -> file.File"}},
 		{"error.new", []string{"description Str, parent error.ErrorType? -> error.ErrorType"}},
@@ -236,8 +242,9 @@ func TestBuildTakenBy(t *testing.T) {
 		id    string
 		taken []string
 	}{
-		// A type, listed once for a function that has two overloads that take it.
-		{"file.File", []string{"file.read_all", "file.stat"}},
+		// A type, listed once for a function that has two overloads that take it,
+		// and for a function of a package that refers to it by another name.
+		{"file.File", []string{"file.read_all", "file.stat", "global.flush"}},
 		// A type that is the first parameter of a function that global
 		// declares, and one that it owns.
 		{"accum.Accum", []string{"accum.add", "global.avg"}},
@@ -317,13 +324,21 @@ func TestBuildResolvesLinks(t *testing.T) {
 	// package, a package with a slash, a field, a builtin type, a member of
 	// global without and with "global.", the package list and the function
 	// global.list, a topic with and without "topic:", and a heading of a topic
-	// with and without it; then a link with a text, and the ones of a table.
+	// with and without it; then a link with a text, two topics by their ids, and
+	// the ones of a table.
+	//
+	// The order in which a name is tried matters where it is of several things.
+	// The fixture has a topic print, as the builtin print is, and a topic str, as
+	// the package str is: the id as it is comes first (so [str] is the package,
+	// and [list] is too, though a function global.list has its name), then a
+	// member of global ([print] is the builtin), then a topic, which a link
+	// reaches with "topic:" ([topic:print], [topic:str]).
 	refs := buildRefs(d)
 	require.Equal(t, []string{
 		"str.to_upper", "str", "encoding/json", "file.OpenOptions.read", "Str",
 		"global.print", "global.print", "list", "global.list",
 		"topic:basics", "topic:basics", "topic:errors#faults", "topic:errors#faults",
-		"str.to_upper",
+		"str.to_upper", "topic:print", "topic:str",
 		"str", "global.print",
 	}, refs["topic topic:errors doc"])
 	delete(refs, "topic topic:errors doc")
@@ -369,7 +384,8 @@ func TestBuildResolvesIDs(t *testing.T) {
 	require.Equal(t, "error.NotFound", read.Errors[0].Type)
 	// The @see of a package.
 	require.Equal(t, []string{"global.list", "topic:basics"}, buildPackage(t, d, "list").See)
-	// The related key of a topic.
+	// The related key of a topic, where print is the builtin though a topic has
+	// that name.
 	require.Equal(t, []string{"error", "error.NotFound", "global.print", "topic:basics"}, buildTopic(t, d, "topic:errors").Related)
 }
 
@@ -377,12 +393,12 @@ func TestBuildTopicOrder(t *testing.T) {
 	d := buildOK(t)
 
 	// By section (language comes before library, though its order is greater),
-	// then order, then title (not id: alpha is titled Zeta).
+	// then order, then title (not id: alpha is titled Zeta, so it follows errors).
 	var ids []string
 	for _, topic := range d.Topics {
 		ids = append(ids, topic.ID)
 	}
-	require.Equal(t, []string{"topic:basics", "topic:errors", "topic:alpha", "topic:files"}, ids)
+	require.Equal(t, []string{"topic:basics", "topic:errors", "topic:alpha", "topic:str", "topic:print", "topic:files"}, ids)
 }
 
 func TestBuildExamples(t *testing.T) {
@@ -400,7 +416,7 @@ func TestBuildExamples(t *testing.T) {
 		{Where: "Str", Pos: doc.Source{File: "docs/types/Str.md", Line: 10}, Code: `print("a")`},
 		{Where: "str.replace", Pos: doc.Source{File: "lib/str/str.stubgen", Line: 24}, Code: "print(1)"},
 		{Where: "str.replace", Pos: doc.Source{File: "lib/str/str.stubgen", Line: 34}, Code: "print(2)"},
-		{Where: "topic:errors", Pos: doc.Source{File: "docs/topics/errors.md", Line: 36}, Code: "print(1)", Output: &topicOutput},
+		{Where: "topic:errors", Pos: doc.Source{File: "docs/topics/errors.md", Line: 38}, Code: "print(1)", Output: &topicOutput},
 		{Where: "topic:files", Pos: doc.Source{File: "docs/topics/files.md", Line: 11}, Code: "print(3)"},
 	}, d.Examples())
 }
@@ -426,17 +442,20 @@ func TestBuildErrors(t *testing.T) {
 	//   - a page of docs/types for a type that is not a builtin value type (File);
 	//   - a type that refers to a package that is not one, to a type that the
 	//     package does not own, and with a doc comment; two packages other than
-	//     global that declare one Go type; an unknown type in a signature (not
-	//     again in the use of the types that are wrong); a type and a constant of
-	//     one spec with one id, which is told at the one declared later, also when
-	//     the type is the one that Build adds to the entities of the spec (a Go
-	//     type outside lib);
-	//   - two specs in one directory, so two packages with one id;
+	//     global that declare one Go type; a doc comment on the declaration of
+	//     global of a Go type that another package owns;
+	//   - an unknown type in a signature (not again in the use of the types that
+	//     are wrong);
+	//   - a type and a constant of one spec with one id, which is told at the one
+	//     declared later, also when the type is the one that Build adds to the
+	//     entities of the spec (a Go type outside lib); two specs in one
+	//     directory, so two packages with one id;
 	//   - a link, a @see and an @error that resolve to nothing, a link with an
 	//     anchor to something that is not a topic, and to a topic that has no
 	//     such heading, a @deprecated of a package; and an @error that is not a
 	//     constant of the error package that is of the type error.ErrorType: a
-	//     function, and a constant of another type.
+	//     function, a constant of another type, and a constant of that type that
+	//     is of another package.
 	require.Equal(t, []string{
 		"docs/stray.md:1: error: " + buildStray,
 		`docs/topics/noid.md:1: error: the key "id" is required and must not be empty`,
@@ -466,7 +485,9 @@ func TestBuildErrors(t *testing.T) {
 		"lib/c/c.stubgen:16: error: @error c.f is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error error.Plain is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error nosuch.Err does not resolve: " + buildNoSuch,
+		"lib/c/c.stubgen:22: error: @error global.Oops is not an error type: " + buildNotErrorType,
 		"lib/c/more.stubgen:1: error: the package c is also declared in lib/c/c.stubgen",
+		"lib/global/global.stubgen:4: error: the type Widget is documented where it is owned, in a.Widget: remove this doc comment",
 	}, buildDiagStrings(diags))
 
 	// The list above is every diagnostic: with an error there is no warning,

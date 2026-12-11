@@ -1,0 +1,8 @@
+package "global"
+
+// Is documented where it is not owned.
+type Widget "github.com/dcaiafa/bag3l/internal/vm".Widget
+
+type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+
+const Oops ErrorType = `nil`
