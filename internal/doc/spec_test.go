@@ -423,6 +423,10 @@ func TestLoadSpecErrors(t *testing.T) {
 		{"param_on_a_package", "// Works.\n//\n// @param x nope\npackage \"p\"\n", 3, "@param cannot be used on a package"},
 		{"see_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @see p.f\nfunc f(a Str)\n", 8, "@see cannot be used on the note of an overload"},
 		{"error_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @error error.IO nope\nfunc f(a Str)\n", 8, "@error cannot be used on the note of an overload"},
+		{"param_given_twice", "package \"p\"\n\n// Doc.\n//\n// @param a one.\n// @param a two.\nfunc f(a Int)\n", 6, "@param a is given twice"},
+		{"deprecated_given_twice", "package \"p\"\n\n// Doc.\n//\n// @deprecated old.\n// @deprecated older.\nfunc f()\n", 6, "@deprecated is given twice"},
+		{"typename_given_twice", "package \"p\"\n\n// Doc.\n//\n// @typename t\n// @typename u\ntype T T\n", 6, "@typename is given twice"},
+		{"default_given_twice", "package \"p\"\n\n// Doc.\n//\n// @default a one\n// @default a two\nfunc f(a Int = \"1.5\")\n", 6, "@default a is given twice"},
 		{"param_names_no_parameter", "package \"p\"\n\n// Doc.\n//\n// @param z nope\nfunc f(a Int)\nfunc f(a Str)\n", 5, "no overload has a parameter z"},
 		// A note's @param is for its overload only, though another has the parameter.
 		{"note_param_names_no_parameter", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @param a nope\nfunc f(b Str)\n", 8, "f(b Str) has no parameter a"},
@@ -454,6 +458,8 @@ func FuzzLoadSpec(f *testing.F) {
 		specFunctionsSrc, specDeclsSrc, specParamsSrc, specDefaultTagSrc,
 		commentSrc("Returns x.\n\n```b3\n@see not_a_tag\n```\n\n@see a,\n  b\n@bogus"),
 		commentSrc("@param a"),
+		commentSrc("Returns x.\n\n- ```b3\n  print(1)\n  ```\n\n@see Str\n @param a\n"),
+		commentSrc(" Returns x.\n\n  @param a the a.\n- ```b3\n  @see x"),
 		"// Works.\n//\n// @see a\n// @keywords k\n// @deprecated old.\n// @param x y\npackage \"p\"\n",
 		"package \"p\"\n\n// A doc.\n//\n// @default a nope\nfunc f(a Int = \"1.5\") // trailing\n",
 	} {

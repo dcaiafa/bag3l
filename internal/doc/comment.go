@@ -129,19 +129,23 @@ type commentTag struct {
 // The prose before the first tag is parsed with ParseMarkdown, and its first
 // paragraph is the summary, which must end in a period (a note has none, and
 // keeps all its blocks). The tags start at the first line that begins with @
-// and is not in a fenced code block. A tag's text continues on the lines
-// indented by two spaces or more; a blank line ends it, and a line that is
-// neither a tag nor part of one is prose after the tags, which is an error.
+// and is not in the code of a fenced block, as the Markdown parser sees the
+// blocks. A line of the prose that begins with a tag after white space is an
+// error: a tag starts right after the "// ". A tag's text continues on the
+// lines indented by two spaces or more; a blank line ends it, and a line that
+// is neither a tag nor part of one is prose after the tags, which is an error.
 // Doc.Text maps line by line to the file, so every diagnostic has the line of
 // the file that it is about.
 func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc, []Diag) {
 	lines := commentLines(doc.Text)
-	split := commentTagStart(lines)
+	code := commentCodeLines(lines)
+	split := commentTagStart(lines, code)
 	first := doc.Pos.Line
 	c := &commentDoc{}
 
 	prose := strings.Join(lines[:split], "\n")
 	body, diags := ParseMarkdown(prose, Source{File: file, Line: first}, 3)
+	diags = append(diags, commentMisplacedTags(file, lines[:split], first, code)...)
 	if target == commentNote {
 		c.Body = body
 	} else {
@@ -193,24 +197,66 @@ func commentLines(text string) []string {
 	return strings.Split(strings.ReplaceAll(text, "\r", " "), "\n")
 }
 
-// commentTagStart returns the index of the first line of lines that begins with
-// @ and is not in a fenced code block (an example may have a line that begins
-// with @), or len(lines) if there is none. The fences are the ones that the
-// Markdown parser sees.
-func commentTagStart(lines []string) int {
-	var fence mdFence
-	open := false
+// commentCodeLines returns, for each of lines, whether the Markdown parser sees
+// it as a line of the code of a fenced code block, at any depth: the content of
+// a list item is parsed as blocks, so a fence that opens on the marker line of
+// an item is a fence, and one that is never closed ends with its item.
+func commentCodeLines(lines []string) []bool {
+	mlines := make([]mdLine, len(lines))
 	for i, line := range lines {
-		switch {
-		case open:
-			open = !mdFenceClose(line, fence)
-		case strings.HasPrefix(line, "@"):
+		mlines[i] = mdLine{Num: i, Text: line}
+	}
+	p := newMDBlockParser("", 1)
+	p.Parse(mlines)
+	code := make([]bool, len(lines))
+	for _, span := range p.CodeLines() {
+		for n := span[0]; n <= span[1]; n++ {
+			code[n] = true
+		}
+	}
+	return code
+}
+
+// commentTagStart returns the index of the first line of lines that begins with
+// @ and is not in the code of a fenced block (an example may have a line that
+// begins with @), or len(lines) if there is none. code says which lines are
+// code, as commentCodeLines does.
+func commentTagStart(lines []string, code []bool) int {
+	for i, line := range lines {
+		if strings.HasPrefix(line, "@") && !code[i] {
 			return i
-		default:
-			fence, open = mdFenceOpen(line)
 		}
 	}
 	return len(lines)
+}
+
+// commentMisplacedTags reports each line of prose, the lines of a comment before
+// its tags (the first of them is the line first of the file), that is not in the
+// code of a fenced block and begins, after white space, with @ and the name of a
+// tag. code says which lines are code, as commentCodeLines does. A comment
+// written with two spaces after "//" has every tag one column to the right, and
+// they would all be prose, without a word.
+func commentMisplacedTags(file string, prose []string, first int, code []bool) []Diag {
+	var diags []Diag
+	for i, line := range prose {
+		if code[i] {
+			continue
+		}
+		name, ok := strings.CutPrefix(strings.TrimLeft(line, " \t"), "@")
+		if !ok {
+			continue
+		}
+		end := strings.IndexAny(name, " \t")
+		if end >= 0 {
+			name = name[:end]
+		}
+		_, known := tagUsage[name]
+		if known {
+			diags = append(diags, commentError(file, first+i,
+				"the tag @%s is misplaced: a tag starts right after the \"// \", with no space before the @", name))
+		}
+	}
+	return diags
 }
 
 // commentSplitSummary takes the summary, which is the first paragraph, off the
