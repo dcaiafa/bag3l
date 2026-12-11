@@ -54,3 +54,15 @@ func TestTimeTruncate(t *testing.T) {
 	btesting.RunSubO(t, "val2", `2999 * time.MILLISECOND | time.truncate(1 * time.SECOND) | print`, `2s`)
 	btesting.RunSubErr(t, "val_usage_err2", `1999 * time.MILLISECOND | time.truncate(1000) | print`, nil)
 }
+
+// A time that does not match the layout is an error.Parse, with the message of
+// the time package.
+func TestTimeParseError(t *testing.T) {
+	btesting.RunSubO(t, "invalid", `
+		try {
+			time.parse("x")
+		} catch e of error.Parse {
+			print(e.message)
+		}
+	`, `parsing time "x" as "2006-01-02T15:04:05Z07:00": cannot parse "x" as "2006"`)
+}

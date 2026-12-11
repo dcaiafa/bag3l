@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 //go:generate go run ../../internal/stub/stubgen time.stubgen
@@ -113,7 +114,7 @@ func now0(m *vm.VM) (Time, error) {
 func parse0(m *vm.VM, v string, layout string) (Time, error) {
 	t, err := time.Parse(layout, v)
 	if err != nil {
-		return Time{}, err
+		return Time{}, core.ParseError(err)
 	}
 	return NewTime(t), nil
 }

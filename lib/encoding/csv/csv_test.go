@@ -30,6 +30,67 @@ func TestCsvDecode(t *testing.T) {
 `)
 }
 
+// Malformed input, and a record without a requested column, are an error.Parse,
+// with the message that they had. The options that are wrong are not: they are
+// mistakes of the caller. An error that the reader returns is not reclassified: the
+// program catches the type of the error that the generator behind a stream()
+// threw.
+func TestCsvDecodeErrors(t *testing.T) {
+	btesting.RunSubO(t, "malformed", `
+		var data = buf.new()
+		"a,b\n1,2,3\n" | data
+		try {
+			for row in data | csv.decode {
+			}
+		} catch e of error.Parse {
+			print(e.message)
+		}
+	`, `record on line 2: wrong number of fields`)
+
+	btesting.RunSubO(t, "missing_column", `
+		var data = buf.new()
+		"a,b\n1,2\n" | data
+		try {
+			for row in data | csv.decode({columns: [5]}) {
+			}
+		} catch e of error.Parse {
+			print(e.message)
+		}
+	`, `column 5 requested, but csv record has 2 columns`)
+
+	btesting.RunSubO(t, "columns_not_integers_is_not_parse_error", `
+		var data = buf.new()
+		"a,b\n" | data
+		try {
+			csv.decode(data, {columns: ["x"]})
+		} catch e of error.Parse {
+			print("parse error")
+		} catch e {
+			print(e.message)
+		}
+	`, `columns must contain integers`)
+
+	btesting.RunSubO(t, "reader_error", `
+		var MyError = error.new("my error")
+		func gen() {
+			yield "a,b\n"
+			throw MyError("boom")
+		}
+		try {
+			for row in csv.decode(stream(gen())) {
+				print(row)
+			}
+		} catch e of error.Parse {
+			print("parse error")
+		} catch e of MyError {
+			print(e.message)
+		}
+	`, `
+[a b]
+my error: boom
+`)
+}
+
 func TestCsvEncode(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
 		var data = buf.new()

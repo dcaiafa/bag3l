@@ -2,6 +2,7 @@ package csv
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 
@@ -35,6 +36,17 @@ func decode0(m *vm.VM, input vm.Reader, opts *DecodeOptions) (vm.Iterator, error
 	return vm.NewIterator(i.next, i.close, 1), nil
 }
 
+// classifyReadError classifies err, an error that csv.Reader.Read returned (and
+// not io.EOF): a *csv.ParseError is an error.Parse, and any other error is one of
+// the reader that csv.Reader reads from, which is returned as it is.
+func classifyReadError(err error) error {
+	var parseErr *csv.ParseError
+	if errors.As(err, &parseErr) {
+		return core.ParseError(err)
+	}
+	return err
+}
+
 type csvIter struct {
 	origReader io.Reader
 	csvReader  *csv.Reader
@@ -48,7 +60,7 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 		if err == io.EOF {
 			return nil, nil
 		}
-		return nil, err
+		return nil, classifyReadError(err)
 	}
 
 	var res []vm.Value
@@ -56,9 +68,9 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 		res = make([]vm.Value, len(i.columns))
 		for j, col := range i.columns {
 			if col < 0 || col >= len(record) {
-				return nil, fmt.Errorf(
+				return nil, core.ParseError(fmt.Errorf(
 					"column %v requested, but csv record has %v columns",
-					col, len(record))
+					col, len(record)))
 			}
 			res[j] = vm.NewString(record[col])
 		}

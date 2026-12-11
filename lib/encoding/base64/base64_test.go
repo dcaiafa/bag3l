@@ -27,3 +27,35 @@ func TestBase64_Encode(t *testing.T) {
 		data | base64.decode | print
 `, `hello world`)
 }
+
+// Corrupt input is an error.Parse, from a string and from a reader, with the
+// message that it had. An invalid mode is a mistake of the caller: it is not.
+func TestBase64_DecodeErrors(t *testing.T) {
+	btesting.RunSubO(t, "corrupt_string", `
+		try {
+			base64.decode("FPucA9l")
+		} catch e of error.Parse {
+			print(e.message)
+		}
+	`, `illegal base64 data at input byte 4`)
+
+	btesting.RunSubO(t, "corrupt_reader", `
+		var data = buf.new()
+		"FPucA9l" | data
+		try {
+			base64.decode(data)
+		} catch e of error.Parse {
+			print(e.message)
+		}
+	`, `illegal base64 data at input byte 4`)
+
+	btesting.RunSubO(t, "invalid_mode_is_not_parse_error", `
+		try {
+			base64.decode("FPucA9l+", {mode: "bogus"})
+		} catch e of error.Parse {
+			print("parse error")
+		} catch e {
+			print(e.message)
+		}
+	`, `invalid mode`)
+}
