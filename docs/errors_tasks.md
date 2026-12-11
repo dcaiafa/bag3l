@@ -394,7 +394,7 @@ tasks implement.
     - In `CLAUDE.md` change only the paragraph that the task names, and any
       other sentence that is now false.
 
-- [ ] **T8 Faults and cleanup code.** Design D12 and sections 4.2 (its last
+- [x] **T8 Faults and cleanup code.** Design D12 and sections 4.2 (its last
   paragraph), 6.5 (from "For a fault" to its end), 6.6 (its last bullet),
   6.10 (the `exec` and "Close errors" bullets), 7 and 9, as the user's
   decisions changed them (`666d257`).
@@ -784,3 +784,52 @@ and T4, and "Not done" under "Review after T6". Two older limits of iterator
 cleanup are in design section 9 since T8 was written: `return` in a `for`
 body, and a generator that is closed while it is suspended in a `for` loop,
 do not close the loop's iterator.
+
+### T8 (merged in `be74c43`)
+
+- `vm.IsFault(err)` and `vm.CleanupError(err, cleanupErr)` are in
+  `internal/vm/runtime_error.go`. `CleanupError` is the only place that
+  decides which of two errors goes on, and every site calls it.
+- `resume` offers a fault to `findImplicitCatch` (`try_catch.go`) and never
+  to `findCatch`. It enters the entry as it enters a clause that matched, so
+  a `try` of the program above it is left without being entered. For a defer
+  that fails while an error unwinds, the fault of the defer becomes the
+  error of the frame as it is when `CleanupError` picks it.
+- `iterNext` closes through `closeAfterError`, which wraps the error that
+  goes on after the close.
+- `$close_iter(iter, leaving)`: the second parameter is `Any?`. The `for`
+  rewrite passes nil at the end of the loop and `$e` in its handler. stubgen
+  no longer rejects a wrong second argument, so `close_iter0` returns an
+  error that wraps `stub.ErrInvalidArg` for a value that is neither nil nor
+  an error.
+- The sites that now use `CleanupError`: `core.CloseIter` (so every native
+  that defers it), `core.ReadString`, `file.read_all`, `file.write_to`,
+  `json.decode`, `buf.read_from`, the `Next` of `map`, `take`, `flatten`,
+  `probe_iter` and `filter`, the `Close` of `flatten`, and
+  `Process.closeStdin`. `Process.setError` is unchanged.
+- Still dropped on purpose: the closes in the `Next` of `map`, `take`,
+  `flatten` and `probe_iter` when the source has ended (nothing is leaving,
+  and the VM closed the source already).
+- Only `tests/testdata/disasm.golden` changed among the goldens: four hunks,
+  each the second argument of `$close_iter` (`NewBool` became `Nil` or
+  `LoadLocal`). No address moved, and no debugger golden changed.
+- **Different from the task's test list:** the case of a `Process` that
+  exits with a non-zero status passes on the old code about nine runs in
+  ten, because `Read` usually closes the stdin reader before `Close` records
+  the status. The junior added a case with a deadline, where the
+  `error.Timeout` is always recorded first; that one fails on the old code
+  every time.
+- `CLAUDE.md`: besides the clause on `for` loops, the conventions paragraph
+  gained one sentence that tells the author of a native to combine the two
+  errors with `vm.CleanupError` (`core.CloseIter` for an iterator).
+- **Open, not in the design:** the error of closing a file is a plain error
+  (design 6.8 does not list `close`), so it is a fault, and under D12 it now
+  outranks an `error.IO` from the read that failed before it, in
+  `file.read_all`, `file.write_to` and `core.ReadString`. It needs `close(2)`
+  itself to fail with something other than "already closed". Classifying
+  the close in `core.IOFile` (`Close` returning `core.IOError`) would make
+  it an `error.IO`, as the rule of 6.8 suggests; it is the user's call.
+- A limit that is older than this project, found while checking T8 and now
+  in design section 9: a defer that fails leaves the defers of its frame
+  that were declared before it uncalled (`runDefers` stops at the first
+  error).
