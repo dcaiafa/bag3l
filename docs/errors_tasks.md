@@ -359,8 +359,11 @@ tasks implement.
     pointing at `docs/errors.md` sections 6.7 and 6.8; `NonRecoverableError`
     no longer exists.
   - `docs/debugger.md` section 9.4: the `runtime` filter stops on every
-    fault, which now includes a builtin used wrongly, an interrupt and any
-    plain error of a native.
+    fault of the program, which now includes a builtin used wrongly and any
+    plain error of a native. An interrupt is a fault too, but the engine
+    does not stop at an error injected from outside, as 9.4 already says.
+    (Corrected by the tech lead after the review: this bullet and design
+    section 7 said that the filter stops on an interrupt.)
   - `CLAUDE.md`, "Conventions": rewrite the paragraph on runtime errors. A
     new VM-level or native error is a plain `error` (a fault); a builtin
     makes an error catchable only with `vm.WrapError`, `vm.NewError` or the
@@ -371,6 +374,21 @@ tasks implement.
   - No tests. Check the docs against the code as merged; where T1 to T6
     recorded a difference from the design in their notes, the docs follow
     the code.
+  - Lead notes:
+    - Sweep the whole of `docs/vm.md` and `docs/debugger.md`, not only the
+      sections named above, for statements that the code has made false:
+      `NonRecoverableError`, `MakeNonRecoverableError`, the `Recoverable`
+      field, an injected error or an interrupt that a `try` catches, a
+      builtin's error that is catchable because it is a builtin's. The
+      review found some in `docs/vm.md` outside "Try / catch / throw"
+      (`grep -n "ecoverable\|SignalError\|interrupt" docs/vm.md`).
+    - Where `docs/vm.md` lists quirks or limitations of the unwinder, add
+      the three that design section 9 gained after the review (cleanup
+      errors lost during unwinding, a fault and the iterator of a `for`
+      loop, a typed error injected while a `try` is entered), each in a
+      sentence that points at the design.
+    - In `CLAUDE.md` change only the paragraph that the task names, and any
+      other sentence that is now false.
 
 ## Notes from earlier tasks
 
@@ -605,3 +623,40 @@ merge.)
   `for x in gen() {}`, no longer run `gen`'s defers). Reported to the
   coordinator, with two options: document it, or have `resume` offer a
   fault to the implicit entries only.
+
+### Review after T6
+
+A fresh agent reviewed `internal/vm/runtime_error.go`, the wrap sites and
+`resume` in `internal/vm/vm.go`, `SignalError` and the delivery of an
+injected error, `findCatch`, `DebugWillCatch`, the wrap sites of
+`debug_eval.go` and `ErrorType.Call`, against design 6.2, 6.5, 6.7 and 6.9.
+It ran its experiments on a copy and left the repository untouched. It found
+the flip correct on every path an error is raised by, and:
+
+- **Open, a design question (reported to the coordinator):** a fault raised
+  by cleanup code while a typed error unwinds is lost, and a caller that
+  catches the typed error lets the program go on. It is not a regression
+  (the same at `ec29971`), and design section 9 listed the defer case as a
+  limitation without saying that the lost error can be a fault. The reviewer
+  suggests that a fault outrank a typed error in `resume`, at the two closes
+  of `iterNext`, in `core.CloseIter` and in `$close_iter`. Not done: it
+  changes design 6.10 and section 9. Section 9 now describes it.
+- **Fixed (`81d197d`):** `Message()` showed the stack of a `*RuntimeError`
+  that the wrapped error wraps with `%w`. It now leaves out the stack of a
+  `*RuntimeError` that `Err` is or wraps (`messageOf`); design 6.2 says so.
+- **Fixed, text only:** design section 7 and T7's bullet said that the
+  `runtime` filter stops on an interrupt. The engine never stops at an
+  injected error (`stopAtError`). The comments of `Injected`, of
+  `SignalError` and of the `OnError` hook now say that only the fault that
+  `SignalError` creates is marked, and that the VM takes over a
+  `*RuntimeError` it is given (it writes its stack later, which is a data
+  race for a host that keeps reading the value).
+- **Recorded as a limitation (design section 9), not fixed:** a typed error
+  injected between the instructions that enter a `try` with several clauses
+  can be caught by a later clause than source order says.
+- **Not done (hardening that the design does not ask for):** a builtin that
+  returns a nil `*RuntimeError` inside the `error` interface crashes the VM
+  (`wrapRuntimeError` dereferences it); `SignalError(nil)` injects a fault
+  with the message `<no message>`; `errors.Join(plain, typed)` raises the
+  typed error and drops the plain one; `tryCatch.Catches` is true for a
+  fault and a catch-all, and only its two callers test `Recoverable()`.
