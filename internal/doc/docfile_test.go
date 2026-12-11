@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// docfileTopic is a topic that has every key and no problem. The numbers are its lines: the cases of
-// the errors say where a diagnostic is by them.
+// docfileTopic is a topic that has every key and no problem. The numbers are
+// its lines: the cases of the errors say where a diagnostic is by them.
 var docfileTopic = strings.Join([]string{
 	"---",                                   // 1
 	"id: errors",                            // 2
@@ -46,13 +46,14 @@ var docfileType = strings.Join([]string{
 	"",
 }, "\n")
 
-// docfileEdit returns src with the first from replaced by to: a valid file with one thing wrong.
+// docfileEdit returns src with the first from replaced by to: a valid file
+// with one thing wrong.
 func docfileEdit(src, from, to string) string {
 	return strings.Replace(src, from, to, 1)
 }
 
-// docfileCase is a file that has one problem: the line of its only diagnostic, and what the message
-// of it says.
+// docfileCase is a file that has one problem: the line of its only
+// diagnostic, and what the message of it says.
 type docfileCase struct {
 	name string
 	src  string
@@ -85,7 +86,8 @@ func TestLoadTopic(t *testing.T) {
 			require.Equal(t, doc.Source{File: file, Line: 1}, topic.Source)
 			require.Equal(t, []*doc.Heading{{Anchor: "faults", Level: 2, Title: "Faults"}}, topic.Headings)
 
-			// The body: the lines of the blocks are the lines of the file, and a link is as written.
+			// The body: the lines of the blocks are the lines of the file,
+			// and a link is as written.
 			require.Len(t, topic.Doc, 3)
 			require.Equal(t, doc.Source{File: file, Line: 11}, topic.Doc[0].Pos)
 			require.Equal(t, "ref", topic.Doc[0].C[1].T)
@@ -96,7 +98,8 @@ func TestLoadTopic(t *testing.T) {
 	}
 }
 
-// Only id, title, summary and section are required, and a file may end after its front matter.
+// Only id, title, summary and section are required, and a file may end after
+// its front matter.
 func TestLoadTopicOptionalKeys(t *testing.T) {
 	src := "---\nid: errors\ntitle: Errors\nsummary: How errors work.\nsection: tools\n---\n"
 	topic, diags := doc.LoadTopic("docs/topics/errors.md", []byte(src))
@@ -123,8 +126,8 @@ func TestLoadTopicErrors(t *testing.T) {
 		{"summary_without_period", docfileEdit(docfileTopic, "raises errors.", "raises errors"), 4, "period"},
 		{"no_front_matter", "Just text.\n", 1, "no front matter"},
 		{"front_matter_not_closed", "---\nid: errors\ntitle: Errors\n", 1, "not closed"},
-		// The line of an error of the YAML decoder is the line of the file: a syntax error, and a
-		// value of the wrong type.
+		// The line of an error of the YAML decoder is the line of the file: a
+		// syntax error, and a value of the wrong type.
 		{"yaml_syntax_error", docfileEdit(docfileTopic, "Errors, try", "Errors: try"), 3, "mapping values"},
 		{"yaml_type_error", docfileEdit(docfileTopic, "order: 30", "order: abc"), 6, "cannot unmarshal"},
 		{"heading_level", docfileEdit(docfileTopic, "## Faults", "# Faults"), 13, "level 1 heading"},
@@ -142,15 +145,18 @@ func TestLoadTopicErrors(t *testing.T) {
 	}
 }
 
-// The diagnostics of the front matter, of the body and of the headings come in the order of the lines.
+// The diagnostics of the front matter, of the body and of the headings come in
+// the order of the lines.
 func TestLoadTopicDiagnosticOrder(t *testing.T) {
 	src := docfileEdit(docfileTopic, "section: language", "section: lang")
 	src = docfileEdit(src, "Text.\n", "Text.\n\n## Faults\n\nText <div> here.\n")
 	_, diags := doc.LoadTopic("docs/topics/errors.md", []byte(src))
 	require.Len(t, diags, 3)
-	require.Equal(t, 5, diags[0].Pos.Line)  // The section.
-	require.Equal(t, 17, diags[1].Pos.Line) // The second heading with the anchor faults.
-	require.Equal(t, 19, diags[2].Pos.Line) // The HTML.
+	// The lines are those of the bad section, of the second heading with the
+	// anchor faults, and of the HTML.
+	require.Equal(t, 5, diags[0].Pos.Line)
+	require.Equal(t, 17, diags[1].Pos.Line)
+	require.Equal(t, 19, diags[2].Pos.Line)
 }
 
 func TestLoadTopicHeadings(t *testing.T) {
@@ -218,7 +224,8 @@ func TestLoadTypeErrors(t *testing.T) {
 		{"unknown_key", docfileEdit(docfileType, "keywords: [string, text]\n", "title: Str\n"), 4, `unknown key "title"`},
 		{"name_is_not_the_file_name", docfileEdit(docfileType, "name: Str", "name: Int"), 2, "name of the file"},
 		{"summary_without_period", docfileEdit(docfileType, "bytes.", "bytes"), 3, "period"},
-		// A type page is a page of its own: its headings start at level 2, as a topic's do.
+		// A type page is a page of its own: its headings start at level 2, as
+		// a topic's do.
 		{"heading_level", docfileEdit(docfileType, "## Indexing", "# Indexing"), 10, "level 1 heading"},
 	}
 	for _, tc := range tests {
@@ -226,6 +233,45 @@ func TestLoadTypeErrors(t *testing.T) {
 			typ, diags := doc.LoadType(file, []byte(tc.src))
 			require.NotNil(t, typ)
 			docfileRequireError(t, tc, file, diags)
+		})
+	}
+}
+
+// The summary of a topic and of a type is prose in the Markdown subset, as
+// every summary of the model is, and Summary is its plain text. The period that
+// ends it is the one of the plain text.
+func TestLoadTopicAndTypeSummary(t *testing.T) {
+	loaders := []struct {
+		name string
+		line int // The line of the summary key.
+		load func(summary string) (string, []doc.Diag)
+	}{
+		{"topic", 4, func(summary string) (string, []doc.Diag) {
+			src := docfileEdit(docfileTopic, "How a program raises errors.", summary)
+			topic, diags := doc.LoadTopic("docs/topics/errors.md", []byte(src))
+			return topic.Summary, diags
+		}},
+		{"type", 3, func(summary string) (string, []doc.Diag) {
+			src := docfileEdit(docfileType, "Holds an immutable sequence of bytes.", summary)
+			typ, diags := doc.LoadType("docs/types/Str.md", []byte(src))
+			return typ.Summary, diags
+		}},
+	}
+	for _, l := range loaders {
+		t.Run(l.name, func(t *testing.T) {
+			summary, diags := l.load("How `try` and [error.new] work.")
+			require.Empty(t, diags)
+			require.Equal(t, "How try and error.new work.", summary)
+
+			summary, diags = l.load("Works with *strings.*")
+			require.Empty(t, diags)
+			require.Equal(t, "Works with strings.", summary)
+
+			// What is outside the subset is an error at the line of the key.
+			_, diags = l.load("How <b> works.")
+			require.Len(t, diags, 1)
+			require.Equal(t, l.line, diags[0].Pos.Line)
+			require.Contains(t, diags[0].Msg, "raw HTML")
 		})
 	}
 }
