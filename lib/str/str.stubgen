@@ -172,7 +172,8 @@ struct LinesOptions {
 
 // Returns an iterator over the lines of input, without their line endings.
 //
-// A line ends with `\n` or `\r\n`, and the ending is not part of it. The last
+// A line ends with `\n`, with `\r\n`, or with a `\r` that ends the input, and
+// the ending is not part of it; any other `\r` stays in the line. The last
 // line needs no ending, an input that ends with one has no empty line after
 // it, and an empty input has no lines.
 //
@@ -188,6 +189,7 @@ struct LinesOptions {
 //
 // show("first\nsecond\r\n\nfourth")
 // show("a\nb\n")
+// show("a\r")
 // show("")
 // ```
 // ```output
@@ -198,6 +200,8 @@ struct LinesOptions {
 // --
 // 1:a
 // 1:b
+// --
+// 1:a
 // --
 // --
 // ```
