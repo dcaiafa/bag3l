@@ -240,7 +240,7 @@ From the specs alone:
 | --- | --- |
 | Signatures, parameter names, types, `?`, `...`, return shapes | The stubgen AST. |
 | A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. |
-| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
+| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there, and a doc comment on a declaration that only refers to it is an error. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
 | Functions that take a type | Every overload whose first parameter is of that type; listed under the type. |
 
 What only the runtime knows is not derived, since `docgen` does not run `lib`
@@ -347,7 +347,10 @@ A package's id is its path under `lib/` (`encoding/json`): the spec's
 
 In links, `global.` may be omitted (`[print]`), and so may `topic:` when no
 entity has that id (`[errors]`); `docgen` writes the canonical form to the JSON.
-Ids are case-sensitive.
+Ids are case-sensitive. A name is tried as an id as it is first, then as a
+member of `global`, then as a topic: `[list]` is the package `list`, and a
+builtin of that name would be `[global.list]`. Only a topic takes a `#anchor`,
+with or without `topic:`.
 
 ### 7.2 Shape
 
@@ -422,7 +425,8 @@ the prose puts them.
 
 `summary` is plain text: the summary paragraph with its markup dropped. `doc`
 is the body, without the summary. A link in a summary is therefore not kept,
-and nothing checks that it resolves.
+and nothing checks that it resolves. The `members` of a package are its
+entities except the fields, which their struct lists in `fields`.
 
 An optional field that is empty is omitted: `overloads`, `errors`, `type`,
 `typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
@@ -467,7 +471,9 @@ list is the number of its first item, when that is not 1.
    output by default).
 
 `docgen` exits non-zero on an error. `-lint` also prints the warnings; `-check`
-stops before writing.
+stops before writing. The diagnostics are sorted by file and line, and the
+model is built as far as the sources allow, so that one mistake is reported
+once and does not cause other errors.
 
 ### 8.2 Checks
 
