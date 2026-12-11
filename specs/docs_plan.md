@@ -414,7 +414,7 @@ empty.
     name of every unexported package-level identifier you add with `spec`,
     `comment` or `tag`, so that the two cannot clash.
 
-- [ ] **T4 `internal/doc`: doc files.** Depends on T2. Design sections 5.2 and
+- [x] **T4 `internal/doc`: doc files.** Depends on T2. Design sections 5.2 and
   5.3.
   - `docfile.go`: `LoadTopic` and `LoadType`. A file starts with a front
     matter between two `---` lines, decoded with `gopkg.in/yaml.v3` with
@@ -673,3 +673,20 @@ use, and what turned out different from the plan.
   - Known limits, left alone: a tab inside a list item's indentation can be
     reported as an indented code block; pathological input (tens of thousands
     of `[` or of emphasis pairs in one paragraph) takes seconds.
+- **T4** (merged). `LoadTopic(file, src)` and `LoadType(file, src)`, in
+  `docfile.go`. For the tasks that use them:
+  - Both always return a value, filled as far as the file could be read, and
+    diagnostics sorted by line. What comes with an error is not meant to be
+    used.
+  - `Topic.ID` is `topic:<id>`. `Keywords` and `Related` (the `See` of a
+    type) are as written, and nil when the key is absent; `Headings` and
+    `Doc` are never nil. `Source.Line` is 1.
+  - `Summary` is the plain text of the front matter's `summary`, which is
+    parsed as inline text of the subset and must end in a period. A link in a
+    summary is not kept, so nothing checks that it resolves; the same holds
+    for the summary of a doc comment.
+  - `Headings` lists the headings of the body in the order of the text, also
+    the ones inside list items. An empty anchor and a repeated one are errors,
+    in topics only: a type page has no `Headings`.
+  - Known limit: `yaml.v3` reports some syntax errors of the front matter one
+    line early.
