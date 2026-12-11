@@ -469,7 +469,8 @@ func IOError(err error) error
 func ParseError(err error) error
 
 // ContextError returns the error of a cancelled context: an error.Timeout for
-// context.DeadlineExceeded, and err unchanged (a fault) otherwise.
+// context.DeadlineExceeded, and err unchanged (a fault) otherwise. Like the
+// other two it returns err unchanged when it is or wraps a *RuntimeError.
 func ContextError(err error) error
 ```
 
@@ -499,7 +500,11 @@ faults.
 | `error.Exec` | a `Process` (`exec.exec`, `$exec`) that cannot start, exits with a non-zero status while it is read, or is killed by a signal it did not send itself; `exec.read_all` for a start failure or a kill (a non-zero exit is its result, not an error, as before) |
 | `error.Timeout` | `sleep` and a read of a `Process` when the deadline of `co.run_with_timeout` passes |
 
-Every other error of a builtin is a fault.
+Every other error of a builtin is a fault. That includes what the program
+gives a builtin of the table besides its input: the base of `int.parse`, the
+mode of `base64.decode`, the options of `csv.decode` (a negative column is
+one, unlike a record that is too short for a column), the options of
+`file.open`.
 
 **Streams.** An I/O error is classified where it happens, by the value that
 reads or writes, not by the builtin that consumes the stream: the stream
@@ -584,6 +589,9 @@ D11 rules out three behaviors of the current natives:
   ```
 
   `$close_iter` with `throw_on_error` false still drops the error on purpose.
+  `core.CloseReader` returns nil for `os.ErrClosed`, as the builtin `close`
+  does: the program, or another native, may have closed the file that a
+  native closes when it is done with it, and a second close is not a failure.
 
 ## 7. Debugger
 
