@@ -178,17 +178,24 @@ says how to add a case.
   operator (`Op`, the operand of `OpEvalBinOp`) needs its name in `binOpNames`.
   Run `make test` afterwards — its `bag3ldebug` pass checks the computed stack
   bound on every instruction.
-- Runtime errors are never catchable by `try`/`catch` (stack overflow, nil
-  dereference, divide by zero, etc.); only values thrown with `throw` are.
-  A typed clause (`catch e of T`) catches the errors of type `T` and of its
-  descendants and never a runtime error, `error.Error` included: see
-  `docs/errors.md`.
-  A new VM-level error should be returned as a plain `error` from the
-  interpreter loop, or wrapped with `vm.MakeNonRecoverableError` if it can
-  pass through native code. In `lib/`, the argument errors of generated stubs
-  (`stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs`, `stub.ErrInvalidArg`)
-  are non-recoverable; the audit of the other errors that natives return is
-  still pending — see the TODO under "Try / catch / throw" in `docs/vm.md`.
+- An error is catchable by `try`/`catch` if and only if it has a type
+  (`docs/errors.md`, D7). One that has none is a fault (stack overflow, nil
+  dereference, divide by zero, a builtin used wrongly, an interrupt): no clause
+  catches it, `error.Error` included, and the defers of the frames it leaves
+  still run. A typed clause (`catch e of T`) catches the errors of type `T` and
+  of its descendants.
+  A plain Go `error` that the VM or a native returns is a fault (D8), so a new
+  VM-level error, and a builtin's error for a mistake of the caller (an argument
+  of the wrong type or value, an object in the wrong state), is just a plain
+  `error`. A builtin makes an error catchable only with `vm.WrapError`,
+  `vm.NewError` or a helper of `lib/core/errors.go` (`core.IOError`,
+  `core.ParseError`, `core.ContextError`), and only for a failure that
+  `docs/errors.md` section 6.8 lists: a failure of the environment or of input
+  data, never a mistake of the caller. An error that Bag3l code raised passes
+  through a native unchanged: return it as it is, or wrap it with `%w`, never
+  with `%v`. There is no `vm.MakeNonRecoverableError`: a plain error is already
+  a fault. `docs/vm.md` ("Try / catch / throw") says how the VM applies the
+  rule.
 - After modifying a `*.stubgen` spec, run `go generate ./lib/<pkg>/`; after
   modifying a `*.lox` grammar, run `lox .` in its directory. Commit the
   regenerated `*.gen.go` / `*.stubgen.go` files alongside the source.
