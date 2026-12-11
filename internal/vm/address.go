@@ -6,7 +6,7 @@ import (
 )
 
 // This file holds the 64-bit instruction addresses of the debugger protocol
-// (docs/debugger.md, section 13.3, "Instruction addresses"): the value that a
+// (specs/debugger.md, section 13.3, "Instruction addresses"): the value that a
 // memoryReference or an instructionPointerReference holds, and the functions that
 // turn it into a function and an ip and back.
 //

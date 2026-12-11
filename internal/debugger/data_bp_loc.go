@@ -10,7 +10,7 @@ import (
 )
 
 // This file is where a watched location is, how its value is read, and when two
-// values are the same (docs/debugger.md, section 9.5). The rest of the watchpoints is
+// values are the same (specs/debugger.md, section 9.5). The rest of the watchpoints is
 // described at the top of data_bp.go.
 
 // watchLocKind says how a location is reached.

@@ -21,7 +21,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 )
 
-// This file is the debugger that launches the program (docs/debugger.md sections 4, 14
+// This file is the debugger that launches the program (specs/debugger.md sections 4, 14
 // and 17):
 //
 //	bag3l --debug [flags] program.b3 [program-args...]

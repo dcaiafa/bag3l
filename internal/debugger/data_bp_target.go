@@ -14,7 +14,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file finds the location that a client wants to watch (docs/debugger.md, 9.5 and
+// This file finds the location that a client wants to watch (specs/debugger.md, 9.5 and
 // 13.3, dataBreakpointInfo), from either of the two things a client has: a variable of the
 // data view, named by the handle of its container and its name (WatchTargetOfChild), and
 // the text of an lvalue, evaluated in a frame (WatchTargetOfExpr). Both run in a stop,

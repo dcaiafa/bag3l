@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the breakpoint API of the engine (docs/debugger.md, section 9):
+// This file is the breakpoint API of the engine (specs/debugger.md, section 9):
 // the types a caller sees, and the operations that set, list, enable, disable and
 // delete breakpoints. The rest of the breakpoints is in files of the same prefix:
 //

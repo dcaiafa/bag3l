@@ -1,4 +1,4 @@
-// Package tui is the full-screen terminal front end of the debugger (docs/debugger.md section 16),
+// Package tui is the full-screen terminal front end of the debugger (specs/debugger.md section 16),
 // built on Bubble Tea v2 (charm.land/bubbletea/v2) and Lip Gloss v2 (charm.land/lipgloss/v2).
 //
 // It has the foundations, which have no session behind them and know nothing of the application

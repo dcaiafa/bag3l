@@ -9,7 +9,7 @@ import (
 )
 
 // This file is the scope that a generator is for the handles that belong to it
-// (docs/debugger.md, section 12.2). The children of a generator are in gen_values.go.
+// (specs/debugger.md, section 12.2). The children of a generator are in gen_values.go.
 //
 // # Which scope
 //

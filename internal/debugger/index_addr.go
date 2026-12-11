@@ -6,7 +6,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// Addr returns the address of the instruction at ip of fn (docs/debugger.md,
+// Addr returns the address of the instruction at ip of fn (specs/debugger.md,
 // section 13.3). It is vm.Program.AddrOf, from tables built once instead of by
 // scanning: the package index is the position of fn's package in
 // vm.Program.Packages, and the function index is fn's index in the package's

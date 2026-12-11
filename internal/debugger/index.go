@@ -8,7 +8,7 @@ import (
 
 // This file is the program index: a pure, read-only lookup structure built once
 // from a compiled *vm.Program. It answers where a source position, a function
-// name or an instruction address lives in the bytecode (docs/debugger.md,
+// name or an instruction address lives in the bytecode (specs/debugger.md,
 // sections 9.1, 9.2 and 13.3). It runs no code and uses no VM, no network and no
 // protocol: it reads the tables the compiler recorded (the position table, the
 // function and package debug tables), and the engine and the protocol layer

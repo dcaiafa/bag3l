@@ -4,7 +4,7 @@ This document specifies errors: error types that a program creates with the
 `error` package, `catch` clauses that select errors by type, and how native
 code (builtins, the VM, the host) decides which of its errors a program can
 catch. The mechanics it builds on (`RuntimeError`, the unwinder,
-`DebugWillCatch`) are described in `docs/vm.md` under "Try / catch / throw" and
+`DebugWillCatch`) are described in `specs/vm.md` under "Try / catch / throw" and
 "Debugger hooks".
 
 ## 1. The user's view
@@ -689,7 +689,7 @@ D11 rules out three behaviors of the current natives:
   (the `for` rewrite) does not answer: its handler rethrows, so the search
   continues below that entry's `base` in the same frame. A match on any other
   entry answers true. The rest of the walk (native frames, `deferring`) is
-  described in `docs/vm.md`. The answer is exact for a stack of Bag3l code,
+  described in `specs/vm.md`. The answer is exact for a stack of Bag3l code,
   typed clauses included. A fault enters the implicit entries (section 6.5),
   but `DebugWillCatch` is false for a fault before it looks at any entry, and
   the debugger is not told again when the handler rethrows it.
@@ -698,7 +698,7 @@ D11 rules out three behaviors of the current natives:
   wrongly and every plain error of a native, as well as the VM's own. An
   interrupt is a fault too, but the engine does not stop at the fault that
   `SignalError` makes of a plain error (`Injected()`), whatever the filters
-  are (`docs/debugger.md` section 9.4). An error with a type that a host
+  are (`specs/debugger.md` section 9.4). An error with a type that a host
   injects is judged by the filters like any other.
 - An error's summary is its message. Its children are `message`, `type` (when
   the error has one), `data` (when not nil) and `stack`. An error type is a
@@ -706,7 +706,7 @@ D11 rules out three behaviors of the current natives:
 - Completion of `$error.` and of a caught error offers `message`, `type` and
   `data`.
 - The error filters (`runtime`, `uncaught`, `throw`) are described in
-  `docs/debugger.md` section 9.4. `uncaught` takes typed clauses into account
+  `specs/debugger.md` section 9.4. `uncaught` takes typed clauses into account
   through `DebugWillCatch`.
 - An error that is first thrown by a debugger evaluation is raised as a copy,
   with the evaluation's stack on the copy. A program can hold an error that it
@@ -766,7 +766,7 @@ plain error is already a fault.
   tell that case from a rethrow in a catch block. The idiom is to create the
   error where it is thrown: `throw T("detail")`.
 - **`break`, `continue` and `return` do not pop the `try` they leave.** This
-  is the quirk recorded in `docs/vm.md`. A stale entry carries its type and
+  is the quirk recorded in `specs/vm.md`. A stale entry carries its type and
   its `base`, and until it is dropped it can catch an error with a type that
   is raised in its frame. It is dropped at the `OpEndTry` of the `try` that
   encloses it, the one of an enclosing `for` loop included (section 6.4), or
@@ -855,7 +855,7 @@ directions (1 makes every native error a fault, 3 makes the errors of section
    `WrapError` is caught and `errors.Is` sees through it), the `exec` and
    `prompt` hazards, and a generator that throws from a `defer` under each
    native of 6.10.
-6. **Docs.** `docs/vm.md` ("Try / catch / throw": the pending audit is done),
-   `docs/debugger.md` (the `runtime` filter), `CLAUDE.md` (the conventions
+6. **Docs.** `specs/vm.md` ("Try / catch / throw": the pending audit is done),
+   `specs/debugger.md` (the `runtime` filter), `CLAUDE.md` (the conventions
    paragraph on runtime errors), `internal/stub/README.md` and
    `internal/stub/stubgen/README.md` (how a builtin raises a catchable error).

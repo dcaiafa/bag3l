@@ -95,7 +95,7 @@ rule of the builtin accumulators (D5), not of the package.
 Errors (D2): `add` or `result` on a blank accumulator, and `setup` on an
 accumulator that is already set up. They are plain errors that a builtin
 returns, for an object in the wrong state, so they are faults: a `try` does
-not catch them (`docs/errors.md`, sections 6.8 and 8.2). An error that `on_add`
+not catch them (`specs/errors.md`, sections 6.8 and 8.2). An error that `on_add`
 or `on_result` returns passes through `add` and `result` unchanged.
 
 ### 3.2 `accum.pick`
@@ -127,7 +127,7 @@ fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
 - Every form skips `nil` (D5).
 - `avg` takes Ints and Floats and gives a Float. Any other value, in any form,
   is an error that a `try` does not catch: an argument error in the values
-  form, and a plain error, which is a fault like it (`docs/errors.md`, section
+  form, and a plain error, which is a fault like it (`specs/errors.md`, section
   8.2), when the value comes from an iterator or is added to an accumulator.
 - `max` and `min` compare with the `>` and `<` operators and `sum` adds with
   `+`, as they did before, so they take every type those operators take and an
@@ -158,7 +158,7 @@ also when `iter` is empty.
 iterator on every path, also when a reducer or a value fails. An error of
 that close is their error when nothing else failed; when something else did,
 that error goes on, unless the error of the close is a fault and it is not
-(`docs/errors.md`, sections 6.5 and 6.10).
+(`specs/errors.md`, sections 6.5 and 6.10).
 
 `mapreduce` groups the values of `iter` by `key(v)`:
 
@@ -262,7 +262,7 @@ func mapreduce(iter Iter?, key Any, value Any, reducers Any) Map
 
 `avg` checks its `rest` by hand, because stubgen has no type for "Int or
 Float". `max`, `min` and `sum` need the generator change that section 8 of
-`docs/stubgen_plan.md` describes under "A": `Any` must be tried after every
+`specs/stubgen_plan.md` describes under "A": `Any` must be tried after every
 other type, or the `Any?` overload shadows the `Iter` and `Accum` ones. With
 it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
 
@@ -278,7 +278,7 @@ it, none of these functions needs `args ...Any` or a `// REVISIT:` comment.
   `lib/accum` and in the `lib/global` files above.
 - `lib/testdata/exports.golden`: the `accum` exports, `mapreduce` in place of
   `map_reduce`.
-- `CLAUDE.md` (the package list) and section 8 of `docs/stubgen_plan.md`
+- `CLAUDE.md` (the package list) and section 8 of `specs/stubgen_plan.md`
   (the entries of `avg`, `count`, `hist`, `max`, `min` and `sum`).
 - The debugger goldens that print the builtin packages or the index of a
   package, which a new package shifts:

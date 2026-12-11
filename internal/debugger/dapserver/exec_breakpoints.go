@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the breakpoint requests (docs/debugger.md sections 9 and 13.3):
+// This file is the breakpoint requests (specs/debugger.md sections 9 and 13.3):
 // setBreakpoints, setFunctionBreakpoints and setInstructionBreakpoints, which each
 // replace all the breakpoints of their scope, as the engine's Set operations do, and
 // the hook that removes every breakpoint when a client detaches (section 5).

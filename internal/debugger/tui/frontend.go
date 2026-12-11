@@ -1,7 +1,7 @@
 package tui
 
 // Selection is what decides whether a debugger mode (bag3l --debug, bag3l --debug-attach) runs the TUI or
-// line mode (docs/debugger.md sections 4 and 17): what the standard streams are, and which of the flags
+// line mode (specs/debugger.md sections 4 and 17): what the standard streams are, and which of the flags
 // that ask for line mode were given.
 type Selection struct {
 	// InputIsTerminal and OutputIsTerminal say that the standard input and the standard output are

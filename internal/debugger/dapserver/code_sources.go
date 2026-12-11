@@ -9,7 +9,7 @@ import (
 )
 
 // This file is the source files of the program as a client sees them: the table
-// of what the compiler recorded (docs/debugger.md, 6.3), the dap.Source that
+// of what the compiler recorded (specs/debugger.md, 6.3), the dap.Source that
 // every response that names a file carries, and the requests source and
 // loadedSources.
 //

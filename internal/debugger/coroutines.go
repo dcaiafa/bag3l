@@ -6,7 +6,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the list of the coroutines of a stopped program (docs/debugger.md,
+// This file is the list of the coroutines of a stopped program (specs/debugger.md,
 // section 12.1): what the threads request of the DAP and the Coroutines pane of a
 // client show. It belongs to the data view and follows its rules (frames.go):
 // Coroutines is valid only while the engine is Stopped, fails with an error that

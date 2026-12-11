@@ -7,7 +7,7 @@ details beyond its main rules, they are listed under "Implementation details",
 with the code that is their reference.
 
 The quick start below is for people who use the debugger. The rest describes how
-it works, and assumes familiarity with `docs/vm.md`.
+it works, and assumes familiarity with `specs/vm.md`.
 
 ## Quick start
 
@@ -170,7 +170,7 @@ client could not use.
 
 | Package | Role |
 | --- | --- |
-| `internal/vm` | The hook points, trap flag and `OpBreak` (`debug.go`), the inspection API over coroutines, frames and stacks (`inspect.go`), evaluation on a scratch coroutine (`debug_eval.go`), the debug tables, the disassembler and instruction addresses. They need access to unexported state; `docs/vm.md` has the file map. |
+| `internal/vm` | The hook points, trap flag and `OpBreak` (`debug.go`), the inspection API over coroutines, frames and stacks (`inspect.go`), evaluation on a scratch coroutine (`debug_eval.go`), the debug tables, the disassembler and instruction addresses. They need access to unexported state; `specs/vm.md` has the file map. |
 | `internal/fiber` | The scheduler's `Hold` / `Release`, `RunExclusive` and `Snapshot` (7.5). |
 | `internal/compiler`, `internal/ast`, `internal/parser` | Emit the debug tables. `compiler.CompileEval` compiles an expression in the scope of a stopped frame (`parser.ParseEvalUnit` parses it); `parser.Tokens` is the lexer's entry point for source highlighting. |
 | `internal/debugger` | The engine: breakpoint table, stepping state machine, stop/resume protocol, variable handles, watchpoints, eval. No network or DAP types. |
@@ -940,8 +940,8 @@ Three independent filters:
 | `throw` | Every error with a type, caught or not | off |
 
 - An error is recoverable (`vm.RuntimeError.Recoverable()`) when it has a type, and
-  only then can a `try` catch it; one that has none is a fault (`docs/vm.md`, "Try /
-  catch / throw"; `docs/errors.md`, D7 and D8). In the library a builtin gives its error
+  only then can a `try` catch it; one that has none is a fault (`specs/vm.md`, "Try /
+  catch / throw"; `specs/errors.md`, D7 and D8). In the library a builtin gives its error
   a type only for a failure of the environment or of input data (`error.IO`,
   `error.NotFound`, `error.Parse`, `error.Exec`, `error.Timeout`), so a builtin used
   wrongly and any plain error that a native returns is a fault, and is for `runtime`. An

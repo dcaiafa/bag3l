@@ -8,7 +8,7 @@ import (
 )
 
 // RegisterExecution registers the requests that run the program and look into it
-// (docs/debugger.md section 13.3), and what goes with them: the breakpoints
+// (specs/debugger.md section 13.3), and what goes with them: the breakpoints
 // (setBreakpoints, setFunctionBreakpoints, setInstructionBreakpoints), the error filters
 // and what a stop at an error tells (setExceptionBreakpoints, exceptionInfo), the data
 // breakpoints (dataBreakpointInfo, setDataBreakpoints: exec_data.go), the coroutines

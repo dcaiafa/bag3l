@@ -110,7 +110,7 @@ func (f FuncInfo) QualifiedName() string {
 }
 
 // LookupFunc finds the function a name refers to, for a function breakpoint
-// (docs/debugger.md, section 9.2). There are two forms of name.
+// (specs/debugger.md, section 9.2). There are two forms of name.
 //
 //   - "f" is a function of the main package called f: a function declared at
 //     package level (the keys of the package's symbols, which include the
@@ -307,7 +307,7 @@ func (ix *ProgramIndex) funcsNamed(pos int, name string) (refs []FuncRef, notFun
 	return refs, false
 }
 
-// EntryIP returns the ip a function breakpoint on fn binds to (docs/debugger.md,
+// EntryIP returns the ip a function breakpoint on fn binds to (specs/debugger.md,
 // section 9.2), and whether that instruction starts a statement.
 //
 // It is the first statement start at or after the end of the function's

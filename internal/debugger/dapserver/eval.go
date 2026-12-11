@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the requests that evaluate an expression (docs/debugger.md sections 10.3,
+// This file is the requests that evaluate an expression (specs/debugger.md sections 10.3,
 // 11 and 13.3): evaluate and setExpression. setVariable, whose value is an expression
 // too, is with the other requests about variables (exec_stack.go), and completions has
 // a file of its own (eval_complete.go). The failures are mapped in eval_errors.go.

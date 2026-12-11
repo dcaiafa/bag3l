@@ -7,7 +7,7 @@ import (
 // This file is how a frame, a function and a native function are named for the
 // user. The names in the debug table are the compiler's, and some are not what a
 // user wrote: a function literal is "$anon", the thunk of a defer is "$defer", and
-// the body of a generator is another "$anon" (docs/debugger.md, section 6.2). The
+// the body of a generator is another "$anon" (specs/debugger.md, section 6.2). The
 // rules:
 //
 //	a function              its name, whether declared at package level or nested

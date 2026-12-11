@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// This file is the operations that make watchpoints (docs/debugger.md, section 9.5):
+// This file is the operations that make watchpoints (specs/debugger.md, section 9.5):
 // the Set and Add that take a WatchTarget, the way the other kinds have theirs, and what
 // enabling one does. Deleting, listing and clearing are the table's own operations, in
 // breakpoints.go, and work on a watchpoint like on any breakpoint.

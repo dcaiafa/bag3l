@@ -13,7 +13,7 @@ import (
 // that every handler that reports or takes a position can use it.
 //
 // The position table of the compiler counts lines from 1 and columns as 1-based
-// byte offsets in the line (docs/debugger.md section 6.1). DAP counts columns in
+// byte offsets in the line (specs/debugger.md section 6.1). DAP counts columns in
 // UTF-16 code units, and the client says where it starts counting lines and
 // columns (the linesStartAt1 and columnsStartAt1 of its initialize request, which
 // Session.Client keeps). A line that has only ASCII before the column is the same
@@ -21,7 +21,7 @@ import (
 // character that is not ASCII comes before a statement on its line.
 //
 // The conversion reads the line from the retained source text, which the compiler
-// keeps only when the debugger is enabled (docs/debugger.md section 6.3). A file
+// keeps only when the debugger is enabled (specs/debugger.md section 6.3). A file
 // whose text was not retained, or a line the file does not have, is converted as
 // if every character were one byte and one UTF-16 code unit, which is right for
 // ASCII and a harmless approximation for anything else.

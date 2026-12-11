@@ -1,5 +1,5 @@
 // wc.b3 counts the lines of the file that it is given. It is the program of the example
-// in docs/debugger.md section 17, and has its line numbers: count has its "var n = 0"
+// in specs/debugger.md section 17, and has its line numbers: count has its "var n = 0"
 // on line 11, and main calls count on line 21. Run it with the file notes.txt:
 //
 //     bag3l --debug --no-tui wc.b3 notes.txt

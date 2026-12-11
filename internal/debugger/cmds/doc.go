@@ -1,4 +1,4 @@
-// Package cmds executes the commands of the debugger's command language (docs/debugger.md
+// Package cmds executes the commands of the debugger's command language (specs/debugger.md
 // section 15, parsed by internal/debugger/cmdlang) against a debugging session
 // (internal/debugger/client), and answers each with a structured Result: the one place
 // where what a command does is decided, for the two front ends that show the answers,

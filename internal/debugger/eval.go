@@ -10,7 +10,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the evaluation of expressions (docs/debugger.md, section 11, and the
+// This file is the evaluation of expressions (specs/debugger.md, section 11, and the
 // assignments of 10.3): Evaluate runs a Bag3l expression in the scope of a frame of
 // the stopped program and gives its value the way the data view gives a variable,
 // Assign runs an assignment to an lvalue, and SetChildExpr is SetChild with the new

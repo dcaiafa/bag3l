@@ -12,7 +12,7 @@ import (
 // The library error types. lib/error exports them as error.IO, error.NotFound,
 // error.Parse, error.Exec and error.Timeout. A builtin raises one of them by
 // classifying a Go error with IOError, ParseError or ContextError, or by wrapping
-// it with vm.WrapError. docs/errors.md says which builtin raises which type.
+// it with vm.WrapError. specs/errors.md says which builtin raises which type.
 var (
 	IOErrorType       = vm.NewErrorType("I/O error", nil)
 	NotFoundErrorType = vm.NewErrorType("not found", IOErrorType)

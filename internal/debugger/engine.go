@@ -1,4 +1,4 @@
-// Package debugger is the engine of the Bag3l debugger (docs/debugger.md section
+// Package debugger is the engine of the Bag3l debugger (specs/debugger.md section
 // 3): the component that owns stopping and resuming the program. It implements
 // vm.Debugger, so the VM calls it at the points the VM has hooks for, and it
 // offers the rest of the debugger (the DAP server, tests) a small API of Go

@@ -7,7 +7,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the children of a generator (docs/debugger.md, section 12.2): what a Handle
+// This file is the children of a generator (specs/debugger.md, section 12.2): what a Handle
 // that the Variable of a generator carries stands for, and the assignment of one of them.
 // The summary of a generator, iterator (suspended at main.b3:7), is in values.go; the scope
 // that its handles are evaluated in, and when they are refused, in gen_scope.go.

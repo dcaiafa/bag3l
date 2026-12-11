@@ -12,12 +12,12 @@ import (
 
 // This file holds the disassembler: the names of the opcodes and of the
 // operators, and Disassemble, which turns the bytecode of a function into lines
-// of text for the debugger (docs/debugger.md, "Instruction addresses" and the IL
+// of text for the debugger (specs/debugger.md, "Instruction addresses" and the IL
 // mockup of section 16.1).
 //
 // What each operand means was taken from the interpreter loop
 // (resumeWithoutRecovery in vm.go), which is the ground truth, and is described
-// in docs/vm.md, "Instruction format". A new opcode needs an entry in opInfos
+// in specs/vm.md, "Instruction format". A new opcode needs an entry in opInfos
 // here, as well as the three places listed in CLAUDE.md: a test fails until it
 // has one.
 
@@ -284,7 +284,7 @@ type DisasmLine struct {
 // String formats the line as the Disassembly pane shows it: the ip as at least
 // four lowercase hex digits, the mnemonic, the operands, and the comment after a
 // semicolon when there is one. The columns are padded to the widths of the IL
-// mockup in docs/debugger.md, and the line has no trailing spaces:
+// mockup in specs/debugger.md, and the line has no trailing spaces:
 //
 //	0014  LoadLocal     0        ; n
 //	0018  Call          1, 1

@@ -13,7 +13,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the data breakpoints over DAP (docs/debugger.md sections 9.5 and 13.3):
+// This file is the data breakpoints over DAP (specs/debugger.md sections 9.5 and 13.3):
 // dataBreakpointInfo, which finds a location that can be watched, setDataBreakpoints, which
 // replaces the watchpoints, what the stopped event says of a stop at one, and the breakpoint
 // event that tells a client that the engine removed one.

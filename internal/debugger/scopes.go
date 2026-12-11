@@ -6,7 +6,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the scopes of a frame (docs/debugger.md, section 10.1). What each
+// This file is the scopes of a frame (specs/debugger.md, section 10.1). What each
 // lists, and in which order, is in scopes_vars.go, where it is built; the variables
 // in them are read through Children and written through SetChild (variables.go).
 

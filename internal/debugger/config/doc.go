@@ -1,5 +1,5 @@
 // Package config reads the configuration file of the debugger, debugger.yaml, and keeps its
-// history file (docs/debugger.md section 14.1 is the reference for the format of both).
+// history file (specs/debugger.md section 14.1 is the reference for the format of both).
 //
 // The file has five optional sections: keys (the key map), colors (the theme), layout (the layout
 // the TUI starts with), error_filters (the error filters a session starts with) and startup

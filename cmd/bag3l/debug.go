@@ -16,7 +16,7 @@ import (
 	libio "github.com/dcaiafa/bag3l/lib/io"
 )
 
-// This file is all of the debugger in the bag3l command (docs/debugger.md
+// This file is all of the debugger in the bag3l command (specs/debugger.md
 // sections 4 and 5). The debug API is off unless --debug-listen is given, and
 // this file keeps it so: without the flag main only registers and checks the
 // flags (addDebugFlags, debugFlags.Validate), and nothing else here runs. The

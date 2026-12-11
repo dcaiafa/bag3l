@@ -629,7 +629,7 @@ func TestDisassembleWithoutADebugTable(t *testing.T) {
 	}, got)
 }
 
-// DisasmLine.String is the layout of the Disassembly pane of docs/debugger.md,
+// DisasmLine.String is the layout of the Disassembly pane of specs/debugger.md,
 // section 16.1.
 func TestDisasmLineString(t *testing.T) {
 	line := func(ip int, mnemonic, operands, comment string) vm.DisasmLine {

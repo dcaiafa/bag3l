@@ -1,5 +1,5 @@
 // Package filematch finds the file of a program that a name stands for
-// (docs/debugger.md, section 9.1): a client writes the path of a file as it likes,
+// (specs/debugger.md, section 9.1): a client writes the path of a file as it likes,
 // which may be absolute, may come from another system, or may be only the end of
 // one, and the file is known by the path that the compiler recorded.
 //

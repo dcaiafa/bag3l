@@ -1,6 +1,6 @@
 # Tasks: accumulators
 
-The design is `docs/accum.md`; section numbers below refer to it. Its section 2
+The design is `specs/accum.md`; section numbers below refer to it. Its section 2
 lists the decisions that are settled.
 
 ## How to run this
@@ -37,7 +37,7 @@ lists the decisions that are settled.
 ## Tasks
 
 - [x] **T1 stubgen: try `Any` after every other type.** Design section 6.2
-  (last paragraph); background in `docs/stubgen_plan.md` section 8, "A".
+  (last paragraph); background in `specs/stubgen_plan.md` section 8, "A".
   - In `internal/stub/analysis/analysis.go`, the transitions of a type switch
     are sorted by name with the wide types (`Reader`, `Iter`) last. Rank `Any`
     after those, so that an overload on `Any` or `Any?` no longer shadows the
@@ -71,7 +71,7 @@ lists the decisions that are settled.
     `Result`, and `Start` when the reducer returns without setting up) and one
     for "already set up" (`Setup`), so that tests and callers can match them.
     They are ordinary errors: a `try` catches them. (It did when this task
-    ran. Since `docs/errors.md`, D8, a plain error of a builtin is a fault,
+    ran. Since `specs/errors.md`, D8, a plain error of a builtin is a fault,
     and a `try` does not catch these.)
   - `accum.stubgen` with `new`, `setup`, `add`, `result`, `pick` and the two
     overloads of `fold`, the `go:generate` directive that the other packages
@@ -116,7 +116,7 @@ lists the decisions that are settled.
     Float (`nil` is skipped, not an error). A value of the wrong type that
     comes from an iterator or is added to an accumulator is an ordinary error
     with a message that names the function and the type it got; a `try`
-    catches it. (It did when this task ran. Since `docs/errors.md`, D8, it is
+    catches it. (It did when this task ran. Since `specs/errors.md`, D8, it is
     a fault.)
   - `reduce` with `accum.Start`, `Add` and `Result`. It still closes its
     iterator, as it does today.
@@ -169,10 +169,10 @@ lists the decisions that are settled.
     - Each error above, a reducer that does not set up its accumulator, and an
       error thrown by a reducer's `on_add`.
   - Docs:
-    - `docs/accum.md`: remove the status line and the "Expected, not yet run
+    - `specs/accum.md`: remove the status line and the "Expected, not yet run
       through the generator" sentence, and correct whatever the handoff notes
       below say turned out different.
-    - `docs/stubgen_plan.md` section 8: `avg`, `count`, `hist`, `max`, `min`
+    - `specs/stubgen_plan.md` section 8: `avg`, `count`, `hist`, `max`, `min`
       and `sum` leave the REVISIT inventory (`sort` stays), and "A" is done.
     - `CLAUDE.md`: the example of a loose declaration under "Builtin library"
       is `func avg(args ...Any) Any`, which no longer exists; use `sort`'s.
@@ -199,7 +199,7 @@ different from the design.
   firing (`f(iter Iter, rest ...Any)` next to `f(args ...Any)` generated a
   wrong wrapper instead of panicking). It now looks at every case, so that
   declaration panics again ("there should be only one transition for vararg
-  param"), as section 8 of `docs/stubgen_plan.md` says.
+  param"), as section 8 of `specs/stubgen_plan.md` says.
 - For T4: `internal/stub/README.md` ("Function Overloading") already has the
   sentence on the order of the types.
 
@@ -224,7 +224,7 @@ different from the design.
 - Registering the package shifted the package indices that two debugger
   goldens print (`internal/debugger/linemode/testdata/transcript.golden` and
   `tests/debugger/testdata/e3_breakpoints`). T3 and T4 register no package.
-- Different from the design, both now recorded in `docs/accum.md`:
+- Different from the design, both now recorded in `specs/accum.md`:
   - The function `.x` fails on a row that has no `x`, with a runtime error
     that a `try` does not catch; `.x?` and the string `".x"` give `nil`.
     Section 3.2 said that `accum.pick(.x, count)` counts the rows that have an
@@ -266,7 +266,7 @@ different from the design.
   or is added to an accumulator is "avg: expected Int or Float, got str".
 - A map whose keys are not strings is written and printed with the keys in
   brackets: `{[1]: 2, [2]: 1}`.
-- Settled by the task and now recorded in `docs/accum.md` (sections 4, 5
+- Settled by the task and now recorded in `specs/accum.md` (sections 4, 5
   and 7): the results of `hist` and `collect` are new values each time, and
   `hist` keeps the order in which the values first appeared; `reduce` calls
   the reducer also for an empty iterator and closes its iterator on every
@@ -288,12 +288,12 @@ different from the design.
   error.
 - A reducer is called when a key first appears: `mapreduce([], key,
   func(acc) { })` is `{}`, where `reduce` with that function fails.
-- Docs: `docs/accum.md` has no status line, and records what the tasks
+- Docs: `specs/accum.md` has no status line, and records what the tasks
   settled (sections 3.2, 4, 5, 6.3, 7 and 8). In section 8 of
-  `docs/stubgen_plan.md` only `sort` is left, "A" is done, and the "Note on
+  `specs/stubgen_plan.md` only `sort` is left, "A" is done, and the "Note on
   errors" gave way to a paragraph that points at D10. `CLAUDE.md` uses `sort`
   as its example of a loose declaration.
-- Left as they are in `docs/stubgen_plan.md`, which the task limits to section
+- Left as they are in `specs/stubgen_plan.md`, which the task limits to section
   8: section 5 still lists a target signature of `map_reduce`, and the notes
   of phases 3 and 4 in section 7 still speak of seven REVISIT functions. They
   are the record of that plan.
@@ -309,6 +309,6 @@ Nothing of the four tasks is left undone. For whoever picks this up next:
 - The three points that the review of `lib/accum` left as they are (see the
   notes of T2).
 - `CLAUDE.md` lists the `accum` package but does not point at
-  `docs/accum.md`.
+  `specs/accum.md`.
 - `TestConsoleWritesEachStopOnceInARealProgram` is flaky under CPU load (see
   the notes of T2). It is not related to this work.

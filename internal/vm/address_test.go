@@ -17,7 +17,7 @@ const (
 )
 
 func TestAddrFieldWidths(t *testing.T) {
-	// The layout of docs/debugger.md section 13.3: 16 bits of package, 24 of
+	// The layout of specs/debugger.md section 13.3: 16 bits of package, 24 of
 	// function, 24 of ip.
 	require.Equal(t, 16, vm.AddrPkgBits)
 	require.Equal(t, 24, vm.AddrFnBits)

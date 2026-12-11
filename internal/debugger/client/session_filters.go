@@ -9,7 +9,7 @@ import (
 	"github.com/google/go-dap"
 )
 
-// This file is the error filters of the session (docs/debugger.md, section 9.4), and
+// This file is the error filters of the session (specs/debugger.md, section 9.4), and
 // what the session knows of the error that a stop is at.
 //
 // The filters are three, independent of one another: runtime, uncaught and throw. Which of

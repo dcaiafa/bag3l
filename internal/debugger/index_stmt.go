@@ -35,7 +35,7 @@ type StmtPos struct {
 }
 
 // ResolveLine binds a source breakpoint at file:line, or file:line:col, to the
-// statement it is for (docs/debugger.md, section 9.1).
+// statement it is for (specs/debugger.md, section 9.1).
 //
 // The file is resolved as ResolveFile does, and its errors are returned as they
 // are. A line below 1, or a negative column, is an error matching

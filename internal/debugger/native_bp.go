@@ -8,7 +8,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is the function breakpoints on native functions (docs/debugger.md, section
+// This file is the function breakpoints on native functions (specs/debugger.md, section
 // 9.2). A request is bound in breakpoints_resolve.go (functionSpec calls bindToNative),
 // the breakpoints live in the table of breakpoints_table.go, and this file is what is
 // particular to the native ones: what they are bound to, how the VM is told to look for

@@ -4,7 +4,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// This file is $ret, the values a step out reports (docs/debugger.md, section 8,
+// This file is $ret, the values a step out reports (specs/debugger.md, section 8,
 // "Return values", and 10.1): the variable at the top of the Locals scope of the
 // frame the step out stopped in, until the program runs again.
 //
