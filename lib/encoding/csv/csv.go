@@ -68,9 +68,15 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 		res = make([]vm.Value, len(i.columns))
 		for j, col := range i.columns {
 			if col < 0 || col >= len(record) {
-				return nil, core.ParseError(fmt.Errorf(
+				err := fmt.Errorf(
 					"column %v requested, but csv record has %v columns",
-					col, len(record)))
+					col, len(record))
+				if col < 0 {
+					// No record has a negative column: it is a mistake in the
+					// options, not a property of the input.
+					return nil, err
+				}
+				return nil, core.ParseError(err)
 			}
 			res[j] = vm.NewString(record[col])
 		}

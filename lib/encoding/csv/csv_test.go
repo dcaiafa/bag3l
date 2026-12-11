@@ -58,6 +58,19 @@ func TestCsvDecodeErrors(t *testing.T) {
 		}
 	`, `column 5 requested, but csv record has 2 columns`)
 
+	btesting.RunSubO(t, "negative_column_is_not_parse_error", `
+		var data = buf.new()
+		"a,b\n1,2\n" | data
+		try {
+			for row in data | csv.decode({columns: [-1]}) {
+			}
+		} catch e of error.Parse {
+			print("parse error")
+		} catch e {
+			print(e.message)
+		}
+	`, `column -1 requested, but csv record has 2 columns`)
+
 	btesting.RunSubO(t, "columns_not_integers_is_not_parse_error", `
 		var data = buf.new()
 		"a,b\n" | data
