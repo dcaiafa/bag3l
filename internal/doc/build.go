@@ -43,10 +43,11 @@ type Example struct {
 // link, @see, related and @error type to a canonical id (section 7.1), and it
 // reports what that finds wrong, and the duplicate topics and keywords.
 //
-// The diagnostics also have the warnings of section 8.2 of specs/docs.md
-// (lint.go): what is not documented, a summary that is too long, the parameters
-// that a doc leaves out, a function with no example, and a topic that nothing
-// links to. HasErrors tells them from the errors.
+// When there is no error, the diagnostics have the warnings of section 8.2 of
+// specs/docs.md (lint.go): what is not documented, a summary that is too long,
+// the parameters that a doc leaves out, a function with no example, and a topic
+// that nothing links to. With an error there are only errors: the warnings wait
+// until it is fixed.
 //
 // The Docs is never nil, and none of the lists that the JSON always writes is
 // nil, so that they encode as [] and never as null. When there are errors it is
@@ -127,7 +128,12 @@ func (r *buildRun) Run() (*Docs, []Diag) {
 	buildMembers(d)
 	r.resolveLinks(d, index)
 	r.checkTopics(d)
-	r.add(newLintRun(d).Run())
+	// The warnings wait until the errors are fixed: a model that has errors is
+	// not complete, and what it lacks would be told twice (a spec that does not
+	// parse is also a package with no doc comment).
+	if !HasErrors(r.diags) {
+		r.add(newLintRun(d).Run())
+	}
 	buildNoNils(d)
 	return d, buildSortDiags(r.diags)
 }

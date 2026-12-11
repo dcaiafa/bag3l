@@ -32,6 +32,17 @@ func buildErrorsOf(diags []doc.Diag) []doc.Diag {
 	return errs
 }
 
+// buildWarningsOf returns the warnings of diags.
+func buildWarningsOf(diags []doc.Diag) []doc.Diag {
+	var warnings []doc.Diag
+	for _, d := range diags {
+		if d.Severity == doc.Warning {
+			warnings = append(warnings, d)
+		}
+	}
+	return warnings
+}
+
 // buildOK builds the fixture ok, which must have no error.
 func buildOK(t *testing.T) *doc.Docs {
 	t.Helper()
@@ -444,7 +455,11 @@ func TestBuildErrors(t *testing.T) {
 		"lib/c/c.stubgen:16: error: @error c.f is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error error.Plain is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error nosuch.Err does not resolve: " + buildNoSuch,
-	}, buildDiagStrings(buildErrorsOf(diags)))
+	}, buildDiagStrings(diags))
+
+	// The list above is every diagnostic: with an error there is no warning,
+	// though the fixture has plenty of what is not documented.
+	require.Empty(t, buildDiagStrings(buildWarningsOf(diags)))
 
 	// A topic with a mistake in its front matter is still in the model, so
 	// that the link to it (typo, in c.stubgen) is not one more error; one that
