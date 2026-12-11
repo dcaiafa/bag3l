@@ -749,12 +749,11 @@ The review ran on the finished branch. Its answers: every check of section 8.2
 is implemented, and each fails a test when it is removed as a whole (M1 and M3
 are the holes); the JSON matches sections 7.1 and 7.2, and differs from 7.3 in
 H1 and M2; the sample's prose agrees with the code except H2, H3, L1 and L2.
-Fix round 2 fixed H2, H3, M1 and M3. H1 and M2 are fixed on the branch of R1,
-which is not merged yet ("Status and handoff" says what it waits for). The low
+Fix round 2 fixed H1, H2, H3, M1, M2 and M3. The low
 findings are not fixed: each is a task of its own, or a decision for the
 design.
 
-- [ ] **H1 The JSON omits keys of blocks and inlines that section 7.3 gives
+- [x] **H1 The JSON omits keys of blocks and inlines that section 7.3 gives
   without a `?`.** `{"t":"ref","id":"p.f"}` has no `c`, a bullet list no
   `ordered`, a table with no row no `rows`, an empty code block no `text`, a
   heading with an empty anchor no `anchor`. The `omitempty` tags are the ones
@@ -770,7 +769,7 @@ design.
   rule): `@param a the a.` followed by `  @param b the b.` documents `a` with
   both lines, and `b` with nothing. Section 8.2 makes a tag that does not
   start its line an error; the check covers the prose before the tags only.
-- [ ] **M2 A numbered list that starts at 0 loses its start**: `omitempty`
+- [x] **M2 A numbered list that starts at 0 loses its start**: `omitempty`
   drops `"start": 0`, so it reads as a list that starts at 1.
 - [x] **M3 Sub-cases of section 8.2 that no test would miss if they were
   removed:** 22 of the 30 pairs of a tag and an entity that cannot have it; an
@@ -826,7 +825,7 @@ test, `specs/docs.md` 7.3. R2 `comment.go`, `comment_test.go`. R3 only new
 test files (`*_gaps_test.go`) and new fixture directories under
 `testdata/build/`. R4 `lib/str/str.stubgen`, `lib/time/time.stubgen`.
 
-- [ ] **R1 Blocks and inlines are encoded as section 7.3 shows them (H1,
+- [x] **R1 Blocks and inlines are encoded as section 7.3 shows them (H1,
   M2).**
   - `Block` and `Inline` get a `MarshalJSON` that writes exactly the keys of
     their `t`, in the order of 7.3, and no other key:
@@ -871,8 +870,8 @@ test files (`*_gaps_test.go`) and new fixture directories under
     (`TestLoadSpecPackage`) pins the `deprecated` of a package, which has a
     `[str]` link, as `{"t":"ref","id":"str"}`; with R1 it is
     `{"t":"ref","id":"str","c":[]}`. It is the only shape of a block or an
-    inline that a test outside `markdown_test.go` pins. R1 is not merged
-    until that line is changed: see "Status and handoff".
+    inline that a test outside `markdown_test.go` pins. The user allowed the
+    edit; it was made on the branch before the merge.
 
 - [x] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
   doc comment, a line that continues a tag (indented by two spaces or more)
@@ -1098,23 +1097,17 @@ use, and what turned out different from the plan.
   comment".
 - **Every task of the plan is merged.** What is left is the review below, whose
   findings are not fixed here.
-- **Fix round 2** (R2, R3 and R4 merged; R1 is not yet). After it:
-  - R1 is implemented on the branch `task/r1-json-shapes` (two commits: the
-    code with its tests, then the sentence of design 7.3) and is **not
-    merged**. One test is red on it: `TestLoadSpecPackage`, at the line of
-    `spec_test.go` that the tech lead's note under R1 gives. That file was
-    outside the files the junior was given; the permission system denied its
-    edit of it, and the junior asked the tech lead to make the edit instead.
-    An action that was denied is the user's to allow, so the tech lead did not
-    make it. What is left once the user allows it: change that one expectation
-    on the branch, merge the branch (a trial merge on top of R2 to R4 was
-    clean, and that test was the only failure of `internal/doc`), run
-    `make test`, and mark R1, H1 and M2.
+- **Fix round 2** (R1 to R4 merged). After it:
+  - R1 was merged last. Its branch needed one more expectation in
+    `spec_test.go` (`TestLoadSpecPackage`, the tech lead's note under R1),
+    which the permission system denied the junior; the user allowed it, and
+    it was changed on the branch before the merge. `make test` is green
+    after the merge.
     - The tech lead read the diff line by line, and checked with a script the
       JSON that `docgen` writes from the branch, for this repository and for
       the fixture `ok`: every block and inline has exactly the keys of 7.3, in
       its order, and nothing is `null`.
-    - For the tasks that follow, once it is merged: `Block.Start` is the
+    - For the tasks that follow: `Block.Start` is the
       number of the first item of every ordered list, and 0 for a bullet list;
       the struct tags of `Block` and `Inline` are for decoding only; a nil
       pointer in a list of blocks or inlines still encodes as `null` (the
