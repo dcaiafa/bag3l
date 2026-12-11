@@ -308,7 +308,7 @@ tasks implement.
       T3) and the `lines` iterator (`lib/str/str.go`, T3). Change only what
       the close error needs there, and list each hunk in the report.
 
-- [ ] **T6 The flip.** Design sections 6.1 (last paragraph but one), 6.2,
+- [x] **T6 The flip.** Design sections 6.1 (last paragraph but one), 6.2,
   6.5 (`resume`), 6.7, 6.9, 7 (`ErrorInfo.Recoverable`) and 8.2.
   - Files: `internal/vm` (`runtime_error.go`, `vm.go`, `error_type.go`,
     `debug.go`, `debug_eval.go`), `internal/stub/stub.go`,
@@ -558,3 +558,50 @@ merge.)
     `OptionAnswer`).
   - Survey's own usage errors (a `select` default that is not an option)
     become `error.IO` with the rest: survey does not tell them apart.
+
+### T6 (merged in `a404e3f`)
+
+- `RuntimeError.Recoverable()` is a method (`errType != nil`) and the field
+  is gone; `ErrType()` returns nil for a fault. `newRuntimeError(err)` and
+  `wrapRuntimeError(vm, &err)` have no `recoverable` parameter, and
+  `newInjectedRuntimeError` returns a new fault, marked injected, for a
+  plain error. `NonRecoverableError` and `MakeNonRecoverableError` are
+  removed; `grep -rn NonRecoverable --include='*.go' .` finds nothing.
+- `btesting.RunFault(t, prog, wantMsg)` and `RunSubFault` are new: the run
+  must end with a fault (a `*RuntimeError` with no type) whose message is
+  `wantMsg`, and `RunFault` returns what the program printed, the defers
+  that ran included. The "not caught" cases use them, with the `try` kept
+  around the call. `btesting`'s `run` returns the output of a failed run
+  too.
+- No classification was missing: every test that failed after the flip
+  caught an error that design 6.8 does not list. The junior also provoked
+  one failure per builtin of the table, and each had the type the table
+  gives.
+- No golden file of the debugger changed: the ones that show errors use
+  only `throw "..."` and `1 / 0`.
+- The 8.2 bullets and the test that covers each: an argument error
+  (`TestLen/no_length`), a state error (`TestNotSetUp` of `lib/accum`,
+  `TestExec/combined_output_conflicts_with_stderr`), a callback of the
+  wrong shape (`TestSort/function_returns_int`), an operator error
+  (`TestStatIterClosesIteratorOnFailure`, `TestSort/values_not_comparable`),
+  `json.encode` of a cycle (`TestJsonEncodeCycle`), an invalid pattern or
+  time zone (`TestRegex/invalid_pattern`, `TestBuiltinError`), calling nil
+  or a closed iterator (`TestRunWithTimeout/nil`, `TestIterate/closed`), an
+  interrupt (`TestInterrupt`). `filepath.match`, `filepath.rel` and
+  `json.encode` of NaN have no test of their own.
+- The tests that injected a plain error and expected the program to catch
+  it now inject `vm.WrapError`; the debugger's test natives that must be
+  catchable return `vm.WrapError` too.
+- `prompt`: a plain error that a native returns inside the validator now
+  ends the prompt, because `ErrType()` is nil for it. Before T6 it became
+  the validation message.
+- **Open, not in the design:** a fault that leaves a `for` loop does not
+  close the loop's iterator, so the defers of a suspended generator do not
+  run. The `for` rewrite closes its iterator in an implicit `try`, and a
+  fault is never offered to a clause (design 4.2, 6.5). `1 / 0` always
+  behaved so. Before T6 a plain native error and an interrupt were
+  catchable, so the implicit clause closed the generator; now they are
+  faults and it does not (`for x in gen() { sort(5) }`, and SIGINT during
+  `for x in gen() {}`, no longer run `gen`'s defers). Reported to the
+  coordinator, with two options: document it, or have `resume` offer a
+  fault to the implicit entries only.
