@@ -610,8 +610,10 @@ D11 rules out three behaviors of the current natives:
 - `ErrorInfo.Recoverable` is `RuntimeError.Recoverable()`. The `runtime`
   filter therefore stops on every fault of the program: a builtin used
   wrongly and every plain error of a native, as well as the VM's own. An
-  interrupt is a fault too, but the engine does not stop at an error injected
-  from outside, whatever the filters are (`docs/debugger.md` section 9.4).
+  interrupt is a fault too, but the engine does not stop at the fault that
+  `SignalError` makes of a plain error (`Injected()`), whatever the filters
+  are (`docs/debugger.md` section 9.4). An error with a type that a host
+  injects is judged by the filters like any other.
 - An error's summary is its message. Its children are `message`, `type` (when
   the error has one), `data` (when not nil) and `stack`. An error type is a
   leaf rendered as its `String()`.
