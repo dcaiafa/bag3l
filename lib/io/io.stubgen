@@ -10,5 +10,32 @@ func from_crlf(s Str) Str
 func from_crlf(r Reader) Reader
 func from_crlf(w Writer) Writer
 
+// Converts the line endings of text from LF to CRLF.
+//
+// Every line feed that does not follow a carriage return becomes a carriage
+// return and a line feed. A CRLF that is already there, and a carriage return
+// on its own, stay as they are.
+//
+// ```b3
+// import "encoding/json"
+// import "io"
+//
+// var input = "a\nb\r\nc\n"
+// print(json.encode(io.to_crlf(input, true)))
+// print(json.encode(io.to_crlf(input, false)))
+// ```
+// ```output
+// "a\r\nb\r\nc\r\n"
+// "a\nb\r\nc\n"
+// ```
+//
+// @param s the text to convert.
+// @param r the reader of the text to convert.
+// @param convert whether to convert: with false it returns its first
+//   argument as it is.
+// @default convert true on Windows, false elsewhere
+// @see io.from_crlf
 func to_crlf(s Str, convert Bool = `#goruntime.GOOS == "windows"`) Str
+
+// Returns a reader that converts what is read from r, as it is read.
 func to_crlf(r Reader, convert Bool = `#goruntime.GOOS == "windows"`) Reader

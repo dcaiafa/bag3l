@@ -1,0 +1,62 @@
+// Holds the functions that the warnings are about, with a summary that is merely one character too big.
+package "shown"
+
+// Has everything: a doc for each of its two parameters, and an example.
+//
+// See [byref#part].
+//
+// ```b3
+// print(1)
+// ```
+//
+// @param a the first.
+// @param b the second.
+// @see bysee
+func ok(a Int, b Int)
+
+// Has a summary that is one hundred and one characters long, which is one more than a summary may have.
+//
+// ```b3
+// print(2)
+// ```
+func long(a Int)
+
+// Has a summary of exactly one hundred characters, all of them fine: é, ü, ñ, and 日本語 count once each.
+//
+// ```b3
+// print(3)
+// ```
+func exact(a Int)
+
+// Documents one parameter of three.
+//
+// ```b3
+// print(4)
+// ```
+//
+// @param a the first.
+func few(a Int, b Int, c Int)
+
+// Has one parameter in each overload, which makes two.
+func overloads(x Int)
+
+// Has the example of the function.
+//
+// ```b3
+// print(5)
+// ```
+func overloads(y Int)
+
+// Has one parameter that two overloads share.
+//
+// ```b3
+// print(6)
+// ```
+func same(a Int)
+func same(a Str)
+
+// Has no example.
+func bare(a Int)
+
+// Is a constant, which needs no example.
+const K Int = `1`

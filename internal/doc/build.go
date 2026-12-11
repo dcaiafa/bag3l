@@ -14,7 +14,7 @@ import (
 // This file builds the documentation of a repository (section 8.1 of
 // specs/docs.md): it finds the specs of lib/ and the doc files of docs/, loads
 // them, and puts the model together. build_types.go derives the types of the
-// signatures, and build_resolve.go resolves the links.
+// signatures, build_resolve.go resolves the links, and lint.go has the warnings.
 
 // Example is a b3 code block of the documentation: a program that a test
 // compiles, and runs when it has an expected output (section 8.3 of
@@ -42,6 +42,11 @@ type Example struct {
 // each type takes (TakenBy), and the Members of each package. It resolves every
 // link, @see, related and @error type to a canonical id (section 7.1), and it
 // reports what that finds wrong, and the duplicate topics and keywords.
+//
+// The diagnostics also have the warnings of section 8.2 of specs/docs.md
+// (lint.go): what is not documented, a summary that is too long, the parameters
+// that a doc leaves out, a function with no example, and a topic that nothing
+// links to. HasErrors tells them from the errors.
 //
 // The Docs is never nil, and none of the lists that the JSON always writes is
 // nil, so that they encode as [] and never as null. When there are errors it is
@@ -122,6 +127,7 @@ func (r *buildRun) Run() (*Docs, []Diag) {
 	buildMembers(d)
 	r.resolveLinks(d, index)
 	r.checkTopics(d)
+	r.add(newLintRun(d).Run())
 	buildNoNils(d)
 	return d, buildSortDiags(r.diags)
 }
