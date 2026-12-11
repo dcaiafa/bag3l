@@ -537,7 +537,7 @@ empty.
     that you do not commit, and list in your report every error it gives. Do
     not commit a test that builds the repository: that is T5b's.
 
-- [ ] **T5b `internal/doc`: warnings, `docgen`, the check of the repository.**
+- [x] **T5b `internal/doc`: warnings, `docgen`, the check of the repository.**
   Depends on T5a. Design sections 8.1 (step 7), 8.2 (warnings) and 8.3.
   - `lint.go`: the warnings of section 8.2, which `Build` adds to its
     diagnostics: an entity or package without a doc; a function with two or
@@ -590,6 +590,11 @@ empty.
     green.
   - Until T7 lands there are no examples in the repository, and
     `TestDocExamples` runs no subtest.
+  - Tech lead: that is no longer so. T5b documented `io.to_crlf`, whose
+    example `TestDocExamples` runs.
+  - Tech lead: `btesting.Run` and `RunO` take a `*testing.T`. Widen them to
+    `testing.TB` if the recording `testing.TB` needs it: their callers do not
+    change.
 
 - [ ] **T7 The sample.** Depends on T5 (to check), merged with T6 (to run the
   examples). Design section 9, phase 1. Write documentation that is true:
@@ -758,3 +763,17 @@ use, and what turned out different from the plan.
     see the block structure. When a list item of a doc comment holds a fenced
     block whose opening fence it does not recognize, the closing fence opens a
     phantom one, and the tags that follow become prose without a diagnostic.
+- **T5b** (merged). `lint.go` (the warnings), the command
+  `internal/doc/docgen`, `TestDocsCheck` (`repo_test.go`), and the doc comment
+  of `io.to_crlf` in `lib/io/io.stubgen`, which is the model of a documented
+  function for T7. For the tasks that follow:
+  - `Build` returns the warnings only when there is no error. A test that
+    wants the errors of a fixture filters with `buildErrorsOf`
+    (`build_test.go`).
+  - The check by hand, `go run ./internal/doc/docgen -lint -o /dev/null`, on
+    this repository: exit 0, no error, 244 warnings, all "has no doc comment"
+    (178 functions, 23 packages, 16 fields, 12 constants, 9 types, 6 structs).
+  - The warning about a missing example is for functions only. A type or a
+    constant never gets it, so the sample of T7 has no warning at all.
+  - `docgen` exits 1 when there is an error, and then writes nothing; 2 for a
+    bad command line.
