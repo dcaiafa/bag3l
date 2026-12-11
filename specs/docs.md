@@ -212,16 +212,25 @@ Tags follow the prose, one per line; a tag's text continues on the following
 lines indented by at least two spaces. A tag's text is in the same Markdown
 subset as the body.
 
+The tags start at the first line that begins with `@` and is not inside a
+fenced code block (an example may have such a line). Blank lines may separate
+them, and prose after the first tag is an error. `@see`, `@keywords` and
+`@error` may be given several times; any other tag given twice (for one
+parameter, in the case of `@param` and `@default`) is an error.
+
 | Tag | Applies to | Meaning |
 | --- | --- | --- |
 | `@param NAME TEXT` | function, overload | Documents parameter NAME. On the function doc it applies to every overload that has a parameter of that name; on a note, to that overload only. NAME must exist. |
 | `@return TEXT` | function, overload | What it returns, when the type alone (`Any`, `Map`, `...Any`) does not say. |
 | `@error TYPE TEXT` | function | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package. Faults are not listed: a fault is a mistake of the caller. |
-| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). |
+| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). On the function doc it applies to every overload whose parameter NAME has such a default; on a note, to that overload only. A `@default` for a parameter whose default is derived, or that has none, is an error. |
 | `@see ID, ID...` | any | Related entities or topics. |
 | `@keywords WORD, WORD...` | any | Search aliases. |
 | `@typename NAME` | type | What `type(v)` returns for a value of this type (`"time"` for `time.Time`). |
 | `@deprecated TEXT` | any | Kept for compatibility; TEXT says what to use instead. |
+
+"Any" includes a package: its doc comment can carry `@see`, `@keywords` and
+`@deprecated`, and no other tag.
 
 ### 4.4 Derived facts
 
@@ -411,11 +420,15 @@ Types in signatures are ids, so a front end can link each one. Examples are
 not a field of their own: they are the `b3` code blocks of `doc`, left where
 the prose puts them.
 
+`summary` is plain text: the summary paragraph with its markup dropped. `doc`
+is the body, without the summary. A link in a summary is therefore not kept,
+and nothing checks that it resolves.
+
 An optional field that is empty is omitted: `overloads`, `errors`, `type`,
 `typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
-entity, `return` and `note` of an overload, `default` and `doc` of a parameter.
-Every other list is always written, as `[]` when it has no element and never
-as `null`.
+entity (the last three of a package and `keywords` of a topic too), `return`
+and `note` of an overload, `default` and `doc` of a parameter. Every other
+list is always written, as `[]` when it has no element and never as `null`.
 
 ### 7.3 Blocks and inlines
 
