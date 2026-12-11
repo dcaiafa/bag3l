@@ -48,9 +48,24 @@ func TestParseMarkdownBlocks(t *testing.T) {
 				`{"t":"list","ordered":true,"items":[[` + jp("n") + `]]}]`},
 		{"tabs_indent_the_content", "-\ta\n\t- b",
 			`[{"t":"list","items":[[` + jp("a") + `,{"t":"list","items":[[` + jp("b") + `]]}]]}]`},
-		{"list_interrupts_paragraph", "text\n- a\ntext\n1. b",
+		{"list_interrupts_paragraph", "text\n- a\n\ntext\n1. b",
 			"[" + jp("text") + `,{"t":"list","items":[[` + jp("a") + `]]},` + jp("text") +
 				`,{"t":"list","ordered":true,"items":[[` + jp("b") + `]]}]`},
+		// A line that is not indented to the content of an item, and starts no
+		// block, continues the paragraph of the item: the innermost one.
+		{"lazy_numbered", "1. one\n  continued\n2. two",
+			`[{"t":"list","ordered":true,"items":[[` + jp("one continued") + `],[` + jp("two") + `]]}]`},
+		{"lazy_bullet", "- one\ncontinued\n- two",
+			`[{"t":"list","items":[[` + jp("one continued") + `],[` + jp("two") + `]]}]`},
+		{"lazy_after_blank_is_a_paragraph", "- one\n\ntext",
+			`[{"t":"list","items":[[` + jp("one") + `]]},` + jp("text") + `]`},
+		{"lazy_nested", "- a\n  - b\nlazy",
+			`[{"t":"list","items":[[` + jp("a") + `,{"t":"list","items":[[` + jp("b lazy") + `]]}]]}]`},
+		{"lazy_not_before_a_block", "- one\n## Two\n```sh\nls\n```",
+			`[{"t":"list","items":[[` + jp("one") + `]]},` + `{"t":"h","level":2,"anchor":"two","c":[` + jt("Two") + `]},` +
+				`{"t":"code","lang":"sh","text":"ls"}]`},
+		{"lazy_not_after_code", "- one\n  ```sh\n  ls\n  ```\ntext",
+			`[{"t":"list","items":[[` + jp("one") + `,{"t":"code","lang":"sh","text":"ls"}]]},` + jp("text") + `]`},
 		// A number other than 1 does not start a list in the middle of a paragraph.
 		{"number_does_not_interrupt_paragraph", "text\n2019. more text", "[" + jp("text 2019. more text") + "]"},
 		{"code_and_output", "```b3\nprint(1)\n\n  x\n```\n```output\n1\n```\n\n```text\nplain\n```",
@@ -173,6 +188,22 @@ func TestParseMarkdownErrors(t *testing.T) {
 			require.True(t, strings.HasPrefix(diags[0].String(), fmt.Sprintf("t.md:%d: error: ", tc.line)), diags[0].String())
 		})
 	}
+}
+
+// The language of a code block is one of the four of the subset: a typo would
+// leave an example unchecked, without anyone noticing. The block is kept.
+func TestParseMarkdownCodeLanguage(t *testing.T) {
+	blocks, diags := doc.ParseMarkdown("text\n\n```bag3l\nx\n```", testAt, 2)
+	require.Len(t, diags, 1)
+	require.Equal(t, 3, diags[0].Pos.Line)
+	require.Contains(t, diags[0].Msg, `"bag3l"`)
+	require.Contains(t, diags[0].Msg, "b3, output, sh or text")
+	require.Len(t, blocks, 2)
+	require.Equal(t, "bag3l", blocks[1].Lang)
+	require.Equal(t, "x", blocks[1].Text)
+
+	_, diags = doc.ParseMarkdown("```b3\nx\n```\n```output\nx\n```\n```sh\nx\n```\n```text\nx\n```", testAt, 2)
+	require.Empty(t, diags)
 }
 
 func TestParseInlinesBlockConstructs(t *testing.T) {
@@ -325,6 +356,7 @@ var fuzzSeeds = []string{
 	"![i](a.png) [^1] <b>x</b> [see below] [ ] [x](a.md)\nTitle\n=====\n    code\n```\nx",
 	"- - - - x\n  ```\n\t- y\n\n[[[[a]]]](((\n",
 	"0\xf7*![* 0", // Delimiters on both sides of an image that is reported.
+	"1. a\n  b\n2. c\n- d\n  - e\nf\n\ng\n- ```\nh\n",
 }
 
 // ParseMarkdown and ParseInlines report a malformed text, and never fail on it.

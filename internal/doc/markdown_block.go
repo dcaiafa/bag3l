@@ -10,18 +10,29 @@ import (
 // The parser is recursive: the content of a list item is the lines of the item
 // with the indentation of its content removed, and is parsed as blocks, like
 // the whole text. Where the subset says nothing, CommonMark (and GitHub's
-// tables) decide, with two simplifications. A line that is not indented to the
-// content of a list item ends the item, even if it could continue the item's
-// paragraph (there is no "lazy continuation"). And a list is the items of one
-// kind, bulleted or numbered, whichever bullet they use (- or *).
+// tables) decide, with one simplification: a list is the items of one kind,
+// bulleted or numbered, whichever bullet they use (- or *).
+//
+// The lines of a list item are the lines indented to its content, and the lazy
+// ones: a line that is not indented that far, but continues the paragraph that
+// the item ends in, since it follows without a blank line and starts no other
+// block.
 type mdBlockParser struct {
 	file       string
 	minHeading int
+	shape      bool // Only the shape of the blocks is wanted: no inlines, no lazy lines.
 	diags      []Diag
 }
 
 func newMDBlockParser(file string, minHeading int) *mdBlockParser {
 	return &mdBlockParser{file: file, minHeading: minHeading}
+}
+
+// newMDShapeParser returns a parser that finds the shape of some lines: their
+// blocks, and what each one holds, except the inlines. Whether a list item ends
+// in a paragraph that is still open is asked of it.
+func newMDShapeParser() *mdBlockParser {
+	return &mdBlockParser{shape: true}
 }
 
 // Parse returns the blocks of lines. The diagnostics are in Diags.
@@ -45,6 +56,9 @@ func (p *mdBlockParser) errorf(line int, format string, args ...any) {
 // inlines parses text, which is on the given line (or starts on it), into
 // inlines.
 func (p *mdBlockParser) inlines(text string, line int) []*Inline {
+	if p.shape {
+		return nil
+	}
 	ip := newMDInlineParser(text, p.pos(line))
 	inlines := ip.Parse()
 	p.diags = append(p.diags, ip.Diags()...)
@@ -95,6 +109,17 @@ func (p *mdBlockParser) block(lines []mdLine, i int) (*Block, int) {
 		return p.table(lines, i)
 	}
 	return p.paragraph(lines, i)
+}
+
+// mdKnownLanguage reports whether lang is a language of a fenced code block
+// (section 6 of specs/docs.md): b3 is Bag3l, which is checked, output is the
+// expected output of the b3 block before it, and sh and text are not checked.
+func mdKnownLanguage(lang string) bool {
+	switch lang {
+	case "b3", "output", "sh", "text":
+		return true
+	}
+	return false
 }
 
 // addBlock appends b to out, except for an output block that follows a b3
@@ -159,10 +184,15 @@ func (p *mdBlockParser) heading(line mdLine, level int, title string) *Block {
 func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
 	b := &Block{T: blockCode, Pos: p.pos(lines[i].Num)}
 	words := strings.Fields(f.Info)
-	if len(words) == 0 {
-		p.errorf(lines[i].Num, "a code block needs a language: write it after the opening fence (b3, output, sh or text)")
-	} else {
+	if len(words) > 0 {
 		b.Lang = words[0]
+	}
+	switch {
+	case b.Lang == "":
+		p.errorf(lines[i].Num, "a code block needs a language: write it after the opening fence (b3, output, sh or text)")
+	case !mdKnownLanguage(b.Lang):
+		// A typo would leave an example unchecked, without anyone noticing.
+		p.errorf(lines[i].Num, "the language %q of a code block is not one of b3, output, sh or text", b.Lang)
 	}
 	var text []string
 	j := i + 1
@@ -189,29 +219,11 @@ func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 	b := &Block{T: blockList, Ordered: first.Ordered, Items: [][]*Block{}, Pos: p.pos(lines[i].Num)}
 	for {
 		it, _ := mdListItemStart(lines[i].Text)
-		// The lines of the item: what follows the marker, then every line that is
-		// indented to the content (and the blank lines between those).
-		item := []mdLine{{Num: lines[i].Num, Text: it.Content}}
-		j := i + 1
-		for j < len(lines) {
-			next := mdNextNonBlank(lines, j)
-			if next >= len(lines) {
-				break
-			}
-			cols, _ := mdIndent(lines[next].Text)
-			if cols < it.ContentCol {
-				break
-			}
-			for ; j < next; j++ {
-				item = append(item, mdLine{Num: lines[j].Num})
-			}
-			item = append(item, mdLine{Num: lines[next].Num, Text: mdDedent(lines[next].Text, it.ContentCol)})
-			j = next + 1
-		}
+		var item []mdLine
+		item, i = p.itemLines(lines, i, it)
 		b.Items = append(b.Items, p.blocks(item))
 
 		// The list goes on if the next line that is not blank is an item of its kind.
-		i = j
 		next := mdNextNonBlank(lines, i)
 		if next >= len(lines) {
 			break
@@ -223,6 +235,83 @@ func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 		i = next
 	}
 	return b, i
+}
+
+// itemLines returns the lines of the content of the list item that starts at
+// lines[i], and the index of the first line after the item. The marker of the
+// item is it. The lines are what follows the marker, then every line that is
+// indented to the content (with the blank lines between them), and the lines
+// that continue the paragraph the item ends in.
+func (p *mdBlockParser) itemLines(lines []mdLine, i int, it mdListItem) ([]mdLine, int) {
+	item := []mdLine{{Num: lines[i].Num, Text: it.Content}}
+	lazy := false // The last line of item is a lazy one.
+	j := i + 1
+	for j < len(lines) {
+		next := mdNextNonBlank(lines, j)
+		if next >= len(lines) {
+			break
+		}
+		cols, _ := mdIndent(lines[next].Text)
+		if cols >= it.ContentCol {
+			for ; j < next; j++ {
+				item = append(item, mdLine{Num: lines[j].Num})
+			}
+			item = append(item, mdLine{Num: lines[next].Num, Text: mdDedent(lines[next].Text, it.ContentCol)})
+			lazy = false
+			j = next + 1
+			continue
+		}
+		if next != j || p.shape || !p.continuesParagraph(lines, j, item, lazy) {
+			break
+		}
+		// The line keeps its indentation, which decides what it can start in the item.
+		item = append(item, lines[j])
+		lazy = true
+		j++
+	}
+	return item, j
+}
+
+// continuesParagraph reports whether lines[j] continues the paragraph that the
+// list item ends in, though it is not indented to the content of the item (a
+// "lazy continuation", as CommonMark and GitHub have it). item is the lines of
+// the item so far, and lazy says that the last of them is a lazy line. The
+// line follows them without a blank line. It continues the paragraph if it
+// starts no block (a fence, a heading, a list item of any number, a table), and
+// the paragraph is open.
+func (p *mdBlockParser) continuesParagraph(lines []mdLine, j int, item []mdLine, lazy bool) bool {
+	text := lines[j].Text
+	_, isFence := mdFenceOpen(text)
+	_, _, isHeading := mdATXHeading(text)
+	_, isItem := mdListItemStart(text)
+	if isFence || isHeading || isItem || mdTableAt(lines, j) {
+		return false
+	}
+	return lazy || p.endsInParagraph(item)
+}
+
+// endsInParagraph reports whether the lines of the content of a list item end in
+// a paragraph that is still open: the last block of the item is a paragraph, or
+// a list that ends in one (the innermost paragraph is the one that continues).
+func (p *mdBlockParser) endsInParagraph(item []mdLine) bool {
+	if mdBlank(item[len(item)-1].Text) {
+		return false
+	}
+	return mdEndsInParagraph(newMDShapeParser().blocks(item))
+}
+
+func mdEndsInParagraph(blocks []*Block) bool {
+	if len(blocks) == 0 {
+		return false
+	}
+	last := blocks[len(blocks)-1]
+	switch last.T {
+	case blockPara:
+		return true
+	case blockList:
+		return len(last.Items) > 0 && mdEndsInParagraph(last.Items[len(last.Items)-1])
+	}
+	return false
 }
 
 // table returns the table that starts at lines[i], and the index of the first

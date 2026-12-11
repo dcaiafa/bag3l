@@ -144,7 +144,7 @@ const (
 //
 //	"p"      C
 //	"h"      Level, Anchor, C
-//	"code"   Lang, Text, Output (the expected output of a "b3" block)
+//	"code"   Lang (b3, sh or text), Text, Output (the expected output of a "b3" block)
 //	"list"   Ordered, Items (each item is a list of blocks)
 //	"table"  Head, Rows (a row is a list of cells, each a list of inlines)
 //
