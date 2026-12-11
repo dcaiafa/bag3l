@@ -743,6 +743,70 @@ implemented and tested, the JSON matches sections 7.2 and 7.3, and the sample's
 prose agrees with the code it documents. Findings go to the tech lead; fixes
 are tasks of their own.
 
+### Findings
+
+The review ran on the finished branch. Its answers: every check of section 8.2
+is implemented, and each fails a test when it is removed as a whole (M1 and M3
+are the holes); the JSON matches sections 7.1 and 7.2, and differs from 7.3 in
+H1 and M2; the sample's prose agrees with the code except H2, H3, L1 and L2.
+None of the findings is fixed: each is a task of its own, or a decision for the
+design.
+
+- [ ] **H1 The JSON omits keys of blocks and inlines that section 7.3 gives
+  without a `?`.** `{"t":"ref","id":"p.f"}` has no `c`, a bullet list no
+  `ordered`, a table with no row no `rows`, an empty code block no `text`, a
+  heading with an empty anchor no `anchor`. The `omitempty` tags are the ones
+  of "The API of `internal/doc`" above, and `markdown_test.go` pins the
+  shapes: the design and this plan disagree, and one of them has to change.
+- [ ] **H2 `str.lines`: a `\r` that ends the input is dropped.** The doc says
+  "A line ends with `\n` or `\r\n`, and the ending is not part of it";
+  `str.lines("a\r")` gives a line of 1 byte (`bufio.ScanLines`).
+- [ ] **H3 `time.Time`: "Any other use of an operator on a time is a fault"**
+  is false for `not`, `and` and `or`, which take a time without a fault.
+- [ ] **M1 A tag indented by two spaces or more after another tag becomes the
+  text of that tag**, with no diagnostic (`comment.go`, the continuation
+  rule): `@param a the a.` followed by `  @param b the b.` documents `a` with
+  both lines, and `b` with nothing. Section 8.2 makes a tag that does not
+  start its line an error; the check covers the prose before the tags only.
+- [ ] **M2 A numbered list that starts at 0 loses its start**: `omitempty`
+  drops `"start": 0`, so it reads as a list that starts at 1.
+- [ ] **M3 Sub-cases of section 8.2 that no test would miss if they were
+  removed:** 22 of the 30 pairs of a tag and an entity that cannot have it; an
+  unknown type of a constant and of a field; the `related` of a type page; a
+  link in the header of a table; a front matter key that is a list or a map.
+- [ ] **L1 `docs/topics/errors.md`**: the message of an error with neither a
+  description nor a detail is `<no message>`, which the page does not say.
+- [ ] **L2 `file.read_all`**: a path under a regular file (`ENOTDIR`) is an
+  `error.IO`, not the `error.NotFound` of "A file that does not exist".
+- [ ] **L3 Front matter**: a YAML comment and an anchor still change a value
+  without a diagnostic (`title: Faults #2 and more` is `Faults`, `keywords:
+  [&and b]` is `["b"]`).
+- [ ] **L4 Two topics cannot share any keyword**, though section 5.2 states
+  the rule for the keywords of the language, and O3 calls keywords search
+  aliases.
+- [ ] **L5 `docs/topics/x.MD` and `y.markdown` are skipped** without a
+  diagnostic; section 5.1 says that nothing else goes under `docs/`.
+- [ ] **L6 Design 7.1** says that the spec's `package "json"` gives only the
+  last element; the specs say `package "encoding/json"`, and `docgen` never
+  reads that name (`package "strings"` in `lib/str` builds as `str`).
+
+Left open by the tech lead, for the design (they are recorded where they
+apply, and are not findings of the review):
+
+- A default of `nil` is shown for 12 overloads whose parameter rejects `nil`
+  (design 4.4 now says what it means).
+- A builtin value type without a page has no entity: `[Int]` is an error, and
+  the type ids of the signatures (`Int`, `List`, ...) name nothing until their
+  pages are written.
+- A link in a summary is not kept, so it is not checked.
+- `global.Iterator` is an entity of the builtins, next to the builtin value
+  type `Iter`, because `global.stubgen` declares it for `next`.
+- stubgen accepts a function declared twice with the same parameter types, and
+  reaches only the first (`from_slash` was one). `str.trim_suffix` names its
+  second parameter `prefix`.
+- Nothing ignores the `out.json` that the command of `CLAUDE.md` writes: the
+  repository has no `.gitignore`.
+
 ## Status and handoff
 
 The tech lead keeps this section: what each merged task built that later tasks
