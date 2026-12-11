@@ -260,7 +260,8 @@ type FnDebugInfo struct {
 const scopeOpen = -1
 
 // fnDebug is the storage of a function's debug table. It is written by the
-// Emitter while the function is emitted and read only by (*Fn).DebugInfo.
+// Emitter while the function is emitted and read by (*Fn).DebugInfo and, for
+// implicitCatches, by isImplicitCatch.
 type fnDebug struct {
 	kind        FnKind
 	declPos     token.Pos

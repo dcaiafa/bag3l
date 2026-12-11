@@ -96,9 +96,10 @@ A `Fn` holds:
   below.
 - `debug` — the debug table: what a debugger needs to name the function's
   variables (kind, source extent, parent, parameters, locals with the ip ranges
-  they are in scope for, captures). Written by the emitter, exposed as a copy by
-  `(*Fn).DebugInfo()`, and never read by the interpreter. See "Function debug
-  table" below.
+  they are in scope for, captures). Written by the emitter and exposed as a copy by
+  `(*Fn).DebugInfo()`. The interpreter reads only the catch handlers of the compiler's
+  own try blocks, with which `resume` finds the entries that a fault enters. See
+  "Function debug table" below.
 - `minArgs` — the declared parameter count. `OpInitCallFrame` uses it to pad
   any parameters the caller omitted with `nil` so every parameter owns a
   stack slot (see "Calling convention" below).
@@ -452,7 +453,7 @@ stack effect of each opcode.
 | `OpMakeIter` | | | Replaces the top with an iterator over it. The compiler does not emit it |
 | `OpBeginTry` | ip of the catch handler | `i`: the entries the same `try` has pushed before this one | Pushes the entry of a catch-all clause, `{handler, nil, len - i}` (`len` before the push). See "Try / catch / throw" |
 | `OpBeginTryOf` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an `*ErrorType` (anything else is the fault `catch: "<type>" is not an error type`), and pushes its entry, `{handler, type, len - i}` |
-| `OpEndTry` | ip after the catch blocks | | Truncates `tryCatches` to the `base` of its top entry, jumps |
+| `OpEndTry` | ip after the catch blocks | | Drops the stale entries on top (those whose handler is below this instruction), truncates `tryCatches` to the `base` of the entry that is then on top, jumps |
 | `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
 | `OpThrow` | | | Pops and throws an error, or a string as an error of the root type; any other value is a fault (see "Try / catch / throw") |
 | `OpDefer` | | | Pops a closure into the frame's defers |
@@ -656,8 +657,10 @@ type tryCatch struct {
   `try` catches. `i` is the number of entries that the same `try` has pushed before
   this one, so the entry's `base` is `len(tryCatches) - i`, with `len` taken before the
   push.
-- `OpEndTry endAddr` truncates `tryCatches` to the `base` of its top entry and jumps
-  past the catch blocks.
+- `OpEndTry endAddr` drops the stale entries on top (see "`break`, `continue` and
+  `return` do not pop the try blocks they leave" below), truncates `tryCatches` to the
+  `base` of the entry that is then on top, which is its own, and jumps past the catch
+  blocks.
 - The entries of a `try` are contiguous and share their `base`. They are pushed in
   reverse clause order, so the first clause is on top, and the entries are tested in
   source order by going down from the top. The compiler evaluates the types of the
@@ -834,10 +837,13 @@ one that was leaving, unless the error of the cleanup is a fault and the one lea
 not (`docs/errors.md`, D12 and section 6.5). A fault ends the program, so it is never
 lost to an error that a caller could catch, and that includes an interrupt that is
 delivered while the cleanup runs. `vm.CleanupError(err, cleanupErr)` is the only place
-that decides, and every site calls it: with a nil `err` it is `cleanupErr`, and when both
-are faults, or both have a type, the first goes on. `vm.IsFault(err)` is its test: any
-error that is not nil and is not, or does not wrap, a `*RuntimeError` that has a type.
-The sites are:
+that decides, and every site of cleanup code calls it: with a nil `err` it is
+`cleanupErr`, and when both are faults, or both have a type, the first goes on.
+`vm.IsFault(err)` is its test: any error that is not nil and is not, or does not wrap, a
+`*RuntimeError` that has a type. The one exception is an error with a type that a host
+injects (`SignalError`): it replaces the error that a frame is returning, and the one
+that the handler of a `for` loop is about to rethrow, without going through it (see
+"Bugs and quirks"). The sites are:
 
 - `resume`, for a defer that fails while an error unwinds its frame. When the error that
   was unwinding goes on, the error of the defer is folded into its text (`defer threw
@@ -855,7 +861,10 @@ The sites are:
   closes two iterators, and the closes of a reader after a failed read (`file.read_all`,
   `file.write_to`, `json.decode`, `buf.read_from`, `core.ReadString`). `Process.closeStdin`
   (`lib/exec`) applies the rule to the error that the `Process` recorded, with `io.EOF`
-  counting as none.
+  counting as none, and returns the error of the close itself: `Process.Close` returns
+  it, so that a consumer that stops reading early (a `break`, an error in the loop that
+  reads the `Process`, `close(p)`) gets it and applies the rule with the error it has.
+  The status of the command is still dropped then.
 
 **`try` assumes an empty operand stack.** Entering the catch block resets
 `sp` to `bp + nLocals + 1`, discarding any temporaries the frame had pushed
@@ -893,14 +902,22 @@ for a `try` of the user's.
 `OpEndTry` and the unwinder remove entries from `tryCatches`. A `return` from
 inside a `try` leaves its entries on a frame that is about to end. A `break` or
 `continue` that leaves a `try` inside a loop leaves the entries of all its clauses on
-a frame that goes on running, and the next error raised in that frame is caught by
-them, if one of those clauses matches it: execution jumps to the catch block of a `try`
-that is no longer around the code. When the `try` that was left is inside another, it is
-on top of the entries at the outer `OpEndTry`, which removes it and leaves the outer
-one behind. A `try` that is entered after stale entries is not affected by them: it
-pushes its entries above them, and its `base` is the current length minus `i`, so
-`OpEndTry` and the unwinder remove its own entries and no others. `DebugWillCatch` reads
-the entries as they are, so its answer follows.
+a frame that goes on running, and the next error with a type raised in that frame is
+caught by them, if one of those clauses matches it: execution jumps to the catch block
+of a `try` that is no longer around the code. They stay until the `OpEndTry` of a `try`
+that encloses the one that was left, or until the frame ends. When the `try` that was
+left is inside another, its entries are on top of the other's at that `OpEndTry`,
+which drops them first: the handlers of a statement are emitted after its `OpEndTry`
+and those of the statements inside it before, so the entries on top whose handler is
+at a lower address than the instruction are stale, and what is left on top is the
+statement's own, whose `base` is where `tryCatches` is truncated. The `try` of a `for`
+loop is such a statement, so its implicit entry is never stale: a loop is left through
+its `OpEndTry` or through its handler (a `return` leaves it on a frame that ends), and
+a fault, which is offered to the implicit entries only, never finds one that a `break`
+or a `continue` left behind. A `try` that is entered after stale entries is not
+affected by them: it pushes its entries above them, and its `base` is the current
+length minus `i`, so `OpEndTry` and the unwinder remove its own entries and no others.
+`DebugWillCatch` reads the entries as they are, so its answer follows.
 
 Defers run on the panic path as well: when a fault escapes a frame, the frame's
 `defers` are invoked LIFO before propagation continues. This preserves the "bugs can't
@@ -1844,8 +1861,9 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
 - The catch handlers of the compiler's own try blocks, the one around a `for`
   loop's body, are recorded too (`Emitter.DeclareImplicitCatch`). They are not part
   of `FnDebugInfo`: `VM.DebugWillCatch` reads them to leave those blocks out when it
-  looks for a `try` that will catch an error (see "Try / catch / throw" and
-  "Debugger hooks").
+  looks for a `try` that will catch an error, and `resume` reads them to find the
+  entries that a fault is offered (`findImplicitCatch`), which is the one thing the
+  interpreter reads of the table (see "Try / catch / throw" and "Debugger hooks").
 
 ## Package debug table
 
@@ -2070,8 +2088,10 @@ candidates for fixing rather than as contracts to rely on.
 ### Sub-optimal / fragile patterns
 
 - **A `break` or `continue` out of a `try` leaves the block's entries in
-  `tryCatches`**, and the frame's next error is caught by one of them if its clause
-  matches it (see "Try / catch / throw").
+  `tryCatches`**, and the frame's next error with a type is caught by one of them if its
+  clause matches it, until the `OpEndTry` of a `try` that encloses it drops them, or the
+  frame ends (see "Try / catch / throw"). A fault never finds one: it is offered to the
+  implicit entries only, and those are never stale. See `docs/errors.md` section 9.
 
 - **An error with a type raised by cleanup code while another error unwinds is lost.**
   `resume` folds the error of a failing defer into the error that unwinds the frame
@@ -2091,12 +2111,33 @@ candidates for fixing rather than as contracts to rely on.
   iterators that the generator itself was reading. Both are older than typed errors. See
   `docs/errors.md` section 9.
 
-- **A typed error injected while a `try` is being entered can reach the wrong clause.**
+- **An error with a type that a host injects is delivered wherever the coroutine is.**
   `SignalError` with an error that has a type can deliver it between the instructions
   that push the clauses of one `try` (`OpBeginTry`, `OpBeginTryOf`). Only the clauses
   pushed so far are tested, and the last clause is pushed first, so a later clause (a
-  catch-all, for one) can catch an error that an earlier clause should have. Only a host
-  that injects typed errors can see it. See `docs/errors.md` section 9.
+  catch-all, for one) can catch an error that an earlier clause should have. It also
+  replaces the error that a frame is returning when it is delivered, and the one that
+  the handler of a `for` loop is about to rethrow, a fault included, without going
+  through `CleanupError`, against D12. Only a host that injects errors with a type can
+  see either: `cmd/bag3l` and the debugger inject plain errors, which are faults. See
+  `docs/errors.md` section 9.
+
+- **An interrupt that arrives as the handler of a `for` loop starts leaves that loop's
+  iterator open.** `resume` removes the entry of the loop when it enters the handler,
+  and the handler closes the iterator a few instructions later. An error that is
+  injected in between goes to the next entry, so that one iterator is not closed. The
+  same holds for a second interrupt while a first one unwinds. See `docs/errors.md`
+  section 9.
+
+- **The close of a file is not classified.** A `close` that fails for another reason
+  than "already closed" is a plain error, so a fault: from the builtin `close`, and from
+  a native that closes the file it read. Under D12 it outranks an `error.IO` of the read
+  that failed before it. See `docs/errors.md` sections 6.8 and 9.
+
+- **A `Process` keeps its first error also against a fault of its stdin reader's
+  `Read`.** `Process.setError` keeps the first error, so a fault that the stdin reader
+  raises after the `Process` recorded an error with a type is dropped; only the close of
+  the stdin reader follows D12. See `docs/errors.md` sections 6.10 and 9.
 
 - **`wrapRuntimeError` allocates a stack trace on every error**, including
   errors that will be caught by a nearby `try`. `GetStackInfo` allocates a

@@ -14,7 +14,9 @@ type Fn struct {
 	maxStack int
 
 	// debug is the function's debug table. The emitter writes it while the
-	// function is emitted. The interpreter never reads it.
+	// function is emitted. The interpreter reads only the catch handlers of the
+	// compiler's own try blocks (fnDebug.implicitCatches, through isImplicitCatch),
+	// with which resume finds the entries that a fault is offered.
 	debug fnDebug
 
 	// stmtPending and stmtPos are emitter state, meaningful only while the

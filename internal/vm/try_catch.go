@@ -67,7 +67,9 @@ func findCatch(f *frame, n int, err *RuntimeError) (tc tryCatch, base int, ok bo
 // It is how a fault is offered to the frame: no clause of the program ever sees a
 // fault, and this one is not a clause of the program. resume enters the entry as it
 // enters one that caught an error, so that the try statements of the program above
-// it are left without being entered.
+// it are left without being entered. An implicit entry is never stale: a loop is
+// left through its OpEndTry, which drops the entries that a break or a continue in
+// its body left on top before it removes its own, or through its handler.
 func findImplicitCatch(f *frame, n int) (tc tryCatch, base int, ok bool) {
 	for i := n - 1; i >= 0; i-- {
 		if f.fn.isImplicitCatch(f.tryCatches[i].CatchAddr) {

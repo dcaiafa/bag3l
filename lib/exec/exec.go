@@ -174,6 +174,9 @@ func (p *Process) start() error {
 	if err != nil {
 		err = startError(err)
 		p.setError(err)
+
+		// The error of closing the stdin reader is recorded, and Read returns what
+		// is recorded, so it is not lost here.
 		p.Close()
 		return err
 	}
@@ -319,6 +322,15 @@ func (p *Process) setError(err error) {
 	p.errorQueue.Close()
 }
 
+// Close ends the Process: it kills the command if its output has not ended, waits
+// for it, and closes the stdin reader. It returns the error of closing the reader,
+// which a reader backed by Bag3l code (a stream() of a generator) can raise, and
+// nothing else: the status of a command that Close kills is dropped, and it is for
+// a Read to return the status of one that ended. A consumer that stops reading and
+// closes the Process (a break, an error in the loop that reads it, close(p)) gets
+// the error from here, and combines it with the one that it has (vm.CleanupError).
+// The Process records it as well (closeStdin), so that the Read that ends the
+// Process, and a Read after Close, return it too.
 func (p *Process) Close() error {
 	if p.closed {
 		return nil
@@ -369,27 +381,28 @@ func (p *Process) Close() error {
 	}
 
 	p.wg.Wait()
-	p.closeStdin()
-
-	return nil
+	return p.closeStdin()
 }
 
-// closeStdin closes the stdin reader, once, and records the error of the close. A
-// reader backed by Bag3l code (a stream() of a generator) can throw when it is
-// closed. The Process fails with that error when nothing else failed, and otherwise
-// the one that is recorded goes on, as it does for setError, with one exception: a
-// fault of the close replaces a recorded error that has a type, because a fault is
-// never lost to an error that a try can catch (vm.CleanupError). The end of the
-// output (io.EOF) is no error here, as for setError, and ErrAborted is a fault, so
-// an error that has a type does not replace it.
-func (p *Process) closeStdin() {
+// closeStdin closes the stdin reader, once, and returns the error of the close: nil
+// when the reader was closed before, or does not fail. A reader backed by Bag3l code
+// (a stream() of a generator) can throw when it is closed. It also records the
+// error, for the paths where Read returns it. The Process fails with it then when
+// nothing else failed, and otherwise the one that is recorded goes on, as it does
+// for setError, with one exception: a fault of the close replaces a recorded error
+// that has a type, because a fault is never lost to an error that a try can catch
+// (vm.CleanupError). The end of the output (io.EOF) is no error here, as for
+// setError, and ErrAborted is a fault, so an error that has a type does not replace
+// it. What is returned is the error of the close itself, not what was recorded: the
+// caller that gets it has an error of its own to combine it with.
+func (p *Process) closeStdin() error {
 	if p.stdinClosed {
-		return
+		return nil
 	}
 	p.stdinClosed = true
 	closeErr := core.CloseReader(p.stdin)
 	if closeErr == nil {
-		return
+		return nil
 	}
 
 	p.mu.Lock()
@@ -400,12 +413,18 @@ func (p *Process) closeStdin() {
 	p.err = vm.CleanupError(recorded, closeErr)
 	p.mu.Unlock()
 	p.errorQueue.Close()
+	return closeErr
 }
 
 func (p *Process) Read(b []byte) (written int, err error) {
 	defer func() {
 		if err != nil {
 			p.setError(err)
+
+			// The error of closing the stdin reader is recorded, and the Read that
+			// ends the Process returns what is recorded, so the value of Close is
+			// not used here: the consumer that closes the Process without reading
+			// it again is the one that gets it from Close.
 			p.Close()
 		}
 		err = p.getError()
@@ -459,6 +478,9 @@ func (p *Process) Read(b []byte) (written int, err error) {
 		if p.stdinData == nil && !stdinQueueClosed {
 			if stdinQueueWantsClose {
 				p.stdinQueue.Close()
+
+				// The error of the close is recorded, and the next turn of this loop
+				// returns what is recorded.
 				p.closeStdin()
 			} else {
 				p.stdinData = ioqueue.NewData()
@@ -470,7 +492,8 @@ func (p *Process) Read(b []byte) (written int, err error) {
 					p.stdinData = nil
 					p.stdinQueue.Close()
 					// The error of the read is recorded before the one of the
-					// close, so that it wins.
+					// close, so that it wins. The close is recorded, and returned
+					// by the next turn of this loop, as above.
 					if err != io.EOF {
 						p.setError(err)
 					}

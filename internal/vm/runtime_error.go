@@ -212,9 +212,13 @@ func IsFault(err error) bool {
 // faults, or both have a type, the first is the one that goes on.
 //
 // It is the only place that decides which of the two errors goes on. Every site
-// that closes something while an error is leaving calls it (resume for a defer,
-// iterNext, $close_iter, core.CloseIter and the natives that close on an error
-// path), and none of them tests the two errors itself.
+// of cleanup code that runs while an error is leaving calls it (resume for a
+// defer, iterNext, $close_iter, core.CloseIter, the natives that close on an error
+// path, and Process.closeStdin), and none of them tests the two errors itself. The
+// one exception is not cleanup code: an error with a type that a host injects
+// (SignalError) replaces the error that a frame is returning, and the one that the
+// handler of a for loop is about to rethrow, without going through it (see "Known
+// limitations" in docs/errors.md).
 func CleanupError(err, cleanupErr error) error {
 	if err == nil {
 		return cleanupErr

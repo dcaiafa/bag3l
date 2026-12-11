@@ -1,10 +1,15 @@
 package exec_test
 
 import (
+	"errors"
 	osexec "os/exec"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	libio "github.com/dcaiafa/bag3l/lib/io"
 	"github.com/stretchr/testify/require"
 )
 
@@ -233,4 +238,169 @@ gen closed
 timeout
 `)
 	})
+}
+
+// readsOneLine returns the program text of a loop that reads the lines of a Process
+// whose stdin is gen(), the generator of stdinGenerator, and runs leave in its body
+// after it printed the first line.
+func readsOneLine(leave string) string {
+	return `
+		for line in str.lines(gen() | stream | exec.exec(["cat"])) {
+			print("line", line)
+			` + leave + `
+		}
+	`
+}
+
+// A consumer that stops reading a Process closes it early: a break, an error in the
+// loop that reads it, close(p). The Process kills its command and closes its stdin
+// reader, and the error of that close is the error of Close: the consumer gets it,
+// and applies the rule of two errors with the error that it has. The status of the
+// command, which was killed, is dropped.
+func TestExecEarlyCloseReturnsTheErrorOfClosingStdin(t *testing.T) {
+	requireCommands(t, "cat")
+
+	// A fault from the close goes on instead of the error with a type that leaves
+	// the loop: the program ends with it, and the clause does not run.
+	t.Run("fault_error_in_the_loop", func(t *testing.T) {
+		out := btesting.RunFault(t, stdinGenerator(`var z = 1 / 0`)+`
+			try {
+				`+readsOneLine(`throw "typed"`)+`
+			} catch e {
+				print("caught", e.message)
+			}
+			print("not reached")
+		`, "divide by zero")
+		require.Equal(t, "line x\ngen closed", out)
+	})
+
+	// With a break nothing else is leaving the loop, and the fault leaves it.
+	t.Run("fault_break", func(t *testing.T) {
+		out := btesting.RunFault(t, stdinGenerator(`var z = 1 / 0`)+`
+			try {
+				`+readsOneLine(`break`)+`
+			} catch e {
+				print("caught", e.message)
+			}
+			print("not reached")
+		`, "divide by zero")
+		require.Equal(t, "line x\ngen closed", out)
+	})
+
+	// The builtin close returns the error of the close as it is.
+	t.Run("fault_close_builtin", func(t *testing.T) {
+		out := btesting.RunFault(t, stdinGenerator(`var z = 1 / 0`)+`
+			var p = gen() | stream | exec.exec(["cat"])
+			print(len(read(p, 2)))
+			try {
+				close(p)
+			} catch e {
+				print("caught", e.message)
+			}
+			print("not reached")
+		`, "divide by zero")
+		require.Equal(t, "2\ngen closed", out)
+	})
+
+	// An error with a type from the close does not replace the error that leaves the
+	// loop: the program catches that one.
+	t.Run("typed_error_in_the_loop", func(t *testing.T) {
+		btesting.RunO(t, stdinGenerator(`throw CloseErr("from defer")`)+`
+			try {
+				`+readsOneLine(`throw "typed"`)+`
+			} catch e {
+				print("caught", e.message)
+			}
+		`, `
+line x
+gen closed
+caught typed
+`)
+	})
+
+	// With a break the error with a type from the close is the one that leaves the
+	// loop, and the program catches it.
+	t.Run("typed_break", func(t *testing.T) {
+		btesting.RunO(t, stdinGenerator(`throw CloseErr("from defer")`)+`
+			try {
+				`+readsOneLine(`break`)+`
+			} catch e of CloseErr {
+				print("caught", e.message)
+			}
+		`, `
+line x
+gen closed
+caught close failed: from defer
+`)
+	})
+}
+
+// signalWriter is the standard output of a program that closes seen when the
+// program has written the line marker.
+type signalWriter struct {
+	marker string
+	seen   chan struct{}
+	once   sync.Once
+
+	mu  sync.Mutex
+	out strings.Builder
+}
+
+func newSignalWriter(marker string) *signalWriter {
+	return &signalWriter{marker: marker, seen: make(chan struct{})}
+}
+
+func (w *signalWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.out.Write(p)
+	text := "\n" + w.out.String()
+	w.mu.Unlock()
+
+	if strings.Contains(text, "\n"+w.marker+"\n") {
+		w.once.Do(func() { close(w.seen) })
+	}
+	return len(p), nil
+}
+
+// Output returns what the program has written.
+func (w *signalWriter) Output() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.TrimSpace(w.out.String())
+}
+
+// An interrupt that is delivered while the defer of the generator behind the stdin
+// of a Process runs, when a break closes the Process, is the error that Run
+// returns: the Process returns it from Close, and the loop does not swallow it. The
+// test signals when the program has printed from the defer, which then waits for it.
+func TestExecEarlyCloseInterruptDuringTheCloseOfStdin(t *testing.T) {
+	requireCommands(t, "cat")
+
+	w := newSignalWriter("gen closed")
+	m := vm.NewVM(btesting.CompileSource(t, stdinGenerator(`
+		while true {
+		}`)+readsOneLine(`break`)+`
+		print("not reached")
+	`))
+	libio.SetStdout(m, w)
+
+	errInt := errors.New("INT")
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-w.seen:
+			m.SignalError(errInt)
+		case <-done:
+		}
+	}()
+
+	err := m.Run(nil)
+	close(done)
+
+	require.ErrorIs(t, err, errInt)
+	var rerr *vm.RuntimeError
+	require.ErrorAs(t, err, &rerr)
+	require.False(t, rerr.Recoverable())
+	require.True(t, rerr.Injected())
+	require.Equal(t, "line x\ngen closed", w.Output())
 }
