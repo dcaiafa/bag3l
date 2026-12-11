@@ -29,20 +29,22 @@ const minOutBufferReady = 0
 const minInBufferReady = 0
 
 type Process struct {
-	vm         *vm.VM
-	crumb      vm.FrameCrumb
-	cmd        *osexec.Cmd
-	closed     bool
-	started    bool
-	killed     bool
-	combined   bool
-	stdin      io.Reader
-	stderr     io.Writer
-	errSaver   *prefixSuffixSaver
-	stdinPipe  io.WriteCloser
-	stdoutPipe io.ReadCloser
-	stderrPipe io.ReadCloser
-	wg         sync.WaitGroup
+	vm      *vm.VM
+	crumb   vm.FrameCrumb
+	cmd     *osexec.Cmd
+	closed  bool
+	started bool
+	killed  bool
+	// stdinClosed is set once stdin was closed (closeStdin).
+	stdinClosed bool
+	combined    bool
+	stdin       io.Reader
+	stderr      io.Writer
+	errSaver    *prefixSuffixSaver
+	stdinPipe   io.WriteCloser
+	stdoutPipe  io.ReadCloser
+	stderrPipe  io.ReadCloser
+	wg          sync.WaitGroup
 
 	stdinQueue  *ioqueue.IOQueue
 	stdoutQueue *ioqueue.IOQueue
@@ -367,9 +369,24 @@ func (p *Process) Close() error {
 	}
 
 	p.wg.Wait()
-	core.CloseReader(p.stdin)
+	p.closeStdin()
 
 	return nil
+}
+
+// closeStdin closes the stdin reader, once, and records the error of the close.
+// Like any other error of the Process it does not replace an earlier one
+// (setError): the Process fails with it only when nothing else failed. A reader
+// backed by Bag3l code (a stream() of a generator) can throw when it is closed.
+func (p *Process) closeStdin() {
+	if p.stdinClosed {
+		return
+	}
+	p.stdinClosed = true
+	err := core.CloseReader(p.stdin)
+	if err != nil {
+		p.setError(err)
+	}
 }
 
 func (p *Process) Read(b []byte) (written int, err error) {
@@ -429,7 +446,7 @@ func (p *Process) Read(b []byte) (written int, err error) {
 		if p.stdinData == nil && !stdinQueueClosed {
 			if stdinQueueWantsClose {
 				p.stdinQueue.Close()
-				core.CloseReader(p.stdin)
+				p.closeStdin()
 			} else {
 				p.stdinData = ioqueue.NewData()
 				n, err := p.stdin.Read(p.stdinData.Data)
@@ -439,10 +456,12 @@ func (p *Process) Read(b []byte) (written int, err error) {
 					ioqueue.ReleaseData(p.stdinData)
 					p.stdinData = nil
 					p.stdinQueue.Close()
-					core.CloseReader(p.stdin)
+					// The error of the read is recorded before the one of the
+					// close, so that it wins.
 					if err != io.EOF {
 						p.setError(err)
 					}
+					p.closeStdin()
 				}
 			}
 		}

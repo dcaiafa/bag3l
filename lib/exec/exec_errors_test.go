@@ -125,3 +125,33 @@ func TestExecStdinErrorIsNotReplacedByTheKill(t *testing.T) {
 		print(caught, message)
 	`, `5 generator failed: boom`)
 }
+
+// The stdin of a Process is a stream() of a generator that throws from a defer when
+// it is closed. The command exits without reading its standard input to the end, so
+// the Process closes the reader while the generator is suspended: the program gets
+// the error of the close, since nothing else failed. The generator never ends by
+// itself, so the error cannot come from a read.
+func TestExecStdinCloseErrorIsReported(t *testing.T) {
+	requireCommands(t, "true")
+
+	btesting.RunO(t, `
+		var CloseFailed = error.new("close failed")
+		func gen() {
+			defer func() {
+				throw CloseFailed("from defer")
+			}()
+			while true {
+				yield "x"
+			}
+		}
+
+		try {
+			gen() | stream | exec.exec(["true"]) | read
+			print("no error")
+		} catch e of CloseFailed {
+			print(e.message)
+		} catch e {
+			print("other", e.message)
+		}
+	`, `close failed: from defer`)
+}
