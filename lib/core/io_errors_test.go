@@ -36,36 +36,27 @@ func requireIOError(t *testing.T, err error, cause error) {
 	require.ErrorIs(t, err, cause)
 }
 
-// failingReader and failingWriter are the other end of a copy, which is not a file.
-type failingReader struct{ err error }
-
-func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
-
-type failingWriter struct{ err error }
-
-func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
-
-// standIn is not a stream value, but it gives its file to a process, as the writer that
+// teeFile is not a stream value, but it gives its file to a process, as the writer that
 // the debugger forwards the standard error through does (GetNativeWriter), and its Read
 // and Write do more than touch the file: they record what goes through.
-type standIn struct {
+type teeFile struct {
 	file        *os.File
 	read, wrote bytes.Buffer
 }
 
-func (s *standIn) Read(p []byte) (int, error) {
+func (s *teeFile) Read(p []byte) (int, error) {
 	n, err := s.file.Read(p)
 	s.read.Write(p[:n])
 	return n, err
 }
 
-func (s *standIn) Write(p []byte) (int, error) {
+func (s *teeFile) Write(p []byte) (int, error) {
 	s.wrote.Write(p)
 	return s.file.Write(p)
 }
 
-func (s *standIn) GetNativeReader() io.Reader { return s.file }
-func (s *standIn) GetNativeWriter() io.Writer { return s.file }
+func (s *teeFile) GetNativeReader() io.Reader { return s.file }
+func (s *teeFile) GetNativeWriter() io.Writer { return s.file }
 
 func TestIOFileErrors(t *testing.T) {
 	empty := newIOFile(t, "")
@@ -112,10 +103,16 @@ func TestIOFileCopyReturnsTheErrorOfTheOtherEnd(t *testing.T) {
 	typed := vm.NewError(vm.NewErrorType("typed", nil), "detail", nil)
 
 	for _, err := range []error{plain, typed} {
-		_, got := io.Copy(failingWriter{err}, newIOFile(t, "hello"))
+		// A writer whose Write fails with err, and a reader whose Read does: the two
+		// ends of a pipe that the other end has closed with it.
+		readEnd, writeEnd := io.Pipe()
+		require.NoError(t, readEnd.CloseWithError(err))
+		_, got := io.Copy(writeEnd, newIOFile(t, "hello"))
 		require.Same(t, err, got)
 
-		_, got = io.Copy(newIOFile(t, ""), failingReader{err})
+		readEnd, writeEnd = io.Pipe()
+		require.NoError(t, writeEnd.CloseWithError(err))
+		_, got = io.Copy(newIOFile(t, ""), readEnd)
 		require.Same(t, err, got)
 	}
 }
@@ -123,12 +120,12 @@ func TestIOFileCopyReturnsTheErrorOfTheOtherEnd(t *testing.T) {
 // A value that is not a file is copied to, and from, through its own Write and Read, also
 // when it hands a file to a process: only a file hands the copy to the *os.File.
 func TestIOFileCopyUsesTheWriteAndReadOfTheOtherEnd(t *testing.T) {
-	out := &standIn{file: newIOFile(t, "").File}
+	out := &teeFile{file: newIOFile(t, "").File}
 	_, err := io.Copy(out, newIOFile(t, "hello"))
 	require.NoError(t, err)
 	require.Equal(t, "hello", out.wrote.String())
 
-	in := &standIn{file: newIOFile(t, "world").File}
+	in := &teeFile{file: newIOFile(t, "world").File}
 	_, err = io.Copy(newIOFile(t, ""), in)
 	require.NoError(t, err)
 	require.Equal(t, "world", in.read.String())
@@ -138,7 +135,9 @@ func TestIOFileCopyUsesTheWriteAndReadOfTheOtherEnd(t *testing.T) {
 // file through an IOFile.
 func TestIOWriter(t *testing.T) {
 	cause := errors.New("disk full")
-	_, err := core.IOWriter(failingWriter{cause}).Write([]byte("x"))
+	readEnd, writeEnd := io.Pipe()
+	require.NoError(t, readEnd.CloseWithError(cause))
+	_, err := core.IOWriter(writeEnd).Write([]byte("x"))
 	requireIOError(t, err, cause)
 
 	f := newIOFile(t, "")

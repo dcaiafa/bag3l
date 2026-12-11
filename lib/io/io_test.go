@@ -13,13 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// failingWriter is a plain writer, which is not a vm.Writer.
-type failingWriter struct {
-	err error
-}
-
-func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
-
 // run runs src with the standard streams that setup installs, which is called with the VM
 // before it runs, and returns the error of the run.
 func run(t *testing.T, src string, setup func(m *vm.VM)) error {
@@ -56,8 +49,11 @@ func useClosedFile(t *testing.T, stream *core.IOFile) string {
 // A writer that a host installs as the standard output or error of a VM is not a
 // vm.Writer: its errors become error.IO, with the text of the writer's error.
 func TestPlainWriterErrorsAreIO(t *testing.T) {
+	// A plain writer, which is not a vm.Writer, whose Write fails with cause: the write
+	// end of a pipe that the read end has closed with it.
 	cause := errors.New("disk full")
-	w := failingWriter{err: cause}
+	readEnd, w := io.Pipe()
+	require.NoError(t, readEnd.CloseWithError(cause))
 
 	t.Run("stdout", func(t *testing.T) {
 		err := run(t, `print("x")`, func(m *vm.VM) { libio.SetStdout(m, w) })
