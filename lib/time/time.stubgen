@@ -2,7 +2,38 @@ package "time"
 
 import gotime "time"
 
+// Holds a point in time, with nanosecond precision.
+//
+// A time comes from [time.now], [time.parse] or [time.from_unix]. Times
+// compare with `==`, `!=`, `<`, `<=`, `>` and `>=` by the instant that they
+// stand for, whatever time zone they are shown in, and a time is never equal
+// to a value of another type. Subtracting one time from another gives the
+// difference, a [time.Duration], and adding a duration to a time gives another
+// time. Any other use of an operator on a time is a fault.
+//
+// ```b3
+// import "time"
+//
+// var start = time.from_unix(1700000000)
+// var end = start + 90 * time.SECOND
+//
+// print(end - start)
+// print(start < end)
+// print(time.utc(start) == start)
+// print(time.unix(end))
+// print(type(start))
+// ```
+// ```output
+// 1m30s
+// true
+// true
+// 1700000090
+// time
+// ```
+//
+// @typename time
 type Time Time
+
 type Location *Location
 type Duration Duration
 
