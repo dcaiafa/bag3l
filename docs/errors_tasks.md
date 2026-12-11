@@ -14,6 +14,10 @@ tasks implement.
      are listed below.
   3. **T6**, the flip, after all of wave 2 is merged.
   4. **T7**, the docs, after T6.
+  5. **T8**, faults and cleanup code, after T7. It was added when the review
+     after T6 and T6 itself left two questions open, and the user decided
+     both (design D12). After it is merged, a fresh agent reviews the
+     changes to the unwinder against design 4.2, 6.5 and 6.10.
 - **Why the flip is last.** Design section 10 says items 1 to 3 land together,
   because making every native error a fault before the builtins build typed
   errors would leave the branch red. This order keeps every merge green
@@ -390,6 +394,81 @@ tasks implement.
     - In `CLAUDE.md` change only the paragraph that the task names, and any
       other sentence that is now false.
 
+- [ ] **T8 Faults and cleanup code.** Design D12 and sections 4.2 (its last
+  paragraph), 6.5 (from "For a fault" to its end), 6.6 (its last bullet),
+  6.10 (the `exec` and "Close errors" bullets), 7 and 9, as the user's
+  decisions changed them (`666d257`).
+  - Files: `internal/vm` (`vm.go`: `resume` and `iterNext`; `try_catch.go`;
+    `runtime_error.go`), `internal/ast/for_stmt.go`, `lib/intrinsic`
+    (`close_iter.go`, `intrinsic.stubgen` and its `.stubgen.go`),
+    `lib/core/close.go`, the natives of the "natives" bullet below,
+    `lib/exec/exec.go` (`closeStdin` only), `docs/vm.md`, `docs/debugger.md`,
+    `CLAUDE.md`, and the tests and goldens that change.
+  - `vm.IsFault(err)` and `vm.CleanupError(err, cleanupErr)`, as section 6.5
+    declares them, in `runtime_error.go`.
+  - `resume`:
+    - A fault is offered to the implicit entries only. `findImplicitCatch`
+      (`try_catch.go`) returns the innermost entry of the frame whose handler
+      `Fn.isImplicitCatch` knows, and `resume` enters it as it enters a
+      clause that matched: `tryCatches` is truncated to its `base`, so a
+      `try` of the program above it is left. No other entry is ever tested
+      for a fault.
+    - A defer that fails while an error unwinds the frame: `CleanupError`
+      decides. When the fault of the defer goes on, it is the error of the
+      frame as it is, with no `defer threw error` wrapper around it.
+  - `iterNext`: the close after the `next` of a native iterator failed goes
+    through `CleanupError`. When the error of the close goes on, it is
+    wrapped (`wrapRuntimeError`) after the close: that is where it is raised.
+  - `$close_iter(iter, leaving)`: the second parameter becomes the error
+    that is leaving the loop (`Any?`), nil when the loop ended or broke, as
+    section 6.10 says. The `for` rewrite passes `$e` in its handler and nil
+    at the end of the loop.
+  - Natives: `core.CloseIter` uses `CleanupError`. So does every native that
+    closes an iterator or a reader while an error of its own is leaving and
+    drops the error of the close. Find them with `grep -rnE
+    '^\s*(m\.IterClose\(|[a-z.]+\.Close\(m\)|core\.CloseReader\()' lib`
+    (a call whose result is not used) and `grep -rn closeErr lib` (the
+    closures that T5 wrote). The `Close` of `flatten`, which closes two
+    iterators, combines their errors with it too. Leave `Process.setError`
+    as it is; in `Process.closeStdin` the error of the close replaces the
+    recorded error when `CleanupError` says so, with `io.EOF` counting as no
+    error.
+  - Docs: `docs/vm.md` (the `for` paragraph, "Defer", "Errors and faults",
+    and "Bugs and quirks": the two quirks that this task removes go, and the
+    two that design section 9 gained come), `docs/debugger.md` 9.4, and the
+    conventions paragraph of `CLAUDE.md`, wherever they now say otherwise.
+  - Tests:
+    - `tests/`: a fault in the body of a `for` over a generator runs the
+      generator's defers, then those of the frame, and still ends the
+      program. One case each for a builtin used wrongly (`sort(5)`), `1 / 0`
+      and an interrupt (`SignalError` of a plain error, as
+      `tests/interrupt_test.go` does). Two nested loops: the inner generator
+      is closed first. A `try` of the program inside the loop, and one
+      around it, with `catch e` and with `catch e of error.Error`: none
+      catches the fault.
+    - A defer that divides by zero while `throw "typed"` unwinds, under a
+      caller's `catch e`: the program ends with `divide by zero`, and the
+      clause does not run. The same with an interrupt that is delivered
+      while such a defer runs. The other pairs keep the first error: an
+      error with a type from a defer while a fault unwinds, an error with a
+      type from a defer while another unwinds (the caller catches the
+      first), and a fault from a defer while a fault unwinds.
+    - A fault from a close while an error with a type is leaving ends the
+      program, once per mechanism: the handler of `for` (`$close_iter`),
+      `iterNext` (`for x in skip_while(gen(), func(v) { throw "typed" }) {}`
+      with a defer of `gen` that divides by zero), `core.CloseIter` (a
+      native of `lib/global`), the error path of a native (`filter`), a
+      reader (`json.decode` of a `stream()` with malformed input), and the
+      stdin of a `Process` that exits with a non-zero status. One case where
+      the error of the close has a type: it is still dropped.
+    - `internal/vm`: `IsFault` and `CleanupError` on nil, a plain error, an
+      error with a type, a fault, and an error that wraps each with `%w`.
+  - Goldens: the code of every `for` loop changes (the second argument of
+    `$close_iter`), so `tests/testdata/disasm` and the debugger goldens that
+    show instructions or addresses can change. Rewrite them with `-update`
+    (see "Debugger" in `CLAUDE.md`) and read every hunk: each must be that
+    change, or an address that it moved.
+
 ## Notes from earlier tasks
 
 (The tech lead adds a note here, or under the task that uses it, after each
@@ -689,16 +768,19 @@ the flip correct on every path an error is raised by, and:
   started with `co.start` it ends that coroutine (section 9, and `docs/vm.md`
   says so).
 
-### Left open at the end of the phase
+### Left open after T7, and what became of it
 
-Decisions for the user, both reported to the coordinator, both described in
-design section 9 as limitations of the code as it is:
+The two decisions that T6 and the review after it left for the user are
+taken, and are T8 (design D12, `666d257`):
 
-1. A fault that leaves a `for` loop does not close the loop's iterator
-   (see T6). Option: `resume` offers a fault to the implicit entries only.
-2. A fault raised by cleanup code while a typed error unwinds is lost (see
-   "Review after T6"). Option: a fault outranks a typed error in `resume`,
-   `iterNext`, `core.CloseIter` and `$close_iter`.
+1. A fault that leaves a `for` loop closes the loop's iterator: `resume`
+   offers a fault to the implicit entries only.
+2. A fault raised by cleanup code while an error with a type is leaving goes
+   on: `vm.CleanupError`, in `resume`, `iterNext`, `core.CloseIter`,
+   `$close_iter` and the natives that close on an error path.
 
 Smaller items, none of them in the design: see "Left as they were" under T2
-and T4, and "Not done" under "Review after T6".
+and T4, and "Not done" under "Review after T6". Two older limits of iterator
+cleanup are in design section 9 since T8 was written: `return` in a `for`
+body, and a generator that is closed while it is suspended in a `for` loop,
+do not close the loop's iterator.
