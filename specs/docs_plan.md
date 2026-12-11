@@ -770,7 +770,7 @@ design.
   start its line an error; the check covers the prose before the tags only.
 - [ ] **M2 A numbered list that starts at 0 loses its start**: `omitempty`
   drops `"start": 0`, so it reads as a list that starts at 1.
-- [ ] **M3 Sub-cases of section 8.2 that no test would miss if they were
+- [x] **M3 Sub-cases of section 8.2 that no test would miss if they were
   removed:** 22 of the 30 pairs of a tag and an entity that cannot have it; an
   unknown type of a constant and of a field; the `related` of a type page; a
   link in the header of a table; a front matter key that is a list or a map.
@@ -880,7 +880,7 @@ test files (`*_gaps_test.go`) and new fixture directories under
     a line that `commentCodeLines` marks as code: it is not checked, in the
     tags as in the prose. Design 4.3 now states the rule for both places.
 
-- [ ] **R3 Tests for the sub-cases of section 8.2 that no test covers
+- [x] **R3 Tests for the sub-cases of section 8.2 that no test covers
   (M3).** Each new test must fail when the check it covers is removed: for
   each one, delete or disable the check, see the test fail, and restore it
   (do not commit the mutation). Put them in new files so that R1 and R2 do
@@ -904,6 +904,12 @@ test files (`*_gaps_test.go`) and new fixture directories under
     (`keywords: try`): an error at the line of the value.
   - If a test shows that a check does not do what section 8.2 says, stop and
     report it rather than changing the check.
+  - Tech lead: no check disagreed with section 8.2. M3's "front matter key
+    that is a list or a map" was the key itself (`[a, b]: c`), which no test
+    reached; `TestLoadTopicFrontMatterValues` already failed without the
+    checks of the three values that this task lists. The new test covers the
+    values and the key. The error for the `related` of a type page is at line
+    1 of the page, as it is for a topic.
 
 - [ ] **R4 The sample says what the code does (H2, H3).** As in T7: read the
   implementation, and let an example prove each claim.
@@ -1073,7 +1079,15 @@ use, and what turned out different from the plan.
   comment".
 - **Every task of the plan is merged.** What is left is the review below, whose
   findings are not fixed here.
-- **Fix round 2** (R2 merged; R1, R3 and R4 are not yet). After it:
+- **Fix round 2** (R2 and R3 merged; R1 and R4 are not yet). After it:
+  - R3: `TestSpecGapsTagsOnKinds` (`spec_gaps_test.go`: the 56 pairs of a tag
+    and a kind of doc comment, one subtest each, such as `param/const`),
+    `TestDocfileGapsFrontMatterShapes` (`docfile_gaps_test.go`) and
+    `TestBuildGaps` (`build_gaps_test.go`, on the fixture
+    `testdata/build/gaps`: four errors, each in a file of its own). The junior
+    and then the tech lead removed each check in turn and saw its test fail:
+    with `tagAllowed` always true the 30 forbidden pairs fail, with it always
+    false the 26 allowed ones. The helpers of these files start with `gaps`.
   - R2: a line that continues a tag and begins, after white space, with `@`
     and the name of a tag is an error, "the tag @x is misplaced", and is left
     out of the text of the tag. `commentMisplaced` (`comment.go`) holds the
