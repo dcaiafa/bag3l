@@ -807,6 +807,114 @@ apply, and are not findings of the review):
 - Nothing ignores the `out.json` that the command of `CLAUDE.md` writes: the
   repository has no `.gitignore`.
 
+## Fix round 2
+
+The high and medium findings of the review (H1 to H3, M1 to M3), as four
+tasks. They touch different files and run in parallel; every rule of "How to
+run this" holds. The low findings (L1 to L6) and the questions left open stay
+where they are.
+
+- **R1 and the design.** H1 is decided for the design: section 7.3 is the
+  contract, so the code changes and 7.3 does not, except for the sentence that
+  R1 adds. A front end switches on `t` and reads the keys of that `t` without
+  checking that they are there.
+
+Files: R1 `model.go`, `markdown*.go`, `markdown_test.go`, `docgen` and its
+test, `specs/docs.md` 7.3. R2 `comment.go`, `comment_test.go`. R3 only new
+test files (`*_gaps_test.go`) and new fixture directories under
+`testdata/build/`. R4 `lib/str/str.stubgen`, `lib/time/time.stubgen`.
+
+- [ ] **R1 Blocks and inlines are encoded as section 7.3 shows them (H1,
+  M2).**
+  - `Block` and `Inline` get a `MarshalJSON` that writes exactly the keys of
+    their `t`, in the order of 7.3, and no other key:
+    - `p`: `t`, `c`.
+    - `h`: `t`, `level`, `anchor`, `c`.
+    - `code`: `t`, `lang`, `text`, and `output` only when `Output` is not nil.
+    - `list`: `t`, `ordered`, `start` only as described below, `items`.
+    - `table`: `t`, `head`, `rows`.
+    - inline `text` and `code`: `t`, `s`.
+    - `em` and `strong`: `t`, `c`.
+    - `ref`: `t`, `id`, `c`.
+    - `url`: `t`, `href`, `c`.
+  - A key that 7.3 gives without `?` is always written, also when it is empty:
+    `""`, `false`, `0`, and `[]` for a list, never `null`. So a `[id]` link
+    has `"c": []`, a bullet list `"ordered": false`, a table with no row
+    `"rows": []`, an empty code block `"text": ""`.
+  - M2: `Block.Start` becomes the number of the first item of every ordered
+    list (1 for a list written `1.`, 0 for one written `0.`), and stays 0 for a
+    bullet list. `start` is written for an ordered list whose `Start` is not 1,
+    so a list that starts at 0 has `"start": 0`. Update the comment on `Block`
+    in `model.go`, and every place in `markdown*.go` that sets or reads
+    `Start`.
+  - Decoding the JSON back into `Docs` is not required to give the same
+    values (`docgen`'s test only checks that the output decodes); it must
+    still decode without error. Keep the struct tags for that.
+  - An unknown `t` is a bug of the package: `MarshalJSON` returns an error.
+  - Tests (`markdown_test.go`): replace the shapes it pins today with the ones
+    above. One JSON test per kind of block and of inline, each with its empty
+    case (`[id]`, a bullet list, a table with only a header, an empty code
+    block, a code block with and without output), a list that starts at 0, one
+    that starts at 1 and one at 3.
+  - `specs/docs.md` 7.3: after the grammar, one sentence: every key shown
+    without `?` is always written, as `""`, `false`, `0` or `[]` when it is
+    empty.
+
+- [ ] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
+  doc comment, a line that continues a tag (indented by two spaces or more)
+  and whose first characters, after white space, are `@` and the name of a
+  tag (`@param`, `@return`, `@default`, `@error`, `@see`, `@keywords`,
+  `@deprecated`, `@typename`) is an error at its line, with the message of the
+  misplaced tag before the tags (F2): a tag starts right after the `// `. The
+  line is then not added to the text of the tag before it. A continuation line
+  that starts with `@` and a word that is not a tag name stays text. Inside a
+  fenced block nothing changes.
+  - Tests (`comment_test.go`): `@param a the a.` followed by `  @param b the
+    b.` is an error at the second line, and `a`'s doc is only `the a.`; the
+    same with every tag name; `  @foo bar` after a tag is text of that tag;
+    the line of the diagnostic in a comment that does not start on line 1.
+  - Update the comment of `commentParse`.
+
+- [ ] **R3 Tests for the sub-cases of section 8.2 that no test covers
+  (M3).** Each new test must fail when the check it covers is removed: for
+  each one, delete or disable the check, see the test fail, and restore it
+  (do not commit the mutation). Put them in new files so that R1 and R2 do
+  not conflict: `spec_gaps_test.go`, `docfile_gaps_test.go`,
+  `build_gaps_test.go`, with fixtures in new directories under
+  `testdata/build/`.
+  - Every pair of a tag and an entity that cannot have it (section 4.3 and
+    `tagAllowed` in `comment.go`), as one table-driven test: each tag on a
+    package, a function, a note of a later overload, a constant, a type, a
+    struct and a field, with the expected error or none. The review counted 22
+    of the 30 forbidden pairs untested; the table covers all of them and the
+    allowed ones too.
+  - An unknown type as the type of a constant, and of a struct field: an error
+    at the declaration's line.
+  - The `related` of a type page (`docs/types/*.md`) that resolves to nothing:
+    an error. And one that resolves, which lands in the entity's `See`.
+  - A link in the header of a table that resolves to nothing: an error at the
+    table's line.
+  - A front matter key whose value is a list or a map where a string goes
+    (`title: [a, b]`, `summary: {a: b}`), and a scalar where a list goes
+    (`keywords: try`): an error at the line of the value.
+  - If a test shows that a check does not do what section 8.2 says, stop and
+    report it rather than changing the check.
+
+- [ ] **R4 The sample says what the code does (H2, H3).** As in T7: read the
+  implementation, and let an example prove each claim.
+  - `lib/str/str.stubgen`, the doc of `lines`: a `\r` that ends the input is
+    dropped as well (`bufio.ScanLines` in `lines0`, `lib/str/str.go`).
+    Rewrite the sentence on line endings so that it is true, and add the case
+    of `"a\r"` to an example with its `output`. Do not change `lines0`.
+  - `lib/time/time.stubgen`, the doc of `Time`: "Any other use of an operator
+    on a time is a fault" is false for `not`, `and` and `or`. Find in
+    `internal/vm` which operators a time takes (the binary operators of the
+    `Time` value and the VM's truth test), and say it as it is: which
+    operators are a fault on a time, and how a time behaves in a condition.
+    Show the condition case in an example.
+  - `go generate ./lib/str/ ./lib/time/` leaves both `*.stubgen.go`
+    unchanged, and `TestDocExamples` runs the new examples.
+
 ## Status and handoff
 
 The tech lead keeps this section: what each merged task built that later tasks
