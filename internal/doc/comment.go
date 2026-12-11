@@ -68,8 +68,7 @@ func (c commentTarget) String() string {
 }
 
 // tagAllowed reports whether the doc comment of target can have the tag name
-// (section 4.3 of specs/docs.md). A package can have none: the model has no
-// place for them.
+// (section 4.3 of specs/docs.md).
 func tagAllowed(target commentTarget, name string) bool {
 	switch target {
 	case commentFunc:
@@ -78,7 +77,7 @@ func tagAllowed(target commentTarget, name string) bool {
 		return name == tagParam || name == tagReturn || name == tagDefault
 	case commentType:
 		return name == tagSee || name == tagKeywords || name == tagDeprecated || name == tagTypename
-	case commentConst, commentStruct, commentField:
+	case commentPackage, commentConst, commentStruct, commentField:
 		return name == tagSee || name == tagKeywords || name == tagDeprecated
 	}
 	return false
@@ -165,12 +164,12 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 			diags = append(diags, commentError(file, t.Line, "@%s cannot be used on %v", t.Name, target))
 			continue
 		}
-		tagDiags, ok := t.parse(file)
+		tagDiags, ok := t.Parse(file)
 		diags = append(diags, tagDiags...)
 		if !ok {
 			continue
 		}
-		key := t.key()
+		key := t.Key()
 		if key != "" {
 			if seen[key] {
 				diags = append(diags, commentError(file, t.Line, "@%s is given twice", key))
@@ -252,7 +251,7 @@ func commentSplitTags(file string, lines []string, from, first int) ([]*commentT
 			cur, prose = commentNewTag(line, n), false
 			tags = append(tags, cur)
 		case cur != nil && cols >= 2:
-			cur.add(strings.TrimSpace(line), n)
+			cur.Add(strings.TrimSpace(line), n)
 		default:
 			cur = nil
 			if !prose {
@@ -274,13 +273,13 @@ func commentNewTag(line string, n int) *commentTag {
 		name, rest = line[1:i], strings.TrimSpace(line[i:])
 	}
 	t := &commentTag{Name: name, Line: n}
-	t.add(rest, n)
+	t.Add(rest, n)
 	return t
 }
 
-// add adds s, a trimmed line of the text of the tag that is on the given line of
+// Add adds s, a trimmed line of the text of the tag that is on the given line of
 // the file, to its text.
-func (t *commentTag) add(s string, line int) {
+func (t *commentTag) Add(s string, line int) {
 	switch {
 	case s == "":
 	case t.raw == "":
@@ -290,10 +289,10 @@ func (t *commentTag) add(s string, line int) {
 	}
 }
 
-// key returns what makes the tag the same as another one that cannot be given
+// Key returns what makes the tag the same as another one that cannot be given
 // twice: "param x", "return". A tag that can be given twice (@see, @keywords,
 // @error) has none.
-func (t *commentTag) key() string {
+func (t *commentTag) Key() string {
 	switch t.Name {
 	case tagParam, tagDefault:
 		return t.Name + " " + t.Arg
@@ -303,9 +302,9 @@ func (t *commentTag) key() string {
 	return ""
 }
 
-// parse parses the arguments of the tag, which is known, from its text. It
+// Parse parses the arguments of the tag, which is known, from its text. It
 // returns false if the tag is not usable: it lacks an argument.
-func (t *commentTag) parse(file string) ([]Diag, bool) {
+func (t *commentTag) Parse(file string) ([]Diag, bool) {
 	malformed := func() ([]Diag, bool) {
 		return []Diag{commentError(file, t.Line, "the tag @%s is malformed: write %s", t.Name, tagUsage[t.Name])}, false
 	}

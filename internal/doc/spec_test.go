@@ -165,6 +165,18 @@ func TestLoadSpecPackage(t *testing.T) {
 	require.Equal(t, doc.Source{File: "lib/encoding/json/json.stubgen", Line: 1}, spec.Package.Source)
 	require.Equal(t, "encoding/json.encode", spec.Entities[0].ID)
 	require.Equal(t, "encoding/json", spec.Entities[0].Package)
+	requireJSON(t, `{"id":"encoding/json","documented":false,"summary":"","doc":[],"members":[],`+
+		`"source":{"file":"lib/encoding/json/json.stubgen","line":1}}`, spec.Package)
+
+	// A package takes the tags that every entity can have, as written.
+	spec = specLoad(t, "// Works.\n//\n// @see str, topic:errors\n// @keywords things, stuff\n// @deprecated use [str] instead.\npackage \"p\"\n")
+	require.Equal(t, []string{"str", "topic:errors"}, spec.Package.See)
+	require.Equal(t, []string{"things", "stuff"}, spec.Package.Keywords)
+	require.Equal(t, "use str instead.", doc.PlainText(spec.Package.Deprecated))
+	requireJSON(t, `{"id":"p","documented":true,"summary":"Works.","doc":[],"members":[],`+
+		`"see":["str","topic:errors"],"keywords":["things","stuff"],`+
+		`"deprecated":[{"t":"text","s":"use "},{"t":"ref","id":"str"},{"t":"text","s":" instead."}],`+
+		`"source":{"file":"lib/p/p.stubgen","line":6}}`, spec.Package)
 }
 
 // The overloads of a name are one function, in source order, wherever they are.
@@ -408,7 +420,7 @@ func TestLoadSpecErrors(t *testing.T) {
 		{"error_on_a_field", "package \"p\"\n\nstruct S {\n  // A field.\n  //\n  // @error error.IO nope\n  a Int\n}\n", 6, "@error cannot be used on a struct field"},
 		{"typename_on_a_func", "package \"p\"\n\n// A function.\n//\n// @typename f\nfunc f()\n", 5, "@typename cannot be used on a function"},
 		{"typename_on_a_struct", "package \"p\"\n\n// A struct.\n//\n// @typename S\nstruct S {\n  a Int\n}\n", 5, "@typename cannot be used on a struct"},
-		{"tag_on_a_package", "// Works.\n//\n// @see p.f\npackage \"p\"\n", 3, "@see cannot be used on a package"},
+		{"param_on_a_package", "// Works.\n//\n// @param x nope\npackage \"p\"\n", 3, "@param cannot be used on a package"},
 		{"see_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @see p.f\nfunc f(a Str)\n", 8, "@see cannot be used on the note of an overload"},
 		{"error_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @error error.IO nope\nfunc f(a Str)\n", 8, "@error cannot be used on the note of an overload"},
 		{"param_names_no_parameter", "package \"p\"\n\n// Doc.\n//\n// @param z nope\nfunc f(a Int)\nfunc f(a Str)\n", 5, "no overload has a parameter z"},
@@ -442,6 +454,7 @@ func FuzzLoadSpec(f *testing.F) {
 		specFunctionsSrc, specDeclsSrc, specParamsSrc, specDefaultTagSrc,
 		commentSrc("Returns x.\n\n```b3\n@see not_a_tag\n```\n\n@see a,\n  b\n@bogus"),
 		commentSrc("@param a"),
+		"// Works.\n//\n// @see a\n// @keywords k\n// @deprecated old.\n// @param x y\npackage \"p\"\n",
 		"package \"p\"\n\n// A doc.\n//\n// @default a nope\nfunc f(a Int = \"1.5\") // trailing\n",
 	} {
 		f.Add(seed)

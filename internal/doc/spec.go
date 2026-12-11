@@ -51,21 +51,7 @@ type SpecType struct {
 //
 // The diagnostics are in the order of their lines.
 func LoadSpec(file, pkgID string, src []byte) (*Spec, []Diag) {
-	l := &specLoader{
-		file:  file,
-		pkgID: pkgID,
-		spec: &Spec{
-			Package:  &Package{ID: pkgID, Doc: []*Block{}, Members: []string{}, Source: Source{File: file, Line: 1}},
-			Entities: []*Entity{},
-			Types:    []*SpecType{},
-		},
-		funcs: make(map[string]*specFunc),
-	}
-	l.load(src)
-	slices.SortStableFunc(l.diags, func(a, b Diag) int {
-		return cmp.Compare(a.Pos.Line, b.Pos.Line)
-	})
-	return l.spec, l.diags
+	return specNewLoader(file, pkgID).Load(src)
 }
 
 // specLogger is the errlogger.ErrLogger that the parser of the spec reports
@@ -73,6 +59,16 @@ func LoadSpec(file, pkgID string, src []byte) (*Spec, []Diag) {
 type specLogger struct {
 	file  string
 	diags []Diag
+}
+
+// specNewLogger returns a logger for the spec file.
+func specNewLogger(file string) *specLogger {
+	return &specLogger{file: file}
+}
+
+// Diags returns what the logger has been told, as diagnostics.
+func (l *specLogger) Diags() []Diag {
+	return l.diags
 }
 
 func (l *specLogger) Failf(pos token.Pos, msg string, args ...interface{}) {
@@ -96,6 +92,31 @@ type specLoader struct {
 
 	funcs     map[string]*specFunc // By name.
 	funcOrder []*specFunc          // In the order of the first overload of each.
+}
+
+// specNewLoader returns a loader for the spec file of the package pkgID. A
+// loader loads one spec.
+func specNewLoader(file, pkgID string) *specLoader {
+	return &specLoader{
+		file:  file,
+		pkgID: pkgID,
+		spec: &Spec{
+			Package:  &Package{ID: pkgID, Doc: []*Block{}, Members: []string{}, Source: Source{File: file, Line: 1}},
+			Entities: []*Entity{},
+			Types:    []*SpecType{},
+		},
+		funcs: make(map[string]*specFunc),
+	}
+}
+
+// Load parses src and returns what it declares and documents, and the
+// diagnostics in the order of their lines.
+func (l *specLoader) Load(src []byte) (*Spec, []Diag) {
+	l.load(src)
+	slices.SortStableFunc(l.diags, func(a, b Diag) int {
+		return cmp.Compare(a.Pos.Line, b.Pos.Line)
+	})
+	return l.spec, l.diags
 }
 
 // specFunc is a function: the overloads that have its name, in source order.
@@ -145,11 +166,11 @@ func (p *specParam) Give(text string) {
 }
 
 func (l *specLoader) load(src []byte) {
-	logger := &specLogger{file: l.file}
+	logger := specNewLogger(l.file)
 	unit, err := parser.Parse(l.file, src, logger)
-	l.diags = append(l.diags, logger.diags...)
+	l.diags = append(l.diags, logger.Diags()...)
 	if err != nil || unit == nil {
-		if len(logger.diags) == 0 {
+		if len(logger.Diags()) == 0 {
 			msg := "the spec does not parse"
 			if err != nil {
 				msg = err.Error()
@@ -202,6 +223,16 @@ func (l *specLoader) loadPackage(u *ast.Unit) {
 	p.Documented = true
 	p.Summary = c.Summary
 	p.Doc = c.Body
+	for _, t := range c.Tags {
+		switch t.Name {
+		case tagSee:
+			p.See = append(p.See, t.List...)
+		case tagKeywords:
+			p.Keywords = append(p.Keywords, t.List...)
+		case tagDeprecated:
+			p.Deprecated = t.Inlines
+		}
+	}
 }
 
 // entity returns the entity of the given kind that a declaration declares, with
