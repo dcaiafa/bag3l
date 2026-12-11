@@ -466,6 +466,9 @@ inline = {"t": "text",  "s": "..."}
        | {"t": "url",   "href": "https://...", "c": [inline]}
 ```
 
+Every key shown without a `?` is always written, as `""`, `false`, `0` or `[]`
+when it is empty.
+
 An `output` block is folded into the `code` block before it. A `ref` with an
 empty `c` is shown as the target's display name. The `start` of an ordered
 list is the number of its first item, when that is not 1.
