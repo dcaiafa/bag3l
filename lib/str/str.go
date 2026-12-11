@@ -224,8 +224,8 @@ func into0(m *vm.VM, v vm.Value) (string, error) {
 	return v.String(), nil
 }
 
-func join0(m *vm.VM, iter vm.Iterator, sep string) (string, error) {
-	defer m.IterClose(iter)
+func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
+	defer core.CloseIter(m, iter, &err)
 
 	var elems []string
 	for {
@@ -263,7 +263,10 @@ func lines0(m *vm.VM, input vm.Reader, options *LinesOptions) (vm.Iterator, erro
 
 func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if !l.scanner.Scan() {
-		l.Close(m)
+		// The VM closes the iterator after Next returns no values or an error,
+		// and reports the error of the close when Next returned no error.
+		// Closing the input here too would close it twice, and the second close
+		// of a file fails.
 		if l.scanner.Err() != nil {
 			return nil, classifyScanError(l.scanner.Err())
 		}
@@ -285,6 +288,5 @@ func classifyScanError(err error) error {
 }
 
 func (l *linesIter) Close(m *vm.VM) error {
-	core.CloseReader(l.input)
-	return nil
+	return core.CloseReader(l.input)
 }

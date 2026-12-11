@@ -12,12 +12,18 @@ import (
 // io.Closer) even when the read fails. Otherwise it reads up to count
 // bytes, fewer only if r ends first, and does not close r. In that case it
 // fails with io.EOF if r is at EOF before the first byte, unless count is 0.
+//
+// When it closes r, it returns the error of the close if the read did not
+// fail: when both fail, the error of the read wins.
 func ReadString(r vm.Reader, count int64) (string, error) {
 	if count < 0 {
-		defer CloseReader(r)
 		data, err := io.ReadAll(r)
+		closeErr := CloseReader(r)
 		if err != nil {
 			return "", err
+		}
+		if closeErr != nil {
+			return "", closeErr
 		}
 		return string(data), nil
 	}

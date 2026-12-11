@@ -14,7 +14,10 @@ func discard0(m *vm.VM, v vm.Value) error {
 		if err != nil {
 			return err
 		}
-		core.CloseReader(reader)
+		err = core.CloseReader(reader)
+		if err != nil {
+			return err
+		}
 	} else if iter, err := vm.MakeIterator(m, v); err == nil {
 		for {
 			r, err := m.IterNext(iter, 1)

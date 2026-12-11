@@ -6,6 +6,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 	libio "github.com/dcaiafa/bag3l/lib/io"
 )
 
@@ -16,9 +17,9 @@ func print0(m *vm.VM, args []vm.Value) error {
 
 // print_iter0 implements print_iter(iter): it prints one line per entry of
 // iter, with the values of a multi-value entry separated by spaces.
-func print_iter0(m *vm.VM, iter vm.Iterator) error {
+func print_iter0(m *vm.VM, iter vm.Iterator) (err error) {
 	iter = stub.IterOrEmpty(m, iter)
-	defer m.IterClose(iter)
+	defer core.CloseIter(m, iter, &err)
 	out := libio.Stdout(m)
 	for {
 		v, err := m.IterNext(iter, iter.IterNRet())

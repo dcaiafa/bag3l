@@ -36,13 +36,13 @@ func statIter(
 	m *vm.VM,
 	setup func(acc *accum.Accum) error,
 	iter vm.Iterator,
-) (vm.Value, error) {
+) (_ vm.Value, err error) {
 	acc, err := statAccum(accum.New(), setup)
 	if err != nil {
 		return nil, err
 	}
 	iter = stub.IterOrEmpty(m, iter)
-	defer m.IterClose(iter)
+	defer core.CloseIter(m, iter, &err)
 	err = addAll(m, acc, iter)
 	if err != nil {
 		return nil, err

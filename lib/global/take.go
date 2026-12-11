@@ -27,8 +27,7 @@ func (i *takeIterator) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, er
 	// A count of 0 or less takes nothing, as it does for a reader
 	// (io.LimitReader) and as skip(x, -1) skips nothing.
 	if i.count <= 0 {
-		i.Close(m)
-		return nil, nil
+		return nil, i.Close(m)
 	}
 
 	v, err := m.IterNext(i.inIter, i.inIter.IterNRet())
@@ -45,8 +44,7 @@ func (i *takeIterator) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, er
 }
 
 func (i *takeIterator) Close(m *vm.VM) error {
-	m.IterClose(i.inIter)
-	return nil
+	return m.IterClose(i.inIter)
 }
 
 type limitedReader struct {

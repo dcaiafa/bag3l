@@ -46,13 +46,21 @@ func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 		return nil, err
 	}
 
-	CloseReader(reader)
+	err = CloseReader(reader)
+	if err != nil {
+		return nil, err
+	}
 
 	return []vm.Value{vm.NewInt(n)}, nil
 }
 
-func CloseReader(r io.Reader) {
+// CloseReader closes r when it is an io.Closer, and returns the error of Close.
+// A native that closes a reader returns that error only when nothing else
+// failed: when another error is already leaving, that one wins and the error of
+// the close is dropped (see CloseIter).
+func CloseReader(r io.Reader) error {
 	if c, ok := r.(io.Closer); ok {
-		c.Close()
+		return c.Close()
 	}
+	return nil
 }
