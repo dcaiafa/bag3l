@@ -57,9 +57,63 @@ func probe(v Any?, labels ...Any) Any
 func probe_iter(iter Iter?, labels ...Any) Iter
 func prompt(message Str) Any
 func prompt(opts Map) Any
+
+// Returns an iterator over the integers from start to end, not including end.
+//
+// The iterator counts up when end is greater than start, down when it is
+// less, and produces nothing when they are equal. It counts by 1 unless there
+// is a step. With one argument, as in `range(end)`, start is 0.
+//
+// ```b3
+// for i in range(3) {
+//   print(i)
+// }
+// ```
+// ```output
+// 0
+// 1
+// 2
+// ```
+//
+// @param start the first integer. It is 0 in `range(end)`.
+// @param end the integer to stop before: the iterator never produces it.
+// @param step the difference between one integer and the next. Without it, it
+//   is 1 or -1, whichever leads from start toward end.
 func range(end Int) Iter
+
+// The iterator counts up from start when it is less than end, and down when it
+// is greater.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(range(2, 6)))
+// print(list.into(range(6, 2)))
+// print(list.into(range(4, 4)))
+// ```
+// ```output
+// [2 3 4 5]
+// [6 5 4 3]
+// []
+// ```
 func range(start Int, end Int) Iter
+
+// The step must not be 0. It must be positive when start is less than end,
+// and negative when start is greater than end. A step that breaks these rules
+// is a fault.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(range(0, 10, 3)))
+// print(list.into(range(10, 0, -4)))
+// ```
+// ```output
+// [0 3 6 9]
+// [10 6 2]
+// ```
 func range(start Int, end Int, step Int) Iter
+
 func read(r Reader?, n Int = `-1`) Str
 func reduce(iter Iter?, reducer Callable) Any
 func regex(s Str) Regex

@@ -1,3 +1,7 @@
+// Works with strings: case, search, replacement, splitting and trimming.
+//
+// Strings are immutable sequences of bytes, usually UTF-8. Indexes and
+// lengths count bytes, not characters; see [Str].
 package "str"
 
 func find(s Str, substr Str) Any
@@ -5,8 +9,77 @@ func find_last(s Str, substr Str) Any
 func match(s Str, regex Regex) Any
 func match_all(s Str, regex Regex) Any
 
+// Returns s with the occurrences of old replaced by rep.
+//
+// When old is a `Str` it is searched for as it is, and n limits how many
+// occurrences are replaced, counting from the start of s. A negative n, the
+// default, replaces all of them.
+//
+// ```b3
+// import "str"
+//
+// var text = "one fish, two fish"
+// print(str.replace(text, "fish", "cat"))
+// print(str.replace(text, "fish", "cat", 1))
+// ```
+// ```output
+// one cat, two cat
+// one cat, two fish
+// ```
+//
+// When old is a `Regex` it matches a pattern, and every match is replaced. In
+// rep, `$1`, `$2` and so on stand for the text that the groups of the pattern
+// matched, `$0` for the whole match, and `$$` for a dollar sign. Write `${1}`
+// when a letter, a digit or an underscore follows the group: `$1x` names a
+// group called `1x`, which does not exist and gives an empty text.
+//
+// ```b3
+// import "str"
+//
+// var name = r`(\w+) (\w+)`
+// print(str.replace("Ada Lovelace", name, "$2, $1"))
+// print(str.replace("Ada Lovelace", name, "${1}_$2"))
+// ```
+// ```output
+// Lovelace, Ada
+// Ada_Lovelace
+// ```
+//
+// @param s the text to search.
+// @param old what to replace: a `Str`, which is searched for as it is, or a
+//   `Regex`, which matches a pattern.
+// @param rep what to put in place of each occurrence: a `Str`, or a callable
+//   when old is a `Regex`.
+// @param n the most occurrences to replace, counting from the start of s. A
+//   negative n replaces all of them.
 func replace(s Str, old Str, rep Str, n Int = "-1") Str
 func replace(s Str, old Regex, rep Str) Str
+
+// The callable is called once for each match, from the start of s, with the
+// text of the whole match as its only argument, and not the text of the
+// groups. It has to return a `Str`, which is put in place of the match as it
+// is: a `$` in it means nothing. Any other result is a fault.
+//
+// ```b3
+// import "int"
+// import "str"
+//
+// func double(match) {
+//   return f"{int.into(match) * 2}"
+// }
+//
+// print(str.replace("3 apples and 12 pears", r`\d+`, double))
+// print(str.replace("a=1, b=2", r`(\w)=(\d)`, func(m) { return f"[{m}]" }))
+// print(str.replace("cost: 5", r`\d+`, func(m) { return "$" + m }))
+// ```
+// ```output
+// 6 apples and 24 pears
+// [a=1], [b=2]
+// cost: $5
+// ```
+//
+// @param rep the callable that gets the text of each match and returns what
+//   replaces it.
 func replace(s Str, old Regex, rep Callable) Str
 
 func split(s Str, sep Str, n Int = "-1") Any
@@ -15,7 +88,21 @@ func split(s Str, sep Regex, n Int = "-1") Any
 func trim_space(s Str) Str
 func trim_prefix(s Str, prefix Str) Str
 func trim_suffix(s Str, prefix Str) Str
+
+// Returns s with every letter mapped to its upper case.
+//
+// ```b3
+// import "str"
+//
+// print(str.to_upper("héllo"))
+// ```
+// ```output
+// HÉLLO
+// ```
+//
+// @see str.to_lower, str.to_title
 func to_upper(s Str) Str
+
 func to_lower(s Str) Str
 func has_prefix(s Str, prefix Str) Bool
 func has_suffix(s Str, suffix Str) Bool
@@ -34,8 +121,132 @@ func into(v Any) Str
 
 func join(iter Iter, sep Str) Str
 
+// Holds the options of `str.lines`.
 struct LinesOptions {
+  // Limits the length of a line, in bytes.
+  //
+  // A line has to be shorter than max_line_size bytes, and the `\r` of a
+  // `\r\n` ending counts as one of them. The iteration raises an
+  // [error.Parse] when it reaches a line that is not shorter.
+  //
+  // ```b3
+  // import "error"
+  // import "str"
+  //
+  // try {
+  //   for line in str.lines("12345\n123456\n", {max_line_size: 6}) {
+  //     print(line)
+  //   }
+  // } catch e of error.Parse {
+  //   print("a line is too long")
+  // }
+  // ```
+  // ```output
+  // 12345
+  // a line is too long
+  // ```
+  //
+  // Without this option, or with 0, the limit is 65536 bytes (64 KiB):
+  //
+  // ```b3
+  // import "error"
+  // import "str"
+  //
+  // func is_accepted(size) {
+  //   var text = str.repeat("a", size) + "\n"
+  //   try {
+  //     for _ in str.lines(text) {}
+  //   } catch e of error.Parse {
+  //     return false
+  //   }
+  //   return true
+  // }
+  //
+  // print(is_accepted(65535), is_accepted(65536))
+  // ```
+  // ```output
+  // true false
+  // ```
   max_line_size Int
 }
 
+// Returns an iterator over the lines of input, without their line endings.
+//
+// A line ends with `\n` or `\r\n`, and the ending is not part of it. The last
+// line needs no ending, an input that ends with one has no empty line after
+// it, and an empty input has no lines.
+//
+// ```b3
+// import "str"
+//
+// func show(text) {
+//   for line in str.lines(text) {
+//     print(f"{len(line)}:{line}")
+//   }
+//   print("--")
+// }
+//
+// show("first\nsecond\r\n\nfourth")
+// show("a\nb\n")
+// show("")
+// ```
+// ```output
+// 5:first
+// 6:second
+// 0:
+// 6:fourth
+// --
+// 1:a
+// 1:b
+// --
+// --
+// ```
+//
+// The input is closed when the iteration ends, also when a `for` loop is left
+// early:
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+// import "str"
+//
+// func is_closed(f) {
+//   try {
+//     file.stat(f)
+//     return false
+//   } catch e of error.IO {
+//     return true
+//   }
+// }
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "words.txt")
+// file.write_to("one\ntwo\n", path)
+//
+// var whole = file.open(path)
+// for line in str.lines(whole) {
+//   print(line)
+// }
+//
+// var partial = file.open(path)
+// for line in str.lines(partial) {
+//   print(line)
+//   break
+// }
+//
+// print(is_closed(whole), is_closed(partial))
+// filepath.remove_all(dir)
+// ```
+// ```output
+// one
+// two
+// one
+// true true
+// ```
+//
+// @param input the text to read the lines of: a `Str`, or a reader such as a
+//   [file.File].
+// @param options the options, a `Map` with the fields of [str.LinesOptions].
+//   Leave it out for the defaults.
 func lines(input Reader, options LinesOptions = `nil`) Iter
