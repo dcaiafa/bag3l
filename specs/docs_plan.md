@@ -758,10 +758,10 @@ design.
   heading with an empty anchor no `anchor`. The `omitempty` tags are the ones
   of "The API of `internal/doc`" above, and `markdown_test.go` pins the
   shapes: the design and this plan disagree, and one of them has to change.
-- [ ] **H2 `str.lines`: a `\r` that ends the input is dropped.** The doc says
+- [x] **H2 `str.lines`: a `\r` that ends the input is dropped.** The doc says
   "A line ends with `\n` or `\r\n`, and the ending is not part of it";
   `str.lines("a\r")` gives a line of 1 byte (`bufio.ScanLines`).
-- [ ] **H3 `time.Time`: "Any other use of an operator on a time is a fault"**
+- [x] **H3 `time.Time`: "Any other use of an operator on a time is a fault"**
   is false for `not`, `and` and `or`, which take a time without a fault.
 - [x] **M1 A tag indented by two spaces or more after another tag becomes the
   text of that tag**, with no diagnostic (`comment.go`, the continuation
@@ -911,7 +911,7 @@ test files (`*_gaps_test.go`) and new fixture directories under
     values and the key. The error for the `related` of a type page is at line
     1 of the page, as it is for a topic.
 
-- [ ] **R4 The sample says what the code does (H2, H3).** As in T7: read the
+- [x] **R4 The sample says what the code does (H2, H3).** As in T7: read the
   implementation, and let an example prove each claim.
   - `lib/str/str.stubgen`, the doc of `lines`: a `\r` that ends the input is
     dropped as well (`bufio.ScanLines` in `lines0`, `lib/str/str.go`).
@@ -925,6 +925,11 @@ test files (`*_gaps_test.go`) and new fixture directories under
     Show the condition case in an example.
   - `go generate ./lib/str/ ./lib/time/` leaves both `*.stubgen.go`
     unchanged, and `TestDocExamples` runs the new examples.
+  - Tech lead: `%` is not an operator of the language (`mod` is a builtin),
+    and a `+` in front of a value is dropped by the compiler, so the doc of
+    `Time` lists neither. A fault ends the program and no clause catches it,
+    so no example can show one: the junior and the tech lead ran each claim
+    about a fault by hand, and the example shows the condition only.
 
 ## Status and handoff
 
@@ -1079,7 +1084,15 @@ use, and what turned out different from the plan.
   comment".
 - **Every task of the plan is merged.** What is left is the review below, whose
   findings are not fixed here.
-- **Fix round 2** (R2 and R3 merged; R1 and R4 are not yet). After it:
+- **Fix round 2** (R2, R3 and R4 merged; R1 is not yet). After it:
+  - R4: the doc of `str.lines` counts a `\r` that ends the input among the
+    line endings, and the doc of `time.Time` says which operators are a fault
+    on a time and that a time is true in a condition, with a second example
+    (`time.Time/1`). `TestDocExamples` now runs 30 examples, all passing in
+    both passes, and `docgen -lint` still exits 0 with 234 warnings, all "has
+    no doc comment". Not changed, and still true as far as it goes: the doc of
+    `max_line_size` says that the `\r` of a `\r\n` counts toward the limit; a
+    `\r` that ends the input counts too.
   - R3: `TestSpecGapsTagsOnKinds` (`spec_gaps_test.go`: the 56 pairs of a tag
     and a kind of doc comment, one subtest each, such as `param/const`),
     `TestDocfileGapsFrontMatterShapes` (`docfile_gaps_test.go`) and
