@@ -1,0 +1,12 @@
+// Works with errors.
+package "error"
+
+import core "github.com/dcaiafa/bag3l/lib/core"
+
+// Is the type of the errors that a program catches.
+type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+
+// Is the error of something that does not exist.
+const NotFound ErrorType = `#core.NotFoundErrorType`
+
+func new(description Str, parent ErrorType? = `nil`) ErrorType

@@ -1,0 +1,5 @@
+package "intrinsic"
+
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
+func home() Str

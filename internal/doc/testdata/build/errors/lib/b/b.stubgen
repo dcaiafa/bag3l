@@ -1,0 +1,4 @@
+package "b"
+
+type Thing *"github.com/dcaiafa/bag3l/internal/vm".Thing
+type Own *Own
