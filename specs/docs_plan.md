@@ -454,7 +454,7 @@ empty.
   and T5b, which together are the T5 of the first version of this plan; T5b
   also takes the doc of `io.to_crlf` from T7 (see there).
 
-- [ ] **T5a `internal/doc`: build and resolve.** Depends on T3 and T4. Design
+- [x] **T5a `internal/doc`: build and resolve.** Depends on T3 and T4. Design
   sections 4.4, 7.1, 7.2, 8.1 and the errors of 8.2.
   - `build.go` (more files named `build_*.go` if it grows): `Build(root)`:
     - Discover: every directory under `root/lib` that holds a `*.stubgen`,
@@ -733,3 +733,28 @@ use, and what turned out different from the plan.
     overload, at the line of the parameter.
   - `Summary` is the plain text of the first paragraph, and `Doc` the blocks
     after it. A note (`Overload.Note`) keeps all its blocks.
+- **T5a** (merged). `Build(root)`, `Example` and `(*Docs).Examples()`, in
+  `build.go`, with `build_types.go` (the owner of each type, the ids of the
+  types of the signatures) and `build_resolve.go` (links, `@see`, `related`,
+  `@error`). For the tasks that use them:
+  - `Build` reads through `os.DirFS(root)`, so every `Source.File` is relative
+    to the root, with `/`. It never returns nil, and its diagnostics are
+    sorted by file and then line, without duplicates.
+  - The place for the warnings of T5b is `buildRun.Run` in `build.go`, after
+    `checkTopics` and before `buildNoNils`; `r.add` takes diagnostics.
+    `buildAllProse`, `buildEachBlock`, `buildEachInline` and
+    `buildEachInlineOfBlocks` (`build_resolve.go`) walk the prose of the
+    model, and `buildIndex` finds what an id is.
+  - `Examples()` lists the `b3` blocks of the packages, then of the entities
+    (a function's doc, then the notes of its overloads; the builtin types are
+    entities), then of the topics. `Where` is the id (the function's, for a
+    note) and `Pos` the line of the opening fence.
+  - The fixtures are `testdata/build/ok` (a valid repository) and
+    `testdata/build/errors` (one case of each error).
+  - On this repository `Build` finds 23 packages and 222 entities (179
+    functions, 12 constants, 9 types, 6 structs, 16 fields), no topic, and the
+    two errors of `io.to_crlf` that T5b fixes.
+  - Known bug, to fix before T7: `commentTagStart` (`comment.go`, T3) does not
+    see the block structure. When a list item of a doc comment holds a fenced
+    block whose opening fence it does not recognize, the closing fence opens a
+    phantom one, and the tags that follow become prose without a diagnostic.
