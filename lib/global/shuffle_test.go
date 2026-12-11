@@ -28,8 +28,9 @@ func TestShuffle(t *testing.T) {
 	`, `[]`)
 
 	// A value that cannot be iterated is an error of shuffle itself: it has
-	// no sentinel, so it is checked by its text, which a try catches.
-	btesting.RunSubO(t, "not_iterable", `
+	// no sentinel, so it is checked by its text. It is a fault, which a try does
+	// not catch.
+	btesting.RunSubFault(t, "not_iterable", `
 		try {
 			shuffle(5)
 		} catch e {

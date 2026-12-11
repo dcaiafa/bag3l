@@ -45,9 +45,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						a, b, $ok = next($iter)
 		   		}
 
-		   		$close_iter($iter, true)
+		   		$close_iter($iter, nil)
 		   	} catch $e {
-		     	$close_iter($iter, false)
+		     	$close_iter($iter, $e)
 		   		throw $e
 		   	}
 		   }
@@ -179,14 +179,17 @@ func (s *ForStmt) rewrite(ctx *Context) {
 							},
 						},
 
-						// $close_iter($iter, true)
+						// $close_iter($iter, nil)
+						//
+						// Nothing is leaving the loop: it ended or broke, and the error
+						// from closing the iterator leaves the loop.
 						&ExprStmt{
 							Expr: &FuncCallExpr{
 								PosImpl: s.PosImpl,
 								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
 								Args: []Expr{
 									&SimpleRef{ID: token.StringToken("$iter")},
-									&LiteralExpr{Val: token.BoolToken(true)},
+									&LiteralExpr{Val: token.Token{Type: token.Nil}},
 								},
 							},
 						},
@@ -196,14 +199,18 @@ func (s *ForStmt) rewrite(ctx *Context) {
 				&e,
 				&StmtBlock{
 					Stmts: []AST{
-						// $close_iter($iter, true)
+						// $close_iter($iter, $e)
+						//
+						// $e is leaving the loop, a fault as well as an error with a
+						// type: the iterator is closed for both. The error from closing
+						// it is dropped, unless it is a fault and $e is not.
 						&ExprStmt{
 							Expr: &FuncCallExpr{
 								PosImpl: s.PosImpl,
 								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
 								Args: []Expr{
 									&SimpleRef{ID: token.StringToken("$iter")},
-									&LiteralExpr{Val: token.BoolToken(false)},
+									&SimpleRef{ID: e},
 								},
 							},
 						},

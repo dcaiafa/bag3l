@@ -102,16 +102,17 @@ func TestThrowString(t *testing.T) {
 	`, `true s true`)
 }
 
-// The error that a builtin returns has the root type, no data, and the text of the
-// Go error as its message.
+// The plain error that a builtin returns is a fault: it has no type, so no clause
+// catches it, catch-all included, and it keeps the text of the Go error as its
+// message. (time.load_location returns a plain Go error.)
 func TestBuiltinError(t *testing.T) {
-	btesting.RunSubO(t, "type", `
+	btesting.RunSubFault(t, "not_caught", `
 		try {
-			int.into("x")
+			time.load_location("nowhere")
 		} catch e {
-			print(e.type == error.Error, e.data == nil, e.message != "")
+			print("caught")
 		}
-	`, `true true true`)
+	`, `unknown time zone nowhere`)
 }
 
 // A type called with other arguments than (detail, data) is a fault, and a fault

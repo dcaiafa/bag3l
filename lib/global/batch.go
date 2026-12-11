@@ -46,6 +46,5 @@ func (i *batchIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error
 }
 
 func (i *batchIter) Close(m *vm.VM) error {
-	m.IterClose(i.inIter)
-	return nil
+	return m.IterClose(i.inIter)
 }

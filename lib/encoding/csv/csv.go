@@ -2,6 +2,7 @@ package csv
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 
@@ -35,6 +36,17 @@ func decode0(m *vm.VM, input vm.Reader, opts *DecodeOptions) (vm.Iterator, error
 	return vm.NewIterator(i.next, i.close, 1), nil
 }
 
+// classifyReadError classifies err, an error that csv.Reader.Read returned (and
+// not io.EOF): a *csv.ParseError is an error.Parse, and any other error is one of
+// the reader that csv.Reader reads from, which is returned as it is.
+func classifyReadError(err error) error {
+	var parseErr *csv.ParseError
+	if errors.As(err, &parseErr) {
+		return core.ParseError(err)
+	}
+	return err
+}
+
 type csvIter struct {
 	origReader io.Reader
 	csvReader  *csv.Reader
@@ -44,11 +56,14 @@ type csvIter struct {
 func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	record, err := i.csvReader.Read()
 	if err != nil {
-		core.CloseReader(i.origReader)
+		// The VM closes the iterator after next returns no values or an error,
+		// and reports the error of the close when next returned no error, or a
+		// fault of the close in place of an error with a type (vm.CleanupError).
+		// Closing the reader here too would close it twice.
 		if err == io.EOF {
 			return nil, nil
 		}
-		return nil, err
+		return nil, classifyReadError(err)
 	}
 
 	var res []vm.Value
@@ -56,9 +71,15 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 		res = make([]vm.Value, len(i.columns))
 		for j, col := range i.columns {
 			if col < 0 || col >= len(record) {
-				return nil, fmt.Errorf(
+				err := fmt.Errorf(
 					"column %v requested, but csv record has %v columns",
 					col, len(record))
+				if col < 0 {
+					// No record has a negative column: it is a mistake in the
+					// options, not a property of the input.
+					return nil, err
+				}
+				return nil, core.ParseError(err)
 			}
 			res[j] = vm.NewString(record[col])
 		}
@@ -73,8 +94,7 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 }
 
 func (i *csvIter) close(m *vm.VM) error {
-	core.CloseReader(i.origReader)
-	return nil
+	return core.CloseReader(i.origReader)
 }
 
 func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) error {

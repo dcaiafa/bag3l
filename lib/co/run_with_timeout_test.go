@@ -49,13 +49,18 @@ after
 		})
 	})
 
-	// nil is not rejected as an argument: calling it is what fails.
+	// nil is not rejected as an argument: calling it is what fails. The error is a
+	// fault, which a try does not catch, so the program ends with it.
 	t.Run("nil", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			btesting.RunErr(t, `
 				import "co"
 				import "time"
-				co.run_with_timeout(nil, time.SECOND)
+				try {
+					co.run_with_timeout(nil, time.SECOND)
+				} catch e {
+					print("caught")
+				}
 			`, vm.ErrCannotCallNil)
 		})
 	})

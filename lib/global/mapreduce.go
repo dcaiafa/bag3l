@@ -110,9 +110,9 @@ func mapReduce(
 	key vm.Value,
 	value vm.Value,
 	reducers vm.Value,
-) (*vm.Map, error) {
+) (_ *vm.Map, err error) {
 	iter = stub.IterOrEmpty(m, iter)
-	defer m.IterClose(iter)
+	defer core.CloseIter(m, iter, &err)
 
 	keyExpr, _, err := core.ParsePathExpr(key)
 	if err != nil {

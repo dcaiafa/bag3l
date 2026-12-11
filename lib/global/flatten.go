@@ -26,8 +26,7 @@ func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, err
 	if i.second != nil {
 		v, err := m.IterNext(i.second, 1)
 		if err != nil {
-			i.Close(m)
-			return nil, err
+			return nil, vm.CleanupError(err, i.Close(m))
 		}
 		if v == nil {
 			i.second = nil
@@ -38,8 +37,7 @@ func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, err
 
 	v, err := m.IterNext(i.first, 1)
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 
 	if v == nil {
@@ -56,9 +54,9 @@ func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, err
 }
 
 func (i *flattenIter) Close(m *vm.VM) error {
-	m.IterClose(i.first)
+	err := m.IterClose(i.first)
 	if i.second != nil {
-		m.IterClose(i.second)
+		err = vm.CleanupError(err, m.IterClose(i.second))
 	}
-	return nil
+	return err
 }

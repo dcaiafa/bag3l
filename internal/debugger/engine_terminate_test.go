@@ -21,7 +21,7 @@ func engineRequireTerminated(t *testing.T, s *dbgtest.Session, err error) {
 
 	var rerr *vm.RuntimeError
 	require.ErrorAs(t, err, &rerr)
-	require.False(t, rerr.Recoverable, "a try/catch must not be able to catch the termination")
+	require.False(t, rerr.Recoverable(), "a try/catch must not be able to catch the termination")
 	require.True(t, rerr.Injected())
 
 	events := s.Events()

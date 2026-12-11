@@ -45,16 +45,16 @@ func probeNop(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	return nil, nil
 }
 
-// probeFail returns an error that a try/catch can catch, with its argument as the
-// message.
+// probeFail returns an error that a try/catch can catch (of the root type, around
+// a Go error), with its argument as the message.
 func probeFail(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	return nil, errors.New(args[0].String())
+	return nil, vm.WrapError(nil, errors.New(args[0].String()), nil)
 }
 
-// probeFatal returns an error that a try/catch cannot catch, with its argument as
-// the message.
+// probeFatal returns an error that a try/catch cannot catch: a plain error, which
+// is a fault. Its argument is the message.
 func probeFatal(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	return nil, vm.MakeNonRecoverableError(errors.New(args[0].String()))
+	return nil, errors.New(args[0].String())
 }
 
 // probeCall calls its argument with no arguments and returns the error that
@@ -99,7 +99,7 @@ type probeFailing struct {
 
 func (c *probeFailing) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if c.n == 1 {
-		return nil, errors.New("iterator failed")
+		return nil, vm.WrapError(nil, errors.New("iterator failed"), nil)
 	}
 	c.n++
 	return []vm.Value{vm.NewInt(1)}, nil
@@ -219,7 +219,7 @@ func (l *errorLog) onError(m *vm.VM, err *vm.RuntimeError) {
 	r := raise{
 		err:         err,
 		message:     err.Message(),
-		recoverable: err.Recoverable,
+		recoverable: err.Recoverable(),
 		injected:    err.Injected(),
 		willCatch:   m.DebugWillCatch(err),
 		fn:          fn,
@@ -831,6 +831,52 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 				{message: "1", recoverable: true, caught: true},
 				{message: "2", recoverable: true, caught: true},
 			},
+		},
+		{
+			// The handler of the loop closes the iterator and throws the fault again:
+			// the same error, which is not raised a second time.
+			name: "a fault that leaves a loop",
+			code: `
+				func gen() {
+					defer print("gen closed")
+					yield 1
+				}
+				for v in gen() {
+					var z = 1 / 0
+				}
+			`,
+			raises: []wantRaise{
+				{message: "divide by zero", returned: true},
+			},
+			out:     "gen closed",
+			wantErr: true,
+		},
+		{
+			// Closing the iterator of the loop raises a fault while an error with a
+			// type leaves it. The fault goes on, and the program never sees the error.
+			name: "a fault raised by the close of a loop that an error leaves",
+			code: `
+				func gen() {
+					defer func() {
+						print("gen closed")
+						var z = 1 / 0
+					}()
+					yield 1
+				}
+				try {
+					for v in gen() {
+						throw "boom"
+					}
+				} catch e {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantRaise{
+				{message: "boom", recoverable: true},
+				{message: "divide by zero", returned: true},
+			},
+			out:     "gen closed",
+			wantErr: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

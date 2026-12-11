@@ -222,9 +222,7 @@ func TestDebugEvalCancelBlocked(t *testing.T) {
 		require.Nil(t, res.rets)
 		var rerr *vm.RuntimeError
 		require.ErrorAs(t, res.err, &rerr)
-		require.False(t, rerr.Recoverable)
-		var nre *vm.NonRecoverableError
-		require.ErrorAs(t, res.err, &nre)
+		require.False(t, rerr.Recoverable())
 		require.Zero(t, time.Since(start), "cancelled, not timed out")
 
 		// The program's coroutine is still blocked in its sleep, and was not told
@@ -951,7 +949,7 @@ func TestDebugEvalOfANativeFunctionWithArguments(t *testing.T) {
 		require.ErrorIs(t, res.err, vm.ErrEvalAborted)
 		require.ErrorIs(t, res.err, context.Canceled)
 		require.ErrorAs(t, res.err, &rerr)
-		require.False(t, rerr.Recoverable)
+		require.False(t, rerr.Recoverable())
 		require.Equal(t, 2*time.Second, time.Since(start), "cancelled, not timed out")
 		require.Equal(t, before, r.world())
 

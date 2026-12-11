@@ -247,8 +247,8 @@ func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
 ```
 
 The generated wrapper passes `nret` and returns the slice unchanged. The slice
-must hold at least `nret` values: the VM rejects fewer with a non-recoverable
-error, and drops the ones beyond `nret`.
+must hold at least `nret` values: the VM rejects fewer with a fault (see
+"Errors"), and drops the ones beyond `nret`.
 
 Each overload has its own return shape. For
 `func shape(n Int) Int` and `func shape(s Str) ...Any`:
@@ -260,6 +260,22 @@ func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
 
 The package `internal/stub/stubtest` declares `repeat` and `shape` and tests
 them.
+
+### Errors
+
+A plain error that an implementation function returns is a fault: a `try` / `catch` in
+a bag3l program does not catch it. A function makes an error catchable by returning it
+with a type: `vm.NewError(t, detail, data)`, `vm.WrapError(t, err, data)` (an error of
+type `t` around the Go error `err`, with the text of `err` as its message), or a helper
+of `lib/core/errors.go` that classifies a Go error (`core.IOError`, `core.ParseError`,
+`core.ContextError`). Do that only for a failure that the program could not have ruled
+out beforehand, such as a missing file or malformed input; a mistake of the caller (an
+argument of the wrong type or value, an object in the wrong state) stays a plain error.
+An error that bag3l code raised (a callback, an iterator, a reader backed by `stream()`)
+is returned as it is, or wrapped with `%w`, and reaches the program unchanged.
+`docs/errors.md` has the rule and the library types (`error.IO`, `error.NotFound`,
+`error.Parse`, `error.Exec`, `error.Timeout`) in section 6.7, and which builtin raises
+which type in section 6.8.
 
 ## Generated Code
 
@@ -274,9 +290,9 @@ stubgen produces:
 
    A call with the wrong number or types of arguments gets
    `stub.ErrInsufficientArgs`, `stub.ErrTooManyArgs` or an error that wraps
-   `stub.ErrInvalidArg` (`stub.InvalidArg`). All three are non-recoverable
-   (`vm.MakeNonRecoverableError`): a `try` / `catch` in a bag3l program does not
-   catch them. `errors.Is` against the three still works.
+   `stub.ErrInvalidArg` (`stub.InvalidArg`). All three are plain errors, so
+   faults: a `try` / `catch` in a bag3l program does not catch them.
+   `errors.Is` against the three still works.
 
 2. **Struct types** with `FromMap` methods for struct declarations
 
@@ -311,7 +327,12 @@ func format(t Time, layout Str = `"2006-01-02T15:04:05Z07:00"`) Str
 ```go
 package time
 
-import "time"
+import (
+    "time"
+
+    "github.com/dcaiafa/bag3l/internal/vm"
+    "github.com/dcaiafa/bag3l/lib/core"
+)
 
 //go:generate go run ../../internal/stub/stubgen time.stubgen
 
@@ -330,7 +351,8 @@ func now0(m *vm.VM) (Time, error) {
 func parse0(m *vm.VM, v string, layout string) (Time, error) {
     t, err := time.Parse(layout, v)
     if err != nil {
-        return Time{}, err
+        // Malformed input is an error.Parse that a program can catch.
+        return Time{}, core.ParseError(err)
     }
     return NewTime(t), nil
 }

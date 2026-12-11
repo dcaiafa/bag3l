@@ -2,6 +2,7 @@ package str
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -192,11 +193,10 @@ func fields0(m *vm.VM, s string) (vm.Value, error) {
 // repeat0 returns s repeated n times. strings.Repeat panics on a negative count
 // and on a result that is longer than an int can count, so repeat0 returns
 // them as errors instead. They are wrong arguments, like the ones that a stub
-// rejects: non-recoverable, so a try does not catch them.
+// rejects: plain errors, so faults, and a try does not catch them.
 func repeat0(m *vm.VM, s string, n int64) (string, error) {
 	if n < 0 {
-		return "", vm.MakeNonRecoverableError(
-			fmt.Errorf("str.repeat: count cannot be negative: %d", n))
+		return "", fmt.Errorf("str.repeat: count cannot be negative: %d", n)
 	}
 
 	// An empty string stays empty, whatever the count. It also keeps the
@@ -208,9 +208,8 @@ func repeat0(m *vm.VM, s string, n int64) (string, error) {
 	// len(s)*n overflows when n > math.MaxInt/len(s). Otherwise n fits in an
 	// int.
 	if n > math.MaxInt/int64(len(s)) {
-		return "", vm.MakeNonRecoverableError(
-			fmt.Errorf("str.repeat: count %d is too large for a string of %d bytes",
-				n, len(s)))
+		return "", fmt.Errorf("str.repeat: count %d is too large for a string of %d bytes",
+			n, len(s))
 	}
 
 	return strings.Repeat(s, int(n)), nil
@@ -223,8 +222,8 @@ func into0(m *vm.VM, v vm.Value) (string, error) {
 	return v.String(), nil
 }
 
-func join0(m *vm.VM, iter vm.Iterator, sep string) (string, error) {
-	defer m.IterClose(iter)
+func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
+	defer core.CloseIter(m, iter, &err)
 
 	var elems []string
 	for {
@@ -262,9 +261,12 @@ func lines0(m *vm.VM, input vm.Reader, options *LinesOptions) (vm.Iterator, erro
 
 func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if !l.scanner.Scan() {
-		l.Close(m)
+		// The VM closes the iterator after Next returns no values or an error,
+		// and reports the error of the close when Next returned no error, or a
+		// fault of the close in place of an error with a type (vm.CleanupError).
+		// Closing the input here too would close it twice.
 		if l.scanner.Err() != nil {
-			return nil, l.scanner.Err()
+			return nil, classifyScanError(l.scanner.Err())
 		}
 		return nil, nil
 	}
@@ -273,7 +275,16 @@ func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error
 	}, nil
 }
 
+// classifyScanError classifies err, the error of the Scanner of lines: a line
+// longer than max_line_size is an error.Parse, and any other error is one of the
+// reader that the Scanner reads from, which is returned as it is.
+func classifyScanError(err error) error {
+	if errors.Is(err, bufio.ErrTooLong) {
+		return core.ParseError(err)
+	}
+	return err
+}
+
 func (l *linesIter) Close(m *vm.VM) error {
-	core.CloseReader(l.input)
-	return nil
+	return core.CloseReader(l.input)
 }

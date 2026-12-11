@@ -10,8 +10,10 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen io.stubgen
 
+// stdinWrapper, and stdoutWrapper below, embed a core.IOFile: their Read and Write
+// return the errors of the file as I/O errors (see core.IOFile).
 type stdinWrapper struct {
-	*os.File
+	core.IOFile
 }
 
 func (w *stdinWrapper) String() string             { return "<Reader>" }
@@ -20,11 +22,11 @@ func (w *stdinWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdinWrapper) GetNativeReader() io.Reader { return w.File }
 
 var DefaultStdin = &stdinWrapper{
-	File: os.Stdin,
+	IOFile: core.IOFile{File: os.Stdin},
 }
 
 type stdoutWrapper struct {
-	*os.File
+	core.IOFile
 }
 
 func (w *stdoutWrapper) String() string             { return "<Writer>" }
@@ -33,19 +35,21 @@ func (w *stdoutWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.File }
 
 var DefaultOut = &stdoutWrapper{
-	File: os.Stdout,
+	IOFile: core.IOFile{File: os.Stdout},
 }
 
 var DefaultErr = &stdoutWrapper{
-	File: os.Stderr,
+	IOFile: core.IOFile{File: os.Stderr},
 }
 
+// wrapWriter returns w as a vm.Writer. A vm.Writer is used as it is: it classifies its
+// own errors. Any other writer returns its errors as I/O errors (core.IOWriter).
 func wrapWriter(w io.Writer) vm.Writer {
 	v, ok := w.(vm.Writer)
 	if ok {
 		return v
 	}
-	wb := core.NewWriterBase(w)
+	wb := core.NewWriterBase(core.IOWriter(w))
 	return &wb
 }
 
@@ -99,7 +103,10 @@ func out0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	core.CloseReader(r)
+	err = core.CloseReader(r)
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -112,6 +119,9 @@ func err0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	core.CloseReader(r)
+	err = core.CloseReader(r)
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }

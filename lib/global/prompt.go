@@ -3,8 +3,10 @@ package global
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/AlecAivazis/survey/v2"
+	"github.com/AlecAivazis/survey/v2/terminal"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
 )
@@ -86,13 +88,28 @@ func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 	}
 
 	var p survey.Prompt
+	var validator *surveyValidator
 
 	if opt.Validate != nil {
-		validator, err := wrapSurveyValidator(m, opt.Validate)
+		var err error
+		validator, err = wrapSurveyValidator(m, opt.Validate)
 		if err != nil {
 			return nil, fmt.Errorf("invalid validator: %v", err)
 		}
-		askOptions = append(askOptions, survey.WithValidator(validator))
+		askOptions = append(askOptions, survey.WithValidator(validator.Validate))
+	}
+
+	// ask asks p and stores the answer in resp. It fails with the error that the
+	// validator kept, which ended the prompt, or else with the error of survey.
+	ask := func(resp any) error {
+		err := survey.AskOne(p, resp, askOptions...)
+		if validator != nil && validator.Err() != nil {
+			return validator.Err()
+		}
+		if err != nil {
+			return promptError(err)
+		}
+		return nil
 	}
 
 	if opt.Type == "" {
@@ -108,7 +125,7 @@ func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 		}
 
 		var resp string
-		err := survey.AskOne(p, &resp, askOptions...)
+		err := ask(&resp)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +152,7 @@ func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 		}
 
 		var selIndex int
-		err := survey.AskOne(p, &selIndex, askOptions...)
+		err := ask(&selIndex)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +183,7 @@ func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 		}
 
 		var sels []int
-		err := survey.AskOne(p, &sels, askOptions...)
+		err := ask(&sels)
 		if err != nil {
 			return nil, err
 		}
@@ -183,21 +200,60 @@ func runPrompt(m *vm.VM, opt promptOptions) (vm.Value, error) {
 	}
 }
 
-func wrapSurveyValidator(m *vm.VM, fn vm.Value) (survey.Validator, error) {
+// promptError returns the error of survey as the error of prompt: an error.IO,
+// because survey fails when the terminal does (there is none, or its input ended).
+// io.EOF is the end of the input here, not the end of a stream, so it is wrapped,
+// which core.IOError does not do. An interrupt (Ctrl-C at the prompt) is returned
+// as it is: a plain error.
+func promptError(err error) error {
+	if errors.Is(err, terminal.InterruptErr) {
+		return err
+	}
+	if err == io.EOF {
+		return vm.WrapError(core.IOErrorType, err, nil)
+	}
+	return core.IOError(err)
+}
+
+// surveyValidator is the validator that prompt gives to survey for its validate
+// option: Validate calls the function of the program with the answer.
+//
+// The function rejects the answer by throwing an error with a type. Its message is
+// what Validate returns, and survey shows it and asks again. Any other error (a
+// fault, or an error that was injected) ends the prompt and propagates unchanged.
+// survey asks again whenever a validator returns an error, and has no way to end the
+// prompt, so Validate keeps that error and returns nil: survey accepts the answer
+// and returns, and prompt returns Err() instead of the answer.
+type surveyValidator struct {
+	m    *vm.VM
+	call vm.Callable
+	err  error
+}
+
+func wrapSurveyValidator(m *vm.VM, fn vm.Value) (*surveyValidator, error) {
 	call, ok := fn.(vm.Callable)
 	if !ok {
 		return nil, fmt.Errorf("value type %v is not callable", vm.TypeName(fn))
 	}
-	return func(ans interface{}) error {
-		ansStr := ans.(string)
-		_, err := m.Call(call, []vm.Value{vm.NewString(ansStr)}, 0)
-		if err != nil {
-			var rerr *vm.RuntimeError
-			if errors.As(err, &rerr) {
-				err = fmt.Errorf("%v", rerr.Message())
-			}
-			return err
-		}
+	return &surveyValidator{m: m, call: call}, nil
+}
+
+// Validate is the survey.Validator.
+func (v *surveyValidator) Validate(ans interface{}) error {
+	ansStr := ans.(string)
+	_, err := v.m.Call(v.call, []vm.Value{vm.NewString(ansStr)}, 0)
+	if err == nil {
 		return nil
-	}, nil
+	}
+	var rerr *vm.RuntimeError
+	if errors.As(err, &rerr) && rerr.ErrType() != nil {
+		return fmt.Errorf("%v", rerr.Message())
+	}
+	v.err = err
+	return nil
+}
+
+// Err returns the error that ended the prompt, which Validate kept: nil if none did.
+func (v *surveyValidator) Err() error {
+	return v.err
 }

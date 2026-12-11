@@ -58,6 +58,27 @@ func findCatch(f *frame, n int, err *RuntimeError) (tc tryCatch, base int, ok bo
 	return tryCatch{}, 0, false
 }
 
+// findImplicitCatch returns the innermost entry of f.tryCatches[:n] whose handler
+// the compiler synthesized (Fn.isImplicitCatch: the try statement of the rewrite of
+// a for loop, which closes the iterator and throws the error again), and the base
+// of its try statement. ok is false when there is none. It does not change the
+// frame.
+//
+// It is how a fault is offered to the frame: no clause of the program ever sees a
+// fault, and this one is not a clause of the program. resume enters the entry as it
+// enters one that caught an error, so that the try statements of the program above
+// it are left without being entered. An implicit entry is never stale: a loop is
+// left through its OpEndTry, which drops the entries that a break or a continue in
+// its body left on top before it removes its own, or through its handler.
+func findImplicitCatch(f *frame, n int) (tc tryCatch, base int, ok bool) {
+	for i := n - 1; i >= 0; i-- {
+		if f.fn.isImplicitCatch(f.tryCatches[i].CatchAddr) {
+			return f.tryCatches[i], f.tryCatches[i].Base(), true
+		}
+	}
+	return tryCatch{}, 0, false
+}
+
 // tryDepth returns the number of try statements that have entries in tryCatches:
 // a statement with several clauses counts once.
 func tryDepth(tryCatches []tryCatch) int {

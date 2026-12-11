@@ -85,7 +85,8 @@ const (
 	deferringOnReturn
 
 	// deferringOnError: an error is unwinding the frame and runDefers is calling
-	// its defers. An error that escapes one of them does not go on: resume
+	// its defers. An error that escapes one of them does not go on, unless it is
+	// a fault and the one that is unwinding is not (CleanupError): resume
 	// composes its message into the one that is unwinding, which carries on
 	// instead.
 	deferringOnError
@@ -410,7 +411,7 @@ func (m *VM) callExtFn(
 
 	rets, err := extFn.Call(m, args, nret)
 	if err != nil {
-		wrapRuntimeError(m, &err, true /* recoverable */)
+		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
 		return err
 	}
@@ -419,7 +420,7 @@ func (m *VM) callExtFn(
 		err = fmt.Errorf(
 			"external function was expected to return at least %v values, "+
 				"but it returned only %v values", nret, len(rets))
-		wrapRuntimeError(m, &err, false /* recoverable */)
+		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
 		return err
 	}
@@ -545,10 +546,9 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 
 		rets, err := iter.extFn.Call(m, nil, nret)
 		if err != nil {
-			wrapRuntimeError(m, &err, true /* recoverable */)
+			wrapRuntimeError(m, &err)
 			m.co.PopFrame()
-			iter.Close(m)
-			return false, err
+			return false, m.closeAfterError(iter, err)
 		}
 
 		if len(rets) == 0 {
@@ -562,8 +562,8 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 					"but it returned only %v values", nret, len(rets))
 			// The wrap comes first: it is where the error is raised as far as a
 			// debugger is concerned, and closing the iterator can run defers.
-			wrapRuntimeError(m, &err, false /* recoverable */)
-			iter.Close(m)
+			wrapRuntimeError(m, &err)
+			err = m.closeAfterError(iter, err)
 			m.co.PopFrame()
 			return false, err
 		}
@@ -585,6 +585,19 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 		}
 		return false, fmt.Errorf("cannot call %q", TypeName(iter))
 	}
+}
+
+// closeAfterError closes iter, whose next function failed with err, and returns
+// the error that goes on: err, unless the close fails with a fault and err is not
+// one (CleanupError). err has been wrapped already, before anything that can run
+// Bag3l code: closing the iterator can, because it runs the defers of a generator.
+// The error of the close is wrapped here, after the close, which is where it is
+// raised when it goes on instead of err; a close that fails with an error that the
+// VM has raised already (a defer of a generator) leaves it as it is.
+func (m *VM) closeAfterError(iter Iterator, err error) error {
+	err = CleanupError(err, iter.Close(m))
+	wrapRuntimeError(m, &err)
+	return err
 }
 
 // resumeILIterator runs iter's body on the iterator's own operand stack until
@@ -677,26 +690,44 @@ func (m *VM) resume() (err error) {
 		// Update the current frame's ip so that the stack trace created by
 		// wrapRuntimeError will reflect the current position.
 		m.co.frame.ip = m.co.ip
-		rerr := wrapRuntimeError(m, &err, false /* recoverable */)
+		rerr := wrapRuntimeError(m, &err)
 		err = rerr
 
-		// A non-recoverable error is never offered to a clause. A recoverable one
-		// is caught by the first clause that catches it, in the innermost try that
-		// has one (see findCatch).
+		// An error with a type is caught by the first clause that catches it, in
+		// the innermost try that has one (see findCatch). A fault, an error with no
+		// type, is never offered to a clause of the program: only to the entries
+		// that the compiler added around the for loops, whose handlers close the
+		// iterator and throw the same fault again (see findImplicitCatch). It goes
+		// on to the next one, and then to the caller, so it closes the iterator of
+		// every loop that it leaves.
 		var tc tryCatch
 		var base int
-		caught := false
-		if rerr.Recoverable {
+		var caught bool
+		if rerr.Recoverable() {
 			tc, base, caught = findCatch(m.co.frame, len(m.co.frame.tryCatches), rerr)
+		} else {
+			tc, base, caught = findImplicitCatch(m.co.frame, len(m.co.frame.tryCatches))
 		}
 
 		if !caught {
 			derr := m.runDefers(deferringOnError)
 			if derr != nil {
-				err = fmt.Errorf(
-					"defer threw error:\n%v\n"+
-						"while handling error:\n%w",
-					derr, err)
+				// A defer failed while the error unwinds the frame: CleanupError says
+				// which of the two goes on. When the error that was unwinding does,
+				// the error of the defer is folded into its text, and the next frame
+				// up collapses the pair back to the original (docs/vm.md, "Bugs and
+				// quirks"). When the fault of the defer does, it is the error of the
+				// frame as it is: it has been raised and wrapped already, in the
+				// frame of the defer.
+				kept := CleanupError(err, derr)
+				if kept == err {
+					err = fmt.Errorf(
+						"defer threw error:\n%v\n"+
+							"while handling error:\n%w",
+						derr, err)
+				} else {
+					err = kept
+				}
 			}
 			if iter := m.co.frame.iter; iter != nil {
 				iter.ip = -1
@@ -723,7 +754,8 @@ func (m *VM) resume() (err error) {
 // are not consulted for such an error, whatever mode is: the frame is leaving
 // (resume pops it as soon as runDefers returns), so an error that escapes a
 // defer goes to the frame's caller, or, if the frame was unwinding an error of
-// its own, is absorbed by that one.
+// its own, is absorbed by that one, unless it is a fault and that one is not
+// (CleanupError).
 func (m *VM) runDefers(mode deferMode) error {
 	f := m.co.frame
 	if len(f.defers) == 0 {
@@ -1197,13 +1229,22 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 				newTryCatch(int(instr.op1), errType, len(tryCatches)-int(instr.op2)))
 
 		case OpEndTry:
-			// The entries of the try statement on top go: they start at the base of
-			// the top entry. That is this statement, unless a break, a continue or
-			// a return left an inner one on top, in which case it is that one that
-			// goes and this one stays behind (see "Try / catch / throw" in
-			// docs/vm.md).
+			// The entries of this try statement go: they start at the base of the
+			// entry that is on top, once the stale ones are out of the way. A break
+			// or a continue that left a try statement inside this one left its
+			// entries on top of ours (see "Try / catch / throw" in docs/vm.md). The
+			// handlers of a statement are emitted after its OpEndTry and those of
+			// the statements inside it before, so the entries on top whose handler
+			// is below this instruction are the stale ones, and ours are the first
+			// whose handler is above it. Without this, the stale entries would go
+			// and ours would stay, with no statement around them: for the try of a
+			// for loop, an implicit entry that a fault would enter later.
 			tryCatches := m.co.frame.tryCatches
-			m.co.frame.tryCatches = tryCatches[:tryCatches[len(tryCatches)-1].Base()]
+			n := len(tryCatches)
+			for tryCatches[n-1].CatchAddr < m.co.ip {
+				n--
+			}
+			m.co.frame.tryCatches = tryCatches[:tryCatches[n-1].Base()]
 			m.co.ip = int(instr.op1) - 1
 
 		case OpSwap:
@@ -1221,8 +1262,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 				// throw "s" is throw error.Error("s").
 				return NewError(RootErrorType, v.String(), nil)
 			default:
-				// A fault: a plain error, which resume makes non-recoverable, so
-				// that no clause catches it.
+				// A fault: a plain error, so that no clause catches it.
 				return fmt.Errorf("cannot throw %q: throw takes an error or a string",
 					TypeName(errVal))
 			}
@@ -1328,16 +1368,23 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 // gets there. It is safe to call from any goroutine; it is the one way into
 // the program from outside the VM (Ctrl-C, for instance).
 //
-// The error is catchable by try/catch like a thrown error, unless it is a
-// NonRecoverableError. It carries no stack trace when it is injected: the stack
-// is captured where the interpreter raises it, on the VM's goroutine, and is
-// that of the coroutine that raises it first. Capturing it here would read the
-// state of the running coroutine from the wrong goroutine. That is also the
-// point where Debugger.OnError is called for it, once, and where
+// An err that is or wraps a *RuntimeError is delivered as it is: a typed one
+// (NewError, WrapError) is catchable by try/catch like a thrown error. Any other
+// err is delivered as a fault, marked injected (RuntimeError.Injected): no clause
+// catches it, not even catch-all, and the defers of every frame it leaves run. An
+// interrupt (Ctrl-C) is such a fault. The error carries no stack trace when it is
+// injected: the stack is captured where the interpreter raises it, on the VM's
+// goroutine, and is that of the coroutine that raises it first. Capturing it here
+// would read the state of the running coroutine from the wrong goroutine. That is
+// also the point where Debugger.OnError is called for it, once, and where
 // RuntimeError.Injected tells it apart from an error the program raised.
 //
 // Only one error is kept: if several are injected before the program surfaces
 // the first, the last one wins.
+//
+// The VM takes over a *RuntimeError that it is given: it sets its stack when a
+// coroutine raises it, on the VM's goroutine. The caller must not read the value
+// or inject it again afterwards; it injects a new error each time.
 //
 // A coroutine that is stopped in a debugger hook when the error is injected, and
 // goes on to call a function that blocks (sleep), is cancelled when it blocks:

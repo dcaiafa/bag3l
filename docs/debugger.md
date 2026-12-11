@@ -740,7 +740,7 @@ Consequences to document for users:
 - A pause (or a breakpoint change, which needs a safepoint) cannot take
   effect while the running coroutine is inside a long native call that
   does not block through the scheduler: it waits for the call to return.
-- Terminating the debuggee injects an error that is not catchable, so a
+- Terminating the debuggee injects a fault (`ErrTerminated`, a plain error), so a
   `try` in the program cannot swallow it.
 - Resume order: after a stop in a hook the parked coroutine continues
   first; after an idle stop, coroutines continue in the order their
@@ -935,10 +935,18 @@ Three independent filters:
 
 | Filter | Stops on | Default (built-in client) |
 | --- | --- | --- |
-| `runtime` | Uncatchable runtime errors: nil dereference, divide by zero, stack overflow, type errors, … | on |
-| `uncaught` | A `throw` (or catchable native error) that no enclosing `try` will catch | on |
-| `throw` | Every `throw` and catchable native error, caught or not | off |
+| `runtime` | Every fault of the program, an error that no `try` can catch: nil dereference, divide by zero, stack overflow, type errors, a builtin used wrongly, any plain error that a native returns, … Not an interrupt or the termination of the program | on |
+| `uncaught` | An error with a type (a `throw`, or an error that a builtin raises with a type, such as `error.IO`) that no enclosing `try` will catch | on |
+| `throw` | Every error with a type, caught or not | off |
 
+- An error is recoverable (`vm.RuntimeError.Recoverable()`) when it has a type, and
+  only then can a `try` catch it; one that has none is a fault (`docs/vm.md`, "Try /
+  catch / throw"; `docs/errors.md`, D7 and D8). In the library a builtin gives its error
+  a type only for a failure of the environment or of input data (`error.IO`,
+  `error.NotFound`, `error.Parse`, `error.Exec`, `error.Timeout`), so a builtin used
+  wrongly and any plain error that a native returns is a fault, and is for `runtime`. An
+  interrupt is a fault too, but the engine does not stop at an error injected from
+  outside, whatever the filters are (see "No stop for" below).
 - The stop happens at the raise site, before unwinding: the failing frame,
   its locals and its operand stack are intact. Resuming lets the error
   propagate exactly as it would have.
@@ -954,7 +962,10 @@ Three independent filters:
   the search carries on below it, in the same frame), and the entries of a
   frame that is running its defers. It is exact for pure Bag3l stacks, typed
   clauses included, and best-effort across native frames (native code may
-  swallow or rethrow an error).
+  swallow or rethrow an error). The question is never asked for a fault: no
+  catch block of the program gets one. A fault does enter the implicit `try`
+  of the loops it leaves, to close their iterators, and the handler throws it
+  again: the error is the same, and it is not raised a second time.
 - The error is available as `$error` (message, type, data, recoverable
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
@@ -977,8 +988,13 @@ Implementation details (`internal/debugger/err_bp*.go`):
   Locals of the innermost Bag3l frame of the stopped coroutine, and
   evaluable there and in the native frames above it (the raise site of a
   native error).
-- No stop for: an error injected from outside, any error once the program
-  is being terminated, a rethrow of an error already reported.
+- No stop for: an error injected from outside (`vm.RuntimeError.Injected`: the fault
+  that `VM.SignalError` makes of a plain error, which is what an interrupt and the
+  termination of the program are), any error once the program is being terminated, a
+  rethrow of an error already reported (a catch block that throws it again, or the
+  handler of a `for` loop, which throws again the error that leaves the loop, a fault
+  included). An error raised while that error unwinds, such as a fault from a defer of
+  a generator that the loop closes, is a new error and is judged by the filters.
 
 ### 9.5 Data breakpoints (watchpoints)
 
@@ -1209,7 +1225,7 @@ Rules during an evaluation:
   evaluation by injecting an error into the scratch coroutine and then
   cancelling its blocking context, in that order. The injection is
   targeted at the scratch coroutine (`SignalError` is not used: it reaches
-  every coroutine and cancels every blocked operation), is non-recoverable
+  every coroutine and cancels every blocked operation), is a fault
   so a `try` in the expression cannot swallow it, and captures no stack on
   the signalling goroutine.
 - The scratch coroutine runs on its own fiber (`VM.DebugEval`). While an
@@ -2666,9 +2682,6 @@ code layouts, not one build's wall time.
   engine treats its frame as opaque, and a step never stops in it (8).
 - **"Uncaught" prediction** is exact for pure Bag3l stacks and best-effort
   when native frames sit between the raise site and a `try`.
-- **Native errors and catchability.** Which native errors are runtime faults
-  is not yet audited (`docs/vm.md`). The debugger classifies an error by its
-  `Recoverable` flag at raise time, so it follows whatever the native code sets.
 - **Watchpoint cost** is per-instruction (9.5, 18).
 - **Key bindings.** Under tmux, `Ctrl-b` and `y` are unreliable (16.3 says what
   to use). Every action has a letter key, because terminals and multiplexers

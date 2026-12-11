@@ -510,7 +510,7 @@ func 25 loops (func)
 001f  Jump          -> 000f
 0020  LoadLiteral   0, 1     ; $close_iter
 0021  LoadLocal     1        ; $local1
-0022  NewBool       1        ; true
+0022  Nil
       -- main.b3:112
 0023  Call          2, 0
       -- <synthesized>
@@ -518,7 +518,7 @@ func 25 loops (func)
 0025  StoreLocal    4        ; $local4
 0026  LoadLiteral   0, 1     ; $close_iter
 0027  LoadLocal     1        ; $local1
-0028  NewBool       0        ; false
+0028  LoadLocal     4        ; $local4
       -- main.b3:112
 0029  Call          2, 0
       -- <synthesized>
@@ -577,7 +577,7 @@ func 25 loops (func)
 004f  Jump          -> 003e
 0050  LoadLiteral   0, 1     ; $close_iter
 0051  LoadLocal     6        ; $local6
-0052  NewBool       1        ; true
+0052  Nil
       -- main.b3:115
 0053  Call          2, 0
       -- <synthesized>
@@ -585,7 +585,7 @@ func 25 loops (func)
 0055  StoreLocal    10       ; $local10
 0056  LoadLiteral   0, 1     ; $close_iter
 0057  LoadLocal     6        ; $local6
-0058  NewBool       0        ; false
+0058  LoadLocal     10       ; $local10
       -- main.b3:115
 0059  Call          2, 0
       -- <synthesized>

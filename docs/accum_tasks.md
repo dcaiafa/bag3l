@@ -70,7 +70,9 @@ lists the decisions that are settled.
     name `accum`. Export two sentinel errors, one for "not set up" (`Add`,
     `Result`, and `Start` when the reducer returns without setting up) and one
     for "already set up" (`Setup`), so that tests and callers can match them.
-    They are ordinary errors: a `try` catches them.
+    They are ordinary errors: a `try` catches them. (It did when this task
+    ran. Since `docs/errors.md`, D8, a plain error of a builtin is a fault,
+    and a `try` does not catch these.)
   - `accum.stubgen` with `new`, `setup`, `add`, `result`, `pick` and the two
     overloads of `fold`, the `go:generate` directive that the other packages
     have, and the implementations.
@@ -114,7 +116,8 @@ lists the decisions that are settled.
     Float (`nil` is skipped, not an error). A value of the wrong type that
     comes from an iterator or is added to an accumulator is an ordinary error
     with a message that names the function and the type it got; a `try`
-    catches it.
+    catches it. (It did when this task ran. Since `docs/errors.md`, D8, it is
+    a fault.)
   - `reduce` with `accum.Start`, `Add` and `Result`. It still closes its
     iterator, as it does today.
   - Remove `map_reduce`: `map_reduce.go`, `map_reduce_test.go`, its

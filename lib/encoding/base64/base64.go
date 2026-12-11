@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 //go:generate go run ../../../internal/stub/stubgen base64.stubgen
@@ -17,7 +18,7 @@ func decode0(m *vm.VM, v string, opts *Options) (string, error) {
 	}
 	dec, err := enc.DecodeString(v)
 	if err != nil {
-		return "", err
+		return "", core.ParseError(err)
 	}
 	return string(dec), nil
 }

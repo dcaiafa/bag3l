@@ -650,7 +650,7 @@ func main() {
 }
 `
 	env := varsStart(t, src, dbgtest.WithNative("fail", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-		return nil, errors.New("native failed")
+		return nil, vm.WrapError(nil, errors.New("native failed"), nil)
 	}))
 
 	// An error with data: the message, the type, the data and the stack.
@@ -696,8 +696,8 @@ func main() {
 	require.Equal(t, `"boom"`, env.child(text, "message").Value)
 	require.Equal(t, `error_type("")`, env.child(text, "type").Value)
 
-	// An error that a native function returned has its text for the message, the root
-	// type and no data, and the native frame in the stack.
+	// An error that a native function returned, wrapped with the root type, has its text
+	// for the message, the root type and no data, and the native frame in the stack.
 	native := env.local("native")
 	require.Equal(t, "native failed", native.Value)
 	require.Equal(t, []string{"message", "type", "stack"}, varsNames(env.children(native.Handle)))

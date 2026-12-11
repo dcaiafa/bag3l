@@ -8,14 +8,15 @@ import (
 )
 
 // ErrInsufficientArgs, ErrTooManyArgs and ErrInvalidArg are what a stub returns
-// for a call with the wrong number or types of arguments. They are
-// non-recoverable (vm.MakeNonRecoverableError): a program cannot catch them
-// with try/catch. errors.Is against them still works, also for the errors that
-// InvalidArg and InvalidArgErr build, because those wrap ErrInvalidArg.
+// for a call with the wrong number or types of arguments. They are plain errors,
+// so faults, as every error of a builtin is unless it has a type (vm.NewError,
+// vm.WrapError): a program cannot catch them with try/catch. errors.Is against
+// them still works, also for the errors that InvalidArg and InvalidArgErr build,
+// because those wrap ErrInvalidArg.
 var (
-	ErrInsufficientArgs = vm.MakeNonRecoverableError(errors.New("not enough arguments"))
-	ErrTooManyArgs      = vm.MakeNonRecoverableError(errors.New("too many arguments"))
-	ErrInvalidArg       = vm.MakeNonRecoverableError(errors.New("invalid argument"))
+	ErrInsufficientArgs = errors.New("not enough arguments")
+	ErrTooManyArgs      = errors.New("too many arguments")
+	ErrInvalidArg       = errors.New("invalid argument")
 	ErrMapKeyMustBeStr  = errors.New("map key must be Str")
 	ErrInvalidFieldType = errors.New("invalid field type")
 )

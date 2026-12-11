@@ -1048,8 +1048,9 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 	}
 }
 
-// DebugWillCatch is false for a nil error and for one that is not recoverable,
-// whatever try blocks there are, and it does not fail outside a running program.
+// DebugWillCatch is false for a nil error and for a fault (an error with no
+// type), whatever try blocks there are, and it does not fail outside a running
+// program.
 func TestDebugWillCatchRecoverableAndNil(t *testing.T) {
 	prog := compileProbe(t, `
 		try {
@@ -1063,14 +1064,14 @@ func TestDebugWillCatchRecoverableAndNil(t *testing.T) {
 		results = append(results,
 			m.DebugWillCatch(err),
 			m.DebugWillCatch(nil),
-			m.DebugWillCatch(&vm.RuntimeError{Recoverable: true}),
-			m.DebugWillCatch(&vm.RuntimeError{Recoverable: false}),
+			m.DebugWillCatch(vm.NewError(nil, "", nil)),
+			m.DebugWillCatch(&vm.RuntimeError{}),
 		)
 	}}
 	m := newHookVM(prog, &strings.Builder{}, d)
 
 	// No coroutine has run yet.
-	require.False(t, m.DebugWillCatch(&vm.RuntimeError{Recoverable: true}))
+	require.False(t, m.DebugWillCatch(vm.NewError(nil, "", nil)))
 
 	require.NoError(t, m.Run(nil))
 
@@ -1078,7 +1079,7 @@ func TestDebugWillCatchRecoverableAndNil(t *testing.T) {
 	require.Equal(t, []bool{true, false, true, false}, results)
 
 	// The program is over.
-	require.False(t, m.DebugWillCatch(&vm.RuntimeError{Recoverable: true}))
+	require.False(t, m.DebugWillCatch(vm.NewError(nil, "", nil)))
 }
 
 // Across native functions DebugWillCatch is a best effort: it takes a native
@@ -1105,9 +1106,10 @@ func TestDebugWillCatchBestEffortAcrossNatives(t *testing.T) {
 }
 
 // The iterator of a for loop is closed when an error leaves the loop, and an
-// error from a defer of the iterator's generator is dropped by that: $close_iter
-// is a native function that does not pass it on, so the prediction is wrong for
-// it, as for any native function that swallows an error.
+// error with a type from a defer of the iterator's generator is dropped by that:
+// $close_iter is a native function that does not pass it on, so the prediction is
+// wrong for it, as for any native function that swallows an error. (A fault from
+// the defer is not dropped: it goes on instead of the error that is leaving.)
 func TestDebugWillCatchErrorInTheDeferOfAGeneratorThatALoopCloses(t *testing.T) {
 	run, raises := runLogged(t, `
 		func gen() {
@@ -1140,19 +1142,26 @@ func TestDebugWillCatchErrorInTheDeferOfAGeneratorThatALoopCloses(t *testing.T) 
 }
 
 // An error injected with SignalError is raised when the interpreter delivers it,
-// and OnError is called for it then, once, with Injected set. Where it is
-// delivered decides what DebugWillCatch says, and the prediction is right.
+// and OnError is called for it then, once. A plain error is delivered as a fault,
+// marked injected, that no try catches. An error with a type is delivered as it
+// is, not marked, and a try catches it. Where it is delivered decides what
+// DebugWillCatch says, and the prediction is right.
 func TestOnErrorInjectedWhileRunning(t *testing.T) {
 	errInt := errors.New("INT")
+
+	plain := func() error { return errInt }
+	typed := func() error { return vm.WrapError(nil, errInt, nil) }
 
 	for _, tc := range []struct {
 		name string
 		code string
 
-		// err is what to inject.
-		err error
+		// err makes what to inject. An error that has been raised keeps its
+		// stack, so each case needs its own.
+		err func() error
 
 		recoverable bool
+		injected    bool
 		willCatch   bool
 		caught      bool
 		out         []string
@@ -1164,12 +1173,12 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 				while true {
 				}
 			`,
-			err:         errInt,
-			recoverable: true,
-			out:         []string{"start"},
+			err:      plain,
+			injected: true,
+			out:      []string{"start"},
 		},
 		{
-			name: "in a try",
+			name: "in a try, a fault",
 			code: `
 				try {
 					print("start")
@@ -1181,31 +1190,42 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 				}
 				print("after")
 			`,
-			err:         errInt,
+			err:      plain,
+			injected: true,
+			out:      []string{"start"},
+		},
+		{
+			name: "typed, uncaught",
+			code: `
+				print("start")
+				while true {
+				}
+			`,
+			err:         typed,
+			recoverable: true,
+			out:         []string{"start"},
+		},
+		{
+			name: "typed, in a try",
+			code: `
+				try {
+					print("start")
+					while true {
+					}
+				} catch e {
+					probe.caught(e)
+					print("caught", e.message)
+				}
+				print("after")
+			`,
+			err:         typed,
 			recoverable: true,
 			willCatch:   true,
 			caught:      true,
 			out:         []string{"start", "caught INT", "after"},
 		},
 		{
-			name: "in a try, not recoverable",
-			code: `
-				try {
-					print("start")
-					while true {
-					}
-				} catch e {
-					probe.caught(e)
-					print("caught", e.message)
-				}
-				print("after")
-			`,
-			err:         vm.MakeNonRecoverableError(errInt),
-			recoverable: false,
-			out:         []string{"start"},
-		},
-		{
-			name: "in a function called in a try",
+			name: "typed, in a function called in a try",
 			code: `
 				func f() {
 					print("start")
@@ -1219,7 +1239,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 					print("caught", e.message)
 				}
 			`,
-			err:         errInt,
+			err:         typed,
 			recoverable: true,
 			willCatch:   true,
 			caught:      true,
@@ -1235,7 +1255,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 
 			go func() {
 				<-w.first
-				m.SignalError(tc.err)
+				m.SignalError(tc.err())
 			}()
 
 			err := m.Run(nil)
@@ -1245,7 +1265,7 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 			require.Len(t, raises, 1)
 			r := raises[0]
 
-			require.True(t, r.injected)
+			require.Equal(t, tc.injected, r.injected)
 			require.Equal(t, tc.recoverable, r.recoverable)
 			require.ErrorIs(t, r.err, errInt)
 			require.Equal(t, tc.willCatch, r.willCatch)
@@ -1276,7 +1296,8 @@ func TestOnErrorInjectedWhileRunning(t *testing.T) {
 // the error. The error is raised in the frame of the function that returns, at its
 // return instruction, which has run, and the hook is called for it as for any
 // other raise. The injection is made from a trap, which is where the injected
-// error reaches the interpreter after the instruction.
+// error reaches the interpreter after the instruction. The error has a type, so
+// the try of the program catches it.
 func TestOnErrorInjectedWhenAFunctionReturns(t *testing.T) {
 	errInt := errors.New("INT")
 
@@ -1303,7 +1324,7 @@ func TestOnErrorInjectedWhenAFunctionReturns(t *testing.T) {
 			fn, ip := m.DebugCurrent()
 			if fn == f && ip == retIP && !injected {
 				injected = true
-				m.SignalError(errInt)
+				m.SignalError(vm.WrapError(nil, errInt, nil))
 			}
 		},
 	}
@@ -1315,7 +1336,7 @@ func TestOnErrorInjectedWhenAFunctionReturns(t *testing.T) {
 	raises := log.list()
 	require.Len(t, raises, 1)
 	r := raises[0]
-	require.True(t, r.injected)
+	require.False(t, r.injected, "an error with a type is delivered as it is")
 	require.True(t, r.willCatch)
 	require.Same(t, f, r.fn, "the error is raised in the function that returns")
 	require.Equal(t, retIP, r.ip, "at the instruction that returned")

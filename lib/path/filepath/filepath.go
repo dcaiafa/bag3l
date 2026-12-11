@@ -10,6 +10,7 @@ import (
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 //go:generate go run ../../../internal/stub/stubgen filepath.stubgen
@@ -17,7 +18,7 @@ import (
 func abs0(m *vm.VM, path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return "", core.IOError(err)
 	}
 	return abs, nil
 }
@@ -37,7 +38,7 @@ func dir0(m *vm.VM, path string) (string, error) {
 func eval_symlinks0(m *vm.VM, path string) (string, error) {
 	res, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", err
+		return "", core.IOError(err)
 	}
 	return res, nil
 }
@@ -97,13 +98,13 @@ func is_dir0(m *vm.VM, path string) (bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
-		return false, err
+		return false, core.IOError(err)
 	}
 	return fi.IsDir(), nil
 }
 
 func rename0(m *vm.VM, oldPath, newPath string) error {
-	return os.Rename(oldPath, newPath)
+	return core.IOError(os.Rename(oldPath, newPath))
 }
 
 func exists0(m *vm.VM, path string) (bool, error) {
@@ -112,7 +113,7 @@ func exists0(m *vm.VM, path string) (bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
-		return false, err
+		return false, core.IOError(err)
 	}
 	return true, nil
 }
@@ -206,7 +207,7 @@ func ls0(m *vm.VM, path string) (vm.Iterator, error) {
 		// os.ReadDir is simpler/faster/leaner (no goroutines).
 		entries, err := os.ReadDir(path)
 		if err != nil {
-			return nil, err
+			return nil, core.IOError(err)
 		}
 
 		iter := &lsSimpleIter{
@@ -227,27 +228,31 @@ func remove0(m *vm.VM, path string) (bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
-		return false, err
+		return false, core.IOError(err)
 	}
 	return true, nil
 }
 
 func remove_all0(m *vm.VM, path string) error {
-	return os.RemoveAll(path)
+	return core.IOError(os.RemoveAll(path))
 }
 
 func mkdir0(m *vm.VM, path string) error {
-	return os.Mkdir(path, 0777)
+	return core.IOError(os.Mkdir(path, 0777))
 }
 
 func mkdir_all0(m *vm.VM, path string) error {
-	return os.MkdirAll(path, 0777)
+	return core.IOError(os.MkdirAll(path, 0777))
 }
 
 func mkdir_temp0(m *vm.VM, pattern, dir string) (string, error) {
 	tempDir, err := os.MkdirTemp(dir, pattern)
 	if err != nil {
-		return "", err
+		if core.HasPathSeparator(pattern) {
+			// The pattern is the caller's mistake, not a failure of the file system.
+			return "", err
+		}
+		return "", core.IOError(err)
 	}
 	return tempDir, nil
 }

@@ -13,13 +13,16 @@ func _close_iter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	switch _a0 := args[0].(type) {
 	case _p2.Iterator:
 		switch _a1 := args[1].(type) {
-		case _p2.Bool:
+		case nil, _p2.Value:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				_ta0 := _a0
-				_ta1 := (_a1).Bool()
+				var _ta1 _p2.Value
+				if _a1 != nil {
+					_ta1 = _a1
+				}
 				err := close_iter0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err

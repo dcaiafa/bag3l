@@ -358,7 +358,7 @@ func repeat0(m *vm.VM, nret int, v string) ([]vm.Value, error) {
 
 The slice is not converted: the values are `vm.Value`s already, and the wrapper
 returns the slice as it is. It must hold at least `nret` values (the VM rejects
-fewer with a non-recoverable error) and may hold more (the VM drops them). Each
+fewer with a fault, see "Errors") and may hold more (the VM drops them). Each
 overload has its own return shape, so one function can have both kinds:
 
 ```
@@ -372,6 +372,22 @@ func shape1(m *vm.VM, nret int, s string) ([]vm.Value, error)
 ```
 
 `internal/stub/stubtest` declares `repeat` and `shape` and tests them.
+
+### Errors
+
+A plain error that an implementation function returns is a fault: a `try` / `catch` in
+a bag3l program does not catch it. A function makes an error catchable by returning it
+with a type: `vm.NewError(t, detail, data)`, `vm.WrapError(t, err, data)` (an error of
+type `t` around the Go error `err`, with the text of `err` as its message), or a helper
+of `lib/core/errors.go` that classifies a Go error (`core.IOError`, `core.ParseError`,
+`core.ContextError`). Do that only for a failure that the program could not have ruled
+out beforehand, such as a missing file or malformed input; a mistake of the caller (an
+argument of the wrong type or value, an object in the wrong state) stays a plain error.
+An error that bag3l code raised (a callback, an iterator, a reader backed by `stream()`)
+is returned as it is, or wrapped with `%w`, and reaches the program unchanged.
+`docs/errors.md` has the rule and the library types (`error.IO`, `error.NotFound`,
+`error.Parse`, `error.Exec`, `error.Timeout`) in section 6.7, and which builtin raises
+which type in section 6.8.
 
 ## Generated code
 
@@ -392,9 +408,9 @@ The wrapper:
 5. Calls the numbered implementation function (e.g., `name0`, `name1`).
 6. Converts return values back to VM types.
 7. Returns `ErrInsufficientArgs`, `ErrTooManyArgs`, or `InvalidArg` (which wraps
-   `ErrInvalidArg`) for mismatches. The three errors are non-recoverable
-   (`vm.MakeNonRecoverableError`): a bag3l `try` / `catch` does not catch them.
-   `errors.Is` against the sentinels still works.
+   `ErrInvalidArg`) for mismatches. The three errors are plain errors, so faults:
+   a bag3l `try` / `catch` does not catch them. `errors.Is` against the sentinels
+   still works.
 
 For a variadic return, step 5 also passes `nret` (`name0(vm, nret, ...)`) and
 step 6 does nothing: the slice that the implementation returns is returned

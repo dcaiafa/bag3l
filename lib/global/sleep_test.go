@@ -50,4 +50,24 @@ func TestSleep(t *testing.T) {
 			`, context.DeadlineExceeded)
 		})
 	})
+
+	// That error is an error.Timeout, with the message of the context. A typed clause
+	// tells it from the other types.
+	t.Run("canceled_is_a_timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			btesting.RunO(t, `
+				import "co"
+				import "time"
+				try {
+					co.run_with_timeout(func() {
+						sleep(10)
+					}, time.SECOND)
+				} catch e of error.Timeout {
+					print("timeout", e.message)
+				} catch e {
+					print("other", e.message)
+				}
+			`, `timeout context deadline exceeded`)
+		})
+	})
 }

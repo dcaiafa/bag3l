@@ -74,10 +74,12 @@ func read_rune0(m *vm.VM, b *Buffer) (vm.Value, vm.Value, error) {
 	return vm.NewInt(int64(r)), vm.NewInt(int64(l)), nil
 }
 
-func read_from0(m *vm.VM, b *Buffer, r vm.Reader) error {
+func read_from0(m *vm.VM, b *Buffer, r vm.Reader) (err error) {
 	r = stub.ReaderOrEmpty(m, r)
-	defer core.CloseReader(r)
-	_, err := b.buf.ReadFrom(r)
+	defer func() {
+		err = vm.CleanupError(err, core.CloseReader(r))
+	}()
+	_, err = b.buf.ReadFrom(r)
 	return err
 }
 

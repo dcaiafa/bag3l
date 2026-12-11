@@ -47,8 +47,7 @@ type probeIter struct {
 func (i *probeIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 	v, err := m.IterNext(i.inIter, i.inIter.IterNRet())
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 	if v == nil {
 		i.Close(m)
@@ -56,13 +55,11 @@ func (i *probeIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error
 	}
 	err = basePrint(libio.Stderr(m), probeLine(i.labels, v))
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 	return v, nil
 }
 
 func (i *probeIter) Close(m *vm.VM) error {
-	m.IterClose(i.inIter)
-	return nil
+	return m.IterClose(i.inIter)
 }

@@ -3,6 +3,7 @@ package error
 import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
+import _p3 "github.com/dcaiafa/bag3l/lib/core"
 
 func _is(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
@@ -88,4 +89,9 @@ var Exports = _p0.Exports{
 	{N: "is", T: _p0.Func, F: _is},
 	{N: "new", T: _p0.Func, F: _new},
 	{N: "Error", T: _p0.Value, V: _p2.RootErrorType},
+	{N: "Exec", T: _p0.Value, V: _p3.ExecErrorType},
+	{N: "IO", T: _p0.Value, V: _p3.IOErrorType},
+	{N: "NotFound", T: _p0.Value, V: _p3.NotFoundErrorType},
+	{N: "Parse", T: _p0.Value, V: _p3.ParseErrorType},
+	{N: "Timeout", T: _p0.Value, V: _p3.TimeoutErrorType},
 }

@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"io"
+	"os"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
@@ -46,13 +47,31 @@ func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 		return nil, err
 	}
 
-	CloseReader(reader)
+	err = CloseReader(reader)
+	if err != nil {
+		return nil, err
+	}
 
 	return []vm.Value{vm.NewInt(n)}, nil
 }
 
-func CloseReader(r io.Reader) {
-	if c, ok := r.(io.Closer); ok {
-		c.Close()
+// CloseReader closes r when it is an io.Closer, and returns the error of Close.
+// A native that closes a reader returns that error when nothing else failed, and
+// combines it with the error that is already leaving through vm.CleanupError: the
+// error that is leaving wins and the error of the close is dropped, unless the
+// error of the close is a fault and the one leaving is not (see CloseIter).
+//
+// Closing a reader that is closed already is not an error, as for the builtin
+// close: the program, or another native, may have closed the file that a native
+// closes when it is done with it.
+func CloseReader(r io.Reader) error {
+	c, ok := r.(io.Closer)
+	if !ok {
+		return nil
 	}
+	err := c.Close()
+	if errors.Is(err, os.ErrClosed) {
+		return nil
+	}
+	return err
 }

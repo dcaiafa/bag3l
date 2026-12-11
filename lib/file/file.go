@@ -14,8 +14,17 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen file.stubgen
 
+// File is an open file. It embeds a core.IOFile: its Read, Write, WriteString,
+// ReadFrom and WriteTo return the errors of the file as I/O errors, so every consumer
+// of the file (read, lines, sha1, ...) raises an error.IO without classifying anything.
+// GetNativeReader and GetNativeWriter return the raw *os.File: exec hands it to a
+// command as its standard input or error.
 type File struct {
-	*os.File
+	core.IOFile
+}
+
+func newFile(f *os.File) *File {
+	return &File{IOFile: core.IOFile{File: f}}
 }
 
 var _ /* implements */ vm.Callable = (*File)(nil)
@@ -44,7 +53,7 @@ func (f *File) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, core.ErrWriterCallUsage
 	}
 
-	n, err := io.Copy(f.File, reader)
+	n, err := io.Copy(f, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -59,9 +68,9 @@ func (f *File) SetIndex(key, value vm.Value) error {
 func create0(m *vm.VM, name string) (*File, error) {
 	f, err := os.Create(name)
 	if err != nil {
-		return nil, err
+		return nil, core.IOError(err)
 	}
-	file := &File{f}
+	file := newFile(f)
 	m.RegisterCloser(file)
 	return file, nil
 }
@@ -70,9 +79,9 @@ func open0(m *vm.VM, name string, opts *OpenOptions) (*File, error) {
 	if opts == nil {
 		f, err := os.Open(name)
 		if err != nil {
-			return nil, err
+			return nil, core.IOError(err)
 		}
-		file := &File{f}
+		file := newFile(f)
 		m.RegisterCloser(file)
 		return file, nil
 	}
@@ -110,9 +119,9 @@ func open0(m *vm.VM, name string, opts *OpenOptions) (*File, error) {
 
 	f, err := os.OpenFile(name, flags, perm)
 	if err != nil {
-		return nil, err
+		return nil, core.IOError(err)
 	}
-	file := &File{f}
+	file := newFile(f)
 	m.RegisterCloser(file)
 	return file, nil
 }
@@ -120,7 +129,7 @@ func open0(m *vm.VM, name string, opts *OpenOptions) (*File, error) {
 func stat0(m *vm.VM, f *File) (*vm.Map, error) {
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, core.IOError(err)
 	}
 	return fileInfoToMap(fi), nil
 }
@@ -128,7 +137,7 @@ func stat0(m *vm.VM, f *File) (*vm.Map, error) {
 func stat1(m *vm.VM, name string) (*vm.Map, error) {
 	fi, err := os.Stat(name)
 	if err != nil {
-		return nil, err
+		return nil, core.IOError(err)
 	}
 	return fileInfoToMap(fi), nil
 }
@@ -160,15 +169,17 @@ func seek0(m *vm.VM, f *File, offset int64, whenceStr string) (int64, error) {
 
 	newOffset, err := f.Seek(offset, whence)
 	if err != nil {
-		return 0, err
+		return 0, core.IOError(err)
 	}
 
 	return newOffset, nil
 }
 
-func read_all0(m *vm.VM, f *File) (string, error) {
+func read_all0(m *vm.VM, f *File) (_ string, err error) {
 	// TODO: this should be an alias to io.read_all.
-	defer core.CloseReader(f)
+	defer func() {
+		err = vm.CleanupError(err, core.CloseReader(f))
+	}()
 	data, err := ioutil.ReadAll(f)
 	if err != nil {
 		return "", err
@@ -179,28 +190,31 @@ func read_all0(m *vm.VM, f *File) (string, error) {
 func read_all1(m *vm.VM, name string) (string, error) {
 	data, err := ioutil.ReadFile(name)
 	if err != nil {
-		return "", err
+		return "", core.IOError(err)
 	}
 	return string(data), nil
 }
 
-func write_to0(m *vm.VM, r vm.Reader, filename string) error {
-	defer core.CloseReader(r)
+func write_to0(m *vm.VM, r vm.Reader, filename string) (err error) {
+	defer func() {
+		err = vm.CleanupError(err, core.CloseReader(r))
+	}()
 
 	w, err := os.Create(filename)
 	if err != nil {
-		return err
+		return core.IOError(err)
 	}
 	defer w.Close()
 
-	_, err = io.Copy(w, r)
+	// The file classifies its own errors, and the errors of r are returned as they are.
+	_, err = io.Copy(&core.IOFile{File: w}, r)
 	if err != nil {
 		return err
 	}
 
 	err = w.Close()
 	if err != nil {
-		return err
+		return core.IOError(err)
 	}
 
 	return nil
@@ -209,9 +223,13 @@ func write_to0(m *vm.VM, r vm.Reader, filename string) error {
 func create_temp0(m *vm.VM, pattern string, dir string) (*File, error) {
 	f, err := ioutil.TempFile(dir, pattern)
 	if err != nil {
-		return nil, err
+		if core.HasPathSeparator(pattern) {
+			// The pattern is the caller's mistake, not a failure of the file system.
+			return nil, err
+		}
+		return nil, core.IOError(err)
 	}
-	return &File{f}, nil
+	return newFile(f), nil
 }
 
 func remove0(m *vm.VM, f *File) (bool, error) {
@@ -221,7 +239,7 @@ func remove0(m *vm.VM, f *File) (bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
-		return false, err
+		return false, core.IOError(err)
 	}
 	return true, nil
 }
