@@ -488,7 +488,8 @@ values, a value that cannot be encoded.
 Patterns and names written in the program are the caller's: an invalid
 `regex` pattern, an invalid `filepath.match` glob, an unknown time zone
 (`time.in`, `time.load_location`), `filepath.rel` of unrelated paths and a
-`filepath.mkdir_temp` pattern with a separator are faults.
+`filepath.mkdir_temp` or `file.create_temp` pattern with a separator are
+faults.
 
 | Type | Raised by |
 | --- | --- |
@@ -504,23 +505,29 @@ Every other error of a builtin is a fault.
 reads or writes, not by the builtin that consumes the stream: the stream
 values themselves return the Go errors of their `Read` and `Write` through
 `core.IOError`. That covers a `File`, the standard input, output and error of
-`lib/io` (so `print`, `log`, `io.out` and `io.err` raise `error.IO`), and the
-pipes of a `Process`. A consumer (`read`, `lines`, `json.decode`,
+`lib/io` (so `print`, `log`, `io.out` and `io.err` raise `error.IO`), a writer
+that a host installs with `SetStdout` or `SetStderr` (`core.IOWriter`), and
+the pipes of a `Process`. A consumer (`read`, `lines`, `json.decode`,
 `csv.decode`, `sha1`, `io.out`, `discard`, `buf.read_from`, `file.write_to`,
 ...) returns the reader's error unchanged, so an error from a `stream()` of
 Bag3l code keeps its own type, or stays a fault. `Buffer` and the string
 readers do not fail.
 
-The values backed by a file embed an `*os.File`, and `io.WriteString` and
-`io.Copy` prefer its `WriteString`, `ReadFrom` and `WriteTo` to `Write` and
-`Read`, so these values define the three methods as well. `ReadFrom` and
-`WriteTo` hand the copy to the `*os.File`, and so to the kernel, only when the
-other end is a file too, where every error is an I/O error. Otherwise they
-copy through `Read` and `Write`: each end classifies its own errors, and the
-error of the other end is returned unchanged. `GetNativeReader` and
-`GetNativeWriter` still return the raw `*os.File`. They exist for `exec`,
-which hands the file to the command; no consumer reads or writes through
-them, so wrapping what they return would classify nothing.
+The values backed by a file (`File`, the standard streams) embed a
+`core.IOFile`, which embeds the `*os.File`. `io.WriteString` and `io.Copy`
+prefer the `WriteString`, `ReadFrom` and `WriteTo` of an `*os.File` to its
+`Write` and `Read`, so `IOFile` defines all five. `ReadFrom` and `WriteTo`
+hand the copy to the `*os.File`, and so to the kernel, only when the other end
+embeds an `IOFile` too: both ends are files, and every error is an I/O error.
+Otherwise they copy through `Read` and `Write`: each end classifies its own
+errors, and the error of the other end is returned unchanged. A
+`core.NativeWriter` is not enough to take the first path: the writer that the
+debugger forwards standard error through hands its file to a command, but
+its own `Write` does more than write to that file.
+
+`GetNativeReader` and `GetNativeWriter` still return the raw `*os.File`. They
+exist for `exec`, which hands the file to the command; no consumer reads or
+writes through them, so wrapping what they return would classify nothing.
 
 **Exec.** `e.data` of an `error.Exec` for a non-zero exit is the exit status.
 The message is unchanged: `exit status 3`, followed by the tail of the
