@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"io"
+	"os"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
@@ -58,9 +59,18 @@ func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 // A native that closes a reader returns that error only when nothing else
 // failed: when another error is already leaving, that one wins and the error of
 // the close is dropped (see CloseIter).
+//
+// Closing a reader that is closed already is not an error, as for the builtin
+// close: the program, or another native, may have closed the file that a native
+// closes when it is done with it.
 func CloseReader(r io.Reader) error {
-	if c, ok := r.(io.Closer); ok {
-		return c.Close()
+	c, ok := r.(io.Closer)
+	if !ok {
+		return nil
 	}
-	return nil
+	err := c.Close()
+	if errors.Is(err, os.ErrClosed) {
+		return nil
+	}
+	return err
 }

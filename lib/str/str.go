@@ -265,8 +265,7 @@ func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error
 	if !l.scanner.Scan() {
 		// The VM closes the iterator after Next returns no values or an error,
 		// and reports the error of the close when Next returned no error.
-		// Closing the input here too would close it twice, and the second close
-		// of a file fails.
+		// Closing the input here too would close it twice.
 		if l.scanner.Err() != nil {
 			return nil, classifyScanError(l.scanner.Err())
 		}

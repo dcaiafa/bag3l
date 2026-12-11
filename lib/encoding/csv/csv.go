@@ -58,8 +58,7 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 	if err != nil {
 		// The VM closes the iterator after next returns no values or an error,
 		// and reports the error of the close when next returned no error.
-		// Closing the reader here too would close it twice, and the second close
-		// of a file fails.
+		// Closing the reader here too would close it twice.
 		if err == io.EOF {
 			return nil, nil
 		}
