@@ -757,6 +757,11 @@ plain error is already a fault.
   The same holds for the error of a close that section 6.10 drops. A fault of
   the cleanup is lost in the same way when the error that is leaving is a
   fault too: the program ends with the first one.
+- **A defer that fails leaves the rest of its frame's defers uncalled.**
+  `runDefers` stops at the first defer that fails, so the defers that were
+  declared before it do not run, whichever error goes on. This holds for an
+  interrupt that is delivered while a defer runs. The defers of the frames
+  further out still run. It is older than typed errors.
 - **`return` in a `for` body, and closing a generator that is suspended in a
   `for` loop, do not close the loop's iterator.** `return` leaves the loop
   without running its cleanup (the quirk above), and closing a generator runs
