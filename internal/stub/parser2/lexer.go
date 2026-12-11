@@ -11,7 +11,8 @@ import (
 
 // comment is a `//` comment line that the lexer took out of the token stream.
 type comment struct {
-	// Text is the line without the leading "//" and one following space.
+	// Text is the line without the leading "//" and one following space, and
+	// without the "\r" of a CRLF line end.
 	Text string
 
 	// Pos is the position of the "//".
@@ -66,7 +67,10 @@ func (l *lexer) ReadToken() (Token, int) {
 			return t, typ
 		}
 
-		text := strings.TrimPrefix(string(t.Str), "//")
+		// The token runs to the end of the line, so in a file with CRLF line
+		// ends it holds the "\r", which is not part of the comment.
+		text := strings.TrimSuffix(string(t.Str), "\r")
+		text = strings.TrimPrefix(text, "//")
 		text = strings.TrimPrefix(text, " ")
 		l.comments = append(l.comments, comment{
 			Text:     text,

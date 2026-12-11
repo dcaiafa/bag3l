@@ -267,3 +267,12 @@ func TestCommentAfterMultiLineStringIsTrailing(t *testing.T) {
 	require.Nil(t, decl[*ast.FuncDecl](t, unit, 1).Doc)
 	require.Equal(t, "The doc of g.", decl[*ast.FuncDecl](t, unit, 3).Doc.Text)
 }
+
+// In a file with CRLF line ends, the "\r" is not part of a comment's text.
+func TestDocInFileWithCRLF(t *testing.T) {
+	unit := parse(t, "// The package.\r\n//\r\n// More.\r\npackage \"p\"\r\n"+
+		"// The doc of f.\r\nfunc f()\r\n")
+
+	require.Equal(t, "The package.\n\nMore.", unit.Doc.Text)
+	require.Equal(t, "The doc of f.", decl[*ast.FuncDecl](t, unit, 0).Doc.Text)
+}
