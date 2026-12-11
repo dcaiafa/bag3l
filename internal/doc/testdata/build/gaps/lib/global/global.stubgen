@@ -1,0 +1,3 @@
+package "global"
+
+func print(args ...Any)
