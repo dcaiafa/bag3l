@@ -14,7 +14,9 @@ TUI, the website) is not part of it.
      `internal/doc` and none of the same ones (T3: `spec*.go`, `comment*.go`;
      T4: `docfile*.go`). The only shared file is `model.go`, which neither
      should need to touch; if one must, it adds fields and the tech lead merges.
-  3. **T5**, after T3 and T4.
+  3. **T5**, after T3 and T4. The tech lead split it in two for its size, run
+     one after the other: **T5a** (build and resolve), then **T5b** (warnings,
+     `docgen`, the check of the repository).
   4. **T6 and T7 in parallel**, after T5. T6 adds a test to `internal/doc`;
      T7 writes doc comments in `lib/` and files in `docs/`. After both are
      merged, `make test` runs T7's examples through T6's test: that run is the
@@ -40,6 +42,11 @@ TUI, the website) is not part of it.
   disagree (a rule that cannot be implemented as written, a spec that does not
   parse), the junior stops and reports; the tech lead decides and records the
   decision in `specs/docs.md`.
+- **Tech lead notes.** A bullet that starts with "Tech lead:" under a task is a
+  decision taken while running the plan (a detail the task left open, or a
+  correction). It is part of the task's specification, and wins over the text
+  above it. "Status and handoff" at the end of this file says what each merged
+  task built.
 
 ## The API of `internal/doc`
 
@@ -212,6 +219,7 @@ type SpecType struct {
 	GoPkg  string // Go import path; "" when the Go type is the spec's own
 	GoName string
 	Pos    Source
+	Entity *Entity // tech lead: the declaration's KindType entity; see T3
 }
 
 func LoadSpec(file, pkgID string, src []byte) (*Spec, []Diag)
@@ -275,6 +283,9 @@ empty.
   - Docs: `internal/stub/README.md` and `internal/stub/stubgen/README.md`: the
     sentence "A `.stubgen` file has no comments" becomes the rule of `//`
     comments and doc comments, pointing to `specs/docs.md` section 4.
+  - Tech lead: a comment is trailing when the token before it *ends* on its
+    line. A backtick string can span lines, so compare with the line of the
+    token's last byte, not of its first.
 
 - [ ] **T2 `internal/doc`: the model and the Markdown subset.** Design
   sections 6, 7.2 and 7.3, and "The API of `internal/doc`" above.
@@ -311,6 +322,27 @@ empty.
     construct, nesting of lists, the `output` folding, each error, `Pos` lines
     of blocks after a fence, `Anchor`, and the JSON encoding of one small
     tree (the `t` keys and the omitted empty fields).
+  - Tech lead: the JSON is what the Go types of "The API of `internal/doc`"
+    encode to, also where the abridged example of design section 7.2 differs:
+    a `Param`'s `type` is a nested `TypeRef` object (`{"type": "Str",
+    "nullable": false}`), and exactly the fields listed after the API get
+    `omitempty`, no others.
+  - Tech lead: every unescaped `[...]` outside code is a link (design D4 and
+    the end of section 6). A link target (the `x` of `[x]` and of `[text][x]`)
+    must look like an id, `[A-Za-z0-9_][A-Za-z0-9_./:#-]*`; anything else
+    (`[see below]`, `[ ]`) is an error whose message says to escape the
+    bracket. In `[text](target)` the target must start with `http://` or
+    `https://`. A bare URL in the text is plain text, not a link.
+  - Tech lead: an underscore inside a word (`max_line_size`) is literal text,
+    never emphasis, and a delimiter with no match is literal text. Prose names
+    snake case identifiers all the time: test it.
+  - Tech lead: what the task does not list as an error is ordinary text (a line
+    that starts with `>`, a `---` line after a blank line, two trailing
+    spaces). Add no errors of your own.
+  - Tech lead: a list item holds blocks (`Items` is `[][]*Block`): its text,
+    then whatever is indented to the item's content (a nested list, a fenced
+    code block, another paragraph). Parsing the item's lines, with that
+    indentation removed, as blocks gives this.
 
 - [ ] **T3 `internal/doc`: specs.** Depends on T1 and T2. Design sections 4.1
   to 4.4.
@@ -359,6 +391,27 @@ empty.
     inline specs: each rule above, including a function whose first overload
     has no doc (the `avg` case of section 4.2), a note's `@param` overriding
     the function's, every kind of default, each error, and diagnostic lines.
+  - Tech lead: `Doc` is the body, without the summary. Parse the prose before
+    the tags with `ParseMarkdown`; its first block must be a paragraph, whose
+    `PlainText` is the summary, and the blocks after it are `Doc`. A comment
+    with no prose (tags only) has no summary: an error. A note keeps all its
+    blocks.
+  - Tech lead: a line inside a fenced code block never starts the tags (an
+    example may have a line that begins with `@`): test it. Blank lines
+    between tags are allowed.
+  - Tech lead: `@default NAME` on the function doc applies to every overload
+    that has a parameter NAME whose default cannot be derived, and is an error
+    when there is none. On a note it applies to that overload only, and wins
+    over the function's.
+  - Tech lead: `SpecType` has one more field than the first version of the
+    API, `Entity`. Build a `KindType` entity (id `<pkgID>.<Name>`, with its
+    doc and tags) for *every* `type` declaration and put it in
+    `SpecType.Entity`; append it to `Spec.Entities` only when `GoPkg == ""`,
+    as above. Without it a type whose Go type is outside `lib`
+    (`error.ErrorType`), which T5a makes an entity, could not be documented.
+  - Tech lead: T4 runs in parallel and adds files to this package. Start the
+    name of every unexported package-level identifier you add with `spec`,
+    `comment` or `tag`, so that the two cannot clash.
 
 - [ ] **T4 `internal/doc`: doc files.** Depends on T2. Design sections 5.2 and
   5.3.
@@ -382,10 +435,21 @@ empty.
     missing field; an unknown key; a bad id; an id that is not the file name; a
     bad section; heading anchors and their duplicates; lines of diagnostics
     in the body.
+  - Tech lead: `keywords` and `related` are kept as written (T5a resolves
+    them). A file with no front matter, or one that is not closed, is an
+    error. An error of the YAML decoder carries the line of the file too.
+  - Tech lead: T3 runs in parallel and adds files to this package. Start the
+    name of every unexported package-level identifier you add with `docfile`
+    or `frontMatter`, so that the two cannot clash.
 
-- [ ] **T5 `internal/doc`: build, resolve, check; `docgen`.** Depends on T3 and
-  T4. Design sections 4.4, 7.1, 8.1 and 8.2.
-  - `build.go`: `Build(root)`:
+- **T5 `internal/doc`: build, resolve, check; `docgen`.** Depends on T3 and
+  T4. Design sections 4.4, 7.1, 8.1 and 8.2. Split by the tech lead into T5a
+  and T5b, which together are the T5 of the first version of this plan; T5b
+  also takes the doc of `io.to_crlf` from T7 (see there).
+
+- [ ] **T5a `internal/doc`: build and resolve.** Depends on T3 and T4. Design
+  sections 4.4, 7.1, 7.2, 8.1 and the errors of 8.2.
+  - `build.go` (more files named `build_*.go` if it grows): `Build(root)`:
     - Discover: every directory under `root/lib` that holds a `*.stubgen`,
       except `lib/intrinsic`; its package id is its path under `lib/`. Every
       `*.md` under `root/docs`: `docs/topics/*.md` are topics,
@@ -416,28 +480,67 @@ empty.
       `Type` is `error.ErrorType`.
     - Duplicates: two topics with one id; one keyword in the `keywords` of two
       topics (D12).
-    - Warnings (section 8.2): an entity or package without a doc; a function
-      with two or more parameters (counted over its overloads) and a parameter
-      without a doc; a summary over 100 characters; a documented function with
-      no `b3` example; a topic that no `ref`, `See` or `Related` points to.
     - Sort packages and entities by id, topics by section, order, title. Set
       `Schema`.
   - `Examples()`: every `b3` code block of the model (package, entity and
     overload-note docs, topic and type docs), in the order above, with the id
     it belongs to.
+  - Tests in `internal/doc`, `build_test.go`: fixture repositories under
+    `testdata/build/<case>/` (`lib/...` with specs, `docs/...`): type owners
+    (a type re-declared in `global`, a Go type outside `lib` in two packages),
+    type ids in signatures, each resolution form and each resolution error,
+    `@error` with a non-error type, a stray `.md`, duplicate topic ids and
+    keywords, `TakenBy`, `Members`, ordering, and `Examples()`.
+  - Tech lead: a type's owner is found by its Go type, as the design says, not
+    by its stubgen name: `GoPkg` `.../lib/<p>` with `GoName` `G` refers to the
+    `type` declaration of `<p>` that is its own (`GoPkg == ""`) and has
+    `GoName == G`, and the id is `<p>.<that declaration's Name>`. The `*` of a
+    declaration plays no part.
+  - Tech lead: the entity of a `type` that the declaring package owns but
+    whose Go type is outside `lib` is its `SpecType.Entity` (T3 parsed its doc
+    there): add it to the entities. A doc comment on a `type` declaration
+    that only refers to another package's type is an error ("documented where
+    it is owned"), at the declaration.
+  - Tech lead: `Members` leaves out the `KindField` entities: a struct lists
+    its fields in `Fields`.
+  - Tech lead: the JSON has no `null` where a list is expected. `Build`
+    returns `Packages`, `Entities` and `Topics` non-nil, and makes every nil
+    slice of a field without `omitempty` (`doc`, `members`, `params`,
+    `returns`, `headings`, `related`, ...) an empty one.
+  - Tech lead: `Build` returns its diagnostics sorted by file, then line.
+  - Tech lead: resolution order is the order of the bullet above: the exact
+    id first (so `[list]` is the package, and the builtin is `[global.list]`
+    if both exist). A `#anchor` is allowed on a topic only, with or without
+    `topic:`.
+  - Tech lead: `Build` on this repository reports one error until T5b fixes
+    it: `io.to_crlf` has a default that cannot be derived and no `@default`.
+    Run `Build` on the repository root once, with a throwaway program or test
+    that you do not commit, and list in your report every error it gives. Do
+    not commit a test that builds the repository: that is T5b's.
+
+- [ ] **T5b `internal/doc`: warnings, `docgen`, the check of the repository.**
+  Depends on T5a. Design sections 8.1 (step 7), 8.2 (warnings) and 8.3.
+  - `lint.go`: the warnings of section 8.2, which `Build` adds to its
+    diagnostics: an entity or package without a doc; a function with two or
+    more parameters (counted over its overloads) and a parameter without a
+    doc; a summary over 100 characters; a documented function with no `b3`
+    example; a topic that no `ref`, `See` or `Related` points to.
   - `internal/doc/docgen/main.go`: flags `-root` (default `.`), `-o` (default
     standard output), `-lint` (also print warnings), `-check` (do not write).
     Prints errors (and warnings with `-lint`) as `Diag.String()` to standard
     error, one per line; exits 1 if there is an error, without writing.
     Writes the JSON with `json.MarshalIndent` and two spaces, and a final
     newline.
+  - `lib/io/io.stubgen`: the doc comment of `to_crlf` (moved here from T7,
+    because `TestDocsCheck` cannot pass without it): its default
+    (`#goruntime.GOOS == "windows"`) needs `@default convert` (`true` on
+    Windows, `false` elsewhere). Write documentation that is true, as T7
+    says: read the implementation in `lib/io`, give it a summary (D9), a
+    `@param` for each parameter, and a `b3` example with its output that
+    passes `convert` explicitly, so that it prints the same on every system.
+    `go generate ./lib/io/` must leave `io.stubgen.go` unchanged.
   - Tests in `internal/doc`:
-    - `build_test.go`: fixture repositories under `testdata/build/<case>/`
-      (`lib/...` with specs, `docs/...`): type owners (a type re-declared in
-      `global`, a Go type outside `lib` in two packages), type ids in
-      signatures, each resolution form and each resolution error, `@error`
-      with a non-error type, a stray `.md`, duplicate topic ids and keywords,
-      each warning, `TakenBy`, `Members`, ordering, and `Examples()`.
+    - `lint_test.go`: each warning, on fixtures under `testdata/build/`.
     - `repo_test.go`: `TestDocsCheck` runs `Build("../..")` and fails on any
       error, listing them. (Warnings are expected: almost nothing is
       documented yet.)
@@ -446,6 +549,12 @@ empty.
   - Check by hand: `go run ./internal/doc/docgen -lint -o /dev/null` from the
     repository root prints only warnings, one per undocumented entity, and
     exits 0. Report how many warnings, and whether any looks wrong.
+  - Tech lead: an undocumented entity gets one warning, the missing doc. The
+    warnings about parameters and about the example are for documented
+    functions only. "Two or more parameters" counts the distinct parameter
+    names over the overloads. A summary's length is counted in characters
+    (runes), not bytes. An example in an overload's note counts as the
+    function's.
 
 - [ ] **T6 `internal/doc`: run the examples.** Depends on T5. Design section
   8.3.
@@ -480,9 +589,9 @@ empty.
     file does not exist) and `@error error.IO` (any other failure to read it),
     as `core.IOError` classifies them; the `File` overload reads a file that
     is already open and closes it. The type `File`: doc and `@typename File`.
-  - `lib/io/io.stubgen`: `to_crlf`, whose default (`#goruntime.GOOS ==
-    "windows"`) needs `@default convert` (`true` on Windows, `false`
-    elsewhere).
+  - `lib/io/io.stubgen`: `to_crlf` is documented by T5b, not here (the tech
+    lead moved it: the repository does not pass `TestDocsCheck` without its
+    `@default`). Leave it as T5b wrote it.
   - `lib/time/time.stubgen`: the type `Time`, with `@typename time`.
   - `docs/topics/errors.md`: a topic on errors, `try` and `catch`, from the
     user's view of `specs/errors.md` section 1 (error types, `throw`, `catch e
@@ -498,6 +607,9 @@ empty.
   - `go run ./internal/doc/docgen -lint -o /tmp/x.json` shows no warning for
     the entities above except "no example" on types and constants, and
     `make test` passes with the examples running (after T6 is merged).
+  - Tech lead: a link resolves only to something that exists. Of the builtin
+    value types only `Str` has a page after this task, so `[Str]` is a link
+    and `[Int]`, `[List]`, ... are errors: write those as code (`` `Int` ``).
   - Docs: `CLAUDE.md`:
     - Under "Common commands": `go run ./internal/doc/docgen -lint -o
       out.json` builds and checks the documentation; `go test ./internal/doc`
@@ -517,3 +629,10 @@ and the sample against `specs/docs.md`: every check of section 8.2 is
 implemented and tested, the JSON matches sections 7.2 and 7.3, and the sample's
 prose agrees with the code it documents. Findings go to the tech lead; fixes
 are tasks of their own.
+
+## Status and handoff
+
+The tech lead keeps this section: what each merged task built that later tasks
+use, and what turned out different from the plan.
+
+(Nothing is merged yet.)
