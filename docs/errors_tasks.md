@@ -271,7 +271,7 @@ tasks implement.
       (the raw `*os.File`), so the way a `Process` hands a file to the
       command stays as it is.
 
-- [ ] **T5 Close errors.** Design section 6.10 (the "Close errors" bullet).
+- [x] **T5 Close errors.** Design section 6.10 (the "Close errors" bullet).
   - Files: new `lib/core/close.go`, `lib/core/core.go` (`CloseReader`),
     `lib/core/list_from_iter.go`, and in `lib/global` the iterator natives
     the bullet lists (`batch`, `filter`, `flatten`, `map`, `probe`, `take`,
@@ -440,6 +440,28 @@ merge.)
   `lib/error` (it now uses `time.load_location("nowhere")`, because
   `int.into("x")` has a type). `TestJsonDecodeReaderPlainError` asserts on
   the error that `Run` returns, with no `catch`, and needs no change.
+
+### T5 (merged in `0d81db3`)
+
+- `core.CloseIter(m, iter, &err)` is in `lib/core/close.go`; it is used with
+  `defer` and a named result. `core.CloseReader(r)` returns the error of
+  `Close`, and `core.ListFromIter`, `core.ReadString` and `WriterBase.Call`
+  report the close error when nothing else failed.
+- **Not in the design:** `core.CloseReader` returns nil for `os.ErrClosed`
+  (`6cc5783`), as the builtin `close` does. A second close of a file is
+  not a failure of the native that closes it again, and after T6 it would
+  be a fault.
+- `lines` and `csv.decode` no longer close their reader in `Next` at the end
+  of the input: the VM closes a native iterator right after its `Next`
+  returns no values or an error, and returns the error of that close when
+  `Next` returned none. `TestLinesFileToEnd` and `TestCsvDecodeFileToEnd`
+  guard the single close.
+- Beyond the task's list: `take`'s close when it reaches its count, and the
+  `CloseReader` callers `discard` and `buf.read_from`.
+- Left as they were: the close in `filter`'s `Next` after its callback
+  failed (an error path), `$close_iter`, and the three
+  `core.CloseReader(p.stdin)` calls of `lib/exec/exec.go`, which still drop
+  the error until T4 is merged (see T4's lead notes).
 
 ### T2, before it started
 
