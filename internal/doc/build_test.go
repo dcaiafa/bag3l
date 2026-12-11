@@ -20,11 +20,34 @@ func buildFixture(name string) string {
 	return filepath.Join("testdata", "build", name)
 }
 
-// buildOK builds the fixture ok, which must have no diagnostic.
+// buildErrorsOf returns the errors of diags. Build also reports the warnings of
+// lint.go, which the tests of the other rules leave out: lint_test.go has theirs.
+func buildErrorsOf(diags []doc.Diag) []doc.Diag {
+	var errs []doc.Diag
+	for _, d := range diags {
+		if d.Severity == doc.Error {
+			errs = append(errs, d)
+		}
+	}
+	return errs
+}
+
+// buildWarningsOf returns the warnings of diags.
+func buildWarningsOf(diags []doc.Diag) []doc.Diag {
+	var warnings []doc.Diag
+	for _, d := range diags {
+		if d.Severity == doc.Warning {
+			warnings = append(warnings, d)
+		}
+	}
+	return warnings
+}
+
+// buildOK builds the fixture ok, which must have no error.
 func buildOK(t *testing.T) *doc.Docs {
 	t.Helper()
 	d, diags := doc.Build(buildFixture("ok"))
-	require.Empty(t, diags)
+	require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
 	require.NotNil(t, d)
 	return d
 }
@@ -434,6 +457,10 @@ func TestBuildErrors(t *testing.T) {
 		"lib/c/c.stubgen:16: error: @error nosuch.Err does not resolve: " + buildNoSuch,
 	}, buildDiagStrings(diags))
 
+	// The list above is every diagnostic: with an error there is no warning,
+	// though the fixture has plenty of what is not documented.
+	require.Empty(t, buildDiagStrings(buildWarningsOf(diags)))
+
 	// A topic with a mistake in its front matter is still in the model, so
 	// that the link to it (typo, in c.stubgen) is not one more error; one that
 	// has no id is not.
@@ -540,7 +567,7 @@ func TestBuildMissingDirectories(t *testing.T) {
 		root := t.TempDir()
 		buildWrite(t, root, "lib/p/p.stubgen", "package \"p\"\n")
 		d, diags := doc.Build(root)
-		require.Empty(t, diags)
+		require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
 		require.Equal(t, []*doc.Topic{}, d.Topics)
 		require.Equal(t, []*doc.Entity{}, d.Entities)
 		require.Equal(t, []string{}, buildPackage(t, d, "p").Members)

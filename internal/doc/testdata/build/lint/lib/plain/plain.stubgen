@@ -1,0 +1,11 @@
+package "plain"
+
+func f(a Int, b Int)
+
+const C Int = `1`
+
+type T *T
+
+struct S {
+  x Int
+}
