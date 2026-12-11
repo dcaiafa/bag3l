@@ -26,12 +26,15 @@ type Source struct {
 
 // Package is a Bag3l package: a directory of lib/ that holds a .stubgen spec.
 type Package struct {
-	ID         string   `json:"id"` // "str", "encoding/json", "global".
-	Documented bool     `json:"documented"`
-	Summary    string   `json:"summary"` // Plain text.
-	Doc        []*Block `json:"doc"`
-	Members    []string `json:"members"` // Entity ids, sorted.
-	Source     Source   `json:"source"`
+	ID         string    `json:"id"` // "str", "encoding/json", "global".
+	Documented bool      `json:"documented"`
+	Summary    string    `json:"summary"` // Plain text.
+	Doc        []*Block  `json:"doc"`
+	Members    []string  `json:"members"` // Entity ids, sorted.
+	See        []string  `json:"see,omitempty"`
+	Keywords   []string  `json:"keywords,omitempty"`
+	Deprecated []*Inline `json:"deprecated,omitempty"`
+	Source     Source    `json:"source"`
 }
 
 // Entity kinds.
