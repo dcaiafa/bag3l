@@ -101,7 +101,7 @@ tasks implement.
       ...)` is caught by `catch e of error.IO` with the Go error's text as its
       message (extend `host_error_test.go`).
 
-- [ ] **T2 Files, file system and standard I/O.** Design section 6.8 (the
+- [x] **T2 Files, file system and standard I/O.** Design section 6.8 (the
   `error.IO` and `error.NotFound` rows, and "Streams").
   - Files: `lib/file`, `lib/path/filepath`, `lib/os`, `lib/io`,
     `lib/intrinsic/home.go`, new `lib/core/io_errors*.go` if a shared reader
@@ -390,6 +390,8 @@ merge.)
   "1"`). With several suites running at once (load average above 30) it
   failed about 10 runs in 40, at `ec29971` as well as after T3; the package
   passes when it is run again.
+- `TestRestartAfterTheProgramExited` (`internal/debugger/tui`) failed about
+  3 runs in 30 when run alone, at `01d55e3` as well as on T2's branch.
 
 ### T1 (merged in `983b7ae`)
 
@@ -478,3 +480,36 @@ merge.)
   stream through a goroutine. The stream values classify in their own
   methods instead; T2's "Streams" bullets were rewritten to say so. The
   coordinator agreed to this before T2 started.
+
+### T2 (merged in `b7947fe`)
+
+- `core.IOFile` (`lib/core/io_errors.go`) embeds the `*os.File` and defines
+  `Read`, `Write`, `WriteString`, `ReadFrom` and `WriteTo`, which classify
+  with `core.IOError`. `file.File` and the `stdinWrapper` and `stdoutWrapper`
+  of `lib/io` embed it, so `f.File` is still the raw `*os.File`, and
+  everything else of the file (`Close`, `Seek`, `Stat`, `Fd`, `Name`, ...) is
+  promoted as before. `core.IOWriter(w)` classifies a writer that is not a
+  stream value; `wrapWriter` (`SetStdout`, `SetStderr`) uses it.
+- **Different from T2's bullet:** `ReadFrom` and `WriteTo` take the kernel's
+  copy when the other end embeds an `IOFile` (an unexported marker method),
+  not when it is a `core.NativeReader` / `core.NativeWriter`. The DAP
+  server's stderr forwarder is a `NativeWriter` whose `Write` tees the
+  output, and a copy to its file would bypass it. Design 6.8 says so now
+  (`9b55c96`).
+- **Not in the design's table:** a `file.create_temp` pattern with a
+  separator stays a plain error, like that of `filepath.mkdir_temp`
+  (`0c5685a`, `core.HasPathSeparator`). The design lists it now.
+- Classified with `core.IOError`: `file.create`, `open`, `create_temp`,
+  `stat`, `seek`, `read_all`, `write_to` (its create and close), `remove`;
+  `filepath.abs`, `eval_symlinks`, `is_dir`, `exists`, `rename`, `ls` (the
+  `ReadDir` branch), `remove`, `remove_all`, `mkdir`, `mkdir_all`,
+  `mkdir_temp`; `os.home_dir`, `get_workdir`, `set_workdir`; `$home`.
+- Left as they were, and not in design 6.8: `close(f)` returns the error of
+  closing the file as it is (a fault after T6, except "already closed",
+  which it ignores); `filepath.ls("dir")` of a missing directory, without a
+  trailing slash, goes through doublestar, which drops the error, and
+  yields nothing.
+- For T6: the tests that expect the second clause of `catch e of error.IO {
+  ... } catch e { ... }` become "not caught" cases
+  (`TestMkdirTempPatternWithASeparatorIsNotIO`,
+  `TestCreateTempPatternWithASeparatorIsNotIO`).
