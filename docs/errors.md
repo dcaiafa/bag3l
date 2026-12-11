@@ -357,7 +357,7 @@ reverse clause order, so the first clause is on top.
 | --- | --- | --- |
 | `OpBeginTry` | `op1` handler address, `op2` = `i` | push `{op1, nil, len - i}` |
 | `OpBeginTryOf` | same | pop a value, which must be an `*ErrorType` (else the fault of section 4.2); push `{op1, t, len - i}` |
-| `OpEndTry` | `op1` address after the statement | truncate `tryCatches` to the `base` of its top entry; jump |
+| `OpEndTry` | `op1` address after the statement | drop the stale entries on top (below), truncate `tryCatches` to the `base` of the entry that is then on top, which is its own; jump |
 
 `i` is the number of entries the same `try` has pushed before this one (0 for
 the first instruction), and `len` is `len(frame.tryCatches)` before the push.
@@ -381,6 +381,16 @@ end:
 
 A `try` with a single catch-all is one `BeginTry` with `op2` = 0. A handler is
 entered with `sp = bp + nLocals + 1` and the `*RuntimeError` on top.
+
+A `break` or a `continue` leaves a `try` without running its `OpEndTry`, so
+the entries of that `try` stay (section 9). When the `try` is inside another,
+they are on top of the entries at the outer `OpEndTry`. That instruction drops
+them first: the handlers of a statement are emitted after its `OpEndTry`, and
+those of the statements inside it before, so an entry on top whose handler
+address is lower than the address of the instruction is stale. Without this
+the outer statement would remove the stale entries and leave its own behind,
+which for the `try` of a `for` loop is an implicit entry that a later fault
+would enter (section 6.5).
 
 `computeMaxStack`: `OpBeginTryOf` pops one and visits its handler at depth 1,
 like `OpBeginTry`. The disassembly shows both operands of the two
@@ -429,7 +439,10 @@ statements of the program above it are left, the handler closes the iterator
 and rethrows the same `*RuntimeError`, and `resume` looks for the next
 implicit entry. With none left, the frame's defers run and the fault goes to
 the caller. So a fault closes the iterator of every `for` loop that it leaves
-in a frame, innermost first, before the defers of that frame run.
+in a frame, innermost first, before the defers of that frame run. An implicit
+entry is never stale: a loop is left through its `OpEndTry`, which removes
+its entry whatever a `break` or a `continue` in its body left on top (section
+6.4), or through its handler.
 
 **Two errors.** Cleanup code can fail while an error is leaving: a defer of
 the frame that is being unwound, the close of an iterator or of a reader
@@ -625,6 +638,10 @@ D11 rules out three behaviors of the current natives:
   unchanged, and a deadline reaches it as `error.Timeout`. The error of
   closing the stdin reader follows the rule of two errors instead (section
   6.5): a fault of that close replaces a recorded error that has a type.
+  `Process.Close` returns that error, so that a consumer that stops reading
+  early (a `break`, an error in the loop that reads the `Process`, `close(p)`)
+  gets it and applies the rule itself; the status of the command is still
+  dropped then (section 9).
 - **`prompt` swallows its validator's errors.** An error with a type that the
   validator throws becomes the validation message, and the prompt asks again,
   as now. A fault, or an injected error, ends the prompt and propagates
@@ -747,7 +764,11 @@ plain error is already a fault.
   error where it is thrown: `throw T("detail")`.
 - **`break`, `continue` and `return` do not pop the `try` they leave.** This
   is the quirk recorded in `docs/vm.md`. A stale entry carries its type and
-  its `base`.
+  its `base`, and until it is dropped it can catch an error with a type that
+  is raised in its frame. It is dropped at the `OpEndTry` of the `try` that
+  encloses it, the one of an enclosing `for` loop included (section 6.4), or
+  with its frame. A fault never enters one: the entries of the program are
+  not offered a fault, and an implicit entry is never stale.
 - **An error with a type raised by cleanup code during unwinding is lost.**
   When a defer fails while another error unwinds its frame, the error that
   was unwinding goes on, unless the defer's is a fault and that one is not
@@ -768,12 +789,31 @@ plain error is already a fault.
   its defers but not the cleanup of the loops it is suspended in. So an error
   or a fault that closes a generator does not close the iterators that the
   generator itself was reading. Both are older than typed errors.
-- **A typed error injected while a `try` is being entered can reach the wrong
-  clause.** `SignalError` with an error that has a type can deliver it
-  between the instructions that push the clauses of one `try`. Only the
+- **An error with a type that a host injects is delivered wherever the
+  coroutine is.** `SignalError` with an error that has a type can deliver it
+  between the instructions that push the clauses of one `try`: only the
   clauses pushed so far are tested, so a catch-all can catch an error that a
-  typed clause before it should have. Only a host that injects typed errors
-  can see it.
+  typed clause before it should have. It also replaces the error that a
+  frame is returning when it is delivered, and the one that the handler of a
+  `for` loop is about to rethrow, a fault included, against D12. Only a host
+  that injects errors with a type can see either: `cmd/bag3l` and the
+  debugger inject plain errors, which are faults.
+- **An interrupt that arrives as the handler of a `for` loop starts leaves
+  that loop's iterator open.** The entry of the loop is removed when its
+  handler is entered, and the handler closes the iterator a few instructions
+  later. An error that is injected in between goes to the next entry, so
+  that one iterator is not closed. The same holds for a second interrupt
+  while a first one unwinds.
+- **The close of a file is not classified.** A `close` that fails for
+  another reason than "already closed" is a plain error, so a fault: from the
+  builtin `close`, and from a native that closes the file it read. Under D12
+  it outranks an `error.IO` of the read that failed before it. Section 6.8
+  lists the reads and writes of a stream, not its close.
+- **A `Process` keeps its first error also against a fault of its stdin
+  reader's `Read`.** `Process.setError` is "first error wins" (section 6.10),
+  so a fault that the stdin reader raises after the `Process` recorded an
+  error with a type is dropped. Only the close of the stdin reader follows
+  D12.
 - **Most builtins ignore cancellation.** Only `sleep` and `Process` reads end
   when the deadline of `co.run_with_timeout` passes. CPU-bound code and every
   other blocking call (file I/O, standard input, `prompt`, file-system calls)
@@ -783,7 +823,8 @@ plain error is already a fault.
 - **An error in a coroutine started with `co.start` is only logged.** It does
   not reach the code that started it.
 - **Closing a `Process` early drops its status.** `close(p)`, or a consumer
-  that stops reading, kills the command; `Process.Close` returns nil.
+  that stops reading, kills the command; `Process.Close` returns only the
+  error of closing its stdin reader, if there is one.
 - **Not supported:** library types beyond section 5, a cause chain (D4),
   several types in one clause, a typed clause without a variable, and a field
   for the detail alone.
