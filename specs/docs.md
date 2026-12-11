@@ -215,10 +215,12 @@ subset as the body.
 The tags start at the first line that begins with `@` and is not inside a
 fenced code block (an example may have such a line). Blank lines may separate
 them, and prose after the first tag is an error. A tag starts right after the
-`// `: a line of the prose that begins with a tag after white space (a comment
-written with two spaces after `//`) is an error, not prose. `@see`, `@keywords`
-and `@error` may be given several times; any other tag given twice (for one
-parameter, in the case of `@param` and `@default`) is an error.
+`// `: a line that begins with a tag after white space is an error, wherever it
+is outside a fenced code block. In the prose (a comment written with two spaces
+after `//`) it is not prose, and among the lines that continue a tag (a tag
+indented under another one) it is not part of that tag's text. `@see`,
+`@keywords` and `@error` may be given several times; any other tag given twice
+(for one parameter, in the case of `@param` and `@default`) is an error.
 
 | Tag | Applies to | Meaning |
 | --- | --- | --- |
