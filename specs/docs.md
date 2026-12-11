@@ -288,22 +288,32 @@ Allowed:
 
 - Paragraphs; single line breaks are not significant.
 - Headings (section 5.3 says which levels where).
-- Bullet and numbered lists, nested.
+- Bullet (`-`, `*`) and numbered (`1.`) lists, nested. A numbered list keeps
+  the number it starts at.
 - Fenced code blocks with a language: `b3` (Bag3l, highlighted and checked),
   `output` (the expected output of the `b3` block just before it), `sh`,
-  `text`. A `b3` block is a whole program: it imports what it uses, so it runs
-  as it is copied. A fragment that does not compile (one with `...`) is
-  `text`. Indented code blocks are not allowed: with fences the language is
-  always known.
+  `text`. Any other language is an error, so that a mistyped `b3` cannot leave
+  an example unchecked. A `b3` block is a whole program: it imports what it
+  uses, so it runs as it is copied. A fragment that does not compile (one with
+  `...`) is `text`. Indented code blocks are not allowed: with fences the
+  language is always known.
 - Inline code, emphasis, strong.
 - Links: `[id]` and `[text][id]` to entities and topics; `[text](https://...)` to
   the web. Relative file links are not allowed: they would break outside the
-  repository.
-- Tables (GitHub syntax), for small reference tables.
+  repository. A bare URL in the text is not a link: it is shown as written.
+- Tables (GitHub syntax), for small reference tables. A `|` that is part of a
+  cell is written `\|`, also inside code, and a row with more cells than the
+  header is an error.
 
 Not allowed: HTML, images, footnotes, setext headings. `docgen` rejects them,
 so no front end meets a construct it cannot render. A bracket meant literally
-is escaped (`\[`) or, if it is code, written in backticks.
+is escaped (`\[`) or, if it is code, written in backticks. Every other bracket
+is a link, and one whose target does not look like an id (`[see below]`) is an
+error.
+
+What the subset does not name and `docgen` does not reject (a block quote, a
+horizontal rule, a `+` bullet, a `~~~` fence) is not recognized: it is ordinary
+text.
 
 The parser is part of `internal/doc` and covers only this subset; there is no
 Markdown dependency.
@@ -341,6 +351,7 @@ any incompatible change.
   "packages": [
     {
       "id": "str",
+      "documented": true,
       "summary": "Works with strings: case, search, splitting and trimming.",
       "doc": [ /* blocks */ ],
       "members": ["str.to_upper", "str.to_lower", "..."],
@@ -360,19 +371,15 @@ any incompatible change.
         {
           "signature": "to_upper(s Str) Str",
           "params": [
-            {"name": "s", "type": "Str", "nullable": false, "variadic": false,
-             "default": null, "doc": [ /* inlines */ ]}
+            {"name": "s", "type": {"type": "Str", "nullable": false},
+             "variadic": false, "doc": [ /* inlines */ ]}
           ],
           "returns": [{"type": "Str", "nullable": false}],
           "variadic_return": false,
-          "note": [],
           "source": {"file": "lib/str/str.stubgen", "line": 18}
         }
       ],
-      "errors": [],
       "see": ["str.to_lower", "str.to_title"],
-      "keywords": [],
-      "deprecated": null,
       "source": {"file": "lib/str/str.stubgen", "line": 18}
     },
     {
@@ -404,13 +411,19 @@ Types in signatures are ids, so a front end can link each one. Examples are
 not a field of their own: they are the `b3` code blocks of `doc`, left where
 the prose puts them.
 
+An optional field that is empty is omitted: `overloads`, `errors`, `type`,
+`typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
+entity, `return` and `note` of an overload, `default` and `doc` of a parameter.
+Every other list is always written, as `[]` when it has no element and never
+as `null`.
+
 ### 7.3 Blocks and inlines
 
 ```
 block  = {"t": "p",     "c": [inline]}
        | {"t": "h",     "level": N, "anchor": "...", "c": [inline]}
        | {"t": "code",  "lang": "b3", "text": "...", "output": "..."?}
-       | {"t": "list",  "ordered": bool, "items": [[block]]}
+       | {"t": "list",  "ordered": bool, "start": N?, "items": [[block]]}
        | {"t": "table", "head": [[inline]], "rows": [[[inline]]]}
 inline = {"t": "text",  "s": "..."}
        | {"t": "code",  "s": "..."}
@@ -420,7 +433,8 @@ inline = {"t": "text",  "s": "..."}
 ```
 
 An `output` block is folded into the `code` block before it. A `ref` with an
-empty `c` is shown as the target's display name.
+empty `c` is shown as the target's display name. The `start` of an ordered
+list is the number of its first item, when that is not 1.
 
 ## 8. `docgen`
 
