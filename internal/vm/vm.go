@@ -410,7 +410,7 @@ func (m *VM) callExtFn(
 
 	rets, err := extFn.Call(m, args, nret)
 	if err != nil {
-		wrapRuntimeError(m, &err, true /* recoverable */)
+		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
 		return err
 	}
@@ -419,7 +419,7 @@ func (m *VM) callExtFn(
 		err = fmt.Errorf(
 			"external function was expected to return at least %v values, "+
 				"but it returned only %v values", nret, len(rets))
-		wrapRuntimeError(m, &err, false /* recoverable */)
+		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
 		return err
 	}
@@ -545,7 +545,7 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 
 		rets, err := iter.extFn.Call(m, nil, nret)
 		if err != nil {
-			wrapRuntimeError(m, &err, true /* recoverable */)
+			wrapRuntimeError(m, &err)
 			m.co.PopFrame()
 			iter.Close(m)
 			return false, err
@@ -562,7 +562,7 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 					"but it returned only %v values", nret, len(rets))
 			// The wrap comes first: it is where the error is raised as far as a
 			// debugger is concerned, and closing the iterator can run defers.
-			wrapRuntimeError(m, &err, false /* recoverable */)
+			wrapRuntimeError(m, &err)
 			iter.Close(m)
 			m.co.PopFrame()
 			return false, err
@@ -677,16 +677,16 @@ func (m *VM) resume() (err error) {
 		// Update the current frame's ip so that the stack trace created by
 		// wrapRuntimeError will reflect the current position.
 		m.co.frame.ip = m.co.ip
-		rerr := wrapRuntimeError(m, &err, false /* recoverable */)
+		rerr := wrapRuntimeError(m, &err)
 		err = rerr
 
-		// A non-recoverable error is never offered to a clause. A recoverable one
-		// is caught by the first clause that catches it, in the innermost try that
-		// has one (see findCatch).
+		// A fault, an error with no type, is never offered to a clause. An error
+		// with a type is caught by the first clause that catches it, in the
+		// innermost try that has one (see findCatch).
 		var tc tryCatch
 		var base int
 		caught := false
-		if rerr.Recoverable {
+		if rerr.Recoverable() {
 			tc, base, caught = findCatch(m.co.frame, len(m.co.frame.tryCatches), rerr)
 		}
 
@@ -1221,8 +1221,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 				// throw "s" is throw error.Error("s").
 				return NewError(RootErrorType, v.String(), nil)
 			default:
-				// A fault: a plain error, which resume makes non-recoverable, so
-				// that no clause catches it.
+				// A fault: a plain error, so that no clause catches it.
 				return fmt.Errorf("cannot throw %q: throw takes an error or a string",
 					TypeName(errVal))
 			}
@@ -1328,12 +1327,15 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 // gets there. It is safe to call from any goroutine; it is the one way into
 // the program from outside the VM (Ctrl-C, for instance).
 //
-// The error is catchable by try/catch like a thrown error, unless it is a
-// NonRecoverableError. It carries no stack trace when it is injected: the stack
-// is captured where the interpreter raises it, on the VM's goroutine, and is
-// that of the coroutine that raises it first. Capturing it here would read the
-// state of the running coroutine from the wrong goroutine. That is also the
-// point where Debugger.OnError is called for it, once, and where
+// An err that is or wraps a *RuntimeError is delivered as it is: a typed one
+// (NewError, WrapError) is catchable by try/catch like a thrown error. Any other
+// err is delivered as a fault, marked injected (RuntimeError.Injected): no clause
+// catches it, not even catch-all, and the defers of every frame it leaves run. An
+// interrupt (Ctrl-C) is such a fault. The error carries no stack trace when it is
+// injected: the stack is captured where the interpreter raises it, on the VM's
+// goroutine, and is that of the coroutine that raises it first. Capturing it here
+// would read the state of the running coroutine from the wrong goroutine. That is
+// also the point where Debugger.OnError is called for it, once, and where
 // RuntimeError.Injected tells it apart from an error the program raised.
 //
 // Only one error is kept: if several are injected before the program surfaces

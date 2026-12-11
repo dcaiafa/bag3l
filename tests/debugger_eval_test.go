@@ -197,7 +197,7 @@ func newEvalRig(t *testing.T, mode evalMode, src string) *evalRig {
 // halfway does not leave goroutines behind, which a synctest bubble does not
 // tolerate. It is harmless after a program that ended normally.
 func (r *evalRig) abandon() {
-	r.m.SignalError(vm.MakeNonRecoverableError(errors.New("the test was abandoned")))
+	r.m.SignalError(errors.New("the test was abandoned"))
 	if r.held {
 		r.held = false
 		r.m.DebugRelease()
@@ -543,13 +543,14 @@ func (r *evalRig) twiceNative(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, 
 }
 
 // injectNative injects an error into the program, as the debugger does to
-// terminate it, from inside the program.
+// terminate it, from inside the program. The error has a type, so that a try of
+// the program can catch it: a plain one would be a fault, which ends the program.
 func (r *evalRig) injectNative(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-	m.SignalError(errInjectedByTheProgram)
+	m.SignalError(vm.WrapError(nil, errInjectedByTheProgram, nil))
 	return evalPadValues(nil, nret), nil
 }
 
-// errInjectedByTheProgram is the error dbg.inject injects.
+// errInjectedByTheProgram is the Go error of the error dbg.inject injects.
 var errInjectedByTheProgram = errors.New("injected by the program")
 
 func (r *evalRig) addNative(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
@@ -792,7 +793,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 		require.Nil(t, res.rets)
 		var rerr *vm.RuntimeError
 		require.ErrorAs(t, res.err, &rerr)
-		require.False(t, rerr.Recoverable, "a runtime error is not recoverable")
+		require.False(t, rerr.Recoverable(), "a runtime error is not recoverable")
 		// The trace is the scratch coroutine's: the closure, and nothing of the
 		// parked coroutine's work and $main.
 		require.Len(t, rerr.Stack, 1)
@@ -802,7 +803,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 		res = r.evalOffered(ctx, 1, 1)
 		require.Error(t, res.err)
 		require.ErrorAs(t, res.err, &rerr)
-		require.True(t, rerr.Recoverable, "a thrown error is recoverable")
+		require.True(t, rerr.Recoverable(), "a thrown error is recoverable")
 		require.Equal(t, "boom", rerr.Message())
 		require.Len(t, rerr.Stack, 1)
 		require.Equal(t, before, r.world())
@@ -811,7 +812,7 @@ func TestDebugEvalRuntimeError(t *testing.T) {
 		res = r.evalOffered(ctx, 3, 1)
 		require.Error(t, res.err)
 		require.ErrorAs(t, res.err, &rerr)
-		require.False(t, rerr.Recoverable)
+		require.False(t, rerr.Recoverable())
 		require.Equal(t, before, r.world())
 
 		// The next evaluation is not affected.
@@ -855,7 +856,7 @@ func TestDebugEvalStackOverflow(t *testing.T) {
 			require.Nil(t, res.rets, "not caught by the try of closure %d", i)
 			var rerr *vm.RuntimeError
 			require.ErrorAs(t, res.err, &rerr)
-			require.False(t, rerr.Recoverable)
+			require.False(t, rerr.Recoverable())
 
 			// The evaluation's own call stack: the recursion, and the closure at the
 			// bottom, where the parked coroutine's work and $main would be.
@@ -925,8 +926,6 @@ func TestDebugEvalFailureLeavesTheProgramIntact(t *testing.T) {
 		}},
 		{"go panic", 3, func(t *testing.T, err error) {
 			require.ErrorContains(t, err, "panic during evaluation: boom from a native function")
-			var nre *vm.NonRecoverableError
-			require.ErrorAs(t, err, &nre)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1180,7 +1179,7 @@ func TestDebugEvalCallableThatCannotBeCalled(t *testing.T) {
 		require.Error(t, res.err)
 		var rerr *vm.RuntimeError
 		require.ErrorAs(t, res.err, &rerr)
-		require.False(t, rerr.Recoverable)
+		require.False(t, rerr.Recoverable())
 	}
 	res := r.eval(context.Background(), nil, 1)
 	require.ErrorIs(t, res.err, vm.ErrCannotCallNil)
@@ -1463,7 +1462,7 @@ func TestDebugEvalAbortWhileComputing(t *testing.T) {
 				require.Nil(t, res.rets, "an abort never returns a success")
 				var rerr *vm.RuntimeError
 				require.ErrorAs(t, res.err, &rerr)
-				require.False(t, rerr.Recoverable, "a try cannot catch an abort")
+				require.False(t, rerr.Recoverable(), "a try cannot catch an abort")
 				require.NotEmpty(t, rerr.Stack, "the stack is that of the scratch coroutine, where it raised it")
 				require.Equal(t, "$anon", rerr.Stack[len(rerr.Stack)-1].Func)
 				require.False(t, r.m.DebugEvaluating())

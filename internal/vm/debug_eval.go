@@ -103,13 +103,14 @@ var (
 // among them, and are not recoverable like everywhere. Nothing is logged, and the
 // program's exit status is not touched: only the errors of program coroutines count
 // for it. A Go panic inside the call is recovered where the scratch fiber begins
-// and returned as a non-recoverable error; the scheduler is not affected, and the
-// program is not lost to a bug in a native function the expression happened to
-// reach. (A panic inside the function a native function passes to VM.Block leaves
-// the fiber blocked, and is not contained.) Apart from the effects the expression
-// had, the program's coroutines are as they were: the same frames and slots, and no
-// error pending. (A blocked coroutine whose operation ends while the evaluation
-// waits is ready instead of blocked, as it would be without the evaluation.)
+// and returned as a plain error, not a *RuntimeError; the scheduler is not
+// affected, and the program is not lost to a bug in a native function the
+// expression happened to reach. (A panic inside the function a native function
+// passes to VM.Block leaves the fiber blocked, and is not contained.) Apart from
+// the effects the expression had, the program's coroutines are as they were: the
+// same frames and slots, and no error pending. (A blocked coroutine whose
+// operation ends while the evaluation waits is ready instead of blocked, as it
+// would be without the evaluation.)
 //
 // An error injected with SignalError while the call runs (the engine terminating
 // the program) fails the evaluation as well, and reaches the program's coroutines
@@ -121,11 +122,11 @@ var (
 // that is not recoverable, so that a try in the expression cannot swallow it, and
 // that carries no stack until the scratch coroutine raises it; it is published
 // first, and the blocking context of the scratch coroutine is cancelled second.
-// A cancelled sleep returns an error of its own, which a try could catch; with the
-// abort already pending the interpreter replaces it. Only the scratch coroutine is
-// affected, unlike SignalError, which reaches every coroutine and cancels every
-// blocked operation: the program's coroutines keep their pending errors, their
-// contexts and their blocked operations. The error satisfies errors.Is for
+// A cancelled sleep returns an error of its own; with the abort already pending the
+// interpreter replaces it. Only the scratch coroutine is affected, unlike
+// SignalError, which reaches every coroutine and cancels every blocked operation:
+// the program's coroutines keep their pending errors, their contexts and their
+// blocked operations. The error satisfies errors.Is for
 // ErrEvalAborted and for what ctx says (context.Canceled, context.DeadlineExceeded
 // or its cause). A ctx that is done when DebugEval is called fails the call without
 // running anything. An abort that arrives as the evaluation completes gives one
@@ -186,7 +187,7 @@ func (m *VM) DebugEval(
 			r := recover()
 			if r != nil {
 				rets = nil
-				err = MakeNonRecoverableError(fmt.Errorf("panic during evaluation: %v", r))
+				err = fmt.Errorf("panic during evaluation: %v", r)
 			}
 		}()
 
@@ -205,7 +206,7 @@ func (m *VM) DebugEval(
 			rets = nil
 			// Whatever failed is a *RuntimeError, also a callable that could not
 			// be called (nil, an int).
-			wrapRuntimeError(m, &err, false /* recoverable */)
+			wrapRuntimeError(m, &err)
 		}
 	})
 	co.fiber.Data = co
@@ -245,12 +246,12 @@ func (m *VM) DebugEvaluating() bool {
 // coroutines of the program.
 //
 // The error is published first and the blocking context is cancelled second. A
-// cancelled native function such as sleep returns an ordinary error, which a
-// try/catch can swallow. With the injected error published first, it is already
-// pending when the native function returns, and the deferred check at the end of
-// the interpreter loop replaces the native function's error with it. The other
-// order would leave a window where the native function returns before the abort
-// is there.
+// cancelled native function such as sleep returns an error of its own
+// (context.Canceled), and the evaluation must fail with the abort and not with
+// that. With the injected error published first, it is already pending when the
+// native function returns, and the deferred check at the end of the interpreter
+// loop replaces the native function's error with it. The other order would leave
+// a window where the native function returns before the abort is there.
 //
 // It does not use SignalError, which injects into every coroutine and cancels
 // every blocked fiber, and would poison the program. It carries no stack trace
@@ -263,7 +264,7 @@ func (m *VM) DebugEvaluating() bool {
 // every blocking operation derives from it, so one that starts later is cancelled
 // from the start.
 func (m *VM) abortEval(e *debugEval, err error) {
-	published := e.Publish(&RuntimeError{Err: MakeNonRecoverableError(err)})
+	published := e.Publish(&RuntimeError{Err: err})
 	if !published {
 		return
 	}

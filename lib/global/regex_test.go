@@ -16,8 +16,9 @@ func TestRegex(t *testing.T) {
 	`, `Regex`)
 
 	// A pattern that does not compile is an error of regex itself: it says
-	// that the pattern is invalid and why, and a try catches it.
-	btesting.RunSubO(t, "invalid_pattern", `
+	// that the pattern is invalid and why. A pattern is written in the program,
+	// so the error is a fault, which a try does not catch.
+	btesting.RunSubFault(t, "invalid_pattern", `
 		try {
 			regex("(")
 		} catch e {
@@ -26,7 +27,7 @@ func TestRegex(t *testing.T) {
 	`, "regex: invalid pattern: error parsing regexp: missing closing ): `(`")
 
 	// The reason comes from the pattern, not from a fixed text.
-	btesting.RunSubO(t, "invalid_nested_repetition", `
+	btesting.RunSubFault(t, "invalid_nested_repetition", `
 		try {
 			regex("a**")
 		} catch e {

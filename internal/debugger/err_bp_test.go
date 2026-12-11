@@ -22,17 +22,21 @@ var errbpAll = []debugger.ErrorFilter{
 	debugger.FilterRuntime, debugger.FilterUncaught, debugger.FilterThrow,
 }
 
-// errbpNatives are the natives that the programs use: dbg.fail returns an error, as a
-// native function that fails does, and dbg.call calls its argument, as one that calls
-// back into the program does.
+// errbpNatives are the natives that the programs use: dbg.fail returns an error with a
+// type, as a native function that fails in a way that a program can catch does,
+// dbg.fault returns a plain error, as one that is used wrongly does (a fault), and
+// dbg.call calls its argument, as one that calls back into the program does.
 func errbpNatives() []dbgtest.Option {
 	fail := dbgtest.WithNative("fail", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-		return nil, errors.New("native failure")
+		return nil, vm.WrapError(nil, errors.New("native failure"), nil)
+	})
+	fault := dbgtest.WithNative("fault", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
+		return nil, errors.New("native fault")
 	})
 	call := dbgtest.WithNative("call", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 		return m.Call(args[0], nil, nret)
 	})
-	return []dbgtest.Option{fail, call}
+	return []dbgtest.Option{fail, fault, call}
 }
 
 // errbpStart runs src, which may import "dbg", with the filters on from before its first
@@ -143,7 +147,8 @@ func (c errbpCase) runs() []errbpRun {
 
 // The filters, each on and off, for the errors of the language: a throw that is caught
 // and one that is not, a fault that cannot be caught, an error that a native function
-// returns inside a try, and a throw in the callback of a native function, which a try
+// returns inside a try (with a type, which the try catches, and a plain one, a fault,
+// which it does not), and a throw in the callback of a native function, which a try
 // outside the native function catches or does not. What the program does after the stop
 // is what it does with no filter on.
 func TestErrorFilterMatrix(t *testing.T) {
@@ -221,6 +226,22 @@ func main() {
 `,
 			top: "dbg.fail", message: "native failure", recoverable: true, willBeCaught: true,
 			stops: []debugger.ErrorFilter{debugger.FilterThrow}, all: debugger.FilterThrow,
+		},
+		{
+			name: "native fault inside try",
+			src: `
+import "dbg"
+
+func main() {
+	try {
+		dbg.fault()
+	} catch e {
+		print("caught", e.message)
+	}
+}
+`,
+			top: "dbg.fault", message: "native fault",
+			stops: []debugger.ErrorFilter{debugger.FilterRuntime}, all: debugger.FilterRuntime,
 		},
 		{
 			name: "throw in a native callback",

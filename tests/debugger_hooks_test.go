@@ -977,7 +977,7 @@ func TestSignalErrorInterruptsRunningProgram(t *testing.T) {
 
 			var rerr *vm.RuntimeError
 			require.ErrorAs(t, err, &rerr)
-			require.True(t, rerr.Recoverable)
+			require.False(t, rerr.Recoverable(), "an interrupt is a fault")
 			require.NotEmpty(t, rerr.Stack)
 			// Which instruction of the loop the error arrives at varies, and the
 			// compiler's own instructions have no file or line, so only the
@@ -994,8 +994,8 @@ func TestSignalErrorInterruptsRunningProgram(t *testing.T) {
 	}
 }
 
-// An injected error is catchable by try/catch, and one that wraps a
-// NonRecoverableError is not, as before, with or without the debug bit.
+// An injected error with a type (vm.WrapError) is catchable by try/catch, and a
+// plain one is a fault, which is not, with or without the debug bit.
 func TestSignalErrorCatchability(t *testing.T) {
 	code := `
 		try {
@@ -1010,7 +1010,23 @@ func TestSignalErrorCatchability(t *testing.T) {
 	errInt := errors.New("INT")
 
 	for _, trap := range []bool{false, true} {
-		t.Run(fmt.Sprintf("bit=%v/recoverable", trap), func(t *testing.T) {
+		t.Run(fmt.Sprintf("bit=%v/typed", trap), func(t *testing.T) {
+			prog := compileOrFail(t, code)
+			d := &recordingDebugger{}
+			w := newProbeWriter(&d.traps)
+			m := newHookVM(prog, w, d)
+			m.SetDebugTrap(trap)
+
+			go func() {
+				<-w.first
+				m.SignalError(vm.WrapError(nil, errInt, nil))
+			}()
+
+			require.NoError(t, m.Run(nil))
+			require.Equal(t, []string{"start", "caught INT", "after"}, w.lines())
+		})
+
+		t.Run(fmt.Sprintf("bit=%v/fault", trap), func(t *testing.T) {
 			prog := compileOrFail(t, code)
 			d := &recordingDebugger{}
 			w := newProbeWriter(&d.traps)
@@ -1022,35 +1038,19 @@ func TestSignalErrorCatchability(t *testing.T) {
 				m.SignalError(errInt)
 			}()
 
-			require.NoError(t, m.Run(nil))
-			require.Equal(t, []string{"start", "caught INT", "after"}, w.lines())
-		})
-
-		t.Run(fmt.Sprintf("bit=%v/non-recoverable", trap), func(t *testing.T) {
-			prog := compileOrFail(t, code)
-			d := &recordingDebugger{}
-			w := newProbeWriter(&d.traps)
-			m := newHookVM(prog, w, d)
-			m.SetDebugTrap(trap)
-
-			go func() {
-				<-w.first
-				m.SignalError(vm.MakeNonRecoverableError(errInt))
-			}()
-
 			err := m.Run(nil)
 			require.ErrorIs(t, err, errInt)
 			require.Equal(t, []string{"start"}, w.lines())
 
 			var rerr *vm.RuntimeError
 			require.ErrorAs(t, err, &rerr)
-			require.False(t, rerr.Recoverable)
+			require.False(t, rerr.Recoverable())
 		})
 	}
 }
 
 // Delivering an injected error does not clear the debug bit: a program that
-// catches the error goes on being trapped.
+// catches the error (it has a type: a fault is not caught) goes on being trapped.
 func TestSignalErrorKeepsDebugBit(t *testing.T) {
 	prog := compileOrFail(t, `
 		func stuff() {
@@ -1072,7 +1072,7 @@ func TestSignalErrorKeepsDebugBit(t *testing.T) {
 
 	go func() {
 		<-w.first
-		m.SignalError(errors.New("INT"))
+		m.SignalError(vm.WrapError(nil, errors.New("INT"), nil))
 	}()
 
 	require.NoError(t, m.Run(nil))

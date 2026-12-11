@@ -73,17 +73,19 @@ func TestBuiltinReturnsTypedError(t *testing.T) {
 	require.Same(t, raised, rerr)
 	require.Same(t, hostType, rerr.ErrType())
 	require.Equal(t, vm.NewInt(7), rerr.Data())
-	require.True(t, rerr.Recoverable)
+	require.True(t, rerr.Recoverable())
 	require.NotEmpty(t, rerr.Stack)
 }
 
 // A builtin returns an error of a library type around a Go error with
 // vm.WrapError: the program catches it by that type, and its message is the text of
-// the Go error, without the description of the type.
+// the Go error, without the description of the type. When nobody catches it, Go
+// sees through it: errors.Is finds the Go error that it wraps in what Run returns.
 func TestBuiltinReturnsWrappedError(t *testing.T) {
+	errDisk := errors.New("disk full")
 	host := export.Exports{
 		{N: "fail", T: export.Func, F: func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-			return nil, vm.WrapError(core.IOErrorType, errors.New("disk full"), nil)
+			return nil, vm.WrapError(core.IOErrorType, errDisk, nil)
 		}},
 	}
 
@@ -96,4 +98,43 @@ func TestBuiltinReturnsWrappedError(t *testing.T) {
 	`, host)
 	require.NoError(t, err)
 	require.Equal(t, "true disk full", out)
+
+	_, err = runWithHost(t, `host.fail()`, host)
+	require.ErrorIs(t, err, errDisk)
+	var rerr *vm.RuntimeError
+	require.ErrorAs(t, err, &rerr)
+	require.Same(t, core.IOErrorType, rerr.ErrType())
+}
+
+// A builtin that returns a plain error raises a fault, whatever the error is: no
+// clause catches it, catch-all and the root type included. Run returns it with its
+// text, and errors.Is still finds the Go error. A builtin that wants its error
+// caught returns one with a type (vm.NewError, vm.WrapError).
+func TestBuiltinReturnsPlainError(t *testing.T) {
+	errDisk := errors.New("disk full")
+	host := export.Exports{
+		{N: "fail", T: export.Func, F: func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
+			return nil, errDisk
+		}},
+	}
+
+	for _, clause := range []string{"catch e", "catch e of error.Error", "catch e of error.IO"} {
+		t.Run(clause, func(t *testing.T) {
+			out, err := runWithHost(t, `
+				try {
+					host.fail()
+				} `+clause+` {
+					print("caught")
+				}
+			`, host)
+			require.Empty(t, out, "the program does not catch it")
+			require.ErrorIs(t, err, errDisk)
+			var rerr *vm.RuntimeError
+			require.ErrorAs(t, err, &rerr)
+			require.False(t, rerr.Recoverable())
+			require.Nil(t, rerr.ErrType())
+			require.Equal(t, "disk full", rerr.Message())
+			require.NotEmpty(t, rerr.Stack)
+		})
+	}
 }

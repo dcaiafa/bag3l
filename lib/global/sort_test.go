@@ -69,10 +69,11 @@ func TestSort(t *testing.T) {
 	`, `[]`)
 
 	// The errors that sort itself returns have no sentinel, except for too
-	// many arguments: they are checked by their text, which a try catches.
-	catch := func(t *testing.T, name string, call string, want string) {
+	// many arguments: they are checked by their text. They are faults, which a
+	// try does not catch.
+	fault := func(t *testing.T, name string, call string, want string) {
 		t.Helper()
-		btesting.RunSubO(t, name, `
+		btesting.RunSubFault(t, name, `
 			try {
 				`+call+`
 			} catch e {
@@ -81,29 +82,29 @@ func TestSort(t *testing.T) {
 		`, want)
 	}
 
-	catch(t, "invalid_qualifier", `sort([{ a: 1 }], ".a,x")`,
+	fault(t, "invalid_qualifier", `sort([{ a: 1 }], ".a,x")`,
 		`invalid sort qualifier "x"`)
 
-	catch(t, "not_a_path_expression", `sort([1], "a")`,
+	fault(t, "not_a_path_expression", `sort([1], "a")`,
 		"expression must start with '.'")
 
-	catch(t, "values_not_comparable", `sort([1, "a"])`,
+	fault(t, "values_not_comparable", `sort([1, "a"])`,
 		"operation not supported")
 
-	catch(t, "not_iterable", `sort(5)`,
+	fault(t, "not_iterable", `sort(5)`,
 		`value of type "Int" is not iterable`)
 
 	// A comparison function must return a bool: any other result is an error of
 	// sort, and not a crash.
-	catch(t, "function_returns_int", `sort([2, 1], func(a, b) { return 1 })`,
+	fault(t, "function_returns_int", `sort([2, 1], func(a, b) { return 1 })`,
 		"sort: the comparison function must return a bool, but returned Int")
 
-	catch(t, "function_returns_nil", `sort([2, 1], func(a, b) { return nil })`,
+	fault(t, "function_returns_nil", `sort([2, 1], func(a, b) { return nil })`,
 		"sort: the comparison function must return a bool, but returned nil")
 
 	// A path expression that is not quoted is a function of one value: sort
 	// calls it with two, and it returns a field of the first.
-	catch(t, "path_expression_as_function", `sort([{ a: 2 }, { a: 1 }], .a)`,
+	fault(t, "path_expression_as_function", `sort([{ a: 2 }, { a: 1 }], .a)`,
 		"sort: the comparison function must return a bool, but returned Int")
 
 	// A function that returns nothing never gives sort a result to check: the VM

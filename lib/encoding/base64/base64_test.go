@@ -49,7 +49,9 @@ func TestBase64_DecodeErrors(t *testing.T) {
 		}
 	`, `illegal base64 data at input byte 4`)
 
-	btesting.RunSubO(t, "invalid_mode_is_not_parse_error", `
+	// A mode that does not exist is a mistake of the caller: a fault, which no
+	// clause catches.
+	btesting.RunSubFault(t, "invalid_mode_is_not_parse_error", `
 		try {
 			base64.decode("FPucA9l+", {mode: "bogus"})
 		} catch e of error.Parse {

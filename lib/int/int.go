@@ -39,9 +39,7 @@ func into0(m *vm.VM, v vm.Value) (int64, error) {
 		ToInt() (vm.Int, error)
 	})
 	if !ok {
-		return 0, vm.MakeNonRecoverableError(
-			fmt.Errorf("%v is not convertible to Int",
-				vm.TypeName(v)))
+		return 0, fmt.Errorf("%v is not convertible to Int", vm.TypeName(v))
 	}
 
 	// The only ToInt that fails is that of a String, which parses itself.

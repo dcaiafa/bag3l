@@ -148,8 +148,9 @@ type Debugger interface {
 	// error's message anew, and so does an error raised in a catch block or in a
 	// defer.
 	//
-	// err.Recoverable says whether a try/catch can catch the error, and
-	// DebugWillCatch whether one will.
+	// err.Recoverable() says whether a try/catch can catch the error (whether it
+	// has a type: an error with none is a fault), and DebugWillCatch whether one
+	// will.
 	//
 	// The hook is called in the middle of an error being raised, so it may look
 	// and it may wait, and nothing more: it may read the VM and err, which is
@@ -285,8 +286,8 @@ func (m *VM) SetNativeCallHook(on bool) {
 // reads the call stack of the running coroutine, and means nothing at any other
 // time.
 //
-// It is false for an error that is not recoverable (err.Recoverable): the VM
-// never hands one to a catch block, whatever try blocks are around. For a
+// It is false for an error that is not recoverable (err.Recoverable()), a fault:
+// the VM never hands one to a catch block, whatever try blocks are around. For a
 // recoverable error it follows the unwinding of the interpreter: the error goes
 // frame by frame from the top of the call stack, and is caught by the first catch
 // clause that catches it (findCatch, which the interpreter uses as well) in a try
@@ -335,7 +336,7 @@ func (m *VM) SetNativeCallHook(on bool) {
 // So the answer is exact for programs without native frames between the raise and
 // the try, and best effort across native functions.
 func (m *VM) DebugWillCatch(err *RuntimeError) bool {
-	if err == nil || !err.Recoverable || m.co == nil {
+	if err == nil || !err.Recoverable() || m.co == nil {
 		return false
 	}
 	callStack := m.co.callStack

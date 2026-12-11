@@ -9,8 +9,9 @@ import (
 )
 
 // setupAvg sets up acc to average the Ints and Floats that are added. The
-// result is a Float, or nil with nothing added. A value of another type is an
-// error that a try catches, and leaves the accumulator as it was.
+// result is a Float, or nil with nothing added. A value of another type is a
+// plain error, so a fault that a try does not catch, and leaves the accumulator
+// as it was.
 func setupAvg(acc *accum.Accum) error {
 	var sum float64
 	var count int64

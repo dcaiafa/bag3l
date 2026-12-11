@@ -15,7 +15,8 @@ func TestPrompt(t *testing.T) {
 	btesting.RunSubErr(t, "not_a_string_or_map", `prompt(1)`, stub.ErrInvalidArg)
 	btesting.RunSubErr(t, "too_many_args", `prompt("name", "other")`, stub.ErrTooManyArgs)
 
-	// The errors of prompt itself keep their text, and a try catches them.
+	// The errors of prompt itself keep their text. They are plain errors, so
+	// faults, which a try does not catch.
 	for _, tc := range []struct {
 		name string
 		opts string
@@ -32,7 +33,7 @@ func TestPrompt(t *testing.T) {
 		{"validate_not_callable", `{validate: 1}`,
 			`invalid validator: value type Int is not callable`},
 	} {
-		btesting.RunSubO(t, tc.name, `
+		btesting.RunSubFault(t, tc.name, `
 			try {
 				prompt(`+tc.opts+`)
 			} catch e {

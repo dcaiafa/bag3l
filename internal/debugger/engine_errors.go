@@ -3,8 +3,6 @@ package debugger
 import (
 	"errors"
 	"fmt"
-
-	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
 // The errors of the engine's methods. Test for them with errors.Is: they may be
@@ -48,10 +46,10 @@ var (
 	// VM.SignalError. Run returns it, wrapped, so Exited.Err satisfies
 	// errors.Is(err, ErrTerminated) when Terminate ended the program.
 	//
-	// It is not recoverable: a try/catch of the program does not catch it, since a
-	// program that could swallow the termination could not be terminated. Its defers
-	// do run as it unwinds.
-	ErrTerminated = vm.MakeNonRecoverableError(errors.New("terminated by the debugger"))
+	// It is a plain error, so a fault and not recoverable: a try/catch of the
+	// program does not catch it, since a program that could swallow the
+	// termination could not be terminated. Its defers do run as it unwinds.
+	ErrTerminated = errors.New("terminated by the debugger")
 
 	errNilFunc = errors.New("debugger: nil function")
 )

@@ -14,14 +14,15 @@ func TestRuntimeErrorType(t *testing.T) {
 	require.Same(t, typ, vm.NewError(typ, "", nil).ErrType())
 	require.Same(t, vm.RootErrorType, vm.NewError(nil, "", nil).ErrType())
 
-	// Any other recoverable error has the root type.
-	other := &vm.RuntimeError{Err: errors.New("x"), Recoverable: true}
-	require.Same(t, vm.RootErrorType, other.ErrType())
+	require.True(t, vm.NewError(typ, "", nil).Recoverable())
+	require.True(t, vm.WrapError(typ, errors.New("x"), nil).Recoverable())
 
-	// A non-recoverable error has no type, and its field "type" is the nil of the
-	// language: an untyped nil, not a nil *ErrorType inside the interface.
+	// An error with no type is a fault: not recoverable, whatever Err is. Its
+	// field "type" is the nil of the language: an untyped nil, not a nil
+	// *ErrorType inside the interface.
 	fault := &vm.RuntimeError{Err: errors.New("x")}
 	require.Nil(t, fault.ErrType())
+	require.False(t, fault.Recoverable())
 	v, ok, err := fault.Index(vm.NewString("type"))
 	require.NoError(t, err)
 	require.True(t, ok)

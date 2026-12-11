@@ -236,7 +236,9 @@ this goes to the reader
 exit status 3
 `)
 
-	btesting.RunSubO(t, `combined_output_conflicts_with_stderr`, `
+	// Two options that exclude each other are a mistake of the caller: a fault,
+	// which a try does not catch.
+	btesting.RunSubFault(t, `combined_output_conflicts_with_stderr`, `
 		try {
 			exec.exec(["go", "run", "../testexec/testexec.go"]) |
 				exec.with_stderr(buf.new()) |

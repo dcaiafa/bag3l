@@ -21,9 +21,9 @@ var (
 	_ Callable  = (*ErrorType)(nil)
 )
 
-// RootErrorType is error.Error: the type of the errors that no type created
-// (what throw makes of a string, what a builtin returns) and the ancestor of
-// every other type. It has no description and no parent.
+// RootErrorType is error.Error: the type of what throw makes of a string and the
+// ancestor of every other type. It has no description and no parent. A plain Go
+// error that a builtin returns is not of this type: it is a fault, with no type.
 var RootErrorType = &ErrorType{}
 
 // NewErrorType returns a new type with the description desc, a child of parent.
@@ -92,25 +92,24 @@ func (t *ErrorType) SetIndex(key, value Value) error {
 // detail is a string and data is any value. The error has no stack: it gets
 // one when it is thrown (see wrapRuntimeError).
 //
-// A call with other arguments fails with a non-recoverable error: callExtFn would
-// make an ordinary error that a native function returns catchable, and a call
-// that is wrong is a fault of the program, which try does not catch.
+// A call with other arguments fails with a plain error, which is a fault: a call
+// that is wrong is a mistake of the program, which try does not catch.
 func (t *ErrorType) Call(m *VM, args []Value, nret int) ([]Value, error) {
 	var detail string
 	var data Value
 
 	switch {
 	case len(args) > 2:
-		return nil, MakeNonRecoverableError(fmt.Errorf(
+		return nil, fmt.Errorf(
 			"cannot create an error: expected at most 2 arguments (detail, data), got %d",
-			len(args)))
+			len(args))
 
 	case len(args) > 0:
 		s, ok := args[0].(String)
 		if !ok {
-			return nil, MakeNonRecoverableError(fmt.Errorf(
+			return nil, fmt.Errorf(
 				"cannot create an error: detail must be a string, not %q",
-				TypeName(args[0])))
+				TypeName(args[0]))
 		}
 		detail = s.String()
 		if len(args) == 2 {

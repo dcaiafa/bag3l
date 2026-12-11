@@ -6,39 +6,25 @@ import (
 	"strings"
 )
 
-type NonRecoverableError struct {
-	wrapped error
-}
-
-func (e *NonRecoverableError) Error() string {
-	return e.wrapped.Error()
-}
-
-func (e *NonRecoverableError) Unwrap() error {
-	return e.wrapped
-}
-
-func MakeNonRecoverableError(err error) error {
-	return &NonRecoverableError{wrapped: err}
-}
-
-// RuntimeError is the one representation of an error: the value that an error
-// type creates (NewError), the value that a catch block binds, and the Go error
-// that propagates through the frames.
+// RuntimeError is the one representation of an error and of a fault: the value
+// that an error type creates (NewError), the value that a catch block binds, and
+// the Go error that propagates through the frames. A try statement can catch it
+// if and only if it has a type (Recoverable); one with no type is a fault, which
+// no clause catches, and which ends the program after the defers of every frame
+// it leaves have run.
 type RuntimeError struct {
-	// Err is the Go error of a builtin, of a fault or of an injected error, or the
-	// one that a typed error wraps (WrapError). It is nil for an error that
-	// NewError created.
+	// Err is the Go error: of a fault (what a builtin or the interpreter
+	// returned, an injected error), or the one that a typed error wraps
+	// (WrapError). It is nil for an error that NewError created.
 	Err error
 
-	Stack       []FrameInfo
-	Recoverable bool
+	Stack []FrameInfo
 
 	// errType, detail and data are what NewError sets: the type of the error, the
 	// detail that it was created with (together with the description of the type,
 	// the message) and its data. WrapError sets errType and data, but not detail:
 	// the message of the error it creates is the text of Err. They are zero for
-	// any other error.
+	// a fault, whose errType is nil.
 	errType *ErrorType
 	detail  string
 	data    Value
@@ -49,29 +35,30 @@ type RuntimeError struct {
 
 var _ error = (*RuntimeError)(nil)
 
-// NewError returns a recoverable error of type t, with no stack: wrapRuntimeError
-// captures it, and calls the OnError hook, when the error is first raised. A nil
-// t is RootErrorType. detail is the part of the message that the type does not
-// give, and data is any value that the error carries, which may be nil.
+// NewError returns an error of type t, which a try statement can catch, with no
+// stack: wrapRuntimeError captures it, and calls the OnError hook, when the error
+// is first raised. A nil t is RootErrorType. detail is the part of the message
+// that the type does not give, and data is any value that the error carries,
+// which may be nil.
 //
 // A builtin returns an error of a type of its own by returning NewError(t, ...):
 // the VM raises that error as it is, and not another around it (newRuntimeError).
+// Any other error that a builtin returns, one that no type describes, is a fault.
 func NewError(t *ErrorType, detail string, data Value) *RuntimeError {
 	if t == nil {
 		t = RootErrorType
 	}
 	return &RuntimeError{
-		Recoverable: true,
-		errType:     t,
-		detail:      detail,
-		data:        data,
+		errType: t,
+		detail:  detail,
+		data:    data,
 	}
 }
 
-// WrapError returns a recoverable error of type t around the Go error err, with
-// no stack: wrapRuntimeError captures it, and calls the OnError hook, when the
-// error is first raised. A nil t is RootErrorType, and data is any value that the
-// error carries, which may be nil.
+// WrapError returns an error of type t, which a try statement can catch, around
+// the Go error err, with no stack: wrapRuntimeError captures it, and calls the
+// OnError hook, when the error is first raised. A nil t is RootErrorType, and
+// data is any value that the error carries, which may be nil.
 //
 // The message of the error is the text of err, without the description of t, and
 // Unwrap returns err, so errors.Is and errors.As see through it from Go. When err
@@ -88,25 +75,24 @@ func WrapError(t *ErrorType, err error, data Value) *RuntimeError {
 		t = RootErrorType
 	}
 	return &RuntimeError{
-		Err:         err,
-		Recoverable: true,
-		errType:     t,
-		data:        data,
+		Err:     err,
+		errType: t,
+		data:    data,
 	}
 }
 
-// ErrType returns the type of the error: the one it was created with, or
-// RootErrorType for any other recoverable error (what a builtin returns, an
-// injected error), or nil for a non-recoverable one, which no type describes.
+// Recoverable reports whether a try statement can catch the error: whether it has
+// a type. An error that has none is a fault (a plain Go error that a builtin or
+// the interpreter returned, an interrupt), which no clause catches, not even one
+// of RootErrorType.
+func (e *RuntimeError) Recoverable() bool {
+	return e.errType != nil
+}
+
+// ErrType returns the type of the error: the one it was created with (NewError,
+// WrapError), or nil for a fault, which no type describes.
 func (e *RuntimeError) ErrType() *ErrorType {
-	switch {
-	case e.errType != nil:
-		return e.errType
-	case e.Recoverable:
-		return RootErrorType
-	default:
-		return nil
-	}
+	return e.errType
 }
 
 // Data returns the data that the error was created with, nil if it has none.
@@ -130,7 +116,9 @@ func (e *RuntimeError) Injected() bool {
 }
 
 // wrapRuntimeError makes *err a *RuntimeError, creating one if it is not one,
-// and returns it. The first time it sees an error it captures the stack of the
+// and returns it. A plain Go error becomes a fault, which no try statement
+// catches: only an error that is or wraps a *RuntimeError keeps what that one is
+// (newRuntimeError). The first time it sees an error it captures the stack of the
 // running coroutine, which is where the error was raised: the error is raised
 // here, and not where it travels afterwards, so that is also when a debugger is
 // told (Debugger.OnError). Every later wrap of the same error, as it propagates
@@ -148,11 +136,11 @@ func (e *RuntimeError) Injected() bool {
 // thrown yet (T("detail") creates an error without throwing it), and the stack
 // that an evaluation gave it would stay: when the program threw it later, it
 // would keep the trace of the evaluation and the debugger would not be told.
-func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
+func wrapRuntimeError(vm *VM, err *error) *RuntimeError {
 	if *err == nil {
 		return nil
 	}
-	rerr := newRuntimeError(*err, recoverable)
+	rerr := newRuntimeError(*err)
 	if rerr.Stack == nil && vm.DebugEvaluating() {
 		raised := *rerr
 		rerr = &raised
@@ -168,44 +156,35 @@ func wrapRuntimeError(vm *VM, err *error, recoverable bool) *RuntimeError {
 }
 
 // newRuntimeError returns the *RuntimeError for err, without capturing a stack
-// trace: err itself if it is or wraps one, otherwise a new one around err.
-// recoverable is the recoverability of a new one, except that an err that wraps
-// a *NonRecoverableError is never recoverable.
-func newRuntimeError(err error, recoverable bool) *RuntimeError {
+// trace: err itself if it is or wraps one, with the type it has or lacks,
+// otherwise a new fault around err. This is where a plain Go error, which is
+// what a builtin or the interpreter returns when something fails, becomes
+// uncatchable: a builtin that wants its error caught returns NewError or
+// WrapError.
+func newRuntimeError(err error) *RuntimeError {
 	var rerr *RuntimeError
 	if errors.As(err, &rerr) {
 		return rerr
 	}
-	rerr = &RuntimeError{
-		Err:         err,
-		Recoverable: recoverable,
-	}
-	// A base NonRecoverableError error overrides `recoverable`.
-	var nre *NonRecoverableError
-	if errors.As(err, &nre) {
-		rerr.Recoverable = false
-	}
-	return rerr
+	return &RuntimeError{Err: err}
 }
 
 // newInjectedRuntimeError returns the *RuntimeError that SignalError hands to the
-// program for err: a new recoverable one, marked as injected, unless err is or
-// wraps a *RuntimeError already, which is then returned as it is. SignalError
-// runs on any goroutine, so it must not write to an error the program may be
-// reading.
+// program for err: err as it is when it is or wraps a *RuntimeError already, and
+// otherwise a new fault, marked as injected (an interrupt is a fault: no clause
+// catches it). SignalError runs on any goroutine, so this must not write to an
+// error the program may be reading: it only ever writes to the one it creates.
 func newInjectedRuntimeError(err error) *RuntimeError {
 	var existing *RuntimeError
 	if errors.As(err, &existing) {
 		return existing
 	}
-	rerr := newRuntimeError(err, true /* recoverable */)
-	rerr.injected = true
-	return rerr
+	return &RuntimeError{Err: err, injected: true}
 }
 
 // Index serves the fields of an error: message, a string; type, the ErrorType of
-// the error, which is nil for a non-recoverable one; and data, the data that the
-// error was created with, or nil. Any other field is an error.
+// the error, which is nil for a fault; and data, the data that the error was
+// created with, or nil. Any other field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	name, ok := k.(String)
 	if !ok {
@@ -306,10 +285,12 @@ var ErrIsNotReadable = errors.New("is not readable")
 var ErrDivideByZero = errors.New("divide by zero")
 
 // ErrStackOverflow is returned when a coroutine exhausts its operand stack or
-// exceeds the maximum call depth. It cannot be caught by try/catch.
-var ErrStackOverflow = MakeNonRecoverableError(errors.New("stack overflow"))
+// exceeds the maximum call depth. It is a plain error, so a fault: try/catch
+// cannot catch it.
+var ErrStackOverflow = errors.New("stack overflow")
 
 // ErrIteratorRunning is returned when an iterator is resumed or closed while
 // its body is running: from inside that body, or from another coroutine while
-// the body is blocked. It cannot be caught by try/catch.
-var ErrIteratorRunning = MakeNonRecoverableError(errors.New("iterator is already running"))
+// the body is blocked. It is a plain error, so a fault: try/catch cannot catch
+// it.
+var ErrIteratorRunning = errors.New("iterator is already running")

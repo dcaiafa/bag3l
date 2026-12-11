@@ -5,6 +5,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
 	"github.com/dcaiafa/bag3l/lib/accum"
+	"github.com/stretchr/testify/require"
 )
 
 // The map that mapreduce returns has its groups in the order their keys first
@@ -127,12 +128,12 @@ bar   4     0.4   40
 	`, `4`)
 
 	// The errors that mapreduce itself returns have no sentinel: they are checked
-	// by their text. They are ordinary errors, which a try catches, and they are
-	// raised before the first value is read, so these calls have nothing to
-	// iterate.
-	catch := func(t *testing.T, name string, call string, want string) {
+	// by their text. They are plain errors, so faults, which a try does not catch,
+	// and they are raised before the first value is read, so these calls have
+	// nothing to iterate.
+	fault := func(t *testing.T, name string, call string, want string) {
 		t.Helper()
-		btesting.RunSubO(t, name, `
+		btesting.RunSubFault(t, name, `
 			try {
 				`+call+`
 			} catch e {
@@ -141,16 +142,16 @@ bar   4     0.4   40
 		`, want)
 	}
 
-	catch(t, "err_key", `mapreduce([], 5, count)`,
+	fault(t, "err_key", `mapreduce([], 5, count)`,
 		"mapreduce: invalid key: path expression must be a string or a function")
 
-	catch(t, "err_value", `mapreduce([], ".a", 5, count)`,
+	fault(t, "err_value", `mapreduce([], ".a", 5, count)`,
 		"mapreduce: invalid value: path expression must be a string or a function")
 
-	catch(t, "err_reducers_type", `mapreduce([], ".a", [count])`,
+	fault(t, "err_reducers_type", `mapreduce([], ".a", [count])`,
 		"mapreduce: reducers must be a function or a map of functions, got list")
 
-	catch(t, "err_reducers_entry", `mapreduce([], ".a", { cnt: count, bad: 5 })`,
+	fault(t, "err_reducers_entry", `mapreduce([], ".a", { cnt: count, bad: 5 })`,
 		"mapreduce: reducers entry bad is not a function, got Int")
 
 	// A reducer that returns without setting up its accumulator fails when
@@ -159,29 +160,36 @@ bar   4     0.4   40
 		mapreduce([1], ".a", func(acc) { })
 	`, accum.ErrNotSetUp)
 
-	// An error that a reducer's on_add throws reaches the caller unchanged.
-	catch(t, "err_on_add", `
-		mapreduce([1], ".a", func(acc) {
-			accum.setup(acc, func(v) { throw "on_add failed" }, & -> nil)
-		})`, "on_add failed")
+	// An error that a reducer's on_add throws reaches the caller unchanged, and a
+	// try catches it: it has a type.
+	btesting.RunSubO(t, "err_on_add", `
+		try {
+			mapreduce([1], ".a", func(acc) {
+				accum.setup(acc, func(v) { throw "on_add failed" }, & -> nil)
+			})
+		} catch e {
+			print(e.message)
+		}
+	`, "on_add failed")
 }
 
 // mapreduce closes its iterator on every path: the risk is a return that comes
 // before the close, as the one for the arguments that are checked first.
 func TestMapReduceClosesTheIteratorOnFailure(t *testing.T) {
-	// An argument that is wrong.
-	btesting.RunSubO(t, "err_key", `
-		var it = range(1, 5)
-		try {
-			mapreduce(it, 5, count)
-		} catch e {
-			print(e.message)
-		}
-		print(f"iter_closed={harness.is_iter_closed(it)}")
-	`, `
-mapreduce: invalid key: path expression must be a string or a function
-iter_closed=true
-`)
+	// An argument that is wrong: a fault, which a try does not catch, so the
+	// iterator is looked at by a defer that runs as the fault leaves the program.
+	t.Run("err_key", func(t *testing.T) {
+		out := btesting.RunFault(t, `
+			var it = range(1, 5)
+			defer print(f"iter_closed={harness.is_iter_closed(it)}")
+			try {
+				mapreduce(it, 5, count)
+			} catch e {
+				print(e.message)
+			}
+		`, "mapreduce: invalid key: path expression must be a string or a function")
+		require.Equal(t, "iter_closed=true", out)
+	})
 
 	// A reducer whose on_add throws.
 	btesting.RunSubO(t, "err_on_add", `

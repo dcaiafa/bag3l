@@ -48,7 +48,7 @@ func (e *Engine) stopAtError(m *vm.VM, rerr *vm.RuntimeError) {
 	info := &ErrorInfo{
 		Filter:       filter,
 		Message:      e.errorMessageOf(rerr),
-		Recoverable:  rerr.Recoverable,
+		Recoverable:  rerr.Recoverable(),
 		WillBeCaught: willBeCaught,
 		err:          rerr,
 	}
@@ -64,8 +64,8 @@ func (e *Engine) stopAtError(m *vm.VM, rerr *vm.RuntimeError) {
 // classifyError says which of the filters that are on stops the program at the error,
 // and whether a try block of the program will catch it. The rules are those of spec 9.4:
 //
-//   - an error that is not recoverable is for runtime alone, and no try block can
-//     catch it;
+//   - an error that is not recoverable, a fault, is for runtime alone, and no try block
+//     can catch it;
 //   - one that is recoverable is for throw, and, when no try block of the program will
 //     catch it (VM.DebugWillCatch), for uncaught too. If both are on the stop is for
 //     uncaught, the more specific.
@@ -76,7 +76,7 @@ func classifyError(
 	rerr *vm.RuntimeError,
 	on errorFilterSet,
 ) (filter ErrorFilter, willBeCaught, ok bool) {
-	if !rerr.Recoverable {
+	if !rerr.Recoverable() {
 		return FilterRuntime, false, on.Has(FilterRuntime)
 	}
 	if !on.Has(FilterUncaught) && !on.Has(FilterThrow) {
