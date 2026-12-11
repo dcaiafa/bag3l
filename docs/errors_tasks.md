@@ -62,7 +62,7 @@ tasks implement.
 
 ## Tasks
 
-- [ ] **T1 Go API and library types.** Design sections 5, 6.2 (`WrapError`
+- [x] **T1 Go API and library types.** Design sections 5, 6.2 (`WrapError`
   and `Message()` only) and 6.7 (the `lib/core` block).
   - Files: `internal/vm/runtime_error.go`, new `lib/core/errors.go`,
     `lib/error/error.stubgen` (and its `.stubgen.go`),
@@ -110,20 +110,35 @@ tasks implement.
     errors the design lists. Their other errors (open options, `seek`'s
     whence, `filepath.match`, `filepath.rel`, a `mkdir_temp` pattern with a
     separator, writer-call usage) stay plain: they become faults in T6.
-  - **Streams.** The reader that `GetNativeReader` returns and the writer
-    that `GetNativeWriter` returns, for files, standard input, standard
-    output and standard error, wrap their Go errors with `core.IOError`.
-    Write a small wrapper type (`Read`/`Write` that pass `io.EOF` through and
-    classify everything else) and use it there, so that every consumer
-    (`read`, `lines`, `io.out`, `sha1`, `discard`, ...) gets a typed error
-    without being edited. `print`, `log` and `probe` write through the
-    standard output and error of `lib/io`: classify there, so that
-    `lib/global` is not edited. If a consumer bypasses `GetNativeReader` /
-    `GetNativeWriter` (reads an `*os.File` directly), report it and classify
-    in the consumer.
-  - The wrapper must keep whatever interfaces the consumers type-assert on
-    the native reader or writer (`io.ReaderFrom`, `io.WriterTo`, `Fd()`,
-    ...): check them, and say in the report which ones you kept.
+  - **Streams** (rewritten by the tech lead before wave 2: see "T2, before
+    it started" in the notes, and design 6.8 "Streams" as it is now). The
+    stream values classify their own errors: the `Read` and `Write` that a
+    consumer calls on a `File`, on the standard input and on the standard
+    output and error of `lib/io` return `core.IOError(err)`, with `io.EOF`
+    unchanged. Every consumer (`read`, `lines`, `io.out`, `sha1`, `discard`,
+    `print`, `log`, `probe`, ...) then gets a typed error without being
+    edited, `lib/global` included. `GetNativeReader` and `GetNativeWriter`
+    keep returning the raw `*os.File`: only `lib/exec` and the DAP server
+    call them, to hand the file to a command.
+  - These values embed an `*os.File`, so `io.WriteString` and `io.Copy` reach
+    its `WriteString`, `ReadFrom` and `WriteTo` and bypass a `Write` or
+    `Read` defined on the value. Define the three as well. `WriteString`
+    classifies like `Write`. `ReadFrom(r)` and `WriteTo(w)` call the method of
+    the `*os.File`, with the raw file of the other end, only when the other
+    end is backed by an `*os.File` too (it is a `core.NativeReader` /
+    `core.NativeWriter` whose native value is an `*os.File`), and return
+    `core.IOError(err)`: both ends are files, so every error is an I/O
+    error, and the copy keeps the kernel's fast path. Otherwise they copy
+    with `io.Copy` over this value stripped of the method (`struct{
+    io.Writer }{f}`, `struct{ io.Reader }{f}`), so that each end classifies
+    its own errors and the error of the other end is returned unchanged.
+  - Inside `lib/file` and `lib/io`, every read or write of an `*os.File` goes
+    through the classifying value (`File.Call` and `write_to0` call `io.Copy`
+    on a raw `*os.File` today). A writer installed with `SetStdout` or
+    `SetStderr` that is a plain `io.Writer` is classified too, in
+    `wrapWriter`; one that is already a `vm.Writer` is used as it is.
+  - Say in the report which methods and interfaces of the stream values you
+    kept, added or changed (`Fd()`, `io.ReaderFrom`, `io.WriterTo`, ...).
   - Tests (bag3l snippets on temporary files):
     - `file.open` and `file.read_all` of a missing path: `catch e of
       error.NotFound`, message unchanged.
@@ -136,6 +151,19 @@ tasks implement.
     - a `stream()` of a generator that throws a typed error, consumed by
       `read`: the program catches the generator's own type (the wrapper does
       not reclassify it).
+    - the `io.Copy` paths (`ReadFrom` / `WriteTo`), added by the tech lead:
+      a file copied to a file (`dst(src)`) copies the bytes, and is
+      `error.IO` when `dst` was closed; a file copied to a writer that is not
+      a file, and a reader that is not a file copied to a closed file
+      (`error.IO`); a `stream()` of a generator that throws a typed error
+      written to a file (`file.write_to` and the writer call): the program
+      catches the generator's type.
+  - Lead notes:
+    - Do not edit `lib/core/core.go` (T5 changes `CloseReader` and
+      `WriterBase.Call` there): shared code goes in `lib/core/io_errors.go`.
+    - T5 changes, in parallel, the `core.CloseReader(...)` lines of
+      `read_all0` and `write_to0` (`lib/file/file.go`) and of `out0` and
+      `err0` (`lib/io/io.go`). Leave those lines as they are.
 
 - [ ] **T3 Parsers.** Design section 6.8 (the `error.Parse` row).
   - Files: `lib/int`, `lib/float`, `lib/encoding/json`,
@@ -164,6 +192,18 @@ tasks implement.
     error.Parse`, message unchanged. For `json.decode` and `csv.decode`, also
     a `stream()` of a generator that throws a typed error: the program
     catches the generator's type, not `Parse`.
+  - Lead notes:
+    - `json.decode` of a reader: classify the errors of the JSON decoder and
+      of the parser only. An error that the input reader returned is returned
+      unchanged, a plain Go error included: it is a fault by design (the
+      error of a closed iterator under `stream()`, for instance), and
+      `core.ParseError` around everything would make it an `error.Parse`. One
+      test for it.
+    - `int.parse` with an invalid base: the message stays what it is today.
+    - T5 changes, in parallel, the `core.CloseReader(...)` lines of `decode1`
+      (`lib/encoding/json/json.go`), of `csvIter.next` and `csvIter.close`
+      (`lib/encoding/csv/csv.go`) and of the close of the `lines` iterator
+      (`lib/str/str.go`). Leave those lines as they are.
 
 - [ ] **T4 Exec, timeouts and prompt.** Design sections 6.8 (the
   `error.Exec` and `error.Timeout` rows, "Exec", "Cancellation"), 6.9 (the
@@ -219,6 +259,17 @@ tasks implement.
       message and stores nothing; a callback that fails with a fault (`1 /
       0`) makes it return nil and stores the fault, which is what `prompt`
       returns.
+  - Lead notes:
+    - Keep "first error wins" in one method of `Process` (what `setError` is
+      today), so that every site records an error through it.
+    - T5 makes `core.CloseReader` return the error of `Close`, in parallel,
+      and does not edit `lib/exec/exec.go`. Leave the three
+      `core.CloseReader(p.stdin)` lines as they are: the tech lead wires the
+      close error of the stdin reader into the `Process` after both tasks
+      are merged.
+    - T2 does not change what `GetNativeReader` and `GetNativeWriter` return
+      (the raw `*os.File`), so the way a `Process` hands a file to the
+      command stays as it is.
 
 - [ ] **T5 Close errors.** Design section 6.10 (the "Close errors" bullet).
   - Files: new `lib/core/close.go`, `lib/core/core.go` (`CloseReader`),
@@ -245,6 +296,17 @@ tasks implement.
     the native's own error and the close error both happen: the native's
     error wins. One case for `CloseReader` through `read` of a `stream()` of
     such a generator.
+  - Lead notes:
+    - Do not edit `lib/exec/exec.go`: T4 rewrites the error handling of
+      `Process` in parallel. Its three `core.CloseReader(p.stdin)` calls
+      still compile when `CloseReader` returns an error, and the tech lead
+      wires them after both tasks are merged.
+    - Other tasks edit, in parallel, the functions around these call sites
+      of `CloseReader`: `read_all0` and `write_to0` (`lib/file/file.go`, T2),
+      `out0` and `err0` (`lib/io/io.go`, T2), `decode1`
+      (`lib/encoding/json/json.go`, T3), `csvIter` (`lib/encoding/csv/csv.go`,
+      T3) and the `lines` iterator (`lib/str/str.go`, T3). Change only what
+      the close error needs there, and list each hunk in the report.
 
 - [ ] **T6 The flip.** Design sections 6.1 (last paragraph but one), 6.2,
   6.5 (`resume`), 6.7, 6.9, 7 (`ErrorInfo.Recoverable`) and 8.2.
@@ -314,3 +376,51 @@ tasks implement.
 
 (The tech lead adds a note here, or under the task that uses it, after each
 merge.)
+
+### General
+
+- Commits carry no `Co-Authored-By` line: the git-commit skill forbids it.
+- `TestConsoleWritesEachStopOnceInARealProgram` (`internal/debugger/tui`)
+  fails now and then when the machine is loaded (`expected 5, actual 4`). It
+  did so before this project (about 12 runs in 150 under load at `ec29971`,
+  none when run alone). A red `make test` that shows only this test is not
+  caused by a task: run the test alone, then the suite again.
+
+### T1 (merged in `983b7ae`)
+
+- `vm.WrapError(t, err, data)` is in `internal/vm/runtime_error.go`. It sets
+  the field `Recoverable` to true until T6 removes the field. It has no
+  guard for a nil `err`: the message is then the description of the type.
+- `Message()` tests `Err` first: `Err.Message()` when `Err` is itself a
+  `*RuntimeError` (a type assertion, not `errors.As`), `Err.Error()`
+  otherwise, then the rule of an error that a type created.
+- `lib/core/errors.go` has `IOErrorType`, `NotFoundErrorType`,
+  `ParseErrorType`, `ExecErrorType`, `TimeoutErrorType`, and `IOError`,
+  `ParseError`, `ContextError`. All three return unchanged a nil error,
+  `io.EOF` (compared with `==`, so an error that wraps `io.EOF` is
+  classified) and an error that is or wraps a `*vm.RuntimeError`.
+  **Different from design 6.7:** `ContextError` leaves an error that is or
+  wraps a `*vm.RuntimeError` alone too, also when it wraps
+  `context.DeadlineExceeded`; the design's comment did not say.
+- stubgen accepted the import of `lib/core` and the five constants:
+  `error.IO`, `error.NotFound`, `error.Parse`, `error.Exec`,
+  `error.Timeout`.
+- For T6: the doc comments of `NewError`, `WrapError` and `ErrType` say
+  "recoverable", and `lib/error/host_error_test.go` asserts the field
+  `rerr.Recoverable`.
+
+### T2, before it started
+
+- **Different from the design as it was written (6.8 "Streams", now
+  corrected in `fed8f62`).** The design and T2 placed the classification in
+  "the reader that `GetNativeReader` returns" and "the writer that
+  `GetNativeWriter` returns". No consumer calls those methods: a consumer
+  calls `Read` or `Write` on the stream value itself (`*file.File`,
+  `stdinWrapper` and `stdoutWrapper` embed an `*os.File`), and only
+  `lib/exec` and the DAP server's stderr forwarder call
+  `GetNativeReader` / `GetNativeWriter`, to hand the raw `*os.File` to
+  `exec.Cmd` so that the command inherits the descriptor. Wrapping what
+  they return would classify nothing and would make `os/exec` copy the
+  stream through a goroutine. The stream values classify in their own
+  methods instead; T2's "Streams" bullets were rewritten to say so. The
+  coordinator agreed to this before T2 started.
