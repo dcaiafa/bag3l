@@ -763,7 +763,7 @@ design.
   `str.lines("a\r")` gives a line of 1 byte (`bufio.ScanLines`).
 - [ ] **H3 `time.Time`: "Any other use of an operator on a time is a fault"**
   is false for `not`, `and` and `or`, which take a time without a fault.
-- [ ] **M1 A tag indented by two spaces or more after another tag becomes the
+- [x] **M1 A tag indented by two spaces or more after another tag becomes the
   text of that tag**, with no diagnostic (`comment.go`, the continuation
   rule): `@param a the a.` followed by `  @param b the b.` documents `a` with
   both lines, and `b` with nothing. Section 8.2 makes a tag that does not
@@ -860,7 +860,7 @@ test files (`*_gaps_test.go`) and new fixture directories under
     without `?` is always written, as `""`, `false`, `0` or `[]` when it is
     empty.
 
-- [ ] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
+- [x] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
   doc comment, a line that continues a tag (indented by two spaces or more)
   and whose first characters, after white space, are `@` and the name of a
   tag (`@param`, `@return`, `@default`, `@error`, `@see`, `@keywords`,
@@ -874,6 +874,11 @@ test files (`*_gaps_test.go`) and new fixture directories under
     same with every tag name; `  @foo bar` after a tag is text of that tag;
     the line of the diagnostic in a comment that does not start on line 1.
   - Update the comment of `commentParse`.
+  - Tech lead: the line that is reported is skipped and nothing else changes.
+    The tag before it is still the one that the following indented lines
+    continue, so one mistake gives one diagnostic. "Inside a fenced block" is
+    a line that `commentCodeLines` marks as code: it is not checked, in the
+    tags as in the prose. Design 4.3 now states the rule for both places.
 
 - [ ] **R3 Tests for the sub-cases of section 8.2 that no test covers
   (M3).** Each new test must fail when the check it covers is removed: for
@@ -1068,3 +1073,10 @@ use, and what turned out different from the plan.
   comment".
 - **Every task of the plan is merged.** What is left is the review below, whose
   findings are not fixed here.
+- **Fix round 2** (R2 merged; R1, R3 and R4 are not yet). After it:
+  - R2: a line that continues a tag and begins, after white space, with `@`
+    and the name of a tag is an error, "the tag @x is misplaced", and is left
+    out of the text of the tag. `commentMisplaced` (`comment.go`) holds the
+    rule and the message, for the prose and for the tags. A tag whose only
+    text was on such a line is then also reported as malformed (`@return`
+    followed by `  @see Str`).
