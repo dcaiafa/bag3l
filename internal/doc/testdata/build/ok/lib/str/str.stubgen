@@ -1,0 +1,37 @@
+// Works with strings.
+//
+// Errors are described in [errors].
+//
+// ```b3
+// import "str"
+//
+// print(str.to_upper("a"))
+// ```
+// ```output
+// A
+// ```
+package "str"
+
+// Returns s in upper case.
+//
+// - A list that links [print].
+//
+// @see Str, str.replace
+func to_upper(s Str) Str
+
+// Replaces the matches of old with rep.
+//
+// ```b3
+// print(1)
+// ```
+//
+// @param old what to look for.
+func replace(s Str, old Str, rep Str, n Int = "-1") Str
+func replace(s Str, old Regex, rep Str) Str
+
+// Calls rep for each match, and prints nothing, unlike [print].
+//
+// ```b3
+// print(2)
+// ```
+func replace(s Str, old Regex, rep Callable) Str

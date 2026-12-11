@@ -1,0 +1,23 @@
+package "global"
+
+type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
+type Cursor "github.com/dcaiafa/bag3l/internal/vm".Cursor
+type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
+func advance(c Cursor)
+func avg(acc Accum) Accum
+func avg(n Int, rest ...Any) Any
+func list(iter Iter?) List
+func next(iter Iterator) ...Any
+
+// Prints its arguments.
+func print(args ...Any)
+
+struct PrintTableOptions {
+  alignright Bool
+}
+
+func print_table(iter Iter, opts PrintTableOptions = `nil`)
+func format_options(opts PrintTableOptions) Str
+func raise(t ErrorType)

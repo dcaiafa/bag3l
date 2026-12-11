@@ -1,0 +1,4 @@
+// Works with JSON.
+package "encoding/json"
+
+func decode(input Str) Any

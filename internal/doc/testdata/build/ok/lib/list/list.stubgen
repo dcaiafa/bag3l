@@ -1,0 +1,9 @@
+// Works with lists.
+//
+// @see global.list, basics
+// @deprecated use [print] instead.
+package "list"
+
+type Cursor "github.com/dcaiafa/bag3l/internal/vm".Cursor
+
+func sort(l List) List
