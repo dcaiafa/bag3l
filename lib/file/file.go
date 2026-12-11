@@ -229,6 +229,10 @@ func write_to0(m *vm.VM, r vm.Reader, filename string) (err error) {
 func create_temp0(m *vm.VM, pattern string, dir string) (*File, error) {
 	f, err := ioutil.TempFile(dir, pattern)
 	if err != nil {
+		if core.HasPathSeparator(pattern) {
+			// The pattern is the caller's mistake, not a failure of the file system.
+			return nil, err
+		}
 		return nil, core.IOError(err)
 	}
 	return newFile(f), nil

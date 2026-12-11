@@ -98,3 +98,15 @@ func (w ioWriter) Write(p []byte) (int, error) {
 	n, err := w.w.Write(p)
 	return n, IOError(err)
 }
+
+// HasPathSeparator reports whether s has a path separator. os.CreateTemp and
+// os.MkdirTemp reject a pattern that has one: that is a mistake of the caller,
+// and not a failure of the file system, so their builtins do not classify it.
+func HasPathSeparator(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if os.IsPathSeparator(s[i]) {
+			return true
+		}
+	}
+	return false
+}

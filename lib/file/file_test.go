@@ -166,3 +166,17 @@ func TestCopy(t *testing.T) {
 		}
 	`, dstPath), `boom: failed`)
 }
+
+// A pattern with a path separator is a mistake of the caller, and not a failure of the
+// file system: create_temp does not raise an error.IO for it.
+func TestCreateTempPatternWithASeparatorIsNotIO(t *testing.T) {
+	btesting.RunO(t, fmt.Sprintf(`
+		try {
+			file.create_temp("a/b", %q)
+		} catch e of error.IO {
+			print("io")
+		} catch e {
+			print(e.message)
+		}
+	`, t.TempDir()), "createtemp a/b: pattern contains path separator")
+}

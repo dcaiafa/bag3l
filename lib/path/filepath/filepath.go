@@ -248,22 +248,11 @@ func mkdir_all0(m *vm.VM, path string) error {
 func mkdir_temp0(m *vm.VM, pattern, dir string) (string, error) {
 	tempDir, err := os.MkdirTemp(dir, pattern)
 	if err != nil {
-		if hasPathSeparator(pattern) {
+		if core.HasPathSeparator(pattern) {
 			// The pattern is the caller's mistake, not a failure of the file system.
 			return "", err
 		}
 		return "", core.IOError(err)
 	}
 	return tempDir, nil
-}
-
-// hasPathSeparator reports whether s has a path separator, which os.MkdirTemp rejects
-// in a pattern.
-func hasPathSeparator(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if os.IsPathSeparator(s[i]) {
-			return true
-		}
-	}
-	return false
 }
