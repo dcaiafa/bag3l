@@ -158,6 +158,7 @@ func TestBuildTypeOwners(t *testing.T) {
 	//     before global (error) or after it (list).
 	//   - global.Iterator: only global declares it, since lib/intrinsic is not a
 	//     package.
+	//   - Str and nil: the pages of docs/types, which are for builtin value types.
 	var ids []string
 	for _, e := range d.Entities {
 		ids = append(ids, e.ID)
@@ -174,6 +175,7 @@ func TestBuildTypeOwners(t *testing.T) {
 		"global.advance", "global.avg", "global.format_options", "global.list", "global.next",
 		"global.print", "global.print_table", "global.raise",
 		"list.Cursor", "list.sort",
+		"nil",
 		"str.replace", "str.to_upper",
 	}, ids)
 
@@ -408,6 +410,7 @@ const (
 	buildStray        = "a Markdown file of docs/ must be in docs/topics/ (a topic) or in docs/types/ (a builtin type)"
 	buildUnknownType  = ": it is not a builtin type, and the spec declares no type or struct of that name"
 	buildNotErrorType = "it must be a constant of the error package whose type is error.ErrorType"
+	buildNotPageType  = "File is not a builtin value type, and docs/types has pages for those only: Any, Bool, Callable, Float, Int, Iter, List, Map, Reader, Regex, Str, Writer, nil"
 )
 
 func TestBuildErrors(t *testing.T) {
@@ -420,10 +423,15 @@ func TestBuildErrors(t *testing.T) {
 	//   - a topic that has no id (a mistake of the front matter, from LoadTopic);
 	//   - a related that resolves to nothing; two topics with one id; two topics
 	//     that claim one keyword;
+	//   - a page of docs/types for a type that is not a builtin value type (File);
 	//   - a type that refers to a package that is not one, to a type that the
 	//     package does not own, and with a doc comment; two packages other than
 	//     global that declare one Go type; an unknown type in a signature (not
-	//     again in the use of the types that are wrong);
+	//     again in the use of the types that are wrong); a type and a constant of
+	//     one spec with one id, which is told at the one declared later, also when
+	//     the type is the one that Build adds to the entities of the spec (a Go
+	//     type outside lib);
+	//   - two specs in one directory, so two packages with one id;
 	//   - a link, a @see and an @error that resolve to nothing, a link with an
 	//     anchor to something that is not a topic, and to a topic that has no
 	//     such heading, a @deprecated of a package; and an @error that is not a
@@ -438,11 +446,14 @@ func TestBuildErrors(t *testing.T) {
 		`docs/topics/two.md:1: error: the topic id "topic:one" is also the id of docs/topics/one.md`,
 		`docs/topics/two.md:2: error: the id "one" must be the name of the file, "two"`,
 		`docs/topics/typo.md:6: error: unknown key "keyword": the keys of a topic are id, title, summary, section, order, keywords and related`,
+		"docs/types/File.md:1: error: " + buildNotPageType,
 		"lib/a/a.stubgen:4: error: the type Gone refers to the Go type nosuch.Gone, but nosuch is not a package of lib/",
 		"lib/a/a.stubgen:5: error: the type Missing refers to the Go type b.Missing, but the package b declares no type whose Go type is its own Missing",
 		"lib/a/a.stubgen:8: error: the type Own is documented where it is owned, in b.Own: remove this doc comment",
 		"lib/a/a.stubgen:10: error: unknown type Foo in the parameter x of f(x Foo, y Gone) Bar" + buildUnknownType,
 		"lib/a/a.stubgen:10: error: unknown type Bar in the returns of f(x Foo, y Gone) Bar" + buildUnknownType,
+		"lib/a/a.stubgen:13: error: a.X is also the id of the type declared at lib/a/a.stubgen:12",
+		"lib/a/a.stubgen:16: error: a.Widget is also the id of the type declared at lib/a/a.stubgen:15",
 		"lib/b/b.stubgen:3: error: the Go type vm.Thing is also declared by the package a, which owns it: only global may declare a Go type that another package owns",
 		"lib/c/c.stubgen:4: error: the link [nosuch.other] does not resolve: " + buildNoSuch,
 		"lib/c/c.stubgen:5: error: @see nosuch.thing does not resolve: " + buildNoSuch,
@@ -455,6 +466,7 @@ func TestBuildErrors(t *testing.T) {
 		"lib/c/c.stubgen:16: error: @error c.f is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error error.Plain is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error nosuch.Err does not resolve: " + buildNoSuch,
+		"lib/c/more.stubgen:1: error: the package c is also declared in lib/c/c.stubgen",
 	}, buildDiagStrings(diags))
 
 	// The list above is every diagnostic: with an error there is no warning,

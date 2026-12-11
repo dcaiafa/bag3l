@@ -25,6 +25,11 @@ var buildBuiltinTypes = []string{
 	"Any", "Bool", "Callable", "Float", "Int", "Iter", "List", "Map", "Reader", "Regex", "Str", "Writer",
 }
 
+// buildPageTypes are the builtin value types that can have a page in docs/types
+// (C2 of specs/docs.md): the ones that a signature names, and nil, which none
+// does.
+var buildPageTypes = append(slices.Clone(buildBuiltinTypes), "nil")
+
 // buildGoType is a Go type, as the declarations of types name it.
 type buildGoType struct {
 	Pkg  string
