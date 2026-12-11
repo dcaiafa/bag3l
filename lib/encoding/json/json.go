@@ -56,16 +56,54 @@ func pretty0(m *vm.VM, v vm.Value) (string, error) {
 	return string(jsonBytes), nil
 }
 
+// ParseJSON parses the JSON value that r starts with. A value that cannot be
+// parsed is an error.Parse. A failure of r is not: the error that r returned is
+// wrapped with %w, so an error that Bag3l code raised (r is a stream() of an
+// iterator) keeps its type, and a plain Go error stays plain.
 func ParseJSON(r io.Reader) (vm.Value, error) {
+	input := newRecordingReader(r)
 	parser := &jsonParser{
-		dec: json.NewDecoder(r),
+		dec: json.NewDecoder(input),
 	}
 	parser.dec.UseNumber()
 	v, err := parser.parseValue()
 	if err != nil {
-		return nil, fmt.Errorf("couldn't parse JSON: %w", err)
+		readErr := input.Err()
+		if readErr != nil {
+			// The reader failed: its error is the error of the call, and not a
+			// failure to parse. It is not always err, because the decoder can drop
+			// the error of its reader (More does) and read again, and then it
+			// returns the end of the input.
+			return nil, fmt.Errorf("couldn't parse JSON: %w", readErr)
+		}
+		return nil, core.ParseError(fmt.Errorf("couldn't parse JSON: %w", err))
 	}
 	return v, nil
+}
+
+// recordingReader is the reader that the decoder reads from. It reads from
+// another one and remembers its first error other than io.EOF, to tell an error
+// of the reader from an error of the decoder.
+type recordingReader struct {
+	r   io.Reader
+	err error
+}
+
+func newRecordingReader(r io.Reader) *recordingReader {
+	return &recordingReader{r: r}
+}
+
+func (r *recordingReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && err != io.EOF && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+// Err returns the first error other than io.EOF that the reader returned.
+func (r *recordingReader) Err() error {
+	return r.err
 }
 
 type jsonParser struct {

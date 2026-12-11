@@ -2,6 +2,7 @@ package str
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -264,13 +265,23 @@ func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error
 	if !l.scanner.Scan() {
 		l.Close(m)
 		if l.scanner.Err() != nil {
-			return nil, l.scanner.Err()
+			return nil, classifyScanError(l.scanner.Err())
 		}
 		return nil, nil
 	}
 	return []vm.Value{
 		vm.NewString(l.scanner.Text()),
 	}, nil
+}
+
+// classifyScanError classifies err, the error of the Scanner of lines: a line
+// longer than max_line_size is an error.Parse, and any other error is one of the
+// reader that the Scanner reads from, which is returned as it is.
+func classifyScanError(err error) error {
+	if errors.Is(err, bufio.ErrTooLong) {
+		return core.ParseError(err)
+	}
+	return err
 }
 
 func (l *linesIter) Close(m *vm.VM) error {

@@ -103,11 +103,11 @@ func TestThrowString(t *testing.T) {
 }
 
 // The error that a builtin returns has the root type, no data, and the text of the
-// Go error as its message.
+// Go error as its message. (time.load_location returns a plain Go error.)
 func TestBuiltinError(t *testing.T) {
 	btesting.RunSubO(t, "type", `
 		try {
-			int.into("x")
+			time.load_location("nowhere")
 		} catch e {
 			print(e.type == error.Error, e.data == nil, e.message != "")
 		}
