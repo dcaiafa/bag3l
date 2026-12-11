@@ -41,6 +41,5 @@ func (i *filterIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 }
 
 func (i *filterIter) Close(m *vm.VM) error {
-	m.IterClose(i.inIter)
-	return nil
+	return m.IterClose(i.inIter)
 }

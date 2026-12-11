@@ -56,9 +56,12 @@ func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, err
 }
 
 func (i *flattenIter) Close(m *vm.VM) error {
-	m.IterClose(i.first)
+	err := m.IterClose(i.first)
 	if i.second != nil {
-		m.IterClose(i.second)
+		secondErr := m.IterClose(i.second)
+		if err == nil {
+			err = secondErr
+		}
 	}
-	return nil
+	return err
 }

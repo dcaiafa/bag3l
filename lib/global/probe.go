@@ -63,6 +63,5 @@ func (i *probeIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error
 }
 
 func (i *probeIter) Close(m *vm.VM) error {
-	m.IterClose(i.inIter)
-	return nil
+	return m.IterClose(i.inIter)
 }

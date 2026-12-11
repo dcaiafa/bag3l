@@ -44,7 +44,10 @@ type csvIter struct {
 func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	record, err := i.csvReader.Read()
 	if err != nil {
-		core.CloseReader(i.origReader)
+		// The VM closes the iterator after next returns no values or an error,
+		// and reports the error of the close when next returned no error.
+		// Closing the reader here too would close it twice, and the second close
+		// of a file fails.
 		if err == io.EOF {
 			return nil, nil
 		}
@@ -73,8 +76,7 @@ func (i *csvIter) next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 }
 
 func (i *csvIter) close(m *vm.VM) error {
-	core.CloseReader(i.origReader)
-	return nil
+	return core.CloseReader(i.origReader)
 }
 
 func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) error {

@@ -28,7 +28,10 @@ func next0(m *vm.VM, nret int, iter vm.Iterator) ([]vm.Value, error) {
 	}
 
 	if res == nil {
-		m.IterClose(iter)
+		err = m.IterClose(iter)
+		if err != nil {
+			return nil, err
+		}
 		res = make([]vm.Value, nret)
 		res[len(res)-1] = vm.False
 	} else {

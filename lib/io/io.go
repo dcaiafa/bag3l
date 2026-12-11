@@ -99,7 +99,10 @@ func out0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	core.CloseReader(r)
+	err = core.CloseReader(r)
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -112,6 +115,9 @@ func err0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	core.CloseReader(r)
+	err = core.CloseReader(r)
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }

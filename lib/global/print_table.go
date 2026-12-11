@@ -6,11 +6,12 @@ import (
 	"text/tabwriter"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 	libio "github.com/dcaiafa/bag3l/lib/io"
 )
 
-func print_table0(m *vm.VM, iter vm.Iterator, opts *PrintTableOptions) error {
-	defer m.IterClose(iter)
+func print_table0(m *vm.VM, iter vm.Iterator, opts *PrintTableOptions) (err error) {
+	defer core.CloseIter(m, iter, &err)
 
 	var alignright bool
 	var minwidth int64
@@ -118,7 +119,7 @@ func print_table0(m *vm.VM, iter vm.Iterator, opts *PrintTableOptions) error {
 		first = false
 	}
 
-	err := tabw.Flush()
+	err = tabw.Flush()
 	if err != nil {
 		return err
 	}
