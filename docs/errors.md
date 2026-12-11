@@ -501,15 +501,26 @@ Patterns and names written in the program are the caller's: an invalid
 Every other error of a builtin is a fault.
 
 **Streams.** An I/O error is classified where it happens, by the value that
-reads or writes, not by the builtin that consumes the stream: the reader that
-`GetNativeReader` returns, and the writer that `GetNativeWriter` returns, wrap
-their Go errors with `core.IOError`. That covers files, standard input,
-standard output and standard error (so `print`, `log`, `io.out` and `io.err`
-raise `error.IO`), and the pipes of a `Process`. A consumer (`read`, `lines`,
-`json.decode`, `csv.decode`, `sha1`, `io.out`, `discard`, `buf.read_from`,
-`file.write_to`, ...) returns the reader's error unchanged, so an error from a
-`stream()` of Bag3l code keeps its own type, or stays a fault. `Buffer` and
-the string readers do not fail.
+reads or writes, not by the builtin that consumes the stream: the stream
+values themselves return the Go errors of their `Read` and `Write` through
+`core.IOError`. That covers a `File`, the standard input, output and error of
+`lib/io` (so `print`, `log`, `io.out` and `io.err` raise `error.IO`), and the
+pipes of a `Process`. A consumer (`read`, `lines`, `json.decode`,
+`csv.decode`, `sha1`, `io.out`, `discard`, `buf.read_from`, `file.write_to`,
+...) returns the reader's error unchanged, so an error from a `stream()` of
+Bag3l code keeps its own type, or stays a fault. `Buffer` and the string
+readers do not fail.
+
+The values backed by a file embed an `*os.File`, and `io.WriteString` and
+`io.Copy` prefer its `WriteString`, `ReadFrom` and `WriteTo` to `Write` and
+`Read`, so these values define the three methods as well. `ReadFrom` and
+`WriteTo` hand the copy to the `*os.File`, and so to the kernel, only when the
+other end is a file too, where every error is an I/O error. Otherwise they
+copy through `Read` and `Write`: each end classifies its own errors, and the
+error of the other end is returned unchanged. `GetNativeReader` and
+`GetNativeWriter` still return the raw `*os.File`. They exist for `exec`,
+which hands the file to the command; no consumer reads or writes through
+them, so wrapping what they return would classify nothing.
 
 **Exec.** `e.data` of an `error.Exec` for a non-zero exit is the exit status.
 The message is unchanged: `exit status 3`, followed by the tail of the
