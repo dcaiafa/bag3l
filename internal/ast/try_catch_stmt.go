@@ -58,7 +58,8 @@ func NewTryCatchStmt(tryBlock AST, clauses []CatchClause) *TryCatchStmt {
 // does. It has one catch-all clause and emits the same code. The difference is in
 // the debug table of the function, which records the catch handler as implicit, so
 // that a debugger does not mistake the block for the program's own error handling
-// (see vm.VM.DebugWillCatch).
+// (see vm.VM.DebugWillCatch), and so that the unwinder offers a fault to this block
+// and to no other. The handler closes the iterator and throws the error again.
 func NewImplicitTryCatchStmt(
 	tryBlock AST,
 	catchVar *token.Token,

@@ -262,7 +262,8 @@ func lines0(m *vm.VM, input vm.Reader, options *LinesOptions) (vm.Iterator, erro
 func (l *linesIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if !l.scanner.Scan() {
 		// The VM closes the iterator after Next returns no values or an error,
-		// and reports the error of the close when Next returned no error.
+		// and reports the error of the close when Next returned no error, or a
+		// fault of the close in place of an error with a type (vm.CleanupError).
 		// Closing the input here too would close it twice.
 		if l.scanner.Err() != nil {
 			return nil, classifyScanError(l.scanner.Err())

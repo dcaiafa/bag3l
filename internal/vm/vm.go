@@ -85,7 +85,8 @@ const (
 	deferringOnReturn
 
 	// deferringOnError: an error is unwinding the frame and runDefers is calling
-	// its defers. An error that escapes one of them does not go on: resume
+	// its defers. An error that escapes one of them does not go on, unless it is
+	// a fault and the one that is unwinding is not (CleanupError): resume
 	// composes its message into the one that is unwinding, which carries on
 	// instead.
 	deferringOnError
@@ -547,8 +548,7 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 		if err != nil {
 			wrapRuntimeError(m, &err)
 			m.co.PopFrame()
-			iter.Close(m)
-			return false, err
+			return false, m.closeAfterError(iter, err)
 		}
 
 		if len(rets) == 0 {
@@ -563,7 +563,7 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 			// The wrap comes first: it is where the error is raised as far as a
 			// debugger is concerned, and closing the iterator can run defers.
 			wrapRuntimeError(m, &err)
-			iter.Close(m)
+			err = m.closeAfterError(iter, err)
 			m.co.PopFrame()
 			return false, err
 		}
@@ -585,6 +585,19 @@ func (m *VM) iterNext(iter Iterator, nret int) (bool, error) {
 		}
 		return false, fmt.Errorf("cannot call %q", TypeName(iter))
 	}
+}
+
+// closeAfterError closes iter, whose next function failed with err, and returns
+// the error that goes on: err, unless the close fails with a fault and err is not
+// one (CleanupError). err has been wrapped already, before anything that can run
+// Bag3l code: closing the iterator can, because it runs the defers of a generator.
+// The error of the close is wrapped here, after the close, which is where it is
+// raised when it goes on instead of err; a close that fails with an error that the
+// VM has raised already (a defer of a generator) leaves it as it is.
+func (m *VM) closeAfterError(iter Iterator, err error) error {
+	err = CleanupError(err, iter.Close(m))
+	wrapRuntimeError(m, &err)
+	return err
 }
 
 // resumeILIterator runs iter's body on the iterator's own operand stack until
@@ -680,23 +693,41 @@ func (m *VM) resume() (err error) {
 		rerr := wrapRuntimeError(m, &err)
 		err = rerr
 
-		// A fault, an error with no type, is never offered to a clause. An error
-		// with a type is caught by the first clause that catches it, in the
-		// innermost try that has one (see findCatch).
+		// An error with a type is caught by the first clause that catches it, in
+		// the innermost try that has one (see findCatch). A fault, an error with no
+		// type, is never offered to a clause of the program: only to the entries
+		// that the compiler added around the for loops, whose handlers close the
+		// iterator and throw the same fault again (see findImplicitCatch). It goes
+		// on to the next one, and then to the caller, so it closes the iterator of
+		// every loop that it leaves.
 		var tc tryCatch
 		var base int
-		caught := false
+		var caught bool
 		if rerr.Recoverable() {
 			tc, base, caught = findCatch(m.co.frame, len(m.co.frame.tryCatches), rerr)
+		} else {
+			tc, base, caught = findImplicitCatch(m.co.frame, len(m.co.frame.tryCatches))
 		}
 
 		if !caught {
 			derr := m.runDefers(deferringOnError)
 			if derr != nil {
-				err = fmt.Errorf(
-					"defer threw error:\n%v\n"+
-						"while handling error:\n%w",
-					derr, err)
+				// A defer failed while the error unwinds the frame: CleanupError says
+				// which of the two goes on. When the error that was unwinding does,
+				// the error of the defer is folded into its text, and the next frame
+				// up collapses the pair back to the original (docs/vm.md, "Bugs and
+				// quirks"). When the fault of the defer does, it is the error of the
+				// frame as it is: it has been raised and wrapped already, in the
+				// frame of the defer.
+				kept := CleanupError(err, derr)
+				if kept == err {
+					err = fmt.Errorf(
+						"defer threw error:\n%v\n"+
+							"while handling error:\n%w",
+						derr, err)
+				} else {
+					err = kept
+				}
 			}
 			if iter := m.co.frame.iter; iter != nil {
 				iter.ip = -1
@@ -723,7 +754,8 @@ func (m *VM) resume() (err error) {
 // are not consulted for such an error, whatever mode is: the frame is leaving
 // (resume pops it as soon as runDefers returns), so an error that escapes a
 // defer goes to the frame's caller, or, if the frame was unwinding an error of
-// its own, is absorbed by that one.
+// its own, is absorbed by that one, unless it is a fault and that one is not
+// (CleanupError).
 func (m *VM) runDefers(mode deferMode) error {
 	f := m.co.frame
 	if len(f.defers) == 0 {

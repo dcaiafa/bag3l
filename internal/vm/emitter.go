@@ -263,19 +263,20 @@ func (e *Emitter) DeclareLocal(
 // the body of a `for` loop, whose handler closes the iterator and rethrows the
 // error it caught. The catch handler is not user code, and the try block does not
 // handle errors for the program, so a debugger does not count it as one that
-// will catch an error (see VM.DebugWillCatch). Call it right after the label of
-// the catch handler is resolved, before the handler's first instruction is
-// emitted.
+// will catch an error (see VM.DebugWillCatch). It is also how the unwinder finds
+// the blocks that a fault is offered to: no other try block sees a fault (see
+// findImplicitCatch). Call it right after the label of the catch handler is
+// resolved, before the handler's first instruction is emitted.
 func (e *Emitter) DeclareImplicitCatch() {
 	fn := e.curFn()
 	fn.debug.implicitCatches = append(fn.debug.implicitCatches, len(fn.instrs))
 }
 
 // The methods below record the debug table of the package (see PkgDebugInfo).
-// Like those of the function table they only record: none of them emits an
-// instruction, and the interpreter never reads what they store. They are not tied
-// to a function being emitted, and can be called in any order, once the compiler
-// knows what to record.
+// Like those of the function table, DeclareImplicitCatch apart, they only record:
+// none of them emits an instruction, and the interpreter never reads what they
+// store. They are not tied to a function being emitted, and can be called in any
+// order, once the compiler knows what to record.
 
 // DeclareGlobal records a named global variable of the package. The table is kept
 // sorted by index, whatever the order of the calls.

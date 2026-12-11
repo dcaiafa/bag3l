@@ -11,8 +11,10 @@ import (
 // a compiled function beyond its bytecode and position table. The compiler
 // records it through Emitter methods (DescribeFn, DeclareParam, DeclareLocal,
 // DeclareCapture, BeginBlock, EndBlock, EndPrologue, DeclareImplicitCatch) while
-// it emits the function. The interpreter never reads it; (*Fn).DebugInfo is the
-// way out, and VM.DebugWillCatch reads the implicit catch handlers.
+// it emits the function. The interpreter reads only the implicit catch handlers,
+// which is how the unwinder tells the try block of a for loop from one that the
+// program wrote (findImplicitCatch); (*Fn).DebugInfo is the way out of the rest,
+// and VM.DebugWillCatch reads the implicit catch handlers too.
 
 // FnKind is the role a function plays in a program. The debugger uses it to tell
 // the functions the user wrote from the ones the compiler synthesized around
@@ -272,8 +274,9 @@ type fnDebug struct {
 
 	// implicitCatches holds the address of the catch handler of every try block
 	// that the compiler synthesized (see Emitter.DeclareImplicitCatch), in
-	// ascending order. It is not part of FnDebugInfo: its one reader is
-	// VM.DebugWillCatch, through isImplicitCatch.
+	// ascending order. It is not part of FnDebugInfo: its two readers are
+	// VM.DebugWillCatch and the unwinder (VM.resume, for a fault, through
+	// findImplicitCatch), both through isImplicitCatch.
 	implicitCatches []int
 
 	// blockStarts is emitter state, meaningful only while the function is being

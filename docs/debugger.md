@@ -962,7 +962,10 @@ Three independent filters:
   the search carries on below it, in the same frame), and the entries of a
   frame that is running its defers. It is exact for pure Bag3l stacks, typed
   clauses included, and best-effort across native frames (native code may
-  swallow or rethrow an error).
+  swallow or rethrow an error). The question is never asked for a fault: no
+  catch block of the program gets one. A fault does enter the implicit `try`
+  of the loops it leaves, to close their iterators, and the handler throws it
+  again: the error is the same, and it is not raised a second time.
 - The error is available as `$error` (message, type, data, recoverable
   flag) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
@@ -988,7 +991,10 @@ Implementation details (`internal/debugger/err_bp*.go`):
 - No stop for: an error injected from outside (`vm.RuntimeError.Injected`: the fault
   that `VM.SignalError` makes of a plain error, which is what an interrupt and the
   termination of the program are), any error once the program is being terminated, a
-  rethrow of an error already reported.
+  rethrow of an error already reported (a catch block that throws it again, or the
+  handler of a `for` loop, which throws again the error that leaves the loop, a fault
+  included). An error raised while that error unwinds, such as a fault from a defer of
+  a generator that the loop closes, is a new error and is judged by the filters.
 
 ### 9.5 Data breakpoints (watchpoints)
 

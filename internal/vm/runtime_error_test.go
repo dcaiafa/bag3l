@@ -114,3 +114,86 @@ func TestWrapErrorOfAnErrorThatWrapsARuntimeError(t *testing.T) {
 		})
 	}
 }
+
+// A fault is an error that no try can catch: any error except nil and one that is
+// or wraps a *RuntimeError that has a type.
+func TestIsFault(t *testing.T) {
+	typ := vm.NewErrorType("t", nil)
+	plain := errors.New("plain")
+	typed := vm.NewError(typ, "typed", nil)
+	fault := &vm.RuntimeError{Err: errors.New("fault")}
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"plain", plain, true},
+		{"typed", typed, false},
+		{"fault", fault, true},
+		{"wrapped_plain", fmt.Errorf("wrapped: %w", plain), true},
+		{"wrapped_typed", fmt.Errorf("wrapped: %w", typed), false},
+		{"wrapped_fault", fmt.Errorf("wrapped: %w", fault), true},
+
+		// WrapError overrides what it wraps: a fault becomes catchable.
+		{"typed_wraps_a_fault", vm.WrapError(typ, fault, nil), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, vm.IsFault(tt.err))
+		})
+	}
+}
+
+// The error that was leaving goes on, unless the error of the cleanup is a fault and
+// the one leaving is not. With no error leaving, the error of the cleanup goes on,
+// and with none from the cleanup, the one that was leaving does.
+func TestCleanupError(t *testing.T) {
+	typ := vm.NewErrorType("t", nil)
+	plain := errors.New("plain")
+	typed := vm.NewError(typ, "typed", nil)
+	typed2 := vm.NewError(typ, "typed2", nil)
+	fault := &vm.RuntimeError{Err: errors.New("fault")}
+	fault2 := &vm.RuntimeError{Err: errors.New("fault2")}
+	wrappedTyped := fmt.Errorf("wrapped: %w", typed)
+	wrappedFault := fmt.Errorf("wrapped: %w", fault)
+
+	tests := []struct {
+		name       string
+		err        error
+		cleanupErr error
+		want       error // the one that goes on, by identity
+	}{
+		{"nothing", nil, nil, nil},
+		{"nothing_leaving_typed", nil, typed, typed},
+		{"nothing_leaving_fault", nil, fault, fault},
+		{"nothing_leaving_plain", nil, plain, plain},
+		{"cleanup_succeeds_typed", typed, nil, typed},
+		{"cleanup_succeeds_fault", fault, nil, fault},
+
+		// An error with a type is lost to a fault, a plain error included, and to
+		// one that wraps a fault.
+		{"typed_then_fault", typed, fault, fault},
+		{"typed_then_plain", typed, plain, plain},
+		{"typed_then_wrapped_fault", typed, wrappedFault, wrappedFault},
+		{"wrapped_typed_then_fault", wrappedTyped, fault, fault},
+
+		// Anything else keeps the first.
+		{"typed_then_typed", typed, typed2, typed},
+		{"typed_then_wrapped_typed", typed, wrappedTyped, typed},
+		{"fault_then_typed", fault, typed, fault},
+		{"fault_then_fault", fault, fault2, fault},
+		{"fault_then_plain", fault, plain, fault},
+		{"plain_then_fault", plain, fault, plain},
+		{"plain_then_typed", plain, typed, plain},
+		{"wrapped_fault_then_typed", wrappedFault, typed, wrappedFault},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The same error that was passed, not one that is equal to it.
+			got := vm.CleanupError(tt.err, tt.cleanupErr)
+			require.True(t, got == tt.want, "got %v, want %v", got, tt.want)
+		})
+	}
+}

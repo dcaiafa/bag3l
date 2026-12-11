@@ -5,7 +5,8 @@ import "github.com/dcaiafa/bag3l/internal/vm"
 // ListFromIter returns v itself, not a copy, if it is a list. Otherwise it
 // makes an iterator from v (nil is an empty iterator) and returns a new list
 // with the values that the iterator produces. It closes that iterator, and
-// returns the error of the close when nothing else failed (see CloseIter).
+// returns the error of the close when nothing else failed, or when it is a fault
+// and the error that is leaving is not (see CloseIter).
 func ListFromIter(m *vm.VM, v vm.Value) (_ *vm.List, err error) {
 	list, ok := v.(*vm.List)
 	if ok {

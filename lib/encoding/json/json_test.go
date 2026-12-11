@@ -126,6 +126,51 @@ func TestJsonDecodeErrors(t *testing.T) {
 	`, `my error: boom`)
 }
 
+// decode closes its reader when the parse fails. A generator behind a stream()
+// that fails from a defer when it is closed fails while the parse error is leaving:
+// a fault goes on instead of the error.Parse, which the program would have caught,
+// and an error with a type is dropped.
+func TestJsonDecodeCloseOfTheReaderWhileTheParseFails(t *testing.T) {
+	// gen returns the program text of a generator whose defer prints "gen closed"
+	// and then runs closeBody.
+	gen := func(closeBody string) string {
+		return `
+			var CloseErr = error.new("close failed")
+			func gen() {
+				defer func() {
+					print("gen closed")
+					` + closeBody + `
+				}()
+				yield "{"
+				yield "oops"
+			}
+		`
+	}
+
+	out := btesting.RunFault(t, gen(`var z = 1 / 0`)+`
+		try {
+			json.decode(stream(gen()))
+			print("no error")
+		} catch e of error.Parse {
+			print("parse error")
+		}
+		print("not reached")
+	`, "divide by zero")
+	require.Equal(t, "gen closed", out)
+
+	btesting.RunO(t, gen(`throw CloseErr("from defer")`)+`
+		try {
+			json.decode(stream(gen()))
+			print("no error")
+		} catch e of error.Parse {
+			print("parse error")
+		}
+	`, `
+gen closed
+parse error
+`)
+}
+
 // failingReader is a Go reader that returns its data and then fails with err.
 type failingReader struct {
 	data string

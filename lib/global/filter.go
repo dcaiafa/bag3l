@@ -31,8 +31,7 @@ func (i *filterIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 		}
 		res, err := m.Call(i.test, v, 1)
 		if err != nil {
-			m.IterClose(i.inIter)
-			return nil, err
+			return nil, vm.CleanupError(err, m.IterClose(i.inIter))
 		}
 		if vm.CoerceToBool(res[0]) {
 			return v, nil
