@@ -2129,11 +2129,6 @@ candidates for fixing rather than as contracts to rely on.
   same holds for a second interrupt while a first one unwinds. See `docs/errors.md`
   section 9.
 
-- **The close of a file is not classified.** A `close` that fails for another reason
-  than "already closed" is a plain error, so a fault: from the builtin `close`, and from
-  a native that closes the file it read. Under D12 it outranks an `error.IO` of the read
-  that failed before it. See `docs/errors.md` sections 6.8 and 9.
-
 - **A `Process` keeps its first error also against a fault of its stdin reader's
   `Read`.** `Process.setError` keeps the first error, so a fault that the stdin reader
   raises after the `Process` recorded an error with a type is dropped; only the close of

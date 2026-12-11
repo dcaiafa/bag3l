@@ -73,6 +73,11 @@ func TestIOFileErrors(t *testing.T) {
 	requireIOError(t, err, os.ErrClosed)
 	_, err = f.WriteString("x")
 	requireIOError(t, err, os.ErrClosed)
+
+	// A close that fails is an I/O error too, and still wraps os.ErrClosed, which the
+	// builtin close and CloseReader ignore.
+	requireIOError(t, f.Close(), os.ErrClosed)
+	require.NoError(t, core.CloseReader(f))
 }
 
 // io.Copy calls ReadFrom or WriteTo, so a copy between two files, either of which is

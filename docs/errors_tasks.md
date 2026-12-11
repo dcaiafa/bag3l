@@ -829,6 +829,7 @@ do not close the loop's iterator.
   itself to fail with something other than "already closed". Classifying
   the close in `core.IOFile` (`Close` returning `core.IOError`) would make
   it an `error.IO`, as the rule of 6.8 suggests; it is the user's call.
+  (Resolved after T8, below.)
 - A limit that is older than this project, found while checking T8 and now
   in design section 9: a defer that fails leaves the defers of its frame
   that were declared before it uncalled (`runDefers` stops at the first
@@ -879,7 +880,6 @@ Recorded as limitations in design section 9, and not fixed:
 - An interrupt that arrives in the few instructions between the entry of
   the handler of a `for` loop and its call of `$close_iter` leaves that
   loop's iterator open.
-- The close of a file is not classified (the open item of T8).
 - `Process.setError` keeps the first error also against a fault that the
   stdin reader's `Read` raises later.
 
@@ -889,3 +889,13 @@ the end of the frame, so a loop that does `continue` inside a `try` on every
 iteration grows `tryCatches` by one statement's entries each time until the
 loop ends. Popping them where the `break` or `continue` is compiled would
 remove the quirk at its root.
+
+### After T8: the close of a file
+
+The user decided the open item of T8: `core.IOFile` defines `Close`, which
+returns `core.IOError` of the file's close. So `close(f)` of a file, of the
+standard streams, and the closes in `file.read_all`, `file.write_to` (via
+`CloseReader`) and `core.ReadString` raise `error.IO` when `close(2)` fails.
+The error still wraps `os.ErrClosed` for a second close, so the builtin
+`close` and `core.CloseReader` keep ignoring it. Design 6.8 ("Streams") says
+so, and its section 9 no longer lists the item.

@@ -572,8 +572,11 @@ one, unlike a record that is too short for a column), the options of
 
 **Streams.** An I/O error is classified where it happens, by the value that
 reads or writes, not by the builtin that consumes the stream: the stream
-values themselves return the Go errors of their `Read` and `Write` through
-`core.IOError`. That covers a `File`, the standard input, output and error of
+values themselves return the Go errors of their `Read`, `Write` and `Close`
+through `core.IOError`. A close that fails is a failure of the environment
+like a write that fails, so `close(f)`, and a native that closes the file it
+read, raise `error.IO`; a second close of the same file is not a failure
+(section 6.10, `core.CloseReader`). That covers a `File`, the standard input, output and error of
 `lib/io` (so `print`, `log`, `io.out` and `io.err` raise `error.IO`), a writer
 that a host installs with `SetStdout` or `SetStderr` (`core.IOWriter`), and
 the pipes of a `Process`. A consumer (`read`, `lines`, `json.decode`,
@@ -804,11 +807,6 @@ plain error is already a fault.
   later. An error that is injected in between goes to the next entry, so
   that one iterator is not closed. The same holds for a second interrupt
   while a first one unwinds.
-- **The close of a file is not classified.** A `close` that fails for
-  another reason than "already closed" is a plain error, so a fault: from the
-  builtin `close`, and from a native that closes the file it read. Under D12
-  it outranks an `error.IO` of the read that failed before it. Section 6.8
-  lists the reads and writes of a stream, not its close.
 - **A `Process` keeps its first error also against a fault of its stdin
   reader's `Read`.** `Process.setError` is "first error wins" (section 6.10),
   so a fault that the stdin reader raises after the `Process` recorded an

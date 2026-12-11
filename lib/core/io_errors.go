@@ -7,8 +7,8 @@ import (
 
 // IOFile is the file that the stream values of the library are backed by: file.File
 // and the standard input, output and error of lib/io embed an IOFile in place of an
-// *os.File. Its Read, Write, WriteString, ReadFrom and WriteTo return the errors of
-// the file as an error.IO, or an error.NotFound (IOError), and io.EOF as it is.
+// *os.File. Its Read, Write, WriteString, ReadFrom, WriteTo and Close return the errors
+// of the file as an error.IO, or an error.NotFound (IOError), and io.EOF as it is.
 //
 // A stream classifies only its own errors. A consumer of a stream (read, lines, sha1,
 // io.out, ...) returns the error of the Read or Write that failed as it is, so the
@@ -18,8 +18,11 @@ import (
 // An *os.File has WriteString, ReadFrom and WriteTo, and io.WriteString and io.Copy
 // prefer them to Write and Read. A value that embedded the *os.File alone would reach
 // them and bypass the classification of its Read and Write, which is why IOFile
-// defines all five. Everything else of the *os.File (Close, Seek, Stat, Fd, ...) is
-// promoted as it is. A type that embeds an IOFile must not redefine these methods.
+// defines all five. Close is classified too, so that the close of a file that fails
+// (close(f), or a native that closes the file it read) is an error.IO and not a
+// fault. Its error still wraps os.ErrClosed for a file closed twice, which the builtin
+// close and CloseReader ignore. Everything else of the *os.File (Seek, Stat, Fd, ...)
+// is promoted as it is. A type that embeds an IOFile must not redefine these methods.
 type IOFile struct {
 	*os.File
 }
@@ -51,6 +54,10 @@ func (f *IOFile) Write(p []byte) (int, error) {
 func (f *IOFile) WriteString(s string) (int, error) {
 	n, err := f.File.WriteString(s)
 	return n, IOError(err)
+}
+
+func (f *IOFile) Close() error {
+	return IOError(f.File.Close())
 }
 
 // ReadFrom copies r to the file. When r is a file too, the *os.File does the copy, which
