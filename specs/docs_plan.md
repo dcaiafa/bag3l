@@ -596,7 +596,7 @@ empty.
     `testing.TB` if the recording `testing.TB` needs it: their callers do not
     change.
 
-- [ ] **T7 The sample.** Depends on T5 (to check), merged with T6 (to run the
+- [x] **T7 The sample.** Depends on T5 (to check), merged with T6 (to run the
   examples). Design section 9, phase 1. Write documentation that is true:
   read the implementation of each function, and let the examples prove what
   the prose claims. Summaries follow D9.
@@ -885,3 +885,14 @@ use, and what turned out different from the plan.
   failure starts with the file and the line of the example's opening fence,
   relative to the root of the repository. `btesting.Run` and `RunO` take a
   `testing.TB`.
+- **T7** (merged). The sample: doc comments in `lib/str/str.stubgen` (the
+  package, `to_upper`, `replace`, `lines`, `LinesOptions` and its field),
+  `lib/global/global.stubgen` (`range`), `lib/file/file.stubgen` (`File`,
+  `read_all`) and `lib/time/time.stubgen` (`Time`); `docs/topics/errors.md`;
+  `docs/types/Str.md`; and the four additions to `CLAUDE.md`. With T6 merged,
+  `make test` runs its examples: 29 in the repository, 28 of them with an
+  `output` block, all passing in both passes. `go run ./internal/doc/docgen
+  -lint -o /dev/null` exits 0 with no error and 234 warnings, all "has no doc
+  comment".
+- **Every task of the plan is merged.** What is left is the review below, whose
+  findings are not fixed here.
