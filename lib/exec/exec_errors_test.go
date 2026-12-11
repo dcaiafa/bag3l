@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/stretchr/testify/require"
 )
 
 // requireCommands skips the test when one of the commands it runs is not
@@ -154,4 +155,82 @@ func TestExecStdinCloseErrorIsReported(t *testing.T) {
 			print("other", e.message)
 		}
 	`, `close failed: from defer`)
+}
+
+// stdinGenerator returns the program text that declares CloseErr and gen(), a
+// generator that never ends and, when it is closed, prints "gen closed" and runs
+// closeBody from a defer.
+func stdinGenerator(closeBody string) string {
+	return `
+		var CloseErr = error.new("close failed")
+		func gen() {
+			defer func() {
+				print("gen closed")
+				` + closeBody + `
+			}()
+			while true {
+				yield "x"
+			}
+		}
+	`
+}
+
+// The stdin of a Process is a stream() of a generator that fails with a fault when
+// it is closed. The Process closes the reader when it is done, and the fault goes on
+// instead of the error with a type that the Process recorded: the program ends with
+// it, and the clauses that would have caught that error do not run. The generator
+// never ends by itself, so the fault cannot come from a read.
+func TestExecStdinCloseFaultOutranksTheErrorOfTheProcess(t *testing.T) {
+	requireCommands(t, "sh", "sleep")
+
+	// The command exits with a non-zero status without reading its standard input.
+	// Which of the exit status and the close of the reader the Process meets first
+	// depends on how its loops run, and the program ends with the fault either way.
+	t.Run("exit_status", func(t *testing.T) {
+		out := btesting.RunFault(t, stdinGenerator(`var z = 1 / 0`)+`
+			try {
+				gen() | stream | exec.exec(["sh", "-c", "exit 3"]) | read
+				print("no error")
+			} catch e of error.Exec {
+				print("exec", e.data)
+			}
+			print("not reached")
+		`, "divide by zero")
+		require.Equal(t, "gen closed", out)
+	})
+
+	// The deadline of co.run_with_timeout passes while the command runs. The
+	// Process has recorded an error.Timeout when it closes the reader, and it only
+	// does in Close: the command keeps its standard input open, and the generator
+	// never ends.
+	const deadlineImports = `
+		import "co"
+		import "time"
+	`
+	const deadline = `
+		try {
+			co.run_with_timeout(func() {
+				gen() | stream | exec.exec(["sleep", "5"]) | read
+			}, 200 * time.MILLISECOND)
+			print("finished")
+		} catch e of error.Timeout {
+			print("timeout")
+		}
+	`
+
+	t.Run("deadline", func(t *testing.T) {
+		out := btesting.RunFault(t, deadlineImports+stdinGenerator(`var z = 1 / 0`)+deadline+`
+			print("not reached")
+		`, "divide by zero")
+		require.Equal(t, "gen closed", out)
+	})
+
+	// An error with a type from the close does not replace the error of the
+	// Process: the program gets the deadline.
+	t.Run("deadline_typed_close_error", func(t *testing.T) {
+		btesting.RunO(t, deadlineImports+stdinGenerator(`throw CloseErr("from defer")`)+deadline, `
+gen closed
+timeout
+`)
+	})
 }

@@ -32,8 +32,7 @@ func (i *takeIterator) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, er
 
 	v, err := m.IterNext(i.inIter, i.inIter.IterNRet())
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 	if v == nil {
 		i.Close(m)

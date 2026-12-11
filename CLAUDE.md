@@ -182,8 +182,9 @@ says how to add a case.
   (`docs/errors.md`, D7). One that has none is a fault (stack overflow, nil
   dereference, divide by zero, a builtin used wrongly, an interrupt): no clause
   catches it, `error.Error` included, and the defers of the frames it leaves
-  still run. A typed clause (`catch e of T`) catches the errors of type `T` and
-  of its descendants.
+  still run, and the iterator of every `for` loop it leaves is closed. A typed
+  clause (`catch e of T`) catches the errors of type `T` and of its
+  descendants.
   A plain Go `error` that the VM or a native returns is a fault (D8), so a new
   VM-level error, and a builtin's error for a mistake of the caller (an argument
   of the wrong type or value, an object in the wrong state), is just a plain
@@ -193,9 +194,13 @@ says how to add a case.
   `docs/errors.md` section 6.8 lists: a failure of the environment or of input
   data, never a mistake of the caller. An error that Bag3l code raised passes
   through a native unchanged: return it as it is, or wrap it with `%w`, never
-  with `%v`. There is no `vm.MakeNonRecoverableError`: a plain error is already
-  a fault. `docs/vm.md` ("Try / catch / throw") says how the VM applies the
-  rule.
+  with `%v`. A native that closes an iterator or a reader while an error of its
+  own is leaving combines the two errors with `vm.CleanupError` (`core.CloseIter`
+  does it for an iterator): the error that is leaving goes on, unless the close
+  fails with a fault while that error has a type, because a fault is never lost
+  to an error that a clause can catch (D12). There is no
+  `vm.MakeNonRecoverableError`: a plain error is already a fault. `docs/vm.md`
+  ("Try / catch / throw") says how the VM applies the rule.
 - After modifying a `*.stubgen` spec, run `go generate ./lib/<pkg>/`; after
   modifying a `*.lox` grammar, run `lox .` in its directory. Commit the
   regenerated `*.gen.go` / `*.stubgen.go` files alongside the source.

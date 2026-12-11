@@ -178,10 +178,7 @@ func seek0(m *vm.VM, f *File, offset int64, whenceStr string) (int64, error) {
 func read_all0(m *vm.VM, f *File) (_ string, err error) {
 	// TODO: this should be an alias to io.read_all.
 	defer func() {
-		closeErr := core.CloseReader(f)
-		if err == nil {
-			err = closeErr
-		}
+		err = vm.CleanupError(err, core.CloseReader(f))
 	}()
 	data, err := ioutil.ReadAll(f)
 	if err != nil {
@@ -200,10 +197,7 @@ func read_all1(m *vm.VM, name string) (string, error) {
 
 func write_to0(m *vm.VM, r vm.Reader, filename string) (err error) {
 	defer func() {
-		closeErr := core.CloseReader(r)
-		if err == nil {
-			err = closeErr
-		}
+		err = vm.CleanupError(err, core.CloseReader(r))
 	}()
 
 	w, err := os.Create(filename)

@@ -289,16 +289,19 @@ func (m *VM) SetNativeCallHook(on bool) {
 // time.
 //
 // It is false for an error that is not recoverable (err.Recoverable()), a fault:
-// the VM never hands one to a catch block, whatever try blocks are around. For a
-// recoverable error it follows the unwinding of the interpreter: the error goes
-// frame by frame from the top of the call stack, and is caught by the first catch
-// clause that catches it (findCatch, which the interpreter uses as well) in a try
-// block that is active in a frame it reaches: a catch-all, or a typed clause whose
-// type is the type of the error or one of its ancestors. A try block is active
-// between its start and its end: it is not once its catch block has started, so an
-// error raised in a catch block is not caught by the try of that catch block, only
-// by the ones around it. The answer is true when such a clause is found, and false
-// when the error leaves the coroutine's bottom frame, which ends the coroutine.
+// the VM never hands one to a catch block of the program, whatever try blocks are
+// around. The try block that the compiler puts around a for loop does get it, to
+// close the iterator, and throws the same fault again, which does not call
+// OnError again. For a recoverable error it follows the unwinding of the
+// interpreter: the error goes frame by frame from the top of the call stack, and
+// is caught by the first catch clause that catches it (findCatch, which the
+// interpreter uses as well) in a try block that is active in a frame it reaches: a
+// catch-all, or a typed clause whose type is the type of the error or one of its
+// ancestors. A try block is active between its start and its end: it is not once
+// its catch block has started, so an error raised in a catch block is not caught
+// by the try of that catch block, only by the ones around it. The answer is true
+// when such a clause is found, and false when the error leaves the coroutine's
+// bottom frame, which ends the coroutine.
 // The rules, in detail:
 //
 //   - The frame that raised the error counts, and so does every Bag3l frame
@@ -323,17 +326,20 @@ func (m *VM) SetNativeCallHook(on bool) {
 //     still on its list (a `return` from inside a try leaves its entry behind).
 //     Past that frame, an error from a defer of a function that returned goes on
 //     to the frames below it, and counts as caught if one of them has a try
-//     block. An error from a defer of a function that an error is unwinding does
-//     not go on: the interpreter folds it into the error that is unwinding, which
-//     carries on, so it is never caught, and DebugWillCatch is false for it. The
-//     error that is unwinding is the one that a catch block receives.
+//     block. An error with a type from a defer of a function that an error is
+//     unwinding does not go on: the interpreter folds it into the error that is
+//     unwinding, which carries on, so it is never caught, and DebugWillCatch is
+//     false for it. The error that is unwinding is the one that a catch block
+//     receives. (A fault from such a defer does go on, in place of an error with a
+//     type that is unwinding, and no catch block gets it.)
 //   - The frames of native functions are skipped: the error is assumed to pass
 //     through them, as it does through the natives of the standard library that
 //     call back into the VM and return the error. A native function that
 //     swallows the error, or replaces it with another, makes the answer wrong.
 //     The `$close_iter` call that closes the iterator of a `for` loop that an
-//     error leaves is such a function: it drops an error from the iterator's
-//     defers.
+//     error leaves is such a function: it drops an error with a type from the
+//     iterator's defers, and a fault from them replaces the error that is leaving
+//     the loop when that one has a type.
 //
 // So the answer is exact for programs without native frames between the raise and
 // the try, and best effort across native functions.

@@ -14,16 +14,14 @@ import (
 // fails with io.EOF if r is at EOF before the first byte, unless count is 0.
 //
 // When it closes r, it returns the error of the close if the read did not
-// fail: when both fail, the error of the read wins.
+// fail: when both fail, the error of the read wins, unless the error of the
+// close is a fault and the one of the read is not (vm.CleanupError).
 func ReadString(r vm.Reader, count int64) (string, error) {
 	if count < 0 {
 		data, err := io.ReadAll(r)
-		closeErr := CloseReader(r)
+		err = vm.CleanupError(err, CloseReader(r))
 		if err != nil {
 			return "", err
-		}
-		if closeErr != nil {
-			return "", closeErr
 		}
 		return string(data), nil
 	}

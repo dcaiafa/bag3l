@@ -61,7 +61,7 @@ boom
 true
 `)
 
-	// The iterator is closed with $close_iter($iter, true) when the loop ends
+	// The iterator is closed with $close_iter($iter, nil) when the loop ends
 	// or breaks: an error from closing it leaves the loop.
 	RunSubO(t, "iter_close_error_after_break", `
 		func gen() {
@@ -85,8 +85,9 @@ close failed
 `)
 
 	// When an error leaves the loop the iterator is closed with
-	// $close_iter($iter, false): the error from closing it is dropped, and the
-	// error that left the loop is the one that is caught.
+	// $close_iter($iter, $e): an error with a type from closing it is dropped, and
+	// the error that left the loop is the one that is caught. A fault from closing
+	// it is not dropped (TestFaultFromTheCloseOfALoopOutranksAnErrorWithAType).
 	RunSubO(t, "iter_close_error_dropped_after_error", `
 		func gen() {
 			defer func() {

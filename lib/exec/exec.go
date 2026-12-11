@@ -374,19 +374,32 @@ func (p *Process) Close() error {
 	return nil
 }
 
-// closeStdin closes the stdin reader, once, and records the error of the close.
-// Like any other error of the Process it does not replace an earlier one
-// (setError): the Process fails with it only when nothing else failed. A reader
-// backed by Bag3l code (a stream() of a generator) can throw when it is closed.
+// closeStdin closes the stdin reader, once, and records the error of the close. A
+// reader backed by Bag3l code (a stream() of a generator) can throw when it is
+// closed. The Process fails with that error when nothing else failed, and otherwise
+// the one that is recorded goes on, as it does for setError, with one exception: a
+// fault of the close replaces a recorded error that has a type, because a fault is
+// never lost to an error that a try can catch (vm.CleanupError). The end of the
+// output (io.EOF) is no error here, as for setError, and ErrAborted is a fault, so
+// an error that has a type does not replace it.
 func (p *Process) closeStdin() {
 	if p.stdinClosed {
 		return
 	}
 	p.stdinClosed = true
-	err := core.CloseReader(p.stdin)
-	if err != nil {
-		p.setError(err)
+	closeErr := core.CloseReader(p.stdin)
+	if closeErr == nil {
+		return
 	}
+
+	p.mu.Lock()
+	recorded := p.err
+	if recorded == io.EOF {
+		recorded = nil
+	}
+	p.err = vm.CleanupError(recorded, closeErr)
+	p.mu.Unlock()
+	p.errorQueue.Close()
 }
 
 func (p *Process) Read(b []byte) (written int, err error) {

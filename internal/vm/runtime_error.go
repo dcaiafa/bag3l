@@ -10,8 +10,9 @@ import (
 // that an error type creates (NewError), the value that a catch block binds, and
 // the Go error that propagates through the frames. A try statement can catch it
 // if and only if it has a type (Recoverable); one with no type is a fault, which
-// no clause catches, and which ends the program after the defers of every frame
-// it leaves have run.
+// no clause of the program catches, and which ends the program after the defers
+// of every frame it leaves have run and the iterator of every for loop it leaves
+// has been closed.
 type RuntimeError struct {
 	// Err is the Go error: of a fault (what a builtin or the interpreter
 	// returned, an injected error), or the one that a typed error wraps
@@ -184,6 +185,44 @@ func newInjectedRuntimeError(err error) *RuntimeError {
 		return existing
 	}
 	return &RuntimeError{Err: err, injected: true}
+}
+
+// IsFault reports whether err is a fault: an error that no try statement can
+// catch. A nil err is not one. Any other is, unless it is or wraps a *RuntimeError
+// that has a type (Recoverable): the rule of newRuntimeError, which is what the VM
+// makes of err when it raises it.
+func IsFault(err error) bool {
+	if err == nil {
+		return false
+	}
+	var rerr *RuntimeError
+	if errors.As(err, &rerr) {
+		return !rerr.Recoverable()
+	}
+	return true
+}
+
+// CleanupError returns the error that goes on when cleanup code (a defer, the
+// close of an iterator or of a reader) fails with cleanupErr while the error err
+// is leaving: err, unless cleanupErr is a fault and err is not. With a nil err it
+// is cleanupErr. So the error that was leaving keeps going, and the error of the
+// cleanup is dropped, as Go does with the error of a deferred close, except that
+// a fault is never lost to an error that a try could catch: a fault ends the
+// program, and the error that a try catches would let it go on. When both are
+// faults, or both have a type, the first is the one that goes on.
+//
+// It is the only place that decides which of the two errors goes on. Every site
+// that closes something while an error is leaving calls it (resume for a defer,
+// iterNext, $close_iter, core.CloseIter and the natives that close on an error
+// path), and none of them tests the two errors itself.
+func CleanupError(err, cleanupErr error) error {
+	if err == nil {
+		return cleanupErr
+	}
+	if IsFault(cleanupErr) && !IsFault(err) {
+		return cleanupErr
+	}
+	return err
 }
 
 // Index serves the fields of an error: message, a string; type, the ErrorType of

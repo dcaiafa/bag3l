@@ -56,9 +56,10 @@ func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 }
 
 // CloseReader closes r when it is an io.Closer, and returns the error of Close.
-// A native that closes a reader returns that error only when nothing else
-// failed: when another error is already leaving, that one wins and the error of
-// the close is dropped (see CloseIter).
+// A native that closes a reader returns that error when nothing else failed, and
+// combines it with the error that is already leaving through vm.CleanupError: the
+// error that is leaving wins and the error of the close is dropped, unless the
+// error of the close is a fault and the one leaving is not (see CloseIter).
 //
 // Closing a reader that is closed already is not an error, as for the builtin
 // close: the program, or another native, may have closed the file that a native

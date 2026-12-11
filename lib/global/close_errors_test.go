@@ -2,6 +2,9 @@ package global_test
 
 import (
 	"testing"
+
+	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/stretchr/testify/require"
 )
 
 // closeErrorsPrelude declares CloseErr and gen(a, b), a generator that yields a
@@ -89,4 +92,107 @@ func TestCloseErrorsOwnErrorWins(t *testing.T) {
 own error: add
 iter_closed=true
 `)
+}
+
+// closeFaultPrelude declares OwnError, the error with a type that the natives of
+// TestCloseFaultOutranksTheErrorThatIsLeaving fail with, and gen(a, b), a generator
+// that yields a and b and, when it is closed, prints "gen closed" and divides by
+// zero from a defer.
+const closeFaultPrelude = `
+	var OwnError = error.new("own error")
+
+	func gen(a, b) {
+		defer func() {
+			print("gen closed")
+			var z = 1 / 0
+		}()
+		yield a
+		yield b
+	}
+`
+
+// A native that closes an iterator while an error of its own is leaving: when the
+// close fails with a fault, the fault goes on instead of the error, which a clause
+// of the program would have caught, and the program ends with it. When the close
+// fails with an error that has a type, the native's own error is the one that
+// goes on. Each case is one of the ways a native closes: through core.CloseIter
+// (reduce), on its error path (filter), and through the VM, which closes the
+// iterator of a native iterator whose next failed (skip_while).
+func TestCloseFaultOutranksTheErrorThatIsLeaving(t *testing.T) {
+	tests := []struct {
+		name string
+		call string // Reads from gen and fails with OwnError("fail").
+	}{
+		{name: "reduce", call: `
+			reduce(gen(1, 2), func(acc) {
+				return accum.setup(acc, func(v) { throw OwnError("fail") }, & -> nil)
+			})`},
+		{name: "filter", call: `first(filter(gen(1, 2), func(v) { throw OwnError("fail") }))`},
+		{name: "skip_while", call: `for v in skip_while(gen(1, 2), func(v) { throw OwnError("fail") }) {}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name+"/fault", func(t *testing.T) {
+			out := btesting.RunFault(t, closeFaultPrelude+`
+				try {
+					`+tt.call+`
+					print("no error")
+				} catch e of OwnError {
+					print("caught", e.message)
+				}
+				print("not reached")
+			`, "divide by zero")
+			require.Equal(t, "gen closed", out)
+		})
+
+		// gen throws CloseErr from its defer, as in closeErrorsPrelude.
+		t.Run(tt.name+"/typed", func(t *testing.T) {
+			btesting.RunO(t, closeErrorsPrelude+`
+				var OwnError = error.new("own error")
+				try {
+					`+tt.call+`
+					print("no error")
+				} catch e of OwnError {
+					print("caught", e.message)
+				}
+			`, `caught own error: fail`)
+		})
+	}
+}
+
+// flatten closes two iterators: the one it reads from, and the one that it is
+// reading. Their errors combine as the cleanup of any other native does: the
+// first goes on, unless the second is a fault and the first is not.
+func TestFlattenCloseCombinesTheErrorsOfItsTwoIterators(t *testing.T) {
+	const prelude = `
+		var CloseErr = error.new("close failed")
+
+		func inner() {
+			defer func() {
+				print("inner closed")
+				var z = 1 / 0
+			}()
+			yield 1
+			yield 2
+		}
+
+		func outer() {
+			defer func() {
+				print("outer closed")
+				throw CloseErr("from outer")
+			}()
+			yield inner()
+			yield inner()
+		}
+	`
+	out := btesting.RunFault(t, prelude+`
+		try {
+			first(flatten(outer()))
+			print("no error")
+		} catch e of CloseErr {
+			print("caught", e.message)
+		}
+		print("not reached")
+	`, "divide by zero")
+	require.Equal(t, "outer closed\ninner closed", out)
 }

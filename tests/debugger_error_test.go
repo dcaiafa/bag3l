@@ -832,6 +832,52 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 				{message: "2", recoverable: true, caught: true},
 			},
 		},
+		{
+			// The handler of the loop closes the iterator and throws the fault again:
+			// the same error, which is not raised a second time.
+			name: "a fault that leaves a loop",
+			code: `
+				func gen() {
+					defer print("gen closed")
+					yield 1
+				}
+				for v in gen() {
+					var z = 1 / 0
+				}
+			`,
+			raises: []wantRaise{
+				{message: "divide by zero", returned: true},
+			},
+			out:     "gen closed",
+			wantErr: true,
+		},
+		{
+			// Closing the iterator of the loop raises a fault while an error with a
+			// type leaves it. The fault goes on, and the program never sees the error.
+			name: "a fault raised by the close of a loop that an error leaves",
+			code: `
+				func gen() {
+					defer func() {
+						print("gen closed")
+						var z = 1 / 0
+					}()
+					yield 1
+				}
+				try {
+					for v in gen() {
+						throw "boom"
+					}
+				} catch e {
+					probe.caught(e)
+				}
+			`,
+			raises: []wantRaise{
+				{message: "boom", recoverable: true},
+				{message: "divide by zero", returned: true},
+			},
+			out:     "gen closed",
+			wantErr: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog := compileProbe(t, tc.code)

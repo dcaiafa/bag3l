@@ -24,10 +24,7 @@ func decode0(m *vm.VM, input string) (vm.Value, error) {
 
 func decode1(m *vm.VM, input vm.Reader) (_ vm.Value, err error) {
 	defer func() {
-		closeErr := core.CloseReader(input)
-		if err == nil {
-			err = closeErr
-		}
+		err = vm.CleanupError(err, core.CloseReader(input))
 	}()
 	v, err := ParseJSON(input)
 	if err != nil {

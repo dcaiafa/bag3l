@@ -1106,9 +1106,10 @@ func TestDebugWillCatchBestEffortAcrossNatives(t *testing.T) {
 }
 
 // The iterator of a for loop is closed when an error leaves the loop, and an
-// error from a defer of the iterator's generator is dropped by that: $close_iter
-// is a native function that does not pass it on, so the prediction is wrong for
-// it, as for any native function that swallows an error.
+// error with a type from a defer of the iterator's generator is dropped by that:
+// $close_iter is a native function that does not pass it on, so the prediction is
+// wrong for it, as for any native function that swallows an error. (A fault from
+// the defer is not dropped: it goes on instead of the error that is leaving.)
 func TestDebugWillCatchErrorInTheDeferOfAGeneratorThatALoopCloses(t *testing.T) {
 	run, raises := runLogged(t, `
 		func gen() {

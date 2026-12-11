@@ -25,8 +25,7 @@ type mapIter struct {
 func (i *mapIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	v, err := m.IterNext(i.inIter, i.inIter.IterNRet())
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 	if v == nil {
 		i.Close(m)
@@ -34,8 +33,7 @@ func (i *mapIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) 
 	}
 	res, err := m.Call(i.fn, v, 1)
 	if err != nil {
-		i.Close(m)
-		return nil, err
+		return nil, vm.CleanupError(err, i.Close(m))
 	}
 
 	return []vm.Value{res[0]}, nil
