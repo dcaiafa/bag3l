@@ -256,7 +256,9 @@ func open(name Str, opt OpenOptions = `nil`) File
 // @keywords info, size, length, modified, exists, directory
 func stat(f File) Map
 
-// A name that is a symbolic link stands for the file that it points to.
+// A name that no file has raises an [error.NotFound], which a program catches
+// to tell a missing file from the other failures. A name that is a symbolic
+// link stands for the file that it points to.
 //
 // ```b3
 // import "error"
