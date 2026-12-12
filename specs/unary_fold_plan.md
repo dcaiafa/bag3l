@@ -277,7 +277,7 @@ examples; `go test ./internal/doc` runs them.
     the synthesized `LiteralExpr`s), and `make test` passes with no change to
     any test or golden.
 
-- [ ] **T2 Stubgen's own token.** Section 3.2, D6.
+- [x] **T2 Stubgen's own token.** Section 3.2, D6.
   - Files: `internal/stub/ast/*.go` (new `token.go`),
     `internal/stub/parser2/parser.go`, `internal/stub/parser2/parser.gen.go`
     (regenerated with `lox .` in `internal/stub/parser2`), any test of
