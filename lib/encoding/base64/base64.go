@@ -55,19 +55,16 @@ func encode1(m *vm.VM, r vm.Reader, opts *Options) (string, error) {
 	return encode0(m, string(data), opts)
 }
 
-var defaultOptions = &Options{
-	Mode:   "std",
-	Strict: false,
-}
-
 func newEncoding(opts *Options) (*base64.Encoding, error) {
 	if opts == nil {
-		opts = defaultOptions
+		opts = &Options{}
 	}
 
+	// The generated FromMap leaves Mode empty when the map has no "mode" key
+	// and cannot tell it from an explicit empty string, so both mean "std".
 	var enc *base64.Encoding
 	switch opts.Mode {
-	case "std":
+	case "", "std":
 		enc = base64.StdEncoding
 	case "url":
 		enc = base64.URLEncoding

@@ -61,3 +61,13 @@ func TestBase64_DecodeErrors(t *testing.T) {
 		}
 	`, `invalid mode`)
 }
+
+// Options without a mode use the "std" mode.
+func TestBase64_OptionsWithoutMode(t *testing.T) {
+	btesting.RunSubO(t, "decode_strict", `print(base64.decode("aGVsbG8=", {strict: true}))`, `hello`)
+	btesting.RunSubO(t, "decode_empty", `print(base64.decode("aGVsbG8=", {}))`, `hello`)
+	btesting.RunSubO(t, "decode_empty_mode", `print(base64.decode("aGVsbG8=", {mode: ""}))`, `hello`)
+	btesting.RunSubO(t, "encode_strict", `print(base64.encode("hello", {strict: true}))`, `aGVsbG8=`)
+	btesting.RunSubO(t, "encode_empty", `print(base64.encode("hello", {}))`, `aGVsbG8=`)
+	btesting.RunSubO(t, "encode_empty_mode", `print(base64.encode("hello", {mode: ""}))`, `aGVsbG8=`)
+}
