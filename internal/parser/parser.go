@@ -52,14 +52,12 @@ func parseUnit(
 ) (*ast.Unit, error) {
 	file := gotoken.NewFileSet().AddFile(filename, -1, len(input))
 	parser := &parser{
-		file:        file,
-		errLogger:   errlogger.NewErrLoggerBase(errLogger),
-		minIntState: make(map[*ast.LiteralExpr]bool),
+		file:      file,
+		errLogger: errlogger.NewErrLoggerBase(errLogger),
 	}
 
 	lexer := newLexer(file, filename, input, pseudoVars)
 	ok := parser.parse(lexer)
-	parser.rejectMinIntLits()
 	if parser.errLogger.Error() != nil {
 		return nil, parser.errLogger.Error()
 	}
@@ -77,16 +75,6 @@ type parser struct {
 	file      *gotoken.File
 	errLogger *errlogger.ErrLoggerWrapper
 	unit      *ast.Unit
-
-	// minIntLits holds the literals of the magnitude of the minimum Int in source
-	// order, so that the ones that are not valid are reported in that order. The
-	// magnitude is one more than the maximum Int, so the literal is valid only as
-	// the operand of a minus, which is not known until the enclosing production is
-	// reduced. minIntState has an entry for each literal that no minus has claimed
-	// yet; it is true while a minus may still claim it, and false once the literal
-	// is known to be invalid.
-	minIntLits  []*ast.LiteralExpr
-	minIntState map[*ast.LiteralExpr]bool
 }
 
 func (p *parser) on_start(unit *ast.Unit) any {
@@ -169,6 +157,11 @@ func (p *parser) on_meta_literal(lit Token) vm.Value {
 	case token.Nil:
 		return nil
 	case token.Int:
+		if t.Int == math.MinInt64 {
+			// A meta literal has no minus to make the magnitude of the minimum
+			// Int valid.
+			p.errLogger.Failf(p.tokenPos(lit), "integer literal %s is out of range", lit.Str)
+		}
 		return vm.NewInt(t.Int)
 	case token.Float:
 		return vm.NewFloat(t.Float)
@@ -517,9 +510,15 @@ func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
 		return term
 	}
 
+	// A minus is folded into the number literal it applies to, because that is
+	// the only way to write the minimum Int: the magnitude of the minimum Int
+	// is not an Int, so it cannot be negated at run time.
 	lit, ok := term.(*ast.LiteralExpr)
-	if ok && op.Type == SUB && p.minIntState[lit] {
-		delete(p.minIntState, lit)
+	if ok && op.Type == SUB && (lit.Val.Type == token.Int || lit.Val.Type == token.Float) {
+		err := lit.Negate()
+		if err != nil {
+			p.errLogger.Failf(p.tokenPos(op), "%v", err)
+		}
 		return lit
 	}
 
@@ -592,13 +591,6 @@ func (p *parser) on_primary_expr__forward(e ast.Expr) ast.Expr {
 }
 
 func (p *parser) on_primary_expr__parenthesis(_ Token, e ast.Expr, _ Token) ast.Expr {
-	// A minus does not fold a parenthesized literal: only `-9223372036854775808`
-	// is the minimum Int.
-	lit, ok := e.(*ast.LiteralExpr)
-	_, pending := p.minIntState[lit]
-	if ok && pending {
-		p.minIntState[lit] = false
-	}
 	return e
 }
 
@@ -643,32 +635,10 @@ func (p *parser) on_regex(r Token) ast.Expr {
 }
 
 func (p *parser) on_simple_literal(lit Token) ast.Expr {
-	if lit.Type == NUMBER && string(lit.Str) == minIntMagnitude {
-		e := &ast.LiteralExpr{
-			Val: token.Token{Type: token.Int, Int: math.MinInt64, Pos: p.tokenPos(lit)},
-		}
-		p.minIntLits = append(p.minIntLits, e)
-		p.minIntState[e] = true
-		return e
-	}
 	return &ast.LiteralExpr{
 		Val: p.tokenToNitro(lit),
 	}
 }
-
-// rejectMinIntLits reports the literals of the magnitude of the minimum Int that
-// were not the operand of a minus.
-func (p *parser) rejectMinIntLits() {
-	for _, e := range p.minIntLits {
-		_, pending := p.minIntState[e]
-		if pending {
-			p.errLogger.Failf(e.Val.Pos, "integer literal %v is out of range", minIntMagnitude)
-		}
-	}
-}
-
-// minIntMagnitude is the text of the absolute value of the minimum Int.
-const minIntMagnitude = "9223372036854775808"
 
 func (p *parser) on_simple_literal__expr(e ast.Expr) ast.Expr {
 	return e
@@ -904,11 +874,16 @@ func (p *parser) tokenToNitro(at Token) token.Token {
 	case NUMBER:
 		s := string(at.Str)
 		if strings.IndexByte(s, '.') == -1 {
-			t.Type = token.Int
-			t.Int, err = strconv.ParseInt(s, 10, 64)
-			if err != nil {
+			// The magnitude of the minimum Int, one more than the maximum Int, is a
+			// literal too: it wraps to the minimum Int, and ast.LiteralExpr accepts
+			// it only when a minus negates it.
+			var u uint64
+			u, err = strconv.ParseUint(s, 10, 64)
+			if err != nil || u > math.MaxInt64+1 {
 				p.errLogger.Failf(p.tokenPos(at), "integer literal %v is out of range", s)
 			}
+			t.Type = token.Int
+			t.Int = int64(u)
 		} else {
 			t.Type = token.Float
 			t.Float, err = strconv.ParseFloat(s, 64)

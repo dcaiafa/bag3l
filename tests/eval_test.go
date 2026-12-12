@@ -792,3 +792,18 @@ func TestUnterminatedRawStringIsAnError(t *testing.T) {
 	_, err = compile("var x = `abc\nprint(x)\n")
 	require.EqualError(t, err, "main.b3:1:9: unexpected end of input")
 }
+
+// TestEvalIntLiteralRange checks that an expression of the debugger takes the
+// same integer literals as a program.
+func TestEvalIntLiteralRange(t *testing.T) {
+	h := newEvalHarness(t)
+	out := h.Run(`func main() {
+	print(dbg.err("9223372036854775808"))
+	print(dbg.err("99999999999999999999"))
+	print(dbg.eval("-9223372036854775808"))
+}
+`)
+	require.Equal(t, `1:1: integer literal 9223372036854775808 is out of range
+1:1: integer literal 99999999999999999999 is out of range
+-9223372036854775808`, out)
+}
