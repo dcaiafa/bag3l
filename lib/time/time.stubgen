@@ -1,3 +1,26 @@
+// Works with points in time, lengths of time and time zones.
+//
+// A [time.Time] is a point in time, a [time.Duration] is a length of time and
+// a [time.Location] is a time zone. Times come from [time.now],
+// [time.from_unix] and [time.parse]; they print and convert to text with
+// [time.format], and move between time zones with [time.in].
+//
+// ```b3
+// import "time"
+//
+// var start = time.from_unix(1700000000)
+// var later = start + 36 * time.HOUR
+//
+// print(time.format(time.utc(later)))
+// print(later - start)
+// ```
+// ```output
+// 2023-11-16T10:13:20Z
+// 36h0m0s
+// ```
+//
+// @see time.Time, time.Duration, time.Location, time.format
+// @keywords date, clock, timestamp, timezone
 package "time"
 
 import gotime "time"
@@ -70,29 +93,611 @@ import gotime "time"
 // @typename time
 type Time Time
 
+// Represents a time zone: the rule that tells what date and time of day an
+// instant is in a place.
+//
+// A location comes from [time.load_location], which finds one by name, or from
+// [time.fixed_zone], which makes one with a fixed offset from UTC. A time
+// takes one with [time.in]. A location prints as its name, such as `UTC` or
+// `America/New_York`, and has no operators: using it in arithmetic or in an
+// order comparison is a fault.
+//
+// ```b3
+// import "time"
+//
+// var utc = time.load_location("UTC")
+// var plus2 = time.fixed_zone("CEST", 2 * 3600)
+//
+// print(utc)
+// print(plus2)
+// print(type(plus2))
+// ```
+// ```output
+// UTC
+// CEST
+// location
+// ```
+//
+// @typename location
+// @see time.load_location, time.fixed_zone, time.in
+// @keywords timezone, zone, tz
 type Location *Location
+
+// Represents a length of time, with nanosecond precision.
+//
+// A duration is made by multiplying one of the constants [time.SECOND],
+// [time.MINUTE] and the like by an `Int`, in either order (`90 * time.SECOND`),
+// or by subtracting one [time.Time] from another. It prints as hours, minutes
+// and seconds, such as `1m30s`, and `1.5s`, `250ms`, `10µs` and `5ns` when it
+// is shorter than a minute. To get a number out of one, divide it by the unit:
+// `d / time.MILLISECOND` is an `Int`.
+//
+// These work on durations:
+//
+// - `+` and `-` between two durations give a duration, and `-` in front of
+//   one negates it.
+// - `*` by an `Int` gives a duration, and so does `/` by an `Int`, which drops
+//   what is smaller than a nanosecond. `/` by a duration gives an `Int`, how
+//   many times the divisor fits. `/` by zero is a fault.
+// - `mod` of two durations gives a duration; see [mod].
+// - `==`, `!=`, `<`, `<=`, `>` and `>=` between two durations compare their
+//   length.
+// - `<`, `<=`, `>` and `>=` also take the `Int` `0` as the other side, which
+//   is how to ask whether a duration is positive or negative (`d > 0`).
+//
+// Anything else is a fault: adding or subtracting an `Int`, `*` by a `Float`
+// or by a duration, and ordering a duration against an `Int` other than `0`.
+//
+// ```b3
+// import "time"
+//
+// var d = 90 * time.SECOND
+//
+// print(d)
+// print(d + 30 * time.SECOND)
+// print(d * 2)
+// print(d / 4)
+// print(d / time.SECOND)
+// print(d > time.MINUTE)
+// print(-d < 0)
+// print(250 * time.MILLISECOND)
+// print(type(d))
+// ```
+// ```output
+// 1m30s
+// 2m0s
+// 3m0s
+// 22.5s
+// 90
+// true
+// true
+// 250ms
+// duration
+// ```
+//
+// @typename duration
+// @see time.SECOND, time.truncate, sleep
+// @keywords interval, timeout, span, elapsed
 type Duration Duration
 
+// Is the duration of one hour, 60 minutes.
+//
+// ```b3
+// import "time"
+//
+// print(time.HOUR)
+// print(36 * time.HOUR)
+// print(time.HOUR / time.MINUTE)
+// ```
+// ```output
+// 1h0m0s
+// 36h0m0s
+// 60
+// ```
+//
+// @see time.MINUTE, time.Duration
 const HOUR Duration = `NewDuration(#gotime.Hour)`
+
+// Is the duration of one microsecond, 1000 nanoseconds.
+//
+// ```b3
+// import "time"
+//
+// print(time.MICROSECOND)
+// print(1500 * time.MICROSECOND)
+// print(time.MICROSECOND / time.NANOSECOND)
+// ```
+// ```output
+// 1µs
+// 1.5ms
+// 1000
+// ```
+//
+// @see time.MILLISECOND, time.NANOSECOND, time.Duration
 const MICROSECOND Duration = `NewDuration(#gotime.Microsecond)`
+
+// Is the duration of one millisecond, 1000 microseconds.
+//
+// ```b3
+// import "time"
+//
+// print(time.MILLISECOND)
+// print(2500 * time.MILLISECOND)
+// print(time.MILLISECOND / time.MICROSECOND)
+// ```
+// ```output
+// 1ms
+// 2.5s
+// 1000
+// ```
+//
+// @see time.SECOND, time.MICROSECOND, time.Duration
 const MILLISECOND Duration = `NewDuration(#gotime.Millisecond)`
+
+// Is the duration of one minute, 60 seconds.
+//
+// ```b3
+// import "time"
+//
+// print(time.MINUTE)
+// print(90 * time.MINUTE)
+// print(time.MINUTE / time.SECOND)
+// ```
+// ```output
+// 1m0s
+// 1h30m0s
+// 60
+// ```
+//
+// @see time.HOUR, time.SECOND, time.Duration
 const MINUTE Duration = `NewDuration(#gotime.Minute)`
+
+// Is the duration of one nanosecond, the smallest length of time that a
+// duration holds.
+//
+// ```b3
+// import "time"
+//
+// print(time.NANOSECOND)
+// print(1500 * time.NANOSECOND)
+// print(time.SECOND / time.NANOSECOND)
+// ```
+// ```output
+// 1ns
+// 1.5µs
+// 1000000000
+// ```
+//
+// @see time.MICROSECOND, time.Duration
 const NANOSECOND Duration = `NewDuration(#gotime.Nanosecond)`
+
+// Is the duration of one second, 1000 milliseconds.
+//
+// ```b3
+// import "time"
+//
+// print(time.SECOND)
+// print(90 * time.SECOND)
+// print(time.SECOND / time.MILLISECOND)
+// ```
+// ```output
+// 1s
+// 1m30s
+// 1000
+// ```
+//
+// @see time.MINUTE, time.MILLISECOND, time.Duration
 const SECOND Duration = `NewDuration(#gotime.Second)`
 
+// Returns t, shown in another time zone.
+//
+// The result is the same instant as t, so the two are equal with `==` and
+// give the same [time.unix]; only the date and time of day that they print and
+// format as change. The zone is a [time.Location], or the name of one, which
+// [time.load_location] explains.
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000))
+// var est = time.in(t, time.fixed_zone("EST", -5 * 3600))
+//
+// print(time.format(est))
+// print(est == t)
+// print(time.unix(est) == time.unix(t))
+// ```
+// ```output
+// 2023-11-14T17:13:20-05:00
+// true
+// true
+// ```
+//
+// @param t the time.
+// @param loc the time zone to show it in, a location or its name.
+// @see time.utc, time.local, time.load_location
+// @keywords timezone, convert, zone, shift
 func in(t Time, loc Location) Time
+
+// Takes the name of the time zone instead of a location.
+//
+// A name that is not known is a fault.
+//
+// ```b3
+// import "time"
+//
+// var t = time.from_unix(1700000000)
+//
+// print(time.format(time.in(t, "UTC")))
+// ```
+// ```output
+// 2023-11-14T22:13:20Z
+// ```
 func in(t Time, loc Str) Time
 
+// Returns t, shown in UTC.
+//
+// The result is the same instant as t.
+//
+// ```b3
+// import "time"
+//
+// var t = time.in(time.from_unix(0), time.fixed_zone("CET", 3600))
+//
+// print(time.format(t))
+// print(time.format(time.utc(t)))
+// ```
+// ```output
+// 1970-01-01T01:00:00+01:00
+// 1970-01-01T00:00:00Z
+// ```
+//
+// @see time.in, time.local
 func utc(t Time) Time
+
+// Returns t, shown in the time zone of the machine.
+//
+// The result is the same instant as t, so it prints differently from one
+// machine to another and is equal to t.
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000))
+//
+// print(time.local(t) == t)
+// print(time.unix(time.local(t)))
+// ```
+// ```output
+// true
+// 1700000000
+// ```
+//
+// @see time.in, time.utc
 func local(t Time) Time
+
+// Returns t as text, written the way that layout shows.
+//
+// The layout is an example of the output: it is written with Go's reference
+// time, `Mon Jan 2 15:04:05 MST 2006` (which, read as numbers, is
+// 01/02 03:04:05PM '06 -0700), and each element of it that the function
+// knows is replaced by that part of t, in the time zone of t. What is not an
+// element is copied. The default layout is RFC 3339, such as
+// `2023-11-14T22:13:20Z`, and drops the fraction of a second. These are the
+// elements:
+//
+// | Part | Elements |
+// | --- | --- |
+// | Year | `2006` four digits, `06` two digits |
+// | Month | `01` two digits, `1` as is, `Jan` short name, `January` name |
+// | Day | `02` two digits, `2` as is, `_2` padded with a space |
+// | Weekday | `Mon` short name, `Monday` name |
+// | Hour | `15` 24-hour clock; `03` and `3` 12-hour clock |
+// | Minute | `04` two digits, `4` as is |
+// | Second | `05` two digits, `5` as is |
+// | Fraction | `.000` a fixed number of digits, `.999` as many as needed |
+// | AM or PM | `PM` gives `AM` or `PM`, `pm` gives `am` or `pm` |
+// | UTC offset | `-0700`, `-07:00` and `-07` |
+// | Offset or Z | `Z0700` and `Z07:00` give `Z` for UTC |
+// | Zone name | `MST` gives `UTC`, `EST`, or the offset of an unnamed zone |
+//
+// The elements and the rest of the rules are in
+// [the Go documentation](https://pkg.go.dev/time#Layout). The same layouts
+// work in [time.parse].
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000))
+//
+// print(time.format(t))
+// print(time.format(t, "2006-01-02 15:04:05"))
+// print(time.format(t, "Mon Jan 2, 2006 at 3:04PM"))
+// print(time.format(t, "02/01/06 15:04:05.000 MST"))
+// ```
+// ```output
+// 2023-11-14T22:13:20Z
+// 2023-11-14 22:13:20
+// Tue Nov 14, 2023 at 10:13PM
+// 14/11/23 22:13:20.000 UTC
+// ```
+//
+// The zone is that of t, so the offset follows the time:
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000))
+// var est = time.in(t, time.fixed_zone("EST", -5 * 3600))
+//
+// print(time.format(est, "15:04 -07:00 MST"))
+// print(time.format(t, "15:04 -07:00 MST"))
+// ```
+// ```output
+// 17:13 -05:00 EST
+// 22:13 +00:00 UTC
+// ```
+//
+// @param t the time.
+// @param layout the layout of the output, in the reference time.
+// @see time.parse, time.unix, time.to_map
+// @keywords strftime, date, string, stringify, print
 func format(t Time, layout Str = `"2006-01-02T15:04:05Z07:00"`) Str
+
+// Returns the number of whole seconds from 1970-01-01 00:00:00 UTC to t.
+//
+// It is negative for a time before then. A time that has a fraction of a
+// second gives the second that it is in, so `-0.5` seconds gives `-1`.
+//
+// ```b3
+// import "time"
+//
+// var t = time.from_unix(1700000000, 999999999)
+//
+// print(time.unix(t))
+// print(time.unix(time.from_unix(-30)))
+// ```
+// ```output
+// 1700000000
+// -30
+// ```
+//
+// @see time.unix_nano, time.from_unix
+// @keywords epoch, timestamp, seconds
 func unix(t Time) Int
+
+// Returns the number of nanoseconds from 1970-01-01 00:00:00 UTC to t.
+//
+// It is meaningful only for the years 1678 to 2262: the count of a time
+// outside them does not fit an `Int`, and the result is not the time.
+//
+// ```b3
+// import "time"
+//
+// var t = time.from_unix(1700000000, 250)
+//
+// print(time.unix_nano(t))
+// ```
+// ```output
+// 1700000000000000250
+// ```
+//
+// @see time.unix, time.from_unix
+// @keywords epoch, timestamp, nanoseconds
 func unix_nano(t Time) Int
+
+// Returns the time that is written in v, read with the layout.
+//
+// The layout is written with Go's reference time, as in [time.format], which
+// has the table of its elements. The default layout is RFC 3339, such as
+// `2023-11-14T22:13:20Z`; it also reads a fraction of a second. The text must
+// match the layout from end to end. A part that the layout does not have is
+// zero: with no date the year is 0, January 1, and with no time of day it is
+// midnight. A layout with no zone gives a time in UTC, and one with an offset
+// gives a time that has that offset, so [time.unix] of it is right whatever the
+// machine's time zone.
+//
+// ```b3
+// import "time"
+//
+// var t = time.parse("2023-11-14T22:13:20+02:00")
+//
+// print(time.unix(t))
+// print(time.format(t))
+// print(time.format(time.utc(t)))
+// ```
+// ```output
+// 1699992800
+// 2023-11-14T22:13:20+02:00
+// 2023-11-14T20:13:20Z
+// ```
+//
+// With a layout of its own, and a text that does not match:
+//
+// ```b3
+// import "error"
+// import "time"
+//
+// var d = time.parse("14 Nov 2023", "02 Jan 2006")
+// print(time.format(d))
+//
+// try {
+//   time.parse("tomorrow", "02 Jan 2006")
+// } catch e of error.Parse {
+//   print("not a date")
+// }
+// ```
+// ```output
+// 2023-11-14T00:00:00Z
+// not a date
+// ```
+//
+// @param v the text to read.
+// @param layout the layout of v, in the reference time.
+// @error error.Parse v does not match the layout, or has a part out of range,
+//   such as month 13.
+// @see time.format, time.from_unix
+// @keywords strptime, date, string, read
 func parse(v Str, layout Str = `"2006-01-02T15:04:05Z07:00"`) Time
+
+// Returns the time of the moment that it is called.
+//
+// The time is shown in the time zone of the machine. It has nanosecond
+// precision, as far as the clock of the machine has it.
+//
+// ```b3
+// import "time"
+//
+// var start = time.now()
+// var elapsed = time.now() - start
+//
+// print(elapsed >= 0)
+// print(time.unix(start) > 1700000000)
+// ```
+// ```output
+// true
+// true
+// ```
+//
+// @see time.from_unix, time.utc, time.local
+// @keywords current, today, clock
 func now() Time
+
+// Returns the time that is sec seconds after 1970-01-01 00:00:00 UTC.
+//
+// Adding nano nanoseconds moves it further. A negative sec is a time before
+// 1970, and nano may be negative or larger than a second: the extra carries
+// into the seconds. The time is shown in the time zone of the machine; use
+// [time.utc] or [time.in] to get another.
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000))
+// var half = time.utc(time.from_unix(0, 1500 * 1000000))
+//
+// print(time.format(t))
+// print(time.format(half, "15:04:05.000"))
+// print(time.format(time.utc(time.from_unix(-1))))
+// ```
+// ```output
+// 2023-11-14T22:13:20Z
+// 00:00:01.500
+// 1969-12-31T23:59:59Z
+// ```
+//
+// @param sec the seconds since the epoch.
+// @param nano the nanoseconds added to sec.
+// @see time.unix, time.parse
+// @keywords epoch, timestamp, create, make
 func from_unix(sec Int, nano Int = `0`) Time
+
+// Returns the fields of t, in a `Map`.
+//
+// The keys are the `Str`s `year`, `month`, `day`, `hour`, `minute`, `second`
+// and `nanosecond`, in that order, and every value is an `Int`. `month` runs
+// from 1 to 12, `hour` from 0 to 23 and `nanosecond` from 0 to 999999999. The
+// fields are those of the time zone of t.
+//
+// ```b3
+// import "time"
+//
+// var t = time.utc(time.from_unix(1700000000, 250))
+// var m = time.to_map(t)
+//
+// print(m.year)
+// print(m.month)
+// print(m.nanosecond)
+// print(time.to_map(time.in(t, time.fixed_zone("X", 3600))).hour)
+// ```
+// ```output
+// 2023
+// 11
+// 250
+// 23
+// ```
+//
+// @param t the time.
+// @return a map with the keys `year`, `month`, `day`, `hour`, `minute`,
+//   `second` and `nanosecond`, each an `Int`.
+// @see time.format, time.unix
+// @keywords fields, components, parts, year, month, day
 func to_map(t Time) Map
 
+// Returns d, rounded toward zero to a multiple of m.
+//
+// A negative d is rounded to the larger duration, so `-95` seconds by a
+// minute is `-1` minute. When m is zero or negative, the result is d itself.
+// It works on durations only: a time is not truncated.
+//
+// ```b3
+// import "time"
+//
+// print(time.truncate(95 * time.SECOND, time.MINUTE))
+// print(time.truncate(-95 * time.SECOND, time.MINUTE))
+// print(time.truncate(1999 * time.MILLISECOND, 10 * time.MILLISECOND))
+// print(time.truncate(95 * time.SECOND, 0 * time.SECOND))
+// ```
+// ```output
+// 1m0s
+// -1m0s
+// 1.99s
+// 1m35s
+// ```
+//
+// @param d the duration to round.
+// @param m the multiple to round it to.
+// @see time.Duration, mod
+// @keywords round, floor
 func truncate(d Duration, m Duration) Duration
+
+// Creates a time zone that has a fixed offset from UTC.
+//
+// The offset is in seconds, east of UTC when positive and west when negative,
+// and the zone has no daylight saving time. The name is only a label: it is
+// what the `MST` element of a layout shows and what the location prints as.
+//
+// ```b3
+// import "time"
+//
+// var est = time.fixed_zone("EST", -5 * 3600)
+// var t = time.in(time.from_unix(1700000000), est)
+//
+// print(est)
+// print(time.format(t, "15:04 MST -07:00"))
+// ```
+// ```output
+// EST
+// 17:13 EST -05:00
+// ```
+//
+// @param name the name of the zone.
+// @param offset the offset from UTC, in seconds.
+// @see time.load_location, time.in
+// @keywords timezone, offset, utc
 func fixed_zone(name Str, offset Int) Location
+
+// Returns the time zone with a name of the IANA time zone database.
+//
+// The name is of the form `America/New_York`. `UTC`, and the empty name, give
+// UTC, and `Local` gives the time zone of the machine. A name that is not known
+// is a fault. A zone that is loaded keeps its daylight saving rules, which
+// [time.fixed_zone] cannot.
+//
+// ```b3
+// import "time"
+//
+// var utc = time.load_location("UTC")
+// var t = time.in(time.from_unix(1700000000), utc)
+//
+// print(utc)
+// print(time.format(t))
+// ```
+// ```output
+// UTC
+// 2023-11-14T22:13:20Z
+// ```
+//
+// @param name the name of the zone.
+// @see time.fixed_zone, time.in
+// @keywords timezone, tz, zone, iana
 func load_location(name Str) Location
