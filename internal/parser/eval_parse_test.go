@@ -351,3 +351,15 @@ func TestUnterminatedRawStringEndsTheInput(t *testing.T) {
 		})
 	}
 }
+
+// TestEvalIntLiteralOutOfRange checks that a debugger expression reports an
+// integer literal outside the range of an Int, like a program does.
+func TestEvalIntLiteralOutOfRange(t *testing.T) {
+	_, diags, err := parseEval("9223372036854775808")
+	require.Error(t, err)
+	require.Equal(t, []string{"<eval>:1:1: integer literal 9223372036854775808 is out of range"}, diags)
+
+	_, diags, err = parseEval("-9223372036854775808")
+	require.NoError(t, err)
+	require.Empty(t, diags)
+}
