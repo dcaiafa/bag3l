@@ -1,18 +1,309 @@
+// Works with file paths and with the file system.
+//
+// Most functions here work on paths as text: they split, join, clean and
+// compare them, with the separator of the system, and never look at the disk.
+// They are the functions of Go's `path/filepath`. The others work on the file
+// system itself: [path/filepath.exists], [path/filepath.ls],
+// [path/filepath.mkdir], [path/filepath.remove] and their relatives. A path
+// is a `Str`. Opening, reading and writing files is the job of the `file`
+// package.
+//
+// The examples of this package use `/`, the separator of Unix. On Windows it
+// is `\`, and a path may begin with a volume name such as `C:`.
+//
+// @see file.open
+// @keywords path, directory, folder, filename, file system
 package "path/filepath"
 
+// Returns the absolute path that p names.
+//
+// A path that is already absolute is only cleaned, as [path/filepath.clean]
+// does. A relative one is taken from the working directory of the program, so
+// the result depends on where the program runs. The file does not have to
+// exist.
+//
+// ```b3
+// import "path/filepath"
+//
+// var p = filepath.abs("notes/../todo.txt")
+// print(filepath.is_abs(p))
+// print(filepath.base(p))
+// print(filepath.abs("/a/b/../c"))
+// ```
+// ```output
+// true
+// todo.txt
+// /a/c
+// ```
+//
+// @error error.IO the working directory cannot be found, which only matters
+//   for a relative p.
+// @see path/filepath.rel, path/filepath.is_abs, path/filepath.clean
+// @keywords absolute, full path, resolve
 func abs(p Str) Str
+
+// Returns the last element of p.
+//
+// Separators at the end of p are dropped before the last element is taken.
+// An empty p gives `"."`, and a p that holds only separators gives one
+// separator.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.base("/home/ada/notes.txt"))
+// print(filepath.base("/home/ada/"))
+// print(filepath.base(""))
+// print(filepath.base("/"))
+// ```
+// ```output
+// notes.txt
+// ada
+// .
+// /
+// ```
+//
+// @see path/filepath.dir, path/filepath.ext
+// @keywords file name, filename, basename, last element
 func base(p Str) Str
+
+// Returns the shortest path that names the same place as p.
+//
+// It only works on the text of p, and never looks at the file system, so it
+// does not follow symbolic links. It replaces repeated separators by one,
+// drops each `.` element, resolves each `..` element with the element before
+// it, and drops a `..` that follows the root: `/..` is `/`. A `..` at the
+// start of a relative path stays. A result that would be empty is `"."`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.clean("a//b/./c/../d/"))
+// print(filepath.clean("../../x"))
+// print(filepath.clean("/.."))
+// print(filepath.clean(""))
+// ```
+// ```output
+// a/b/d
+// ../../x
+// /
+// .
+// ```
+//
+// @see path/filepath.join, path/filepath.abs, path/filepath.eval_symlinks
+// @keywords normalize, canonical, simplify
 func clean(p Str) Str
+
+// Returns all of p but its last element, cleaned.
+//
+// It is what [path/filepath.base] leaves out. A p without a separator gives
+// `"."`, an empty p too, and the root gives the root. A separator at the end
+// of p ends an empty last element, so the directory of `"/a/b/"` is `"/a/b"`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.dir("/home/ada/notes.txt"))
+// print(filepath.dir("notes.txt"))
+// print(filepath.dir("/a/b/"))
+// print(filepath.dir("/"))
+// ```
+// ```output
+// /home/ada
+// .
+// /a/b
+// /
+// ```
+//
+// @see path/filepath.base, path/filepath.clean
+// @keywords parent, directory name, dirname
 func dir(p Str) Str
 func eval_symlinks(p Str) Str
+
+// Returns the extension of p, the suffix that starts at the last dot.
+//
+// Only the last element of p counts, so a dot in a directory name does not
+// make an extension. The dot is part of the result, and the result is empty
+// when the last element has no dot. A name that starts with a dot, such as
+// `.bashrc`, is all extension.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.ext("archive/data.tar.gz"))
+// print(len(filepath.ext("archive/data")))
+// print(len(filepath.ext("v1.2/data")))
+// print(filepath.ext(".bashrc"))
+// ```
+// ```output
+// .gz
+// 0
+// 0
+// .bashrc
+// ```
+//
+// @see path/filepath.base
+// @keywords extension, suffix, file type
 func ext(p Str) Str
+
+// Returns p with each `/` replaced by the separator of the system.
+//
+// It lets a program write a path with `/` and use it on any system. On Unix
+// the separator is `/` already, and p comes back unchanged; on Windows each
+// `/` becomes `\`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.from_slash("a/b/c.txt"))
+// ```
+// ```output
+// a/b/c.txt
+// ```
+//
+// @see path/filepath.to_slash
 func from_slash(p Str) Str
+
+// Reports whether p is an absolute path.
+//
+// On Unix, a path is absolute when it starts with `/`. On Windows it also
+// needs a volume name, so `C:\a` is absolute and `\a` is not.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.is_abs("/usr/bin"))
+// print(filepath.is_abs("usr/bin"))
+// print(filepath.is_abs(""))
+// ```
+// ```output
+// true
+// false
+// false
+// ```
+//
+// @see path/filepath.abs
+// @keywords absolute, relative, rooted
 func is_abs(p Str) Bool
+
+// Joins path elements into one path, with the separator of the system.
+//
+// The empty elements are ignored, and the result is cleaned as
+// [path/filepath.clean] does, so a `..` in an element can remove the element
+// before it. Joining no element, or only empty ones, gives `""`. Joining does
+// not make a path relative: an element that starts with a separator is added
+// like any other.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.join("home", "ada", "notes.txt"))
+// print(filepath.join("a", "b/", "../c"))
+// print(filepath.join("/a", "/b"))
+// print(len(filepath.join("", "")))
+// ```
+// ```output
+// home/ada/notes.txt
+// a/c
+// /a/b
+// 0
+// ```
+//
+// @see path/filepath.clean, path/filepath.split_list, path/filepath.dir
+// @keywords concatenate, combine, build path
 func join(elem ...Str) Str
 func match(pattern Str, path Str) Bool
+
+// Returns the relative path that leads from base_path to targ_path.
+//
+// Joining base_path and the result gives targ_path, as
+// [path/filepath.join] does. The work is on the text of the paths: the file
+// system is not read, and neither path has to exist. The result is `"."` when
+// the two paths are the same, and it can start with `..`. Both paths have to
+// be absolute, or both relative to the same place. Otherwise, as when
+// base_path has a `..` that cannot be resolved, there is no relative path and
+// the call is a fault.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.rel("/data/photos/2024/a.jpg", "/data"))
+// print(filepath.rel("/data/photos", "/data/docs/old"))
+// print(filepath.rel("/data", "/data"))
+// ```
+// ```output
+// photos/2024/a.jpg
+// ../../photos
+// .
+// ```
+//
+// @param targ_path the path to reach.
+// @param base_path the path to start from.
+// @see path/filepath.abs, path/filepath.join
+// @keywords relative, make relative, difference
 func rel(targ_path Str, base_path Str) Str
+
+// Splits a list of paths into the paths, as for the `PATH` variable.
+//
+// The paths of the list are separated by the list separator of the system:
+// `:` on Unix and `;` on Windows. An empty path, between two separators or at
+// the end, stays in the result as an empty `Str`, and an empty list gives an
+// empty `List`. It does not look at the paths.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.split_list("/usr/bin:/bin"))
+// print(len(filepath.split_list("/a::/b")))
+// print(len(filepath.split_list("")))
+// ```
+// ```output
+// [/usr/bin /bin]
+// 3
+// 0
+// ```
+//
+// @return the paths, as a `List` of `Str`.
+// @see path/filepath.join
+// @keywords PATH, list separator, search path
 func split_list(path Str) List
+
+// Returns path with each separator of the system replaced by `/`.
+//
+// It gives a path the same form on every system, to compare it or to print
+// it. On Unix the separator is `/` already, and path comes back unchanged; on
+// Windows each `\` becomes `/`.
+//
+// ```b3
+// import "path/filepath"
+//
+// var p = filepath.join("a", "b", "c.txt")
+// print(filepath.to_slash(p))
+// ```
+// ```output
+// a/b/c.txt
+// ```
+//
+// @see path/filepath.from_slash
 func to_slash(path Str) Str
+
+// Returns the volume name at the start of path.
+//
+// On Windows it is the drive, such as `C:`, or the host and share of a
+// network path, such as `\\host\share`. Other systems have no volumes, and the
+// result is always empty.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(len(filepath.volume_name("/a/b")))
+// ```
+// ```output
+// 0
+// ```
+//
+// @see path/filepath.is_abs
+// @keywords drive, disk, share
 func volume_name(path Str) Str
 func is_dir(path Str) Bool
 func rename(old_path Str, new_path Str) 
