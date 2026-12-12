@@ -6,12 +6,88 @@ type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
 func args() Any
 func avg(acc Accum) Accum
+
+// Returns the average of the numbers of iter, as a `Float`.
+//
+// The numbers are those of iter or, in the forms with `n` and `rest`, the
+// arguments. The result is a `Float` even when every number is an `Int`. `nil`
+// values are skipped: they are not counted, so they do not pull the average down.
+// With no numbers at all, as with an empty iter, `nil` or only `nil` values, the
+// result is `nil`. A value that is neither a number nor `nil` is a fault. It
+// closes iter when it returns, also when it fails.
+//
+// ```b3
+// print(avg([1, 2, 4.5]), avg(2, 3), avg([]))
+// ```
+// ```output
+// 2.5 2.5 <nil>
+// ```
+//
+// With an accumulator, `avg(acc)` is the accumulator form of the function. It
+// sets up `acc` to average the numbers that are added to it and returns `acc`,
+// which makes `avg` a reducer for [reduce] and [mapreduce]; the idea is explained
+// in [accum]. The result of the accumulator is `nil` while no number was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, avg))
+// ```
+// ```output
+// {red: 7, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the numbers to average; a `Map` gives its keys, and `nil` is an empty iterator.
+// @param n the first number, when the numbers are given as arguments.
+// @param rest the other numbers, when they are given as arguments.
+// @see sum, count
+// @keywords mean, average
 func avg(iter Iter?) Any
 func avg(n Int, rest ...Any) Any
 func avg(n Float, rest ...Any) Any
 func batch(iter Iter, n Int) Iter
 func close(v Any)
 func count(acc Accum) Accum
+
+// Returns how many values iter gives.
+//
+// `nil` values are not counted, and a `Map` counts its entries. An empty iter, or
+// `nil`, gives 0. It closes iter when it returns, also when it fails.
+//
+// ```b3
+// print(count(["a", nil, "b"]), count(range(10)), count(nil))
+// ```
+// ```output
+// 2 10 0
+// ```
+//
+// With an accumulator, `count(acc)` is the accumulator form of the function. It
+// sets up `acc` to count the values that are added to it and returns `acc`, which
+// makes `count` a reducer for [reduce] and [mapreduce]; the idea is explained in
+// [accum]. The result of the accumulator is 0 while no value was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, count))
+// ```
+// ```output
+// {red: 2, blue: 1}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to count; `nil` is an empty iterator.
+// @see sum, hist
+// @keywords length, size, number, total
 func count(iter Iter?) Int
 func deep_equal(a Any, b Any) Bool
 func discard(v Any)
@@ -199,9 +275,97 @@ func mapreduce(iter Iter?, key Any, reducers Any) Map
 // ```
 func mapreduce(iter Iter?, key Any, value Any, reducers Any) Map
 func max(acc Accum) Accum
+
+// Returns the greatest of the values of iter.
+//
+// The values are compared with `>`: numbers by value, an `Int` against a `Float`
+// too, and strings byte by byte. A value of any other type, or a string against a
+// number, is a fault. The result is the value as it is, so an `Int` stays an
+// `Int`, and of values that are equal it is the first. `nil` values are skipped,
+// and with no value to compare, as with an empty iter or `nil`, the result is
+// `nil`. A `Map` gives its keys. It closes iter when it returns, also when it
+// fails.
+//
+// The values may also be given as arguments, `max(3, 8, 5)`; `max(nil)` is `nil`.
+//
+// ```b3
+// print(max([3, 1.5, 2]), max(4, 8, 2), max(["pear", "fig"]), max([]))
+// ```
+// ```output
+// 3 8 pear <nil>
+// ```
+//
+// With an accumulator, `max(acc)` is the accumulator form of the function. It
+// sets up `acc` to keep the greatest value that is added to it and returns `acc`,
+// which makes `max` a reducer for [reduce] and [mapreduce]; the idea is explained
+// in [accum]. The result of the accumulator is `nil` while no value was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, max))
+// ```
+// ```output
+// {red: 10, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to compare.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see min, sort
+// @keywords greatest, largest, highest, maximum
 func max(iter Iter) Any
 func max(v Any?, rest ...Any) Any
 func min(acc Accum) Accum
+
+// Returns the smallest of the values of iter.
+//
+// The values are compared with `<`: numbers by value, an `Int` against a `Float`
+// too, and strings byte by byte. A value of any other type, or a string against a
+// number, is a fault. The result is the value as it is, so an `Int` stays an
+// `Int`, and of values that are equal it is the first. `nil` values are skipped,
+// and with no value to compare, as with an empty iter or `nil`, the result is
+// `nil`. A `Map` gives its keys. It closes iter when it returns, also when it
+// fails.
+//
+// The values may also be given as arguments, `min(3, 8, 5)`; `min(nil)` is `nil`.
+//
+// ```b3
+// print(min([3, 1.5, 2]), min(4, 8, 2), min(["pear", "fig"]), min([]))
+// ```
+// ```output
+// 1.5 2 fig <nil>
+// ```
+//
+// With an accumulator, `min(acc)` is the accumulator form of the function. It
+// sets up `acc` to keep the smallest value that is added to it and returns `acc`,
+// which makes `min` a reducer for [reduce] and [mapreduce]; the idea is explained
+// in [accum]. The result of the accumulator is `nil` while no value was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, min))
+// ```
+// ```output
+// {red: 4, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to compare.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see max, sort
+// @keywords smallest, lowest, minimum
 func min(iter Iter) Any
 func min(v Any?, rest ...Any) Any
 func mod(a Any?, b Any?) Any
@@ -293,6 +457,49 @@ func sleep(secs Int)
 func sort(v Any?, args ...Any) List
 func stream(iter Iter?) Reader
 func sum(acc Accum) Accum
+
+// Returns the sum of the values of iter.
+//
+// The values are added with `+`, in order: numbers, which stay an `Int` until a
+// `Float` makes the total a `Float`, and strings, which are joined. A value that
+// `+` does not take with the total so far is a fault. `nil` values are skipped,
+// and with nothing to add, as with an empty iter or `nil`, the result is `nil`,
+// not 0. A `Map` gives its keys. It closes iter when it returns, also when it
+// fails.
+//
+// The values may also be given as arguments, `sum(1, 2, 3)`; `sum(nil)` is `nil`.
+//
+// ```b3
+// print(sum([1, 2, 3]), sum(1, 2.5), sum(["a", "b"]), sum([]))
+// ```
+// ```output
+// 6 3.5 ab <nil>
+// ```
+//
+// With an accumulator, `sum(acc)` is the accumulator form of the function. It
+// sets up `acc` to add the values that are added to it and returns `acc`, which
+// makes `sum` a reducer for [reduce] and [mapreduce]; the idea is explained in
+// [accum]. The result of the accumulator is `nil` while no value was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, sum))
+// ```
+// ```output
+// {red: 14, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to add.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see avg, count
+// @keywords total, add, plus
 func sum(iter Iter) Any
 func sum(v Any?, rest ...Any) Any
 func take(iter Iter?, n Int) Iter
@@ -300,4 +507,38 @@ func take(r Reader, n Int) Reader
 func take_until(iter Iter?, fn Callable) Iter
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 func type(v Any?) Str
+
+// Returns the distinct values of iter, as a list.
+//
+// The values come in no particular order, which can change from one run to the
+// next, so a program that needs an order sorts the result. Values are compared as
+// the keys of a map are, so a list or a map is the same value only as a reference
+// to the one list or map. `nil` is a value like any other. An empty iter, or
+// `nil`, gives an empty list. A `Map` gives its keys. It reads iter to its end.
+//
+// With `key`, the values that have the same key are one, and the one that is
+// returned is the last of them. `key` is a path expression, as in [mapreduce]: a
+// function, such as `.team`, that gives the key of a value, or a string that names
+// a path, such as `".team"`. A `key` of `nil` is the same as none, and any other
+// value is a fault.
+//
+// ```b3
+// var users = [
+//   { name: "ann", team: "red" }
+//   { name: "bob", team: "blue" }
+//   { name: "cy", team: "red" }
+// ]
+//
+// print(sort(unique(["a", "b", "a", "c", "b"])))
+// print(sort(unique(users, .team), ".team"))
+// ```
+// ```output
+// [a b c]
+// [{name: "bob", team: "blue"} {name: "cy", team: "red"}]
+// ```
+//
+// @param iter the values to filter; `nil` is an empty iterator.
+// @param key how to tell values apart, when the values themselves are not what counts.
+// @see hist, sort
+// @keywords distinct, duplicates, dedupe, deduplicate, set
 func unique(iter Iter?, key Any? = `nil`) List
