@@ -38,6 +38,25 @@ closed=true
 		print(f"[{s}]")
 	`, `[]`)
 
+	// A nil element is a line like print shows it.
+	btesting.RunSubO(t, "nil element", `
+		var s = read(stream([nil]))
+		print(f"[{s}]")
+	`, `
+[<nil>
+]
+`)
+
+	btesting.RunSubO(t, "nil among values", `
+		var s = read(stream(["a", nil, 1]))
+		print(f"[{s}]")
+	`, `
+[a
+<nil>
+1
+]
+`)
+
 	btesting.RunSubO(t, "empty", `
 		var s1 = read(stream([]))
 		var s2 = read(stream(range(0)))
