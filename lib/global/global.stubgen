@@ -519,7 +519,8 @@ func type(v Any?) Str
 // With `key`, the values that have the same key are one, and the one that is
 // returned is the last of them. `key` is a path expression, as in [mapreduce]: a
 // function, such as `.team`, that gives the key of a value, or a string that names
-// a path, such as `".team"`. A `nil` key is no key. Any other value is a fault.
+// a path, such as `".team"`. A `key` of `nil` is the same as none, and any other
+// value is a fault.
 //
 // ```b3
 // var users = [
