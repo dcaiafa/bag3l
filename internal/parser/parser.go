@@ -156,6 +156,11 @@ func (p *parser) on_meta_literal(lit Token) vm.Value {
 	case nil:
 		return nil
 	case *big.Int:
+		// A meta attribute is never folded, so its range is checked here.
+		if !v.IsInt64() {
+			p.errLogger.Failf(p.tokenPos(lit), "integer literal %s is out of range", v.String())
+			return nil
+		}
 		return vm.NewInt(v.Int64())
 	case float64:
 		return vm.NewFloat(v)
@@ -855,7 +860,11 @@ func (p *parser) literal(t Token) any {
 			}
 			return i
 		}
-		f, _ := strconv.ParseFloat(s, 64)
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			p.errLogger.Failf(p.tokenPos(t), "float literal %s is out of range", s)
+			return float64(0)
+		}
 		return f
 
 	case TRUE:

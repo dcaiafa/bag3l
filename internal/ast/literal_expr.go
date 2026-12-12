@@ -24,6 +24,15 @@ func (e *LiteralExpr) isExpr() {}
 
 func (e *LiteralExpr) RunPass(ctx *Context, pass Pass) {
 	switch pass {
+	case Check:
+		// This is the only place that checks the range of an integer literal:
+		// the parser never does, because a minus above the literal may still
+		// bring it into range.
+		v, ok := e.Val.(*big.Int)
+		if ok && !v.IsInt64() {
+			ctx.Failf(e.Pos(), "integer literal %s is out of range", v.String())
+		}
+
 	case Emit:
 		emitter := ctx.Emitter()
 

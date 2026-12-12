@@ -17,6 +17,11 @@ leading zero, a base prefix, an exponent or underscores: `007`, `0xff`, `1e3`
 and `1_000` are syntax errors. To read a number in another base from text, use
 [int.parse].
 
+A literal must be in the range of an `Int`, or it is a compile error. The
+compiler folds a minus in front of a literal into the literal, so
+`-9223372036854775808`, the minimum `Int`, is valid, although
+`9223372036854775808` alone is not.
+
 A character literal, such as `'a'`, is an `Int` as well: the code point of the
 character. It takes one character, or one of the escapes `\n`, `\r`, `\t`,
 `\'` and `\\`.
