@@ -264,7 +264,7 @@ examples; `go test ./internal/doc` runs them.
 
 ## Tasks
 
-- [ ] **T1 `ast.Ident` for identifiers.** Section 3.1.
+- [x] **T1 `ast.Ident` for identifiers.** Section 3.1.
   - Files: new `internal/ast/ident.go`; the `internal/ast` files of the table
     in 3.1 and the files with synthesized `SimpleRef`s; `internal/parser/parser.go`
     (`ident`, `idents`, the actions listed in 3.1);
