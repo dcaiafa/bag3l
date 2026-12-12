@@ -1,5 +1,82 @@
+// Works with the working directory and the home directory of the program.
+//
+// A program has one working directory, which relative paths are resolved from.
+// It starts as the directory that the program was run from, and the program can
+// change it. This is not the directory of the script: [runtime.script_dir] is.
+//
+// @see runtime.script_dir, path/filepath.abs
+// @keywords cwd, chdir, pwd, process, environment
 package "os"
 
+// Returns the path of the home directory of the current user.
+//
+// The path comes from the environment: `$HOME` on Unix, `%USERPROFILE%` on
+// Windows. The program does not check that the directory exists. The result
+// depends on the machine, so this example only compiles:
+//
+// ```b3
+// import "os"
+// import "path/filepath"
+//
+// print(filepath.join(os.home_dir(), "notes.txt"))
+// ```
+//
+// @error error.IO the home directory cannot be found: the variable that holds
+//   it is not set, say.
+// @see os.get_workdir
+// @keywords home, user, profile, ~
 func home_dir() Str
+
+// Returns the path of the working directory of the program.
+//
+// Relative paths are resolved from it. The path is absolute.
+//
+// ```b3
+// import "os"
+// import "path/filepath"
+//
+// print(filepath.is_abs(os.get_workdir()))
+// ```
+// ```output
+// true
+// ```
+//
+// @error error.IO the working directory cannot be found out.
+// @see os.set_workdir, runtime.script_dir
+// @keywords cwd, pwd, current directory, getcwd
 func get_workdir() Str
+
+// Changes the working directory of the program.
+//
+// The change applies to the whole program, not to the code that made it:
+// relative paths used afterwards, by any function, are resolved from the new
+// directory. A relative dir is resolved from the current working directory. The
+// directory of the script, [runtime.script_dir], does not change.
+//
+// ```b3
+// import "file"
+// import "os"
+// import "path/filepath"
+//
+// var saved = os.get_workdir()
+// var dir = filepath.mkdir_temp()
+//
+// os.set_workdir(dir)
+// print(os.get_workdir() == filepath.eval_symlinks(dir))
+// file.write_to("hello", "note.txt")
+// print(filepath.exists(filepath.join(dir, "note.txt")))
+//
+// os.set_workdir(saved)
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// true
+// ```
+//
+// @error error.NotFound dir does not exist.
+// @error error.IO the working directory cannot be changed for any other reason:
+//   dir is a file, say, or the program may not enter it.
+// @see os.get_workdir, runtime.script_dir
+// @keywords cwd, chdir, cd, current directory
 func set_workdir(dir Str)
