@@ -40,19 +40,22 @@ the function says what comes back.
 
 ## The types of values
 
-A value of a program is of one of these types, and `Any` is every one of them:
+These are the builtin value types, and `Any` is every one of them:
 
 - [Str] holds text.
-- `Int` holds an integer, and `Float` a floating-point number.
-- `Bool` is `true` or `false`.
-- `List` holds an ordered sequence of values.
-- `Map` holds key-value pairs.
-- `Iter` is a sequence of values produced one at a time, such as the result of
+- [Int] holds an integer, and [Float] a floating-point number.
+- [Bool] is `true` or `false`.
+- [List] holds an ordered sequence of values.
+- [Map] holds key-value pairs.
+- [Iter] is a sequence of values produced one at a time, such as the result of
   `range`.
-- `Reader` and `Writer` are streams of bytes that a program reads from and
+- [Reader] and [Writer] are streams of bytes that a program reads from and
   writes to, such as a file.
-- `Callable` is anything a program can call, such as a function.
-- `Regex` is a compiled regular expression.
-- `nil` is the absence of a value, the only value of its type.
+- [Callable] is anything a program can call, such as a function.
+- [Regex] is a compiled regular expression.
+- [nil] is the absence of a value, the only value of its type.
+
+`Any` also covers the types that packages declare, such as [file.File] and
+[time.Time].
 
 [type] gives the name of the type of a value as a string.
