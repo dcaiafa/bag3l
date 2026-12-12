@@ -169,6 +169,16 @@ func (c *Context) Package() *Package {
 	return nil
 }
 
+func (c *Context) Unit() *Unit {
+	for i := len(c.stack) - 1; i >= 0; i-- {
+		ast := c.stack[i]
+		if unitAST, ok := ast.(*Unit); ok {
+			return unitAST
+		}
+	}
+	return nil
+}
+
 func (c *Context) GetScope(typeMask scope.Type) scope.Scope {
 	for i := len(c.stack) - 1; i >= 0; i-- {
 		ast := c.stack[i]
