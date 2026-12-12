@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 //go:generate go run ../../internal/stub/stubgen maps.stubgen
@@ -48,7 +49,9 @@ func delete0(m *vm.VM, mp *vm.Map, k vm.Value) (*vm.Map, error) {
 	return mp, nil
 }
 
-func make0(m *vm.VM, iter vm.Iterator, f vm.Callable) (*vm.Map, error) {
+func make0(m *vm.VM, iter vm.Iterator, f vm.Callable) (_ *vm.Map, err error) {
+	defer core.CloseIter(m, iter, &err)
+
 	mp := vm.NewMap()
 
 	if f != nil {
