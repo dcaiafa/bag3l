@@ -301,7 +301,7 @@ examples; `go test ./internal/doc` runs them.
     finds nothing; every synthesized literal uses a type of D3; `make test`
     passes with no change to any test or golden.
 
-- [ ] **T4 Fold unary operators; range of integer literals (#92).** Section
+- [x] **T4 Fold unary operators; range of integer literals (#92).** Section
   3.4, D4, D5, D7. Depends on T3.
   - Files: `internal/ast/unary_expr.go`, `internal/ast/literal_expr.go`,
     `internal/parser/parser.go` (NUMBER, `on_meta_literal`),
