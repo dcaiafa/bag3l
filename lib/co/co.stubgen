@@ -1,6 +1,105 @@
+// Starts coroutines and puts a deadline on the calls that wait.
+//
+// A coroutine is a function that runs alongside the rest of the program. They
+// are cooperative: only one runs at a time, and the program moves from one to
+// another only when the running one waits, for [sleep] or for the output of
+// a [exec.Process], or ends. A coroutine that computes without ever waiting
+// holds the program until it is done.
+//
+// ```b3
+// import "co"
+//
+// co.start(func() { print("in a coroutine") })
+// print("in main")
+// ```
+// ```output
+// in a coroutine
+// in main
+// ```
+//
+// @see sleep, exec.Process
+// @keywords concurrency, concurrent, thread, async, goroutine, timeout
 package "co"
 
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 
+// Calls a function and fails its waits when a time limit passes.
+//
+// `fn` is called with no arguments, and this function returns when it does.
+// What `fn` returns is dropped, and this function returns nothing. The limit
+// starts when `fn` is called and ends when it returns, so it does not apply
+// to the code after the call.
+//
+// Only two operations notice the limit: [sleep], and reading a [exec.Process],
+// whose command is then killed. When the limit passes, one of them that is
+// waiting stops with an [error.Timeout], and so does each one that `fn` runs
+// afterwards. Every other builtin ignores the limit: a loop that computes goes
+// on to its end. A `try` inside `fn` can catch the error and go on; one that
+// is not caught ends `fn` and is raised by this function. A limit set inside
+// `fn` that ends later than the outer one does not extend it.
+//
+// ```b3
+// import "co"
+// import "error"
+// import "time"
+//
+// func slow() {
+//   print("started")
+//   read(e`sh -c "sleep 5"`)
+//   print("not reached")
+// }
+//
+// try {
+//   co.run_with_timeout(slow, 100 * time.MILLISECOND)
+// } catch e of error.Timeout {
+//   print("gave up")
+// }
+// ```
+// ```output
+// started
+// gave up
+// ```
+//
+// @param fn the function to call. It takes no arguments; `nil`, or a value
+//   that cannot be called, is a fault.
+// @param timeout how long `fn` may take before its waits fail. See
+//   [time.Duration].
+// @error error.Timeout the limit passes while `fn` is in a [sleep] or reads a
+//   process, or `fn` does either after it has passed, and `fn` does not catch
+//   the error.
+// @see sleep, exec.Process
+// @keywords deadline, limit, cancel, expire
 func run_with_timeout(fn Any?, timeout Duration)
+
+// Starts a function as a coroutine.
+//
+// The new coroutine runs at once, and the caller goes on when it waits or
+// ends. The program ends when every coroutine has. `fn` takes no arguments,
+// and its result is dropped.
+//
+// An error that ends the coroutine does not reach the function that started
+// it, so a `try` around the call does not catch it. The program reports the
+// error, and ends with a failure once every coroutine has ended.
+//
+// ```b3
+// import "co"
+// import "time"
+//
+// co.start(func() {
+//   print("child begins")
+//   sleep(10 * time.MILLISECOND)
+//   print("child ends")
+// })
+// print("main")
+// ```
+// ```output
+// child begins
+// main
+// child ends
+// ```
+//
+// @param fn the function to run. It is a function of the program: a builtin,
+//   `nil` and any other value are faults.
+// @see co.run_with_timeout, sleep
+// @keywords spawn, go, async, concurrent, thread
 func start(fn Callable)
