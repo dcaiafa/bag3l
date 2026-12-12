@@ -1,3 +1,29 @@
+// Encodes text as hexadecimal digits.
+//
+// @see encoding/base64.encode
+// @keywords base16, hexadecimal
 package "encoding/hex"
 
+// Returns the hexadecimal digits of the bytes of a string.
+//
+// Each byte gives two lowercase digits, so the result is twice as long as the
+// string, and an empty string gives an empty one. A character that is not
+// ASCII gives the digits of every byte of its UTF-8 encoding. It is the usual
+// way to show a digest or other binary data as text.
+//
+// ```b3
+// import "encoding/hex"
+//
+// print(hex.encode("Hi!"))
+// print(hex.encode("\x00\xff"))
+// print(hex.encode("é"))
+// ```
+// ```output
+// 486921
+// 00ff
+// c3a9
+// ```
+//
+// @see encoding/base64.encode, sha1
+// @keywords hexadecimal, base16, hex string, digits
 func encode(v Str) Str

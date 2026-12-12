@@ -1,8 +1,128 @@
+// Reads and writes comma-separated values.
+//
+// A CSV text is made of records, one on each line, and each record of fields
+// that a comma separates. A field that has a comma, a quote or a line break is
+// written between double quotes, with each quote in it doubled. The functions
+// of this package read and write that format, with the records as lists of
+// values.
+//
+// @see encoding/csv.decode, encoding/csv.encode, str.lines
+// @keywords comma separated, spreadsheet, table, tsv
 package "encoding/csv"
 
+// Holds the options of [encoding/csv.decode].
+//
+// The options are given to the function as a `Map` with the names of the
+// fields as keys, such as `{columns: [0, 2]}`; a key that is not a field is a
+// fault.
 struct DecodeOptions {
+  // Selects the fields of each record to return, by position.
+  //
+  // The first field of a record is column 0. Each record is returned as a list
+  // that has one string for each column of the option, in the order that the
+  // option gives them, so a column may be repeated or put in another order.
+  // Without this option a record has all its fields. A column that is
+  // negative, or a value that is not an `Int`, is a fault. A record that has
+  // no field at a column of the option is an [error.Parse], raised when the
+  // iteration reaches it.
+  //
+  // ```b3
+  // import "encoding/csv"
+  //
+  // var text = "id,name,city\n1,Ada,London\n2,Grace,New York\n"
+  //
+  // for rec in csv.decode(text, {columns: [1, 0]}) {
+  //   print(rec)
+  // }
+  // ```
+  // ```output
+  // [name id]
+  // [Ada 1]
+  // [Grace 2]
+  // ```
   columns List
 }
 
+// Reads the records of CSV text, as an iterator of lists of strings.
+//
+// Each value that the iterator yields is a `List` with the fields of one
+// record, every one a `Str`, even if it looks like a number. The first record
+// is not special: a header is a record like the others. A field in double
+// quotes may have commas, quotes (written twice) and line breaks, and the
+// quotes are not part of the field. Blank lines are skipped, and both `\n` and
+// `\r\n` end a line. Every record must have as many fields as the first one.
+//
+// The text is read as the iteration goes, so an error is raised by the loop
+// that reads the records and not by the call to decode. The reader is closed
+// when the iteration ends, also when it ends early or with an error. decode
+// raises whatever the reader raises.
+//
+// ```b3
+// import "encoding/csv"
+//
+// var text = "name,note\nAda,\"likes \"\"maths\"\"\"\nGrace,\"a, b\"\n"
+//
+// for rec in csv.decode(text) {
+//   print(len(rec), rec[1])
+// }
+// ```
+// ```output
+// 2 note
+// 2 likes "maths"
+// 2 a, b
+// ```
+//
+// With the `columns` option each record has the fields of those columns only
+// ([encoding/csv.DecodeOptions.columns]).
+//
+// @param input the CSV text: a `Str`, or a reader that has it.
+// @param opts the options, a `Map` with the fields of
+//   [encoding/csv.DecodeOptions]. Leave it out to get every field.
+// @return an iterator of the records, each a list of strings.
+// @error error.Parse the text is malformed: a quote that does not close or in
+//   the wrong place, or a record with a different number of fields than the
+//   first, or, with `columns`, a record that has no field at a column.
+// @see encoding/csv.encode, str.lines
+// @keywords parse, read, rows, table, spreadsheet
 func decode(input Reader, opts DecodeOptions = `nil`) Iter
+
+// Writes the records that an iterator yields as CSV text.
+//
+// Each value of iter must be a `List`, and becomes a line with its elements
+// separated by commas. An element that is not a string is written as the text
+// that [print] shows for it, so an `Int` or a `Float` needs no conversion. A
+// field that has a comma, a double quote or a line break is put between double
+// quotes, with each quote in it doubled, so that [encoding/csv.decode] reads
+// the same fields back. Every list must have as many elements as the first
+// one, and a value that is not a list is a fault.
+//
+// The text goes to out, which is not closed, or to the standard output when
+// out is left out or is `nil`. iter is read to its end before the function
+// returns.
+//
+// ```b3
+// import "encoding/csv"
+//
+// var rows = [
+//   ["name", "score"],
+//   ["Ada", 9.5],
+//   ["Grace, Hopper", 10],
+// ]
+//
+// csv.encode(rows)
+// ```
+// ```output
+// name,score
+// Ada,9.5
+// "Grace, Hopper",10
+// ```
+//
+// To get the text as a string write it to a buffer, as the page of the
+// [Writer] shows.
+//
+// @param iter the records: an iterator, or a list, of lists.
+// @param out where to write the text. The standard output when it is omitted.
+// @error error.IO writing to out, or to the standard output without out, fails.
+// @see encoding/csv.decode, print_table
+// @keywords write, rows, table, spreadsheet, export
 func encode(iter Iter, out Writer? = `nil`)

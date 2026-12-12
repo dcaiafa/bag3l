@@ -1,12 +1,204 @@
+// Encodes and decodes JSON.
+//
+// [encoding/json.encode] turns a value into JSON text and
+// [encoding/json.decode] turns JSON text into a value, so a program can read
+// and write the data that other programs and services exchange.
+//
+// A value is encoded as follows.
+//
+// | Value | JSON |
+// | --- | --- |
+// | `nil` | `null` |
+// | `Bool` | `true` or `false` |
+// | `Int` | a number with no fraction |
+// | `Float` | a number, such as `2.5`; `3.0` is `3` |
+// | `Str` | a string, with the escapes that JSON needs |
+// | `List` | an array of its elements |
+// | `Map` | an object, with the keys in the order that they were added |
+// | any other value | a string with the text that [print] shows for it |
+//
+// A `Float` that is infinite or not a number, and a list or a map that
+// contains itself, have no JSON form: encoding one is a fault. The keys of a
+// map that is encoded should be strings.
+//
+// And JSON is decoded as follows.
+//
+// | JSON | Value |
+// | --- | --- |
+// | `null` | `nil` |
+// | `true` or `false` | a `Bool` |
+// | a whole number, with no exponent, that fits in an `Int` | an `Int` |
+// | any other number, such as `2.0`, `1e3` or `1e30` | a `Float` |
+// | a string | a `Str` |
+// | an array | a `List` |
+// | an object | a `Map` with `Str` keys, in the order that the text has them |
+//
+// An object that repeats a name keeps the position of its first one, with the
+// value of the last. A number that is too large for a `Float` is an error.
+//
+// ```b3
+// import "encoding/json"
+//
+// var data = json.decode("{\"name\": \"Ada\", \"tags\": [1, 2.5, null]}")
+//
+// print(data.name, len(data.tags))
+// print(json.encode(data))
+// ```
+// ```output
+// Ada 3
+// {"name":"Ada","tags":[1,2.5,null]}
+// ```
+//
+// @see encoding/json.encode, encoding/json.decode
+// @keywords object, array, serialize, deserialize, marshal, unmarshal, parse
 package "encoding/json"
 
+// Parses JSON text into a value.
+//
+// The text is the JSON that [encoding/json] describes, with the value of each
+// kind of JSON value that the table there gives. A reader is read as the parse
+// goes, and it is closed when decode returns, also when the parse fails. decode
+// raises whatever the reader raises.
+//
+// ```b3
+// import "encoding/json"
+// import "error"
+//
+// var v = json.decode("[1, 2.0, \"three\", {\"four\": [4]}, null, true]")
+//
+// print(len(v))
+// print(v[1] == 2, v[3].four[0])
+//
+// try {
+//   json.decode("[1, 2")
+// } catch e of error.Parse {
+//   print("not JSON")
+// }
+// ```
+// ```output
+// 6
+// true 4
+// not JSON
+// ```
+//
+// @param input the JSON text: a `Str`, or a reader that has it.
+// @return the value that the JSON stands for: `nil`, a `Bool`, an `Int`, a
+//   `Float`, a `Str`, a `List` or a `Map`.
+// @error error.Parse the text is not JSON, or has a number that is too large
+//   for a `Float`.
+// @see encoding/json.encode, encoding/json.pretty
+// @keywords parse, deserialize, unmarshal, from json, loads
 func decode(input Str) Any
 func decode(input Reader) Any
 
+// Holds the options of [encoding/json.encode].
+//
+// The options are given to the function as a `Map` with the names of the
+// fields as keys, such as `{indent: "  "}`; a key that is not a field is a
+// fault.
 struct EncodeOptions {
+  // Sets the text that indents each level of the output.
+  //
+  // With an empty indent, or with no options, the JSON is written on one line,
+  // with no space after a `:` or a `,`. With a longer one, each element of a
+  // list and each pair of a map is on a line of its own, indented by the indent
+  // once for each level that it is in, with a space after a `:`. An empty list
+  // or map stays as `[]` or `{}`.
+  //
+  // ```b3
+  // import "encoding/json"
+  //
+  // print(json.encode({a: [1, 2], b: {}}, {indent: ".."}))
+  // ```
+  // ```output
+  // {
+  // .."a": [
+  // ....1,
+  // ....2
+  // ..],
+  // .."b": {}
+  // }
+  // ```
   indent Str
+
+  // Sets the text that starts every line of the output after the first.
+  //
+  // It is meant to go with `indent`, to nest the JSON in a text that is
+  // indented too.
+  //
+  // ```b3
+  // import "encoding/json"
+  //
+  // print(json.encode([1, 2], {indent: "  ", prefix: "> "}))
+  // ```
+  // ```output
+  // [
+  // >   1,
+  // >   2
+  // > ]
+  // ```
   prefix Str
 }
 
+// Returns the JSON text of a value.
+//
+// [encoding/json] has the table that says how each kind of value is encoded.
+// The text is compact, or indented when the options give an indent; the
+// text of a `Str` has the escapes that JSON needs, and it also writes `<`, `>`
+// and `&` as `<`, `>` and `&`. A value that has no JSON form,
+// such as a `Float` that is infinite, is a fault.
+//
+// ```b3
+// import "encoding/json"
+//
+// var v = {name: "Ada", langs: ["en", "fr"], age: 36, ok: true, boss: nil}
+//
+// print(json.encode(v))
+// print(json.encode("say \"hi\"\n"))
+// print(json.encode(v, {indent: "  "}))
+// ```
+// ```output
+// {"name":"Ada","langs":["en","fr"],"age":36,"ok":true,"boss":null}
+// "say \"hi\"\n"
+// {
+//   "name": "Ada",
+//   "langs": [
+//     "en",
+//     "fr"
+//   ],
+//   "age": 36,
+//   "ok": true,
+//   "boss": null
+// }
+// ```
+//
+// @param v the value to encode.
+// @param opts the options, a `Map` with the fields of
+//   [encoding/json.EncodeOptions]. Leave it out for compact JSON.
+// @see encoding/json.pretty, encoding/json.decode
+// @keywords serialize, marshal, stringify, to json, dumps
 func encode(v Any, opts EncodeOptions = "nil") Str
+
+// Returns the JSON text of a value, indented with two spaces.
+//
+// It is [encoding/json.encode] with the option `{indent: "  "}`, and it
+// has the same faults.
+//
+// ```b3
+// import "encoding/json"
+//
+// print(json.pretty([1, {a: []}]))
+// ```
+// ```output
+// [
+//   1,
+//   {
+//     "a": []
+//   }
+// ]
+// ```
+//
+// @param v the value to encode.
+// @see encoding/json.encode
+// @keywords indent, format, beautify, readable
 func pretty(v Any) Str
