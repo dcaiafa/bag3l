@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	gotoken "go/token"
+	"math"
 	"strconv"
 	"strings"
 
@@ -156,6 +157,11 @@ func (p *parser) on_meta_literal(lit Token) vm.Value {
 	case token.Nil:
 		return nil
 	case token.Int:
+		if t.Int == math.MinInt64 {
+			// A meta literal has no minus to make the magnitude of the minimum
+			// Int valid.
+			p.errLogger.Failf(p.tokenPos(lit), "integer literal %s is out of range", lit.Str)
+		}
 		return vm.NewInt(t.Int)
 	case token.Float:
 		return vm.NewFloat(t.Float)
@@ -502,6 +508,18 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
 	if op.Type == PERIOD {
 		return term
+	}
+
+	// A minus is folded into the number literal it applies to, because that is
+	// the only way to write the minimum Int: the magnitude of the minimum Int
+	// is not an Int, so it cannot be negated at run time.
+	lit, ok := term.(*ast.LiteralExpr)
+	if ok && op.Type == SUB && (lit.Val.Type == token.Int || lit.Val.Type == token.Float) {
+		err := lit.Negate()
+		if err != nil {
+			p.errLogger.Failf(p.tokenPos(op), "%v", err)
+		}
+		return lit
 	}
 
 	var opType ast.UnaryOp
@@ -856,11 +874,22 @@ func (p *parser) tokenToNitro(at Token) token.Token {
 	case NUMBER:
 		s := string(at.Str)
 		if strings.IndexByte(s, '.') == -1 {
+			// The magnitude of the minimum Int, one more than the maximum Int, is a
+			// literal too: it wraps to the minimum Int, and ast.LiteralExpr accepts
+			// it only when a minus negates it.
+			var u uint64
+			u, err = strconv.ParseUint(s, 10, 64)
+			if err != nil || u > math.MaxInt64+1 {
+				p.errLogger.Failf(p.tokenPos(at), "integer literal %v is out of range", s)
+			}
 			t.Type = token.Int
-			t.Int, _ = strconv.ParseInt(s, 10, 64)
+			t.Int = int64(u)
 		} else {
 			t.Type = token.Float
-			t.Float, _ = strconv.ParseFloat(s, 64)
+			t.Float, err = strconv.ParseFloat(s, 64)
+			if err != nil {
+				p.errLogger.Failf(p.tokenPos(at), "float literal %v is out of range", s)
+			}
 		}
 
 	case TRUE:
