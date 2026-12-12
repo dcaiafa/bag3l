@@ -7,7 +7,7 @@ import "github.com/dcaiafa/bag3l/internal/token"
 type Unit struct {
 	Doc     *Doc
 	Pos     token.Pos
-	Package token.Token
+	Package Token
 	Decls   ASTs
 }
 

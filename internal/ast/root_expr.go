@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
-
 type RootExprType int
 
 const (
@@ -18,7 +16,7 @@ type RootExpr struct {
 
 	// Member access
 
-	Member token.Token
+	Member Ident
 
 	// Index
 
@@ -61,7 +59,7 @@ func (e *RootExpr) rewrite(ctx *Context) Expr {
 		target = e.Target.rewrite(ctx)
 	} else {
 		target = WithPos(e, &SimpleRef{
-			ID: token.StringToken("$"),
+			ID: Ident{Name: "$"},
 		})
 	}
 

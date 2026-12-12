@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	gotoken "go/token"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -151,18 +152,22 @@ func (p *parser) on_meta_attrib_value(_ Token, value vm.Value) vm.Value {
 }
 
 func (p *parser) on_meta_literal(lit Token) vm.Value {
-	t := p.tokenToNitro(lit)
-	switch t.Type {
-	case token.Nil:
+	switch v := p.literal(lit).(type) {
+	case nil:
 		return nil
-	case token.Int:
-		return vm.NewInt(t.Int)
-	case token.Float:
-		return vm.NewFloat(t.Float)
-	case token.String:
-		return vm.NewString(t.Str)
-	case token.Bool:
-		return vm.NewBool(t.Bool)
+	case *big.Int:
+		// A meta attribute is never folded, so its range is checked here.
+		if !v.IsInt64() {
+			p.errLogger.Failf(p.tokenPos(lit), "integer literal %s is out of range", v.String())
+			return nil
+		}
+		return vm.NewInt(v.Int64())
+	case float64:
+		return vm.NewFloat(v)
+	case string:
+		return vm.NewString(v)
+	case bool:
+		return vm.NewBool(v)
 	default:
 		panic("unreachable")
 	}
@@ -171,7 +176,7 @@ func (p *parser) on_meta_literal(lit Token) vm.Value {
 func (p *parser) on_import_stmt(_ Token, alias Token, pkg Token, _ Token) *ast.Import {
 	return &ast.Import{
 		Alias:   string(alias.Str),
-		Package: p.tokenToNitro(pkg).Str,
+		Package: p.literal(pkg).(string),
 	}
 }
 
@@ -195,14 +200,14 @@ func (p *parser) on_expr_stmt(expr ast.Expr) ast.AST {
 
 func (p *parser) on_lvalue__simple_ref(id Token) ast.LValue {
 	return &ast.SimpleRefLValue{
-		ID: p.tokenToNitro(id),
+		ID: p.ident(id),
 	}
 }
 
 func (p *parser) on_lvalue__member_access(target ast.Expr, _ Token, member Token) ast.LValue {
 	return &ast.MemberAccessLValue{
 		Target: target,
-		Member: p.tokenToNitro(member),
+		Member: p.ident(member),
 	}
 }
 
@@ -257,7 +262,7 @@ func (p *parser) on_assign_op(op Token) Token {
 
 func (p *parser) on_var_decl_stmt(_ Token, vars []Token, initValues []ast.Expr) ast.AST {
 	return &ast.VarDeclStmt{
-		Vars:       p.tokens(vars),
+		Vars:       p.idents(vars),
 		InitValues: initValues,
 	}
 }
@@ -269,7 +274,7 @@ func (p *parser) on_var_decl_init(_ Token, initValues []ast.Expr) []ast.Expr {
 func (p *parser) on_for_stmt(_ Token, vars []Token, _ Token, iterExpr ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.AST {
 	forVars := make([]*ast.ForVar, len(vars))
 	for i, v := range vars {
-		name := p.tokenToNitro(v)
+		name := p.ident(v)
 		forVars[i] = &ast.ForVar{
 			VarName: name,
 		}
@@ -359,7 +364,7 @@ func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, 
 		Stmts: block,
 	}
 	if catchVarToken.Type != 0 {
-		catchVar := p.tokenToNitro(catchVarToken)
+		catchVar := p.ident(catchVarToken)
 		clause.Var = &catchVar
 	}
 	return clause
@@ -373,7 +378,7 @@ func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, of T
 			p.tokenPos(of),
 			"expected \"of\" after the catch variable, found %q", string(of.Str))
 	}
-	catchVar := p.tokenToNitro(catchVarToken)
+	catchVar := p.ident(catchVarToken)
 	return ast.CatchClause{
 		Pos:   p.tokenPos(catchKw),
 		Var:   &catchVar,
@@ -528,14 +533,14 @@ func (p *parser) on_unary_expr__forward(e ast.Expr) ast.Expr {
 
 func (p *parser) on_primary_expr__simple_ref(id Token) ast.Expr {
 	return &ast.SimpleRef{
-		ID: p.tokenToNitro(id),
+		ID: p.ident(id),
 	}
 }
 
 func (p *parser) on_primary_expr__member_access(target ast.Expr, _ Token, member Token, opt Token) ast.Expr {
 	e := &ast.MemberAccess{
 		Target:   target,
-		Member:   p.tokenToNitro(member),
+		Member:   p.ident(member),
 		Optional: opt.Type != EOF,
 	}
 	return e
@@ -580,7 +585,7 @@ func (p *parser) on_root_expr__member_access_long(target *ast.RootExpr, _ Token,
 	return &ast.RootExpr{
 		Type:     ast.RootExprMemberAccess,
 		Target:   target,
-		Member:   p.tokenToNitro(id),
+		Member:   p.ident(id),
 		Optional: opt.Type == QUESTION_MARK,
 	}
 }
@@ -588,7 +593,7 @@ func (p *parser) on_root_expr__member_access_long(target *ast.RootExpr, _ Token,
 func (p *parser) on_root_expr__member_access_short(id, opt Token) *ast.RootExpr {
 	return &ast.RootExpr{
 		Type:     ast.RootExprMemberAccess,
-		Member:   p.tokenToNitro(id),
+		Member:   p.ident(id),
 		Optional: opt.Type == QUESTION_MARK,
 	}
 }
@@ -618,7 +623,7 @@ func (p *parser) on_regex(r Token) ast.Expr {
 
 func (p *parser) on_simple_literal(lit Token) ast.Expr {
 	return &ast.LiteralExpr{
-		Val: p.tokenToNitro(lit),
+		Val: p.literal(lit),
 	}
 }
 
@@ -643,13 +648,7 @@ func (p *parser) on_string_literal__token(str Token) ast.Expr {
 		panic("unreachable")
 	}
 
-	t := token.Token{
-		Type: token.String,
-		Str:  v,
-	}
-	return &ast.LiteralExpr{
-		Val: t,
-	}
+	return &ast.LiteralExpr{Val: v}
 }
 
 func (p *parser) on_string_literal__format(_ Token, parts []ast.Expr, _ Token) ast.Expr {
@@ -659,16 +658,14 @@ func (p *parser) on_string_literal__format(_ Token, parts []ast.Expr, _ Token) a
 }
 
 func (p *parser) on_fstr_part__token(t Token) ast.Expr {
-	token := token.Token{
-		Type: token.String,
-	}
+	var v string
 
 	switch t.Type {
 	case FBSTR_LITERAL:
-		token.Str = string(t.Str)
+		v = string(t.Str)
 	case FBSTR_ESC_LITERAL:
 		var err error
-		token.Str, err = expandEscapeSequences(string(t.Str))
+		v, err = expandEscapeSequences(string(t.Str))
 		if err != nil {
 			p.errLogger.Failf(p.tokenPos(t), "%v", err)
 		}
@@ -676,9 +673,7 @@ func (p *parser) on_fstr_part__token(t Token) ast.Expr {
 		panic("unreached")
 	}
 
-	return &ast.LiteralExpr{
-		Val: token,
-	}
+	return &ast.LiteralExpr{Val: v}
 }
 
 func (p *parser) on_fstr_part__expr(_ Token, e ast.Expr, _ Token) ast.Expr {
@@ -728,7 +723,7 @@ func (p *parser) on_exec_expr_arg__token(t Token) ast.Expr {
 		EXEC_DQUOTE_LITERAL,
 		EXEC_SQUOTE_LITERAL:
 		return &ast.LiteralExpr{
-			Val: p.tokenToNitro(t),
+			Val: p.literal(t),
 		}
 	case EXEC_WS:
 		return &ast.ExecWS{}
@@ -823,69 +818,72 @@ func (p *parser) tokenPos(t Token) token.Pos {
 	}
 }
 
-func (p *parser) tokenToNitro(at Token) token.Token {
-	var err error
+func (p *parser) ident(t Token) ast.Ident {
+	return ast.Ident{Name: string(t.Str), Pos: p.tokenPos(t)}
+}
 
-	t := token.Token{}
-	switch at.Type {
+// literal returns the Go value of a literal token: nil, bool, *big.Int,
+// float64 or string. A token that is not a literal of one of those kinds
+// (EXEC_LITERAL) yields its text.
+func (p *parser) literal(t Token) any {
+	switch t.Type {
 	case NIL:
-		t.Type = token.Nil
+		return nil
 
 	case STRING,
 		EXEC_DQUOTE_LITERAL,
 		EXEC_SQUOTE_LITERAL:
-		s := string(at.Str)
+		s := string(t.Str)
 		s = s[1 : len(s)-1] // remove quotes
-		t.Type = token.String
-		t.Str = s
-		t.Str, err = expandEscapeSequences(s)
+		s, err := expandEscapeSequences(s)
 		if err != nil {
-			p.errLogger.Failf(p.tokenPos(at), "Invalid string literal: %v", err)
+			p.errLogger.Failf(p.tokenPos(t), "Invalid string literal: %v", err)
 		}
+		return s
 
 	case CHAR:
-		s := string(at.Str)
+		s := string(t.Str)
 		s = s[1 : len(s)-1] // remove quotes
 		r, err := expandCharEscapeSequences(s)
 		if err != nil {
-			p.errLogger.Failf(p.tokenPos(at), "Invalid character literal: %v", err)
+			p.errLogger.Failf(p.tokenPos(t), "Invalid character literal: %v", err)
 		}
-		t.Type = token.Int
-		t.Int = int64(r)
+		return big.NewInt(int64(r))
 
 	case NUMBER:
-		s := string(at.Str)
+		s := string(t.Str)
 		if strings.IndexByte(s, '.') == -1 {
-			t.Type = token.Int
-			t.Int, _ = strconv.ParseInt(s, 10, 64)
-		} else {
-			t.Type = token.Float
-			t.Float, _ = strconv.ParseFloat(s, 64)
+			i, ok := new(big.Int).SetString(s, 10)
+			if !ok {
+				// The lexer only produces decimal digits for an integer.
+				panic("unreachable")
+			}
+			return i
 		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			p.errLogger.Failf(p.tokenPos(t), "float literal %s is out of range", s)
+			return float64(0)
+		}
+		return f
 
 	case TRUE:
-		t.Type = token.Bool
-		t.Bool = true
+		return true
 
 	case FALSE:
-		t.Type = token.Bool
-		t.Bool = false
+		return false
 
 	default:
-		t.Type = token.String
-		t.Str = string(at.Str)
+		return string(t.Str)
 	}
-
-	t.Pos = p.tokenPos(at)
-	return t
 }
 
-func (p *parser) tokens(ts []Token) []token.Token {
-	tokens := make([]token.Token, len(ts))
+func (p *parser) idents(ts []Token) []ast.Ident {
+	idents := make([]ast.Ident, len(ts))
 	for i, t := range ts {
-		tokens[i] = p.tokenToNitro(t)
+		idents[i] = p.ident(t)
 	}
-	return tokens
+	return idents
 }
 
 // lvalue converts an already-parsed expression into the corresponding lvalue

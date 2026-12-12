@@ -2,7 +2,6 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/symbol"
-	"github.com/dcaiafa/bag3l/internal/token"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
@@ -11,7 +10,7 @@ import (
 // always emits a reference to the symbol.
 type SimpleRefLValue struct {
 	PosImpl
-	ID token.Token
+	ID Ident
 
 	sym symbol.Symbol
 
@@ -25,7 +24,7 @@ func (r *SimpleRefLValue) IsLValue() {}
 func (r *SimpleRefLValue) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:
-		symName := r.ID.Str
+		symName := r.ID.Name
 
 		// The blank identifier discards its value; it resolves to no symbol.
 		if symName == "_" {
@@ -43,7 +42,7 @@ func (r *SimpleRefLValue) RunPass(ctx *Context, pass Pass) {
 			ctx.Failf(
 				r.Pos(),
 				"%v is an import, and cannot be used as a value",
-				r.ID.Str)
+				r.ID.Name)
 			return
 		}
 
@@ -51,7 +50,7 @@ func (r *SimpleRefLValue) RunPass(ctx *Context, pass Pass) {
 			ctx.Failf(
 				r.Pos(),
 				"%v is read-only and cannot be assigned to",
-				r.ID.Str)
+				r.ID.Name)
 			return
 		}
 

@@ -2,7 +2,6 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/symbol"
-	"github.com/dcaiafa/bag3l/internal/token"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
@@ -13,7 +12,7 @@ type MemberAccessLValue struct {
 	PosImpl
 
 	Target Expr
-	Member token.Token
+	Member Ident
 
 	ModuleMember symbol.Symbol
 }
@@ -35,10 +34,10 @@ func (a *MemberAccessLValue) RunPass(ctx *Context, pass Pass) {
 		simpleRef, ok := a.Target.(*SimpleRef)
 		if ok {
 			if simpleRef.Import != nil {
-				a.ModuleMember = simpleRef.Import.GetSymbol(a.Member.Str)
+				a.ModuleMember = simpleRef.Import.GetSymbol(a.Member.Name)
 				if a.ModuleMember == nil {
 					ctx.Failf(a.Pos(), "%v not declared by package %v",
-						a.Member.Str,
+						a.Member.Name,
 						simpleRef.Import.Name())
 					return
 				}
@@ -53,7 +52,7 @@ func (a *MemberAccessLValue) RunPass(ctx *Context, pass Pass) {
 			// container/key pair expected by OpStoreIndex.
 			emitter.Emit(
 				a.Pos(), vm.OpLoadLiteral,
-				uint32(emitter.AddLiteral(vm.NewString(a.Member.Str))), 0)
+				uint32(emitter.AddLiteral(vm.NewString(a.Member.Name))), 0)
 			emitter.Emit(a.Pos(), vm.OpStoreIndex, 0, 0)
 		} else {
 			ctx.Failf(a.Pos(), "cannot assign to module")

@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
-
 // LValue is implemented by AST nodes that may appear on the left-hand side of
 // an assignment. IsLValue is a sentinel marker used to distinguish lvalues from
 // expressions; it is never called.
@@ -34,12 +32,12 @@ type LValue interface {
 // assignment never meet those of another, such as one in a function literal in
 // the index.
 func compoundAssign(s AST, lv LValue, op Operator, rhs Expr) AST {
-	target := token.StringToken("$target")
-	index := token.StringToken("$index")
+	target := Ident{Name: "$target"}
+	index := Ident{Name: "$index"}
 
 	// ref reads a variable. It is positioned at the expression it stands for, as
 	// the instruction that reads it would otherwise have no position.
-	ref := func(id token.Token, expr Expr) Expr {
+	ref := func(id Ident, expr Expr) Expr {
 		return WithPos(expr, &SimpleRef{ID: id})
 	}
 
@@ -56,7 +54,7 @@ func compoundAssign(s AST, lv LValue, op Operator, rhs Expr) AST {
 
 	case *MemberAccessLValue:
 		decl = WithPos(s, &VarDeclStmt{
-			Vars:       []token.Token{target},
+			Vars:       []Ident{target},
 			InitValues: Exprs{lv.Target},
 		})
 		read = WithPos(lv, &MemberAccess{
@@ -70,7 +68,7 @@ func compoundAssign(s AST, lv LValue, op Operator, rhs Expr) AST {
 
 	case *IndexLValue:
 		decl = WithPos(s, &VarDeclStmt{
-			Vars:       []token.Token{target, index},
+			Vars:       []Ident{target, index},
 			InitValues: Exprs{lv.Target, lv.Index},
 		})
 		read = WithPos(lv, &IndexExpr{

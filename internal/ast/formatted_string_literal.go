@@ -1,10 +1,6 @@
 package ast
 
-import (
-	"slices"
-
-	"github.com/dcaiafa/bag3l/internal/token"
-)
+import "slices"
 
 type FormattedStringLiteral struct {
 	PosImpl
@@ -27,7 +23,7 @@ func (e *FormattedStringLiteral) rewrite() {
 		if isStringLiteral(e.Parts[i]) && isStringLiteral(e.Parts[i+1]) {
 			a := e.Parts[i].(*LiteralExpr)
 			b := e.Parts[i+1].(*LiteralExpr)
-			a.Val.Str += b.Val.Str
+			a.Val = a.Val.(string) + b.Val.(string)
 			e.Parts = slices.Delete(e.Parts, i+1, i+2)
 			i--
 		}
@@ -35,10 +31,7 @@ func (e *FormattedStringLiteral) rewrite() {
 
 	concat := &FuncCallExpr{
 		Target: &SimpleRef{
-			ID: token.Token{
-				Type: token.String,
-				Str:  "$concat",
-			},
+			ID: Ident{Name: "$concat"},
 		},
 		Args: e.Parts,
 		RetN: 1,
@@ -52,5 +45,6 @@ func isStringLiteral(e Expr) bool {
 	if !ok {
 		return false
 	}
-	return l.Val.Type == token.String
+	_, ok = l.Val.(string)
+	return ok
 }

@@ -2,7 +2,6 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/errlogger"
-	"github.com/dcaiafa/bag3l/internal/token"
 )
 
 // ExecExpr is an exec expression: e`cmd arg {expr} {list...}`. The Rewrite
@@ -46,10 +45,7 @@ func (e *ExecExpr) RunPass(ctx *Context, pass Pass) {
 	if pass == Rewrite {
 		e.call = WithPos(e, &FuncCallExpr{
 			Target: &SimpleRef{
-				ID: token.Token{
-					Str:  "$exec",
-					Type: token.String,
-				},
+				ID: Ident{Name: "$exec"},
 			},
 			Args: append(e.prefix, e.command(ctx)),
 			RetN: e.retN,

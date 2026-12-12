@@ -9,7 +9,7 @@ import (
 type TypeDecl struct {
 	Doc    *Doc
 	Pos    token.Pos
-	ID     token.Token
+	ID     Token
 	GoType *GoType
 }
 
