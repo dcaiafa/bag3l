@@ -56,7 +56,8 @@ package "encoding/json"
 // Parses JSON text into a value.
 //
 // The text is the JSON that [encoding/json] describes, with the value of each
-// kind of JSON value that the table there gives. A reader is read as the parse
+// kind of JSON value that the table there gives. It must hold one value and
+// nothing but white space after it. A reader is read as the parse
 // goes, and it is closed when decode returns, also when the parse fails. decode
 // raises whatever the reader raises.
 //
@@ -84,8 +85,8 @@ package "encoding/json"
 // @param input the JSON text: a `Str`, or a reader that has it.
 // @return the value that the JSON stands for: `nil`, a `Bool`, an `Int`, a
 //   `Float`, a `Str`, a `List` or a `Map`.
-// @error error.Parse the text is not JSON, or has a number that is too large
-//   for a `Float`.
+// @error error.Parse the text is not JSON, has something other than white space
+//   after the value, or has a number that is too large for a `Float`.
 // @see encoding/json.encode, encoding/json.pretty
 // @keywords parse, deserialize, unmarshal, from json, loads
 func decode(input Str) Any
@@ -122,6 +123,8 @@ struct EncodeOptions {
   indent Str
 
   // Sets the text that starts every line of the output after the first.
+  // It has no effect when the indent is empty, because the output is then a
+  // single line.
   //
   // It is meant to go with `indent`, to nest the JSON in a text that is
   // indented too.

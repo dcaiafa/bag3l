@@ -224,3 +224,43 @@ func TestJsonDecodeReaderPlainError(t *testing.T) {
 		})
 	}
 }
+
+// Text after the value is an error.Parse, from a string and from a reader, but
+// white space after it is fine (issue #124).
+func TestJsonDecodeTrailingText(t *testing.T) {
+	for _, text := range []string{`[1] garbage`, `[1] [2]`, `1 2`, `{} }`, `[1]]`, `null x`} {
+		btesting.RunSubO(t, "string_"+text, `
+			try {
+				json.decode(`+"`"+text+"`"+`)
+				print("no error")
+			} catch e of error.Parse {
+				print(str.has_prefix(e.message, "couldn't parse JSON: "))
+			}
+		`, `true`)
+
+		btesting.RunSubO(t, "reader_"+text, `
+			var data = buf.new()
+			`+"`"+text+"`"+` | data
+			try {
+				json.decode(data)
+				print("no error")
+			} catch e of error.Parse {
+				print(str.has_prefix(e.message, "couldn't parse JSON: "))
+			}
+		`, `true`)
+	}
+
+	btesting.RunSubO(t, "white_space_string", `
+		print(json.decode("[1, 2] \n\t\r\n"))
+		print(json.decode("  7  \n"))
+	`, `
+[1 2]
+7
+`)
+
+	btesting.RunSubO(t, "white_space_reader", `
+		var data = buf.new()
+		"{\"a\": 1}\n\n " | data
+		print(json.decode(data).a)
+	`, `1`)
+}
