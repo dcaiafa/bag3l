@@ -616,8 +616,9 @@ func read(r Reader?, n Int = `-1`) Str
 // The reducer is a callable that sets up a blank accumulator, as [accum]
 // explains: `sum` and the other statistics of the library are reducers, and so
 // is a function that a program writes with [accum.setup]. `reduce` calls it
-// once, also when iter is empty, and then adds the first value that iter gives
-// at a time. What it returns is the result of the accumulator, which is what
+// once, also when iter is empty, and then adds each value of iter to the
+// accumulator; when iter gives several values at a time, only the first of
+// them is added. What it returns is the result of the accumulator, which is what
 // the reducer says it is: with nothing added, `nil` for `sum` and `[]` for
 // `collect`. It closes iter when it returns, also when it fails. `nil` is an
 // empty iterator.
