@@ -402,7 +402,7 @@ The type pages come first because every later doc may link to them.
 
 ### Phase 5: processes, encodings, errors, collections
 
-- [ ] **T17 Processes and coroutines.** `lib/exec/exec.stubgen`: the
+- [x] **T17 Processes and coroutines.** `lib/exec/exec.stubgen`: the
   package `exec`, `exec.Process`, `exec.exec`, `exec.with_dir`,
   `exec.with_env`, `exec.with_partial_env`, `exec.with_stderr`,
   `exec.with_combined_output`, `exec.read_all`. `lib/co/co.stubgen`: the
@@ -418,7 +418,7 @@ The type pages come first because every later doc may link to them.
     tests of `lib/co` and `tests/`), and what `run_with_timeout` cancels
     (6.8: `sleep` and the reads of a `Process`; `@error error.Timeout`).
   - Commands in examples: rule 8.
-- [ ] **T18 Encodings.** The packages `encoding/base64`, `encoding/csv`,
+- [x] **T18 Encodings.** The packages `encoding/base64`, `encoding/csv`,
   `encoding/hex` and `encoding/json`, in their specs under `lib/encoding/`:
   `encoding/base64.Options` and its fields (`strict`, `mode`),
   `encoding/base64.encode`, `decode`; `encoding/csv.DecodeOptions` and its
@@ -432,7 +432,7 @@ The type pages come first because every later doc may link to them.
   - `json`: how each Bag3l value maps to JSON and back (a table), and the
     order of keys. A value that cannot be encoded is a fault (6.8).
   - `@error error.Parse` where 6.8 lists it.
-- [ ] **T19 Errors and lists.** `lib/error/error.stubgen`: the package
+- [x] **T19 Errors and lists.** `lib/error/error.stubgen`: the package
   `error`, `error.ErrorType`, the constants `error.Error`, `IO`,
   `NotFound`, `Parse`, `Exec`, `Timeout`, and `error.new`, `error.is`.
   `lib/list/list.stubgen`: the package `list`, `list.append`,
@@ -445,7 +445,7 @@ The type pages come first because every later doc may link to them.
   - `error.new`'s `parent` (default nil: the root, `error.Error`?).
   - `list.append`: does it change `l`, or return a new list? `list.find`:
     what it returns when `v` is absent.
-- [ ] **T20 Maps and conversions.** `lib/maps/maps.stubgen`: the package
+- [x] **T20 Maps and conversions.** `lib/maps/maps.stubgen`: the package
   `maps`, `maps.clone`, `maps.update`, `maps.union`, `maps.delete`,
   `maps.make`. The packages `bool`, `int`, `float` and `math` (each spec
   under `lib/<pkg>/`): `bool.into`, `int.parse`, `int.into`, `float.parse`,
@@ -580,6 +580,39 @@ None is fixed by this plan.
   end, so a second read raises `error.IO` ("file already closed"). It follows
   from `read` closing what it reads to the end, and the doc of `io.in` says
   so; listed in case it is not meant.
+- F33 (T20) `maps.make` does not close its iterator when it fails
+  (`lib/maps/maps.go`, `make0`): with a generator that defers
+  `print("closed")`, `maps.make(gen(), func(x) { return x })` faults and never
+  prints "closed".
+- F34 (T18) `csv.encode` panics with a Go nil dereference on a nil field:
+  `[["a", nil]] | csv.encode` (`lib/encoding/csv/csv.go:134`).
+- F35 (T18) The options of `base64` without `mode` are a fault ("invalid
+  mode"): `base64.decode("aGVsbG8=", {strict: true})`. The default `"std"`
+  applies only when no options are given (`newEncoding`, `opts == nil`).
+- F36 (T18) `json.encode` of a map with a key that is not a string writes
+  invalid JSON: `var m = {}; m[1] = "x"; print(json.encode(m))` prints
+  `{1:"x"}`, which `json.decode` rejects. The doc says the keys should be
+  strings.
+- F37 (T18) `json.encode` ignores `prefix` when `indent` is empty
+  (`json.encode([1, 2], {prefix: ">"})` gives `[1,2]`), and `json.decode` of a
+  `Str` ignores what follows the first value (`json.decode("[1] garbage")`
+  gives `[1]`).
+- F38 (T17) A `var` statement whose line ends with an exec literal does not
+  parse: ``var p = e`echo hi` `` and, on the next line, `print(read(p))` fail
+  with "unexpected ID" on the second line; a `;` or parentheses work.
+- F39 (T17) A coroutine started inside `co.run_with_timeout` shares its
+  deadline, so when `run_with_timeout` returns, a child still in `sleep` dies
+  with the fault "context canceled" and the program exits 1:
+  `co.run_with_timeout(func() { co.start(func() { sleep(time.SECOND) }) },
+  20 * time.MILLISECOND)`.
+- F40 (T17) `exec.with_env` and `exec.with_partial_env` each set the whole
+  environment, so a second call replaces the first:
+  `exec.with_partial_env(exec.with_partial_env(p, "NAME=bob"), "X=1")` loses
+  `NAME`. In an exec literal, `~` expands anywhere outside quotes (`a~b`).
+- F41 (T19) `list.find(l, nil)` is a fault (its `v` is `Any`), so a program
+  cannot look for nil in a list; `list.into(nil)` and
+  `list.append_iter(l, nil)` are faults too (`Iter`, not `Iter?`). Maybe
+  meant.
 - Not a bug: `filepath.rel(targ_path, base_path)` takes the target first, the
   reverse of Go's `filepath.Rel(base, targ)`; it is documented as it is.
 - Not a bug: the order of `unique` is that of a Go map and changes from run to
@@ -698,3 +731,26 @@ entities of phase 5.
   location`. A `Duration` takes `+` and `-` with a duration, `*` and `/` by an
   `Int`, `/` by a duration (an `Int`), and orders against another duration or
   against 0.
+
+**Phase 5** (T17 to T20), merged. `docgen -lint`: exit status 0, one line:
+the warning that `path/filepath.match` has no doc comment (F28, T14).
+
+- T17: `exec.Process` has `@typename Process`. `docgen` takes `@error` on a
+  function only, so what reading a process raises is prose in the doc of
+  `Process`, and the tags are on `exec.read_all` and `co.run_with_timeout`.
+  The doc of `exec.exec` describes the exec literals.
+- T18: the tables of how values map to JSON and back are in the package doc
+  of `encoding/json`. The four `encoding` packages have package docs.
+- T19: `error.ErrorType` has `@typename error_type`; its doc gives the fields
+  of an error type (`description`, `parent`) and of an error (`message`,
+  `type`, `data`).
+- T20: the packages `bool`, `int`, `float` and `math` have package docs.
+
+**Where the plan ends.** Every entity of `lib/` and every page of
+`docs/types/` is documented, but for `path/filepath.match` (F28): `docgen
+-lint -o /dev/null` exits 0 and prints that one warning. `make test` passes
+in both passes but for `internal/debugger/dapserver` and
+`internal/debugger/tui` (and, on some runs, `internal/debugger/client`),
+which fail at the base commit of the plan too, for the length of the socket
+paths under macOS's temporary directory (see above); the plan changes no Go
+code, and `internal/doc` (every example) passes in both passes.
