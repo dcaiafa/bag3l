@@ -185,6 +185,42 @@ func count(acc Accum) Accum
 // @see sum, hist
 // @keywords length, size, number, total
 func count(iter Iter?) Int
+
+// Reports whether two values are equal, looking inside lists and maps.
+//
+// `==` on a list or a map tells whether they are the very same one.
+// `deep_equal` compares what they hold instead: two lists are equal when they
+// have the same number of elements and the elements at each position are equal,
+// and two maps are equal when they have the same keys and the values of each
+// key are equal, whatever the order in which the keys were added. A list is
+// never equal to a map, and lists and maps are compared in the same way at any
+// depth. Two values of any other type, such as two strings, are equal when `==`
+// says so. Two different lists or maps that contain themselves are not equal.
+//
+// Neither argument can be `nil`: that is a fault, though a `nil` inside a list
+// or a map is compared as any other value.
+//
+// ```b3
+// var a = {name: "ann", tags: ["x", {n: 1}]}
+// var b = {tags: ["x", {n: 1}], name: "ann"}
+// var c = {name: "ann", tags: ["x", {n: 2}]}
+//
+// print(a == b)
+// print(deep_equal(a, b))
+// print(deep_equal(a, c))
+// print(deep_equal([1, 2], [2, 1]))
+// ```
+// ```output
+// false
+// true
+// false
+// false
+// ```
+//
+// @param a the first value to compare; it cannot be `nil`.
+// @param b the second value to compare; it cannot be `nil`.
+// @see has, in
+// @keywords equal, equals, compare, same, structural
 func deep_equal(a Any, b Any) Bool
 
 // Reads a reader, or takes every value of an iterator, and throws away what it
@@ -413,6 +449,54 @@ func flatten(iter Iter?) Iter
 // @see hist, reduce, mapreduce
 // @keywords gather, group, list
 func collect(acc Accum) Accum
+
+// Reports whether a list, a map or an iterator contains a value.
+//
+// What contains means depends on `c`. A `List` contains `v` when one of its
+// elements is the same value: numbers, strings and booleans by value, and a
+// list or a map only when it is that very list or map, not another one with the
+// same contents. A `Map` contains `v` when `v` is one of its keys; the values
+// are not searched, and a key that holds `nil` is present. An iterator is read
+// until `v` is found, so the values after it are not taken, and it is closed
+// when `has` returns. An iterator that gives several values at a time, such as
+// the one of [enumerate], is searched by the first of them. `nil` contains
+// nothing. A string is not searched for text, which is a fault, and so is any
+// other value that is not iterable: [str.contains] looks for text in a string.
+//
+// ```b3
+// var m = {a: nil, b: 2}
+// print(has(m, "a"))
+// print(has(m, "c"))
+// print(has(m, 2))
+// print(has([1, "x", true], "x"))
+// print(has(nil, 1))
+// ```
+// ```output
+// true
+// false
+// false
+// true
+// false
+// ```
+//
+// A list that is an element is found only as the same list:
+//
+// ```b3
+// var row = [1, 2]
+// print(has([row], row))
+// print(has([row], [1, 2]))
+// print(has(range(10), 4))
+// ```
+// ```output
+// true
+// false
+// true
+// ```
+//
+// @param c the list, the map or the iterator to look in; `nil` is empty.
+// @param v the value to look for.
+// @see in, deep_equal
+// @keywords contains, includes, member, exists, key
 func has(c Any?, v Any?) Bool
 func hist(acc Accum) Accum
 
@@ -457,6 +541,33 @@ func hist(acc Accum) Accum
 // @see collect, count
 // @keywords histogram, frequency, tally
 func hist(iter Iter?) Map
+
+// Reports whether a value is one of the arguments that follow it.
+//
+// `in(v, a, b, c)` is true when `v` is `a`, `b` or `c`, compared as [has]
+// compares the elements of a list: numbers, strings and booleans by value, and
+// a list or a map only as the very same one. `nil` is found when one of the
+// arguments is `nil`. The arguments are not searched inside: `in(2, [1, 2])` is
+// false, because the only candidate is the list, and [has] looks inside a list.
+// Calling it with only `v` is a fault.
+//
+// ```b3
+// print(in("b", "a", "b", "c"))
+// print(in(4, 1, 2, 3))
+// print(in(nil, 1, nil))
+// print(in(2, [1, 2]))
+// ```
+// ```output
+// true
+// false
+// true
+// false
+// ```
+//
+// @param v the value to look for.
+// @param rest the values to compare it with; at least one.
+// @see has
+// @keywords one of, any of, membership
 func in(v Any?, rest ...Any) Bool
 
 // Returns the iterator that a value stands for.
@@ -489,6 +600,32 @@ func in(v Any?, rest ...Any) Bool
 // @see next
 // @keywords iter, iterable
 func iterate(iter Iter?) Iter
+
+// Returns the length of a string, a list or a map.
+//
+// The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6. A
+// `List` has its number of elements, a `Map` its number of pairs, and a buffer
+// from [buf.new] the number of bytes it holds. `nil` has the length 0. Any
+// other value is a fault, an iterator too: [count] counts the values that an
+// iterator gives.
+//
+// ```b3
+// print(len("héllo"))
+// print(len([10, 20, 30]))
+// print(len({a: 1, b: 2}))
+// print(len(nil))
+// ```
+// ```output
+// 6
+// 3
+// 2
+// 0
+// ```
+//
+// @param v the string, the list, the map or the buffer to measure; `nil` has no
+//   length, and gives 0.
+// @see count, buf.len
+// @keywords length, size, count, number of
 func len(v Any?) Int
 func log(args ...Any)
 
@@ -706,6 +843,57 @@ func min(acc Accum) Accum
 // @keywords smallest, lowest, minimum
 func min(iter Iter) Any
 func min(v Any?, rest ...Any) Any
+
+// Returns the remainder of dividing a by b.
+//
+// Given two `Int`s, it returns an `Int` that has the sign of `a`, the dividend:
+// `mod(-7, 3)` is `-1` and `mod(7, -3)` is `1`, and the sign of `b` makes no
+// difference. Given two durations of the [time] package, it returns a duration
+// under the same rule. Dividing by zero is a fault. Any other argument is a
+// fault, `nil` and a `Float` included: `mod(7.5, 2)` fails with "operation not
+// supported", though `/` takes `Float`s. Bag3l has no operator for the
+// remainder, so `mod` is the way to get it.
+//
+// ```b3
+// print(mod(7, 3))
+// print(mod(-7, 3))
+// print(mod(7, -3))
+// print(mod(6, 3))
+// ```
+// ```output
+// 1
+// -1
+// 1
+// 0
+// ```
+//
+// It tells an even number from an odd one, or finds every third:
+//
+// ```b3
+// import "list"
+//
+// var thirds = filter(range(10), &n -> mod(n, 3) == 0)
+// print(list.into(thirds))
+// ```
+// ```output
+// [0 3 6 9]
+// ```
+//
+// With durations, it gives what is left of a over a whole number of `b`:
+//
+// ```b3
+// import "time"
+//
+// print(mod(time.SECOND * 7, time.SECOND * 3))
+// ```
+// ```output
+// 1s
+// ```
+//
+// @param a the dividend, an `Int` or a duration.
+// @param b the divisor, of the same type as a; it cannot be zero.
+// @return the remainder, an `Int` or a duration like the arguments.
+// @keywords modulo, modulus, remainder, percent
 func mod(a Any?, b Any?) Any
 func narg() Int
 
@@ -953,8 +1141,88 @@ func read(r Reader?, n Int = `-1`) Str
 // @see mapreduce, collect
 // @keywords fold, aggregate, accumulate
 func reduce(iter Iter?, reducer Callable) Any
+
+// Compiles a string into a regular expression.
+//
+// It is for a pattern that is only known while the program runs; a pattern that
+// is written in the program is a regex literal, ``r`\d+` ``, which needs no
+// doubled backslashes. The pattern is in the syntax that [Regex] describes. A
+// string that is not a valid pattern is a fault, and its message says why.
+//
+// ```b3
+// import "str"
+//
+// var sep = ","
+// var re = regex("\\s*" + sep + "\\s*")
+//
+// print(re)
+// print(str.split("a, b ,c", re))
+// ```
+// ```output
+// \s*,\s*
+// [a b c]
+// ```
+//
+// @see str.match, str.split
+// @keywords regexp, regular expression, pattern, compile
 func regex(s Str) Regex
+
+// Returns the SHA-1 digest of what a reader gives.
+//
+// It reads `r` to its end, as a string, a file or any other reader allows. It
+// does not close `r`, and it raises whatever the reader raises when it fails.
+// `nil` is an empty reader, so its digest is the one of no bytes.
+//
+// The digest is returned as the 20 raw bytes of the hash, in a `Str`, and not
+// as text of hexadecimal digits: [encoding/hex.encode] turns it into the usual
+// 40 characters.
+//
+// ```b3
+// import "encoding/hex"
+//
+// var digest = sha1("abc")
+//
+// print(len(digest))
+// print(hex.encode(digest))
+// print(hex.encode(sha1(nil)))
+// ```
+// ```output
+// 20
+// a9993e364706816aba3e25717850c26c9cd0d89d
+// da39a3ee5e6b4b0d3255bfef95601890afd80709
+// ```
+//
+// @see encoding/hex.encode
+// @keywords hash, digest, checksum
 func sha1(r Reader?) Str
+
+// Returns the values of a list or an iterator in a random order, as a list.
+//
+// A list is shuffled in place, and the same list is returned: it is not a copy,
+// so the order of the list that was given is lost. Any other iterable, an
+// iterator or a `Map` (its keys), is read to its end and closed, and the
+// shuffled values are a new list. `nil` gives an empty list. The order is
+// different in each run.
+//
+// ```b3
+// var cards = [1, 2, 3, 4, 5]
+// var shuffled = shuffle(cards)
+//
+// print(shuffled == cards)
+// print(len(shuffled))
+// print(sort(shuffled))
+// print(sort(shuffle(range(3))))
+// ```
+// ```output
+// true
+// 5
+// [1 2 3 4 5]
+// [0 1 2]
+// ```
+//
+// @param v the list or the iterable to shuffle; `nil` is empty.
+// @see sort
+// @keywords random, randomize, permute
 func shuffle(v Any?) List
 
 // Returns an iterator over the values of iter that follow its first n.
@@ -1051,6 +1319,84 @@ func skip_until(iter Iter?, fn Callable) Iter
 func skip_while(iter Iter?, fn Callable) Iter
 func sleep(d Duration)
 func sleep(secs Int)
+
+// Sorts a list in place, or the values of an iterator into a new list.
+//
+// `v` is a list, which is reordered and returned: the result is the same list,
+// not a copy, so a program that needs the original order sorts a copy. Any
+// other iterable, an iterator or a `Map` (its keys), is read to its end and
+// closed, and the sorted values are a new list. `nil` gives an empty list.
+//
+// The sort is not stable: values that compare equal can come out in any order,
+// so a program that cares about the order of ties gives a second path, below,
+// to break them.
+//
+// With only `v`, the values go in ascending order, as `<` compares them:
+// numbers, an `Int` and a `Float` together, by value, and strings byte by byte.
+// A `nil` value goes first. Values that cannot be compared, such as booleans,
+// lists, or a number and a string, are a fault.
+//
+// ```b3
+// var scores = [30, 5, 12.5, 7]
+// var sorted = sort(scores)
+//
+// print(sorted)
+// print(sorted == scores)
+// print(sort({pear: 1, apple: 2}))
+// ```
+// ```output
+// [5 7 12.5 30]
+// true
+// [apple pear]
+// ```
+//
+// With a function, `sort(v, less)`, the order is the one of `less`: it is
+// called with two values, and returns `true` when the first goes before the
+// second. A result that is not a `Bool` is a fault.
+//
+// ```b3
+// var words = ["pear", "fig", "banana"]
+//
+// print(sort(words, func(a, b) { return len(a) > len(b) }))
+// ```
+// ```output
+// [banana pear fig]
+// ```
+//
+// With strings, `sort(v, path, ...)`, each is a path to the key to sort by, in
+// every value. A path starts with a dot: `".age"` is the field `age` of a map,
+// `".address.city"` goes through two fields, `".[0]"` is the first element of a
+// list, and `"."` is the value itself. `,d` after a path makes it descending,
+// as in `".age,d"`, and `,a` says ascending, which is the default. A value
+// where the path leads nowhere, or to `nil`, has no key: it goes before the
+// others in ascending order, and after them in descending order. When there are
+// several paths, each one breaks the ties of the paths before it, and has a
+// direction of its own. A path that is not valid, or has another qualifier, is
+// a fault.
+//
+// ```b3
+// var people = [
+//   {name: "ann", age: 30}
+//   {name: "bob", age: 25}
+//   {name: "cid", age: 30}
+// ]
+//
+// print(sort(people, ".age,d", ".name"))
+// print(sort(people, ".name,d"))
+// ```
+// ```output
+// [{name: "ann", age: 30} {name: "cid", age: 30} {name: "bob", age: 25}]
+// [{name: "cid", age: 30} {name: "bob", age: 25} {name: "ann", age: 30}]
+// ```
+//
+// @param v the list, or the iterable, to sort; `nil` is empty.
+// @param args nothing, for ascending order; or one function, called with two
+//   values, that tells whether the first goes before the second; or one or more
+//   path strings, such as `".age,d"`.
+// @return the sorted values: `v` itself when it is a list, and a new list
+//   otherwise.
+// @see min, max, shuffle
+// @keywords order, arrange, ascending, descending, rank, compare
 func sort(v Any?, args ...Any) List
 
 // Returns a reader that gives the values of an iterator as lines of text.
@@ -1234,6 +1580,53 @@ func take_until(iter Iter?, fn Callable) Iter
 // @see take_until, take, skip_while
 // @keywords while, leading, prefix
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
+
+// Returns the name of the type of a value, as a string.
+//
+// A program compares the name with a string, as in `type(v) == "list"`. The
+// names are not written in one style, and they are the ones that the table
+// shows:
+//
+// | Value | Name |
+// | --- | --- |
+// | `nil` | `"nil"` |
+// | an `Int` | `"Int"` |
+// | a `Float` | `"float"` |
+// | `true` and `false` | `"Bool"` |
+// | a string | `"str"` |
+// | a list | `"list"` |
+// | a map | `"map"` |
+// | a regular expression | `"Regex"` |
+// | a function, a closure or a builtin | `"Func"` |
+// | a [time.Time] | `"time"` |
+// | a [time.Duration] | `"duration"` |
+// | a [time.Location] | `"location"` |
+// | a [file.File] | `"File"` |
+// | an [accum.Accum] | `"accum"` |
+// | an [exec.Process] | `"Process"` |
+// | an error that was thrown | `"error"` |
+// | an error type, such as [error.Error] | `"error_type"` |
+//
+// Iterators, readers and writers have no single name: it depends on how the
+// value was made, so a program does not compare it.
+//
+// ```b3
+// print(type(1), type(1.5), type(true), type("a"), type(nil))
+// print(type([]), type({}), type(print), type(r`a+`))
+//
+// var v = [1, 2]
+// if type(v) == "list" {
+//   print("a list of", len(v))
+// }
+// ```
+// ```output
+// Int float Bool str nil
+// list map Func Regex
+// a list of 2
+// ```
+//
+// @param v the value to name; `nil` is named `"nil"`.
+// @keywords typeof, kind, class
 func type(v Any?) Str
 
 // Returns the distinct values of iter, as a list.
