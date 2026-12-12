@@ -322,38 +322,31 @@ func TestParseEvalUnitIsOtherwiseParseUnit(t *testing.T) {
 
 // TestUnterminatedRawStringEndsTheInput checks that a raw string whose closing
 // backquote is missing is not a way to hang the lexer: the input ends in it, and
-// the parser reports what it is missing as it does for any other input that ends
-// early. (If this fails by never returning, that is the bug.) Like an unterminated
-// string, a raw string that is cut off by the end of the input is dropped, so
-// nothing is missing when the rest is a whole program.
+// the lexer reports it. (If this fails by never returning, that is the bug.)
 func TestUnterminatedRawStringEndsTheInput(t *testing.T) {
 	tests := []struct {
 		name string
 		text string
-		want string // The error, or "" if the rest of the text is all right.
 	}{
-		{"call", "print(`abc", "unexpected EOF"},
-		{"operand", "x + `", "unexpected EOF"},
-		{"after a raw string", "`a` + `", "unexpected EOF"},
-		{"several lines", "x + `abc\ndef\n", "unexpected EOF"},
-		{"in an f-string", "f\"{`abc}\"", "unexpected EOF"},
-		{"in a lambda", "(func() { return ` })()", "unexpected EOF"},
-		{"alone", "`", ""},
-		{"with text", "`abc", ""},
-		{"after an expression", "x `", ""},
+		{"call", "print(`abc"},
+		{"operand", "x + `"},
+		{"after a raw string", "`a` + `"},
+		{"several lines", "x + `abc\ndef\n"},
+		{"in an f-string", "f\"{`abc}\""},
+		{"in a lambda", "(func() { return ` })()"},
+		{"alone", "`"},
+		{"with text", "`abc"},
+		{"after an expression", "x `"},
 	}
+
+	const want = "unterminated raw string literal"
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			_, _, err := parseOrdinary(test.text)
 			_, _, evalErr := parseEval(test.text, "$ret")
-			if test.want == "" {
-				require.NoError(t, err)
-				require.NoError(t, evalErr)
-				return
-			}
-			require.ErrorContains(t, err, test.want)
-			require.ErrorContains(t, evalErr, test.want)
+			require.ErrorContains(t, err, want)
+			require.ErrorContains(t, evalErr, want)
 		})
 	}
 }
