@@ -1,10 +1,20 @@
 package global
 
 import (
+	"fmt"
+
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-func batch0(m *vm.VM, inIter vm.Iterator, n int64) (vm.Iterator, error) {
+func batch0(m *vm.VM, inIter vm.Iterator, n int64) (_ vm.Iterator, err error) {
+	if n < 1 {
+		// The iterator is closed as it is when the arguments of mapreduce are
+		// wrong, so that the caller does not leak it.
+		defer core.CloseIter(m, inIter, &err)
+		return nil, fmt.Errorf("batch: n must be at least 1, got %d", n)
+	}
+
 	batchIter := &batchIter{
 		inIter: inIter,
 		n:      int(n),
