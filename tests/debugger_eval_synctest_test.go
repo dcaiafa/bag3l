@@ -780,6 +780,11 @@ func TestDebugEvalStress(t *testing.T) {
 		started := make(chan struct{})
 		r.d.onStart = func(m *vm.VM, id uint32) {
 			if id == 1 {
+				// The hook does not wait for the controller, so main would race it to
+				// the end of its first run (and, with few CPUs, win, leaving every
+				// coroutine asleep). The trap stops main at its first instruction
+				// instead, as the engine does at the entry.
+				m.SetDebugTrap(true)
 				close(started)
 			}
 		}

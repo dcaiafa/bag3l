@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/dcaiafa/bag3l/internal/debugger"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
@@ -156,12 +158,21 @@ func lineOfReal(t *testing.T, text string) int {
 }
 
 // toggleBreakpointAt moves the cursor of the Source pane to the line, with the keys that a user types (the
-// number, and G), and toggles the breakpoint there with b.
+// number, and G), and toggles the breakpoint there with b. The Source pane must have the focus.
+//
+// The text of the file comes from the debuggee after the stop, and the pane puts the cursor on the line of
+// the stop when it arrives: a move made before that is lost, so the move waits for the file (whose cursor
+// the status bar shows, as "Ln N/M"), and b waits for the move.
 func toggleBreakpointAt(p *tuitest.Program, line int) {
+	p.WaitFor("the Source pane to show a file", func(app *tui.App) bool {
+		return strings.Contains(ansi.Strip(app.View().Content), "Ln ")
+	})
 	for _, digit := range strconv.Itoa(line) {
 		p.Key(string(digit))
 	}
-	p.Key("G", "b")
+	p.Key("G")
+	p.WaitForText(fmt.Sprintf("Ln %d/", line))
+	p.Key("b")
 }
 
 // A session from the stop at the entry to the quit, in a real program on a real session: the program
@@ -232,8 +243,10 @@ func TestRestartAfterTheProgramExited(t *testing.T) {
 	p.Key("c")
 	p.WaitForText("EXITED 0 │ source │ debuggee")
 	p.WaitForText("R restart")
+	// The console writes a stop once it has looked up what the stop shows, so what it says of the exit
+	// may come after the status bar does.
+	p.WaitForText("Program exited with code 0")
 	require.Contains(t, p.Frame(), "var base = 10", "the source that was shown stays")
-	require.Contains(t, p.Frame(), "Program exited with code 0", "so does what the console said")
 
 	// The key starts it again: the program is the second debuggee's, with the breakpoint set in it.
 	p.Key("R")
