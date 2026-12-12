@@ -10,8 +10,8 @@ func (s *AssignStmt) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:
 		if len(s.Lvalues) != len(s.Rvalues) {
-			if call, ok := s.Rvalues[0].(Call); ok && len(s.Rvalues) == 1 {
-				call.SetRetN(ctx, len(s.Lvalues))
+			if multiValueExpr, ok := s.Rvalues[0].(MultiValueExpr); ok && len(s.Rvalues) == 1 {
+				multiValueExpr.SetRetN(ctx, len(s.Lvalues))
 			} else {
 				ctx.Failf(
 					s.Pos(),
