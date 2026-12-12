@@ -71,31 +71,28 @@ func replace1(m *vm.VM, s string, old *vm.Regex, rep string) (string, error) {
 }
 
 func replace2(m *vm.VM, s string, old *vm.Regex, rep vm.Callable) (string, error) {
-	var err error
-	replFunc := func(s string) string {
-		v, err2 := m.Call(rep, []vm.Value{vm.NewString(s)}, 1)
-		if err2 != nil {
-			if err == nil {
-				err = err2
-			}
-			return ""
+	// The matches are replaced by hand, instead of with ReplaceAllStringFunc,
+	// because that has no way to stop calling rep after it fails.
+	matches := old.FindAllStringIndex(s, -1)
+	var sb strings.Builder
+	last := 0
+	for _, match := range matches {
+		v, err := m.Call(rep, []vm.Value{vm.NewString(s[match[0]:match[1]])}, 1)
+		if err != nil {
+			return "", err
 		}
 		resStr, ok := v[0].(vm.String)
 		if !ok {
-			if err == nil {
-				err = fmt.Errorf(
-					"replace function must return string; returned %q instead",
-					vm.TypeName(v[0]))
-			}
-			return ""
+			return "", fmt.Errorf(
+				"replace function must return string; returned %q instead",
+				vm.TypeName(v[0]))
 		}
-		return resStr.String()
+		sb.WriteString(s[last:match[0]])
+		sb.WriteString(resStr.String())
+		last = match[1]
 	}
-	res := old.ReplaceAllStringFunc(s, replFunc)
-	if err != nil {
-		return "", err
-	}
-	return res, nil
+	sb.WriteString(s[last:])
+	return sb.String(), nil
 }
 
 func split0(m *vm.VM, s string, sep string, n int64) (vm.Value, error) {

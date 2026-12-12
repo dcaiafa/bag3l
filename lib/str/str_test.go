@@ -1,6 +1,7 @@
 package str_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
@@ -51,6 +52,29 @@ func TestStrReplace(t *testing.T) {
 	btesting.RunSubO(t, "regex_func",
 		"var re = r`\\d+`"+`
     "abc123def456" | str.replace(re, &m -> f"[{m}]") | print`, `abc[123]def[456]`)
+	btesting.RunSubO(t, "regex_func_empty_match",
+		"var re = r`x*`"+`
+    "abc" | str.replace(re, &m -> "-") | print`, `-a-b-c-`)
+	btesting.RunSubO(t, "regex_func_empty_match_after_match",
+		"var re = r`a*`"+`
+    "baaac" | str.replace(re, &m -> "-") | print`, `-b-c-`)
+	btesting.RunSubO(t, "regex_func_multibyte",
+		"var re = r`\\p{L}`"+`
+    "héé x" | str.replace(re, &m -> f"<{m}>") | print`, `<h><é><é> <x>`)
+	btesting.RunSubO(t, "regex_func_no_match",
+		"var re = r`\\d`"+`
+    "abc" | str.replace(re, &m -> "-") | print`, `abc`)
+	btesting.RunSubO(t, "regex_func_throw_stops_calls",
+		"var n = 0; try { str.replace(\"a b c\", regex(`\\w`), func(s) { n = n + 1; throw \"boom\" }) } catch e { print(e.message, n) }",
+		`boom 1`)
+	t.Run("regex_func_non_string_stops_calls", func(t *testing.T) {
+		output := btesting.RunFault(t,
+			"str.replace(\"a b c\", regex(`\\w`), func(s) { print(\"called\"); return 1 })",
+			`replace function must return string; returned "Int" instead`)
+		if strings.TrimSpace(output) != "called" {
+			t.Fatalf("Expected a single call, output: %q", output)
+		}
+	})
 }
 
 func TestStrSplit(t *testing.T) {
