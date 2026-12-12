@@ -1387,7 +1387,6 @@ func range(start Int, end Int) Iter
 // ```
 func range(start Int, end Int, step Int) Iter
 
-
 // Reads from a reader and returns what it read as a string.
 //
 // `read(r)` reads r to its end. It closes r when it has something to release,

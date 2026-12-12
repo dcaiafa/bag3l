@@ -4,7 +4,6 @@
 // lengths count bytes, not characters; see [Str].
 package "str"
 
-
 // Returns the position of the first occurrence of substr in s, or nil.
 //
 // The position counts bytes, not characters, and the first byte of s is at 0.
@@ -210,7 +209,6 @@ func replace(s Str, old Regex, rep Str) Str
 // @param rep the callable that gets the text of each match and returns what
 //   replaces it.
 func replace(s Str, old Regex, rep Callable) Str
-
 
 // Returns the parts of s that lie between the occurrences of sep.
 //
