@@ -54,14 +54,11 @@ func (s *ForStmt) rewrite(ctx *Context) {
 
 	*/
 
-	forVars := []token.Token{}
+	forVars := []Ident{}
 	for _, v := range s.ForVars {
 		forVars = append(forVars, v.VarName)
 	}
-	forVars = append(forVars, token.Token{
-		Type: token.String,
-		Str:  "$ok",
-	})
+	forVars = append(forVars, Ident{Name: "$ok"})
 	forRefs := make([]LValue, len(forVars))
 	for i, v := range forVars {
 		forRefs[i] = &SimpleRefLValue{
@@ -72,7 +69,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 	// The name starts with `$`, like the other variables the rewrite declares, so
 	// that it is recognized as a compiler temporary and cannot collide with a
 	// user variable.
-	e := token.StringToken("$e")
+	e := Ident{Name: "$e"}
 
 	block := &StmtBlock{
 		PosImpl: s.PosImpl,
@@ -80,17 +77,14 @@ func (s *ForStmt) rewrite(ctx *Context) {
 			// var $iter = iterate(e)
 			&VarDeclStmt{
 				PosImpl: s.PosImpl,
-				Vars: []token.Token{
-					token.StringToken("$iter"),
+				Vars: []Ident{
+					{Name: "$iter"},
 				},
 				InitValues: []Expr{
 					&FuncCallExpr{
 						PosImpl: s.PosImpl,
 						Target: &SimpleRef{
-							ID: token.Token{
-								Type: token.String,
-								Str:  "iterate",
-							},
+							ID: Ident{Name: "iterate"},
 						},
 						Args: []Expr{
 							s.IterExpr,
@@ -114,9 +108,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 							InitValues: []Expr{
 								&FuncCallExpr{
 									PosImpl: s.PosImpl,
-									Target:  &SimpleRef{ID: token.StringToken("next")},
+									Target:  &SimpleRef{ID: Ident{Name: "next"}},
 									Args: []Expr{
-										&SimpleRef{ID: token.StringToken("$iter")},
+										&SimpleRef{ID: Ident{Name: "$iter"}},
 									},
 									RetN: len(forVars) + 1,
 								},
@@ -126,7 +120,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						// loop $ok {
 						&Loop{
 							PosImpl:   s.PosImpl,
-							Predicate: &SimpleRef{ID: token.StringToken("$ok")},
+							Predicate: &SimpleRef{ID: Ident{Name: "$ok"}},
 							Block: &StmtBlock{
 								PosImpl: s.PosImpl,
 								Stmts: []AST{
@@ -136,7 +130,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 											&IfSection{
 												Pred: &UnaryExpr{
 													Op:   UnaryOpNot,
-													Term: &SimpleRef{ID: token.StringToken("$ok")},
+													Term: &SimpleRef{ID: Ident{Name: "$ok"}},
 												},
 												// break
 												Block: &StmtBlock{
@@ -167,9 +161,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 										Rvalues: []Expr{
 											&FuncCallExpr{
 												PosImpl: s.PosImpl,
-												Target:  &SimpleRef{ID: token.StringToken("next")},
+												Target:  &SimpleRef{ID: Ident{Name: "next"}},
 												Args: []Expr{
-													&SimpleRef{ID: token.StringToken("$iter")},
+													&SimpleRef{ID: Ident{Name: "$iter"}},
 												},
 												RetN: len(forVars) + 1,
 											},
@@ -186,9 +180,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						&ExprStmt{
 							Expr: &FuncCallExpr{
 								PosImpl: s.PosImpl,
-								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
+								Target:  &SimpleRef{ID: Ident{Name: "$close_iter"}},
 								Args: []Expr{
-									&SimpleRef{ID: token.StringToken("$iter")},
+									&SimpleRef{ID: Ident{Name: "$iter"}},
 									&LiteralExpr{Val: token.Token{Type: token.Nil}},
 								},
 							},
@@ -207,9 +201,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 						&ExprStmt{
 							Expr: &FuncCallExpr{
 								PosImpl: s.PosImpl,
-								Target:  &SimpleRef{ID: token.StringToken("$close_iter")},
+								Target:  &SimpleRef{ID: Ident{Name: "$close_iter"}},
 								Args: []Expr{
-									&SimpleRef{ID: token.StringToken("$iter")},
+									&SimpleRef{ID: Ident{Name: "$iter"}},
 									&SimpleRef{ID: e},
 								},
 							},
@@ -234,7 +228,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 
 type ForVar struct {
 	PosImpl
-	VarName token.Token
+	VarName Ident
 
 	sym symbol.Symbol
 }

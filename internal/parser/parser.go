@@ -195,14 +195,14 @@ func (p *parser) on_expr_stmt(expr ast.Expr) ast.AST {
 
 func (p *parser) on_lvalue__simple_ref(id Token) ast.LValue {
 	return &ast.SimpleRefLValue{
-		ID: p.tokenToNitro(id),
+		ID: p.ident(id),
 	}
 }
 
 func (p *parser) on_lvalue__member_access(target ast.Expr, _ Token, member Token) ast.LValue {
 	return &ast.MemberAccessLValue{
 		Target: target,
-		Member: p.tokenToNitro(member),
+		Member: p.ident(member),
 	}
 }
 
@@ -257,7 +257,7 @@ func (p *parser) on_assign_op(op Token) Token {
 
 func (p *parser) on_var_decl_stmt(_ Token, vars []Token, initValues []ast.Expr) ast.AST {
 	return &ast.VarDeclStmt{
-		Vars:       p.tokens(vars),
+		Vars:       p.idents(vars),
 		InitValues: initValues,
 	}
 }
@@ -269,7 +269,7 @@ func (p *parser) on_var_decl_init(_ Token, initValues []ast.Expr) []ast.Expr {
 func (p *parser) on_for_stmt(_ Token, vars []Token, _ Token, iterExpr ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.AST {
 	forVars := make([]*ast.ForVar, len(vars))
 	for i, v := range vars {
-		name := p.tokenToNitro(v)
+		name := p.ident(v)
 		forVars[i] = &ast.ForVar{
 			VarName: name,
 		}
@@ -359,7 +359,7 @@ func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, 
 		Stmts: block,
 	}
 	if catchVarToken.Type != 0 {
-		catchVar := p.tokenToNitro(catchVarToken)
+		catchVar := p.ident(catchVarToken)
 		clause.Var = &catchVar
 	}
 	return clause
@@ -373,7 +373,7 @@ func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, of T
 			p.tokenPos(of),
 			"expected \"of\" after the catch variable, found %q", string(of.Str))
 	}
-	catchVar := p.tokenToNitro(catchVarToken)
+	catchVar := p.ident(catchVarToken)
 	return ast.CatchClause{
 		Pos:   p.tokenPos(catchKw),
 		Var:   &catchVar,
@@ -528,14 +528,14 @@ func (p *parser) on_unary_expr__forward(e ast.Expr) ast.Expr {
 
 func (p *parser) on_primary_expr__simple_ref(id Token) ast.Expr {
 	return &ast.SimpleRef{
-		ID: p.tokenToNitro(id),
+		ID: p.ident(id),
 	}
 }
 
 func (p *parser) on_primary_expr__member_access(target ast.Expr, _ Token, member Token, opt Token) ast.Expr {
 	e := &ast.MemberAccess{
 		Target:   target,
-		Member:   p.tokenToNitro(member),
+		Member:   p.ident(member),
 		Optional: opt.Type != EOF,
 	}
 	return e
@@ -580,7 +580,7 @@ func (p *parser) on_root_expr__member_access_long(target *ast.RootExpr, _ Token,
 	return &ast.RootExpr{
 		Type:     ast.RootExprMemberAccess,
 		Target:   target,
-		Member:   p.tokenToNitro(id),
+		Member:   p.ident(id),
 		Optional: opt.Type == QUESTION_MARK,
 	}
 }
@@ -588,7 +588,7 @@ func (p *parser) on_root_expr__member_access_long(target *ast.RootExpr, _ Token,
 func (p *parser) on_root_expr__member_access_short(id, opt Token) *ast.RootExpr {
 	return &ast.RootExpr{
 		Type:     ast.RootExprMemberAccess,
-		Member:   p.tokenToNitro(id),
+		Member:   p.ident(id),
 		Optional: opt.Type == QUESTION_MARK,
 	}
 }
@@ -823,6 +823,10 @@ func (p *parser) tokenPos(t Token) token.Pos {
 	}
 }
 
+func (p *parser) ident(t Token) ast.Ident {
+	return ast.Ident{Name: string(t.Str), Pos: p.tokenPos(t)}
+}
+
 func (p *parser) tokenToNitro(at Token) token.Token {
 	var err error
 
@@ -880,12 +884,12 @@ func (p *parser) tokenToNitro(at Token) token.Token {
 	return t
 }
 
-func (p *parser) tokens(ts []Token) []token.Token {
-	tokens := make([]token.Token, len(ts))
+func (p *parser) idents(ts []Token) []ast.Ident {
+	idents := make([]ast.Ident, len(ts))
 	for i, t := range ts {
-		tokens[i] = p.tokenToNitro(t)
+		idents[i] = p.ident(t)
 	}
-	return tokens
+	return idents
 }
 
 // lvalue converts an already-parsed expression into the corresponding lvalue

@@ -14,10 +14,7 @@ func (e *FormatExpr) RunPass(ctx *Context, pass Pass) {
 	if pass == Rewrite {
 		formatExpr := &FuncCallExpr{
 			Target: &SimpleRef{
-				ID: token.Token{
-					Type: token.String,
-					Str:  "$format",
-				},
+				ID: Ident{Name: "$format"},
 			},
 			Args: []Expr{
 				e.Target,

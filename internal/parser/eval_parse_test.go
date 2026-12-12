@@ -130,7 +130,7 @@ func simpleRefName(t *testing.T, e ast.Expr) string {
 	t.Helper()
 	ref, ok := e.(*ast.SimpleRef)
 	require.True(t, ok, "expression is a %T", e)
-	return ref.ID.Str
+	return ref.ID.Name
 }
 
 func TestParseEvalUnitPseudoVariablesAreIdentifiers(t *testing.T) {
@@ -179,7 +179,7 @@ func TestParseEvalUnitPseudoVariablesAreIdentifiers(t *testing.T) {
 		for _, part := range str.Parts {
 			ref, ok := part.(*ast.SimpleRef)
 			if ok {
-				names = append(names, ref.ID.Str)
+				names = append(names, ref.ID.Name)
 			}
 		}
 		require.Equal(t, []string{"$ret", "$error"}, names)
@@ -217,7 +217,7 @@ func TestParseEvalUnitPseudoVariablesAreIdentifiers(t *testing.T) {
 		require.True(t, ok)
 		lvalue, ok := assign.Lvalues[0].(*ast.SimpleRefLValue)
 		require.True(t, ok)
-		require.Equal(t, "$ret", lvalue.ID.Str)
+		require.Equal(t, "$ret", lvalue.ID.Name)
 	})
 
 	t.Run("comment and string", func(t *testing.T) {

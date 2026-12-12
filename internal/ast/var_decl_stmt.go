@@ -3,13 +3,12 @@ package ast
 import (
 	"github.com/dcaiafa/bag3l/internal/scope"
 	"github.com/dcaiafa/bag3l/internal/symbol"
-	"github.com/dcaiafa/bag3l/internal/token"
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
 type VarDeclStmt struct {
 	PosImpl
-	Vars       []token.Token
+	Vars       []Ident
 	InitValues Exprs
 
 	init *VarDeclInit
@@ -35,11 +34,11 @@ func (s *VarDeclStmt) RunPass(ctx *Context, pass Pass) {
 			for i, v := range s.Vars {
 				// The blank identifier declares nothing; its slot stays nil and
 				// its init value is discarded at emit time.
-				if v.Str == "_" {
+				if v.Name == "_" {
 					continue
 				}
 				g := ctx.Package().NewGlobal()
-				g.SetName(v.Str)
+				g.SetName(v.Name)
 				g.SetPos(v.Pos)
 				if !scope.PutSymbol(ctx, g) {
 					return
@@ -75,11 +74,11 @@ func (s *VarDeclStmt) RunPass(ctx *Context, pass Pass) {
 			for i, v := range s.Vars {
 				// The blank identifier declares nothing; its slot stays nil and
 				// its init value is discarded at emit time.
-				if v.Str == "_" {
+				if v.Name == "_" {
 					continue
 				}
 				l := parentFn.NewLocal()
-				l.SetName(v.Str)
+				l.SetName(v.Name)
 				l.SetPos(v.Pos)
 				if !scope.PutSymbol(ctx, l) {
 					return

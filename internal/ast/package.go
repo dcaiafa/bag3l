@@ -106,11 +106,7 @@ func (p *Package) synthesizeMain() {
 		PosImpl: p.PosImpl,
 		Target: &SimpleRef{
 			PosImpl: p.PosImpl,
-			ID: token.Token{
-				Pos:  p.Pos(),
-				Type: token.String,
-				Str:  "$init",
-			},
+			ID:      Ident{Name: "$init", Pos: p.Pos()},
 		},
 	}
 
@@ -118,11 +114,7 @@ func (p *Package) synthesizeMain() {
 		PosImpl: p.PosImpl,
 		Target: &SimpleRef{
 			PosImpl: p.PosImpl,
-			ID: token.Token{
-				Pos:  p.Pos(),
-				Type: token.String,
-				Str:  "main",
-			},
+			ID:      Ident{Name: "main", Pos: p.Pos()},
 		},
 	}
 
