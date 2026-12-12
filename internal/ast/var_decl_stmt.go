@@ -25,7 +25,7 @@ func (s *VarDeclStmt) RunPass(ctx *Context, pass Pass) {
 			InitValues: s.InitValues,
 		}
 		if parentFn == nil {
-			ctx.Package().AddInitStmt(s.init)
+			ctx.Package().AddInitStmt(NewUnitInit(ctx.Unit(), s.init))
 		}
 
 	case CreateGlobals:
