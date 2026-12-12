@@ -33,3 +33,37 @@ func TestDo(t *testing.T) {
   `, `1
 2`)
 }
+
+// do closes its iterator when the callback fails, and the error of the
+// callback reaches the caller.
+func TestDoClosesIteratorOnFailure(t *testing.T) {
+	btesting.RunSubO(t, "do_closes_generator_when_fn_throws", `
+    func gen() {
+      defer print("closed")
+      yield 1
+      yield 2
+    }
+
+    var OwnError = error.new("own error")
+    try {
+      gen() | do(func(x) { throw OwnError("boom") })
+    } catch e of OwnError {
+      print("caught", e.message)
+    }
+  `, `closed
+caught own error: boom`)
+
+	btesting.RunSubO(t, "do_closes_generator_at_end", `
+    func gen() {
+      defer print("closed")
+      yield 1
+      yield 2
+    }
+
+    gen() | do(func(x) { print(x) })
+    print("after")
+  `, `1
+2
+closed
+after`)
+}

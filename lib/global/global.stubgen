@@ -292,7 +292,7 @@ func discard(v Any)
 //
 // It returns nothing. It calls fn with the values that iter gives at a time, so
 // a `Map` gives it a key and a value, and ignores what fn returns. It closes
-// iter when it has read all of its values.
+// iter when it returns, also when fn fails.
 //
 // ```b3
 // func show(name, n) {
