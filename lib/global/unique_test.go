@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUnique(t *testing.T) {
@@ -54,4 +55,60 @@ func TestUnique(t *testing.T) {
 			print(e.message)
 		}
 	`, `path expression must be a string or a function`)
+}
+
+// unique closes its iterator on every path, as the other aggregates do.
+func TestUniqueClosesTheIteratorOnFailure(t *testing.T) {
+	// The key function fails on the second value: a fault, so the output is what
+	// the defers print as it leaves the program.
+	t.Run("key_fails", func(t *testing.T) {
+		out := btesting.RunFault(t, `
+			func gen() {
+				defer print("closed")
+				yield {x: 1}
+				yield 2
+			}
+			print(unique(gen(), .x))
+		`, "type Int is not indexable")
+		require.Equal(t, "closed", out)
+	})
+
+	// The key is checked before the first value is read, and the iterator is
+	// closed all the same. A generator that has not started runs no defer when it
+	// is closed, so the iterator is looked at by a defer of the program.
+	t.Run("bad_key", func(t *testing.T) {
+		out := btesting.RunFault(t, `
+			var it = range(1, 5)
+			defer print(f"iter_closed={harness.is_iter_closed(it)}")
+			unique(it, 5)
+		`, "path expression must be a string or a function")
+		require.Equal(t, "iter_closed=true", out)
+	})
+
+	// An error of the iterator itself is reported as it is, and its defers run.
+	btesting.RunSubO(t, "iterator_fails", `
+		var MyError = error.new("my error")
+		func gen() {
+			defer print("closed")
+			yield 1
+			throw MyError("boom")
+		}
+		try {
+			unique(gen())
+		} catch e of MyError {
+			print(e.message)
+		}
+	`, `
+closed
+my error: boom
+`)
+
+	btesting.RunSubO(t, "closed_after_success", `
+		var it = range(1, 4)
+		print(sort(unique(it)))
+		print(f"iter_closed={harness.is_iter_closed(it)}")
+	`, `
+[1 2 3]
+iter_closed=true
+`)
 }

@@ -1985,7 +1985,7 @@ func type(v Any?) Str
 // as the keys of a map are, so a list or a map is the same value only as a
 // reference to the one list or map. `nil` is a value like any other. An empty
 // iter, or `nil`, gives an empty list. A `Map` gives its keys. It reads iter to
-// its end.
+// its end, and closes it when it returns, also when it fails.
 //
 // With `key`, the values that have the same key are one, and the one that is
 // returned is the last of them. `key` is a path expression, as in [mapreduce]:
