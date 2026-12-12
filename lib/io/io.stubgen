@@ -1,13 +1,172 @@
+// Works with the standard input, output and error of the program, and with line
+// endings.
+//
+// The standard input is a reader and the standard output and error are
+// writers, so the builtins that read and write ([read], [print]) work on them.
+// The functions of this package give a program the streams themselves, for
+// bytes that [print] and [log] do not write, and convert between the line feed
+// and the carriage return and line feed of Windows text.
+//
+// @see print, log, read
+// @keywords stdin, stdout, stderr, console, crlf, line endings
 package "io"
 
 import goruntime "runtime"
 
+// Returns the reader of the standard input.
+//
+// Every call returns the same reader, so what one call to `read(io.in(), 3)`
+// leaves is read by the next. It reads whatever the program was given on its
+// standard input, such as the output of another command or a file that the
+// shell redirects. A read to the end, such as `read(io.in())`, closes the
+// standard input: a program that reads it again raises an error.
+//
+// ```b3
+// import "io"
+// import "str"
+//
+// for line in str.lines(io.in()) {
+//   print(str.to_upper(line))
+// }
+// ```
+//
+// With `printf "a\nb\n"` as its standard input, the program prints `A` and
+// `B`. The standard input is not given to the examples of this page, so the
+// example above is only compiled.
+//
+// @error error.IO reading the standard input fails.
+// @see read, io.out
+// @keywords stdin, standard input, console, keyboard, pipe
 func in() Reader
+
+// Returns the writer of the standard output, after writing r to it when r is
+// given.
+//
+// Without r it only returns the writer. With r, which is anything that a
+// [Reader] parameter takes, it writes everything that r gives and closes r, and
+// returns the writer all the same: so `x | io.out` writes `x`. The writer is
+// called with data to write more, and returns the number of bytes that it
+// wrote. This is the way to write bytes that are not a line, or the contents
+// of a reader without holding all of them: [print] writes values, one line per
+// call. Both write to the same standard output, in the order of the calls.
+//
+// It raises whatever r raises when it is read.
+//
+// ```b3
+// import "buf"
+// import "io"
+//
+// io.out(buf.new("from a buffer\n"))
+// "piped\n" | io.out
+//
+// var out = io.out("a\n")
+// print(out("b\n"))
+// ```
+// ```output
+// from a buffer
+// piped
+// a
+// b
+// 2
+// ```
+//
+// @param r the reader to write; without it, nothing is written.
+// @return the writer of the standard output, whether or not r is given.
+// @error error.IO writing to the standard output fails.
+// @see io.err, print, io.in
+// @keywords stdout, standard output, write, console
 func out(r Reader = `nil`) Writer
+
+// Returns the writer of the standard error, after writing r to it when r is
+// given.
+//
+// It works as [io.out] does, for the standard error: the place for diagnostics,
+// which do not mix with the output of the program when that goes to a file or
+// to another program. [log] writes a line to it.
+//
+// ```b3
+// import "io"
+//
+// io.err("warning: the input is empty\n")
+// print("done")
+// ```
+// ```output
+// done
+// ```
+//
+// The warning goes to the standard error, so it is not part of the output
+// above.
+//
+// @param r the reader to write; without it, nothing is written.
+// @return the writer of the standard error, whether or not r is given.
+// @error error.IO writing to the standard error fails.
+// @see io.out, log
+// @keywords stderr, standard error, write, diagnostic, console
 func err(r Reader = `nil`) Writer
 
+// Removes the carriage returns from text, so that CRLF line endings become LF.
+//
+// Every carriage return is removed, not only those before a line feed: a
+// carriage return on its own goes too. A `Str` gives a `Str`; a reader and a
+// writer give a reader and a writer that convert as the data goes through them.
+//
+// ```b3
+// import "encoding/json"
+// import "io"
+//
+// print(json.encode(io.from_crlf("a\r\nb\r\nc\rd")))
+// ```
+// ```output
+// "a\nb\ncd"
+// ```
+//
+// @param s the text to convert.
+// @param r the reader of the text to convert.
+// @param w the writer that gets the converted text.
+// @see io.to_crlf
+// @keywords crlf, carriage return, windows, line endings, newline
 func from_crlf(s Str) Str
+
+// Returns a reader that removes the carriage returns from what is read from r,
+// as it is read.
+//
+// It reads as much of r as it needs, and closing it closes r. A value that is a
+// reader and a writer, such as a [buf.Buffer] or a file, takes this form and
+// not the one for a writer: the result is a reader that reads from it, and
+// calling it writes to the same value, also without the carriage returns.
+//
+// ```b3
+// import "buf"
+// import "encoding/json"
+// import "io"
+//
+// var r = io.from_crlf(buf.new("one\r\ntwo\r\n"))
+// print(json.encode(read(r, 4)))
+// print(json.encode(read(r)))
+// ```
+// ```output
+// "one\n"
+// "two\n"
+// ```
 func from_crlf(r Reader) Reader
+
+// Returns a writer that removes the carriage returns from what is written to
+// it, and writes the rest to w.
+//
+// Calling the writer returns the number of bytes that it was given, the
+// carriage returns among them.
+//
+// ```b3
+// import "io"
+//
+// var out = io.from_crlf(io.out())
+// print(out("a\r\nb\r\n"))
+// ```
+// ```output
+// a
+// b
+// 6
+// ```
 func from_crlf(w Writer) Writer
 
 // Converts the line endings of text from LF to CRLF.
