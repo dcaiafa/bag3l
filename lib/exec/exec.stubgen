@@ -1,12 +1,319 @@
+// Runs external commands and reads their output.
+//
+// A command is a [exec.Process], which [exec.exec] makes from a list of
+// arguments, and an exec literal such as ``e`echo hi` `` makes from text. The
+// process is a reader of what the command writes to its standard output, and
+// the other functions of the package set it up before it is read: its
+// directory, its environment and what becomes of its standard error.
+// [exec.read_all] reads a process to its end and returns its exit status as a
+// result instead of an error.
+//
+// A command runs without a shell: no pipes, globs or variables are expanded
+// in its arguments, and `sh -c` is the way to get them. A failing command is
+// an [error.Exec]; see [topic:errors#library-errors].
+//
+// @see topic:errors#library-errors, co.run_with_timeout
+// @keywords command, subprocess, spawn, shell, system, run
 package "exec"
 
+// Represents an external command that a program reads the output of.
+//
+// A process is a reader of the standard output of its command: [read],
+// [str.lines], a `for` loop and the other builtins that take a [Reader] read
+// it. [exec.exec] and the exec literals make one, and the value on the left of
+// a pipe becomes the standard input of the command. A process is a reader
+// only: calling it is a fault.
+//
+// The command does not start until the process is read for the first time. A
+// process that is never read never starts, and the program prints a warning
+// to its standard error when it ends. The functions that set a process up
+// ([exec.with_dir], [exec.with_env], [exec.with_partial_env],
+// [exec.with_stderr] and [exec.with_combined_output]) have to come before that
+// first read: after it they are a fault.
+//
+// The standard error of the command is not part of what is read. Unless the
+// process sends it to a writer or merges it into the output, it is kept only
+// for the message of an error.
+//
+// When the output ends, the process waits for the command to exit and is
+// closed. A process that is closed while its output is still coming, by
+// [close] or because the loop that reads it ends early, kills its command.
+//
+// Reading a process raises these errors, which a `catch` clause for the type
+// catches:
+//
+// - [error.Exec], when the command cannot start (it does not exist, or its
+//   directory does not), when it exits with a non-zero status, and when a
+//   signal that the process did not send ends it. The `data` of the error for
+//   a non-zero exit is the exit status, and its message is `exit status N`
+//   followed by the tail of the standard error of the command. Its `data` is
+//   `nil` when the command did not start or a signal ended it.
+// - [error.Timeout], when the deadline of [co.run_with_timeout] passes while
+//   the process is read.
+//
+// The process raises whatever the reader that gives its standard input raises
+// too.
+//
+// ```b3
+// import "error"
+// import "exec"
+//
+// var p = exec.exec(["sh", "-c", "echo start; echo oops >&2; exit 3"])
+// print(type(p))
+//
+// try {
+//   read(p)
+// } catch e of error.Exec {
+//   print(e.data)
+//   print(e.message)
+// }
+// ```
+// ```output
+// Process
+// 3
+// exit status 3
+// oops
+// ```
+//
+// @typename Process
+// @see exec.read_all
 type Process *Process
 
+// Makes a process that runs a command, which starts when it is first read.
+//
+// `cmd` is the program to run followed by its arguments. A `Str`, an `Int` or
+// a `Float` is an argument as its text, and a `nil` is left out. The program
+// is found through the `PATH`. A list with no argument left is a fault, and so
+// is a value of another type in it.
+//
+// ```b3
+// import "exec"
+// import "list"
+// import "str"
+//
+// var p = exec.exec(["echo", "ready", 3, nil, 1.5])
+// print(list.into(str.lines(p)))
+// ```
+// ```output
+// [ready 3 1.5]
+// ```
+//
+// An exec literal, ``e`...` ``, is the short way to write the same call. Its
+// words are separated by white space, and a word can hold `"double"` and
+// `'single'` quoted parts, which keep their spaces. A `~` outside of quotes
+// stands for the home directory of the user. `{expr}` is the value of an
+// expression, as one argument even when its text holds spaces, and
+// `{list...}` is one argument for each value of a list or an iterator. A `nil`
+// is left out here too.
+//
+// ```b3
+// var name = "big world"
+// var rest = [1, 2]
+//
+// print(read(e`printf "[%s]" hello {name} "two  spaces" {rest...}`))
+// ```
+// ```output
+// [hello][big world][two  spaces][1][2]
+// ```
+//
+// The standard input of the command is empty, unless the call has a `stdin`.
+//
+// @param cmd the program and its arguments.
+// @param stdin what becomes the standard input of the command: anything that a
+//   `Reader` parameter takes, such as a `Str`, a file or another process. A
+//   `nil` is an empty input.
+// @see exec.read_all, exec.with_dir, exec.with_env
+// @keywords run, spawn, command, subprocess, system, shell
 func exec(cmd List) Process
+
+// Makes a process whose command gets a reader as its standard input.
+//
+// The reader is copied to the command as the process is read. It is closed
+// when the command exits or stops reading, and when the process is closed, so
+// a file that is given as the input is closed. The value on the left of a
+// pipe is the first argument of a call, which makes it the input, in an exec
+// literal as well: a process on the left feeds its output to the command on
+// the right.
+//
+// ```b3
+// import "exec"
+//
+// print(read(exec.exec("from a string", ["cat"])))
+// print(read("from a pipe" | e`cat`))
+// print(read(e`echo from a process` | e`cat`))
+// ```
+// ```output
+// from a string
+// from a pipe
+// from a process
+// ```
 func exec(stdin Reader?, cmd List) Process
+
+// Merges the standard error of a process into its output.
+//
+// Reading the process then gives what the command writes to its standard
+// output and to its standard error, as they come, so that the two keep their
+// order. The message of an error does not end with the standard error of the
+// command then, since the program has already read it. Combining the output
+// of a process whose standard error goes to a writer is a fault, whichever of
+// [exec.with_stderr] and this function comes first.
+//
+// ```b3
+// import "exec"
+// import "list"
+// import "str"
+//
+// var p = exec.exec(["sh", "-c", "echo out; echo err >&2"])
+// print(list.into(str.lines(exec.with_combined_output(p))))
+// ```
+// ```output
+// [out err]
+// ```
+//
+// @param p the process to change. It has not been read yet.
+// @return p, which makes the function a step of a pipeline.
+// @see exec.with_stderr
 func with_combined_output(p Process) Process
+
+// Sets the directory that the command of a process runs in.
+//
+// The command runs with `dir` as its working directory, so a relative path
+// that it uses starts there. The working directory of the program itself does
+// not change. A directory that does not exist makes the process fail to
+// start, which is an [error.Exec] when the process is read.
+//
+// ```b3
+// import "exec"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// file.write_to("kept in dir", filepath.join(dir, "note.txt"))
+//
+// print(read(exec.with_dir(e`cat note.txt`, dir)))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// kept in dir
+// ```
+//
+// @param p the process to change. It has not been read yet.
+// @param dir the directory to run the command in.
+// @return p, which makes the function a step of a pipeline.
 func with_dir(p Process, dir Str) Process
+
+// Gives the command of a process exactly the environment variables listed.
+//
+// The command does not inherit the environment of the program: it gets only
+// the variables of `env`, and none when the list is empty. Each of them is
+// written `NAME=value`. When a name is listed twice, the last one counts.
+// [exec.with_partial_env] adds to the environment that the program has.
+//
+// ```b3
+// import "exec"
+//
+// var p = exec.exec(["sh", "-c", "echo [$GREETING] [$HOME]"])
+// print(read(exec.with_env(p, "GREETING=hi")))
+// ```
+// ```output
+// [hi] []
+// ```
+//
+// @param p the process to change. It has not been read yet.
+// @param env the variables of the environment, each as `NAME=value`.
+// @return p, which makes the function a step of a pipeline.
+// @see exec.with_partial_env, env
 func with_env(p Process, env ...Str) Process
+
+// Gives the command of a process the environment of the program plus some
+// variables.
+//
+// The command inherits every variable that the program has, and the ones of
+// `env` are added to them, each written `NAME=value`. One that has the name of
+// a variable that the program has replaces it. [exec.with_env] gives the
+// command only the variables that it lists.
+//
+// ```b3
+// import "exec"
+//
+// var p = exec.exec(["sh", "-c", "echo [$GREETING] [$HOME]"])
+// var out = read(exec.with_partial_env(p, "GREETING=hi"))
+// print(out == f"[hi] [{env("HOME")}]\n")
+// ```
+// ```output
+// true
+// ```
+//
+// @param p the process to change. It has not been read yet.
+// @param env the variables to add, each as `NAME=value`.
+// @return p, which makes the function a step of a pipeline.
+// @see exec.with_env, env
 func with_partial_env(p Process, env ...Str) Process
+
+// Sends the standard error of a process to a writer.
+//
+// What the command writes to its standard error goes to `w` as the process is
+// read. It is then not kept for the message of an error. Whatever `w` raises
+// when it is written is raised by the read. Sending the standard error to a
+// writer, for a process that merges it into its output, is a fault, whichever
+// of this function and [exec.with_combined_output] comes first.
+//
+// ```b3
+// import "buf"
+// import "exec"
+// import "str"
+//
+// var errors = buf.new()
+// var p = exec.exec(["sh", "-c", "echo problem >&2; echo fine"])
+//
+// print(str.trim_space(read(exec.with_stderr(p, errors))))
+// print(str.trim_space(read(errors)))
+// ```
+// ```output
+// fine
+// problem
+// ```
+//
+// @param p the process to change. It has not been read yet.
+// @param w the writer that gets the standard error of the command.
+// @return p, which makes the function a step of a pipeline.
+// @see exec.with_combined_output
 func with_stderr(p Process, w Writer) Process
+
+// Reads a process to its end and returns its output and its exit status.
+//
+// Unlike reading the process with [read], a command that exits with a status
+// other than zero is not an error: the output that it wrote and the status
+// are the result, and a status of zero means that it succeeded. The process is
+// closed when the function returns, or fails.
+//
+// A command that cannot start, or that a signal ends, is still an
+// [error.Exec], and an [error.Timeout] is raised when the deadline of
+// [co.run_with_timeout] passes. What the reader that gives the standard input
+// raises is raised as it is.
+//
+// ```b3
+// import "exec"
+//
+// var out, status = exec.read_all(e`sh -c "echo partial; exit 3"`)
+// print(out == "partial\n")
+// print(status)
+//
+// var out2, status2 = exec.read_all(e`echo fine`)
+// print(status2)
+// ```
+// ```output
+// true
+// 3
+// 0
+// ```
+//
+// @return the standard output of the command, as a `Str`, and its exit
+//   status, as an `Int`.
+// @error error.Exec the command cannot start, or a signal that the process did
+//   not send ends it.
+// @error error.Timeout the deadline of [co.run_with_timeout] passes while the
+//   process is read.
+// @see exec.exec
 func read_all(p Process) (Str, Int)
