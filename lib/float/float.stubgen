@@ -34,7 +34,7 @@ package "float"
 // not a number
 // ```
 //
-// @error error.Parse when v is not a number, or is out of range.
+// @error error.Parse v is not a number, or is out of range.
 // @see int.parse
 // @keywords string, number, decimal, atof, strtod
 func parse(v Str) Float

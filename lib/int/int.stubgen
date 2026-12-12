@@ -36,7 +36,7 @@ package "int"
 // @param v the text to parse.
 // @param base the base of the digits, from 2 to 36, or 0 to take it from the
 //   prefix of v.
-// @error error.Parse when v is not an integer in that base, or is out of range.
+// @error error.Parse v is not an integer in that base, or is out of range.
 // @see int.into, float.parse
 // @keywords string, number, atoi, strtol, radix, hex, binary
 func parse(v Str, base Int = `0`) Int
@@ -70,7 +70,7 @@ func parse(v Str, base Int = `0`) Int
 // ```
 //
 // @param v the value to convert.
-// @error error.Parse when v is a string that is not an integer, or is out of
+// @error error.Parse v is a string that is not an integer, or is out of
 //   range.
 // @see int.parse, math.trunc
 // @keywords convert, cast, truncate, toint
