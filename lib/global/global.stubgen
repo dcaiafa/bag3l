@@ -1158,15 +1158,16 @@ struct PrintTableOptions {
 
 // Prints the maps of an iterator as a table with aligned columns.
 //
-// Each value of iter is a row and is a `Map`: the keys of the first one, which
-// are strings, are the headers of the columns, and they are written as the
-// first line. A row has a cell for each of those keys; a key that the row does
-// not have gives an empty cell, and a key that is not among the first row's is
-// not shown. The cells are written as [print] writes a value. The columns are
-// left aligned unless the options say otherwise, and every cell, the last of a
-// line too, is followed by padding up to the width of its column. An empty
-// iter prints nothing. The function returns no value, and it closes iter when
-// it returns, also when it fails.
+// Each value of iter is a row and is a `Map`; a row that is not a `Map` is a
+// fault, also after the rows before it were written. The keys of the first row,
+// which are strings, are the headers of the columns, and they are written as
+// the first line. A row has a cell for each of those keys; a key that the row
+// does not have gives an empty cell, and a key that is not among the first
+// row's is not shown. The cells are written as [print] writes a value. The
+// columns are left aligned unless the options say otherwise, and every cell,
+// the last of a line too, is followed by padding up to the width of its column.
+// An empty iter prints nothing. The function returns no value, and it closes
+// iter when it returns, also when it fails.
 //
 // ```b3
 // var people = [

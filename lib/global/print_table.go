@@ -108,12 +108,9 @@ func print_table0(m *vm.VM, iter vm.Iterator, opts *PrintTableOptions) (err erro
 				}
 			}
 			writeRecord(values)
-		} else if _, ok := rec.(*vm.List); ok {
-			panic("not impl")
 		} else {
 			return fmt.Errorf(
-				"expected iterator values of array or map; received %v",
-				vm.TypeName(rec))
+				"print_table: expected a Map row, got %v", vm.TypeName(rec))
 		}
 
 		first = false
