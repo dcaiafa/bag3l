@@ -1,3 +1,26 @@
+// Tells a program about itself, such as where its script is.
+//
+// @see os.get_workdir
+// @keywords script, program, self
 package "runtime"
 
+// Returns the path of the directory that holds the script being run.
+//
+// The path is absolute, and it does not change while the program runs, not even
+// when [os.set_workdir] changes the working directory. It is how a program
+// finds the files that come with it. For a program given on the command line
+// with `-c`, it is the working directory at the start. The result depends on
+// where the script is, so this example only compiles:
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+// import "runtime"
+//
+// var path = filepath.join(runtime.script_dir(), "data.txt")
+// print(file.read_all(path))
+// ```
+//
+// @see os.get_workdir, os.set_workdir
+// @keywords script, path, location, directory, dirname, __file__
 func script_dir() Str
