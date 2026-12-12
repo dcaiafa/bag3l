@@ -1,11 +1,140 @@
+// Encodes and decodes text in base64.
+//
+// Base64 writes bytes as text made of letters, digits and two more characters,
+// so that binary data can travel where only text is safe. A `Str` holds bytes,
+// so [encoding/base64.encode] takes any string, and [encoding/base64.decode]
+// returns one that may not be valid UTF-8. Both take the alphabet and the
+// padding from the options, as [encoding/base64.Options] says.
+//
+// @see encoding/hex.encode
+// @keywords binary, bytes, text, rfc 4648, b64
 package "encoding/base64"
 
+// Holds the options of [encoding/base64.encode] and [encoding/base64.decode].
+//
+// The options are given to the function as a `Map` with the names of the
+// fields as keys, such as `{mode: "url"}`; a key that is not a field is a
+// fault. A call with no options uses the `"std"` mode and is not strict.
 struct Options {
+  // Tells how decode treats the bits that the last character carries but the
+  // data does not need.
+  //
+  // The text of a string whose length is not a multiple of 3 ends in a
+  // character with unused bits, which an encoder sets to zero. A decoder that
+  // is not strict ignores them, so two texts can decode to the same string.
+  // With `strict` set, decode raises an [error.Parse] when they are not zero.
+  // It has no effect on encode, which always sets them to zero.
+  //
+  // ```b3
+  // import "encoding/base64"
+  // import "error"
+  //
+  // var text = "aGVsbG9="
+  // print(base64.decode(text, {mode: "std"}))
+  //
+  // try {
+  //   base64.decode(text, {mode: "std", strict: true})
+  // } catch e of error.Parse {
+  //   print("not what encode writes")
+  // }
+  // ```
+  // ```output
+  // hello
+  // not what encode writes
+  // ```
   strict Bool
+
+  // Selects the alphabet and the padding.
+  //
+  // - `"std"` is the standard alphabet, with `+` and `/`, and the text is
+  //   padded with `=` to a multiple of 4 characters.
+  // - `"url"` is the alphabet for URLs and file names, with `-` and `_` in
+  //   their place, padded as `"std"` is.
+  // - `"rawstd"` and `"rawurl"` are `"std"` and `"url"` with no padding: the
+  //   text ends with its last character, and decode rejects an `=`.
+  //
+  // Any other value is a fault. When a call has no options the mode is
+  // `"std"`.
+  //
+  // ```b3
+  // import "encoding/base64"
+  //
+  // var data = "\xfb\xff"
+  // print(base64.encode(data, {mode: "std"}))
+  // print(base64.encode(data, {mode: "url"}))
+  // print(base64.encode(data, {mode: "rawurl"}))
+  // ```
+  // ```output
+  // +/8=
+  // -_8=
+  // -_8
+  // ```
   mode Str
 }
 
+// Decodes base64 text into the bytes that it stands for.
+//
+// The result is a `Str` that holds the bytes, which need not be valid UTF-8.
+// The mode decides which characters the text may have and whether it must be
+// padded ([encoding/base64.Options.mode]). A line break in the text is
+// ignored, so text wrapped over several lines decodes as it is. A reader is
+// read to its end and is not closed, and decode raises whatever the reader
+// raises.
+//
+// ```b3
+// import "encoding/base64"
+// import "error"
+//
+// print(base64.decode("aGVsbG8gd29ybGQ="))
+// print(base64.decode("aGVsbG8", {mode: "rawstd"}))
+//
+// try {
+//   base64.decode("aGVsbG8")
+// } catch e of error.Parse {
+//   print("corrupt")
+// }
+// ```
+// ```output
+// hello world
+// hello
+// corrupt
+// ```
+//
+// @param input the base64 text: a `Str`, or a reader that has it.
+// @param opts the options, a `Map` with the fields of
+//   [encoding/base64.Options]. Leave it out for the standard alphabet.
+// @error error.Parse the text is corrupt: it has a character that the mode
+//   does not allow, or the wrong length or padding for the mode, or, with
+//   `strict`, nonzero unused bits.
+// @see encoding/base64.encode, encoding/hex.encode
+// @keywords unbase64, from base64
 func decode(input Str, opts Options = "nil") Str
 func decode(input Reader, opts Options = "nil") Str
+
+// Encodes the bytes of a string as base64 text.
+//
+// The text has four characters for each three bytes, with the padding that
+// the mode asks for ([encoding/base64.Options.mode]), and an empty string gives
+// an empty string. A reader is read to its end and is not closed, and encode
+// raises whatever the reader raises.
+//
+// ```b3
+// import "encoding/base64"
+//
+// print(base64.encode("hello world"))
+// print(base64.encode("hello", {mode: "rawstd"}))
+// print(base64.decode(base64.encode("round trip")))
+// ```
+// ```output
+// aGVsbG8gd29ybGQ=
+// aGVsbG8
+// round trip
+// ```
+//
+// @param v the data to encode: a `Str`, or a reader that has it.
+// @param opts the options, a `Map` with the fields of
+//   [encoding/base64.Options]. Leave it out for the standard alphabet.
+// @see encoding/base64.decode, encoding/hex.encode
+// @keywords base64, to base64
 func encode(v Str, opts Options = "nil") Str
 func encode(v Reader, opts Options = "nil") Str

@@ -1,3 +1,40 @@
+// Parses text into the `Float` type.
+//
+// @see Float
+// @keywords number, decimal, convert, atof
 package "float"
 
+// Returns the floating point number that the text v writes.
+//
+// The text is an optional sign and a number in decimal, with an optional
+// fraction and an optional exponent: `"42"`, `"-2.5"`, `"1.5e2"`. It also
+// accepts `"inf"`, `"-inf"` and `"NaN"`, in any case, which give an infinity
+// and a not-a-number value. Nothing else may surround the number: a string with
+// spaces around it is not accepted. A number too large for a `Float` is an
+// error too, and not an infinity.
+//
+// ```b3
+// import "float"
+// import "error"
+//
+// print(float.parse("3.14"))
+// print(float.parse("1.5e2"))
+// print(float.parse("-inf"))
+//
+// try {
+//   float.parse(" 1")
+// } catch e of error.Parse {
+//   print("not a number")
+// }
+// ```
+// ```output
+// 3.14
+// 150
+// -Inf
+// not a number
+// ```
+//
+// @error error.Parse v is not a number, or is out of range.
+// @see int.parse
+// @keywords string, number, decimal, atof, strtod
 func parse(v Str) Float

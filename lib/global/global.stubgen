@@ -1,60 +1,1333 @@
+// Provides the builtins, which a program uses without importing anything.
+//
+// Every other package is imported by name, as in `import "str"`, and its
+// functions are called through it (`str.trim`). The builtins are in scope in
+// every program. They show values and talk to the terminal ([print],
+// [prompt]), look at values ([len], [type]), work on iterators ([map],
+// [filter], [reduce]) and reach the program's surroundings ([env], [sleep]).
+//
+// @keywords builtins, prelude, global
 package "global"
 
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+
+// Represents an iterator: a sequence of values that is produced one at a time.
+//
+// The type is what [next] takes, and it differs from `Iter`, the type of the
+// parameters of most functions. Where a signature says [Iter], the function
+// takes an iterator, but also a `List`, a `Map` and, for `Iter?`, `nil`, and it
+// makes an iterator from them. Where it says `Iterator`, only an iterator will
+// do: [next] takes one value at a time from the iterator it is given, and a
+// list would give its first value on every call, because each call would
+// start a new iterator from it. [iterate] makes the iterator of a list.
+//
+// ```b3
+// var scores = [10, 20, 30]
+// var it = iterate(scores)
+//
+// next(it)
+// for n in it {
+//   print(n)
+// }
+// for n in scores {
+//   print(n)
+// }
+// ```
+// ```output
+// 20
+// 30
+// 10
+// 20
+// 30
+// ```
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
+// Returns the arguments of the call that is running, as a list.
+//
+// It gives every argument that the call of the enclosing function passed,
+// those that the function declares as parameters and those that it does not.
+// The list is a new one, so changing it does not change the arguments. At the
+// top level of a program there is no call, and the list is empty.
+//
+// ```b3
+// func show(first) {
+//   print(first, args())
+// }
+//
+// show("a", "b", "c")
+// show()
+// ```
+// ```output
+// a [a b c]
+// <nil> []
+// ```
+//
+// @return the arguments of the call, in order.
+// @see narg
+// @keywords arguments, variadic, varargs, rest
 func args() Any
 func avg(acc Accum) Accum
+
+// Returns the average of the numbers of iter, as a `Float`.
+//
+// The numbers are those of iter or, in the forms with `n` and `rest`, the
+// arguments. The result is a `Float` even when every number is an `Int`. `nil`
+// values are skipped: they are not counted, so they do not pull the average
+// down. With no numbers at all, as with an empty iter, `nil` or only `nil`
+// values, the result is `nil`. A value that is neither a number nor `nil` is a
+// fault. It closes iter when it returns, also when it fails.
+//
+// ```b3
+// print(avg([1, 2, 4.5]), avg(2, 3), avg([]))
+// ```
+// ```output
+// 2.5 2.5 <nil>
+// ```
+//
+// With an accumulator, `avg(acc)` is the accumulator form of the function. It
+// sets up `acc` to average the numbers that are added to it and returns `acc`,
+// which makes `avg` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is `nil` while no number
+// was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, avg))
+// ```
+// ```output
+// {red: 7, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the numbers to average; a `Map` gives its keys, and `nil` is an
+//   empty iterator.
+// @param n the first number, when the numbers are given as arguments.
+// @param rest the other numbers, when they are given as arguments.
+// @see sum, count
+// @keywords mean, average
 func avg(iter Iter?) Any
 func avg(n Int, rest ...Any) Any
 func avg(n Float, rest ...Any) Any
+
+// Returns an iterator over the values of iter in lists of n values.
+//
+// Each list holds the next n values of iter, and the last one holds those that
+// are left, so it can be shorter. An empty iter gives no lists. When iter
+// gives several values at a time, only the first of each goes into a list. It
+// takes values from iter only as the iterator that it returns is read. That
+// iterator closes iter when it ends, and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(batch(range(5), 2)))
+// ```
+// ```output
+// [[0 1] [2 3] [4]]
+// ```
+//
+// @param iter the values to group.
+// @param n how many values go in each list.
+// @see flatten
+// @keywords chunk, group, split, window
 func batch(iter Iter, n Int) Iter
+
+// Closes an iterator, or a file or a reader that has something to release.
+//
+// Closing an iterator ends it, and releases what it holds: the `defer`
+// statements of a generator run, and the reader of an iterator that reads a
+// file is closed. Nothing can be read from it afterwards: that is a fault. A
+// program calls `close` when it stops reading an iterator before the end, as
+// it does with [next]; a `for` loop and the builtins close the iterator they
+// read by themselves. [Iter] says when an iterator is closed.
+//
+// Closing something that is closed already does nothing. A file or a reader
+// made by [stream] is closed as well, which closes the iterator that the
+// reader reads. Any other value, `nil` included, is a fault. An error that a
+// `defer` of a generator raises when the generator is closed is raised by
+// `close`.
+//
+// ```b3
+// func lines() {
+//   defer func() { print("released") }()
+//   yield "a"
+//   yield "b"
+// }
+//
+// var it = lines()
+// var line, _ = next(it)
+// print(line)
+//
+// close(it)
+// close(it)
+// print("done")
+// ```
+// ```output
+// a
+// released
+// done
+// ```
+//
+// @param v the iterator, file or reader to close.
+// @error error.IO the file cannot be closed.
+// @see dont_close, next
+// @keywords release, dispose, end
 func close(v Any)
 func count(acc Accum) Accum
+
+// Returns how many values iter gives.
+//
+// `nil` values are not counted, and a `Map` counts its entries. An empty iter,
+// or `nil`, gives 0. It closes iter when it returns, also when it fails.
+//
+// ```b3
+// print(count(["a", nil, "b"]), count(range(10)), count(nil))
+// ```
+// ```output
+// 2 10 0
+// ```
+//
+// With an accumulator, `count(acc)` is the accumulator form of the function. It
+// sets up `acc` to count the values that are added to it and returns `acc`,
+// which makes `count` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is 0 while no value was
+// added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, count))
+// ```
+// ```output
+// {red: 2, blue: 1}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to count; `nil` is an empty iterator.
+// @see sum, hist
+// @keywords length, size, number, total
 func count(iter Iter?) Int
+
+// Reports whether two values are equal, looking inside lists and maps.
+//
+// `==` on a list or a map tells whether they are the very same one.
+// `deep_equal` compares what they hold instead: two lists are equal when they
+// have the same number of elements and the elements at each position are equal,
+// and two maps are equal when they have the same keys and the values of each
+// key are equal, whatever the order in which the keys were added. A list is
+// never equal to a map, and lists and maps are compared in the same way at any
+// depth. Two values of any other type, such as two strings, are equal when `==`
+// says so. Two different lists or maps that contain themselves are not equal.
+//
+// Neither argument can be `nil`: that is a fault, though a `nil` inside a list
+// or a map is compared as any other value.
+//
+// ```b3
+// var a = {name: "ann", tags: ["x", {n: 1}]}
+// var b = {tags: ["x", {n: 1}], name: "ann"}
+// var c = {name: "ann", tags: ["x", {n: 2}]}
+//
+// print(a == b)
+// print(deep_equal(a, b))
+// print(deep_equal(a, c))
+// print(deep_equal([1, 2], [2, 1]))
+// ```
+// ```output
+// false
+// true
+// false
+// false
+// ```
+//
+// @param a the first value to compare; it cannot be `nil`.
+// @param b the second value to compare; it cannot be `nil`.
+// @see has, in
+// @keywords equal, equals, compare, same, structural
 func deep_equal(a Any, b Any) Bool
+
+// Reads a reader, or takes every value of an iterator, and throws away what it
+// got.
+//
+// It runs a pipeline for its effects alone: the steps of the pipeline run, as
+// they would for a consumer that wants the values, and nothing is kept. `v` is
+// a reader (not a `Str`), an iterator, a `List` or a `Map`. Any other value,
+// `nil` and a `Str` included, is a fault. It returns nothing.
+//
+// A reader is read to its end and closed, as [read] does. An iterator is closed
+// when it returns, also when it fails. It raises whatever the reader or the
+// iterator raises.
+//
+// ```b3
+// func show(n) {
+//   print("visit", n)
+//   return n
+// }
+//
+// range(3) | map(show) | discard
+// discard(e`printf "not shown"`)
+// ```
+// ```output
+// visit 0
+// visit 1
+// visit 2
+// ```
+//
+// @param v the reader, iterator, list or map to consume.
+// @see do, read, print_iter
+// @keywords drain, consume, ignore, exhaust, run
 func discard(v Any)
+
+// Calls fn with each value of iter, one after the other.
+//
+// It returns nothing. It calls fn with the values that iter gives at a time, so
+// a `Map` gives it a key and a value, and ignores what fn returns. It closes
+// iter when it has read all of its values.
+//
+// ```b3
+// func show(name, n) {
+//   print(name, n * 2)
+// }
+//
+// range(2) | do(func(n) { print(n) })
+// {ann: 3, bob: 5} | do(show)
+// ```
+// ```output
+// 0
+// 1
+// ann 6
+// bob 10
+// ```
+//
+// @param iter the values to call fn with.
+// @param fn the function to call for each value.
+// @see map
+// @keywords each, foreach, for_each, apply
 func do(iter Iter, fn Callable)
+
+// Returns an iterator over the values of iter that does not close iter.
+//
+// Reading from the result reads from iter, as many values at a time as iter
+// gives. Closing the result leaves iter open. That is what a builtin does when
+// it stops before the end, as [take] and [first] do, so `dont_close` lets a
+// program take some of the values of an iterator and the rest later. The
+// result is closed like any other iterator, and cannot be read again; iter
+// still closes itself when it ends. The idea is explained in [Iter].
+//
+// ```b3
+// import "list"
+//
+// var it = range(6)
+// print(list.into(take(dont_close(it), 2)))
+// print(list.into(it))
+// ```
+// ```output
+// [0 1]
+// [2 3 4 5]
+// ```
+//
+// @see close
+// @keywords keep open, leave open
 func dont_close(iter Iter) Iter
+
+// Returns an iterator over the values of iter, each one preceded by its index.
+//
+// The index counts from 0. The iterator gives one more value at a time than
+// iter does: the index, and then the values of iter, so a `Map` gives an index,
+// a key and a value. It takes values from iter only as it is read, and closes
+// iter when it ends, and when it is closed.
+//
+// ```b3
+// for i, name in enumerate(["ann", "bob"]) {
+//   print(i, name)
+// }
+//
+// for i, key, value in enumerate({x: 1}) {
+//   print(i, key, value)
+// }
+// ```
+// ```output
+// 0 ann
+// 1 bob
+// 0 x 1
+// ```
+//
+// @see batch
+// @keywords index, number, count
 func enumerate(iter Iter) Iter
+
+// Returns the value of an environment variable, or the whole environment.
+//
+// With a name, it returns the value of that variable as a `Str`. A variable
+// that is not set gives the empty string, the same as one that is set to
+// nothing, so the result does not tell the two apart. Without a name, or with
+// an empty one, it returns a list with one `Str` of the form `NAME=value` for
+// each variable of the environment, in the order that the system gives them.
+//
+// ```b3
+// print(env("BAG3L_DOC_EXAMPLE_UNSET") == "")
+// print(type(env("BAG3L_DOC_EXAMPLE_UNSET")))
+// print(type(env()))
+// ```
+// ```output
+// true
+// str
+// list
+// ```
+//
+// @param name the name of the variable; empty for the whole environment.
+// @return a `Str` for a name, and a list of `NAME=value` strings without one.
+// @keywords environment, getenv, variable, setting
 func env(name Str = `""`) Any
+
+// Returns an iterator over the values of iter that test accepts.
+//
+// It calls test with the values that iter gives at a time, a key and a value
+// for a `Map`, and gives those values when test returns anything but `nil` or
+// `false`: `0` and an empty string are accepted. It calls test only as the
+// iterator is read. The iterator closes iter when it ends, when it is closed,
+// and when test fails.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(filter(range(10), &n -> mod(n, 3) == 0)))
+// print(list.into(filter([0, nil, 3, false, 5], &v -> v)))
+// print(list.into(filter({a: 1, b: 2}, &k, v -> v > 1)))
+// ```
+// ```output
+// [0 3 6 9]
+// [0 3 5]
+// [b]
+// ```
+//
+// @param iter the values to choose from.
+// @param test the function that decides, for each value, whether it is kept.
+// @see map, take_while
+// @keywords select, where, keep, grep
 func filter(iter Iter, test Callable) Iter
+
+// Returns the first value of iter, or nil when it has none.
+//
+// It takes the first value and stops: it closes iter when it returns, also
+// when it fails, so the rest of the values is never read. The values of an
+// iterator that gives several at a time (a `Map` gives a key and a value) all
+// come back, in order. `nil` is an empty iterator.
+//
+// ```b3
+// print(first([10, 20, 30]))
+// print(first([]))
+//
+// var index, name = first(enumerate(["ann", "bob"]))
+// print(index, name)
+//
+// var a, b, c = first(nil)
+// print(a, b, c)
+// ```
+// ```output
+// 10
+// <nil>
+// 0 ann
+// <nil> <nil> <nil>
+// ```
+//
+// @return the first value of iter, or all the values that iter gives at a time
+//   for its first step. When iter is empty, `nil` for each value that the
+//   caller asks for.
+// @see next, take
+// @keywords head, one
 func first(iter Iter?) ...Any
+
+// Returns an iterator over the values inside the values of iter.
+//
+// A value of iter that is iterable (a list, a `Map`, an iterator, or `nil`,
+// which is empty) is replaced by its values, and any other value goes through
+// as it is. It goes one level deep, and it takes one value at a time: a `Map`
+// gives its keys, and an iter that gives several values at a time gives only
+// the first. The iterator closes iter, and the value that it is in the middle
+// of, when it ends and when it is closed. `nil` is an empty iterator.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(flatten([[1, 2], 3, [], range(4, 6), nil])))
+// ```
+// ```output
+// [1 2 3 4 5]
+// ```
+//
+// @see batch
+// @keywords concat, nested, join, merge
 func flatten(iter Iter?) Iter
+
+// Sets up an accumulator to collect the values that are added to it in a list.
+//
+// This is a function of the accumulator form only: `collect(acc)` sets up `acc`
+// and returns it, as a reducer does, so it is given to [reduce] or [mapreduce],
+// or to [accum.add] and [accum.result] by hand. The idea is explained in
+// [accum]. The result is a list of the values in the order they were added,
+// without the `nil` ones, and it is empty when there are none. It is a new list
+// each time it is asked for, so a value added later does not change a list that
+// was returned before.
+//
+// ```b3
+// print(reduce(["b", nil, "a", "b"], collect))
+// ```
+// ```output
+// [b a b]
+// ```
+//
+// Given to [mapreduce], it collects the values of each group:
+//
+// ```b3
+// var orders = [
+//   { city: "Oslo", item: "tea" }
+//   { city: "Rome", item: "tea" }
+//   { city: "Oslo", item: "coffee" }
+// ]
+//
+// print(mapreduce(orders, .city, .item, collect))
+// ```
+// ```output
+// {Oslo: [tea coffee], Rome: [tea]}
+// ```
+//
+// @see hist, reduce, mapreduce
+// @keywords gather, group, list
 func collect(acc Accum) Accum
+
+// Reports whether a list, a map or an iterator contains a value.
+//
+// What contains means depends on `c`. A `List` contains `v` when one of its
+// elements is the same value: numbers, strings and booleans by value, and a
+// list or a map only when it is that very list or map, not another one with the
+// same contents. A `Map` contains `v` when `v` is one of its keys; the values
+// are not searched, and a key that holds `nil` is present. An iterator is read
+// until `v` is found, so the values after it are not taken, and it is closed
+// when `has` returns. An iterator that gives several values at a time, such as
+// the one of [enumerate], is searched by the first of them. `nil` contains
+// nothing. A string is not searched for text, which is a fault, and so is any
+// other value that is not iterable: [str.contains] looks for text in a string.
+//
+// ```b3
+// var m = {a: nil, b: 2}
+// print(has(m, "a"))
+// print(has(m, "c"))
+// print(has(m, 2))
+// print(has([1, "x", true], "x"))
+// print(has(nil, 1))
+// ```
+// ```output
+// true
+// false
+// false
+// true
+// false
+// ```
+//
+// A list that is an element is found only as the same list:
+//
+// ```b3
+// var row = [1, 2]
+// print(has([row], row))
+// print(has([row], [1, 2]))
+// print(has(range(10), 4))
+// ```
+// ```output
+// true
+// false
+// true
+// ```
+//
+// @param c the list, the map or the iterator to look in; `nil` is empty.
+// @param v the value to look for.
+// @see in, deep_equal
+// @keywords contains, includes, member, exists, key
 func has(c Any?, v Any?) Bool
 func hist(acc Accum) Accum
+
+// Returns how many times each distinct value of iter appears, as a map.
+//
+// The keys are in the order the values first appeared, and `nil` is not
+// counted. Values are compared as the keys of a map are, so a list or a map is
+// the same value only as a reference to the one list or map. An empty iter, or
+// `nil`, gives an empty map. It closes iter when it returns, also when it
+// fails.
+//
+// ```b3
+// print(hist(["b", "a", "b", "c", nil]))
+// ```
+// ```output
+// {b: 2, a: 1, c: 1}
+// ```
+//
+// With an accumulator, `hist(acc)` is the accumulator form of the function. It
+// sets up `acc` to count the values that are added to it and returns `acc`,
+// which makes `hist` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is a new map each time it
+// is asked for, so a value added later does not change a map that was returned
+// before.
+//
+// ```b3
+// var orders = [
+//   { city: "Oslo", item: "tea" }
+//   { city: "Rome", item: "tea" }
+//   { city: "Oslo", item: "coffee" }
+//   { city: "Oslo", item: "tea" }
+// ]
+//
+// print(mapreduce(orders, .city, .item, hist))
+// ```
+// ```output
+// {Oslo: {tea: 2, coffee: 1}, Rome: {tea: 1}}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to count; `nil` is an empty iterator.
+// @see collect, count
+// @keywords histogram, frequency, tally
 func hist(iter Iter?) Map
+
+// Reports whether a value is one of the arguments that follow it.
+//
+// `in(v, a, b, c)` is true when `v` is `a`, `b` or `c`, compared as [has]
+// compares the elements of a list: numbers, strings and booleans by value, and
+// a list or a map only as the very same one. `nil` is found when one of the
+// arguments is `nil`. The arguments are not searched inside: `in(2, [1, 2])` is
+// false, because the only candidate is the list, and [has] looks inside a list.
+// Calling it with only `v` is a fault.
+//
+// ```b3
+// print(in("b", "a", "b", "c"))
+// print(in(4, 1, 2, 3))
+// print(in(nil, 1, nil))
+// print(in(2, [1, 2]))
+// ```
+// ```output
+// true
+// false
+// true
+// false
+// ```
+//
+// @param v the value to look for.
+// @param rest the values to compare it with; at least one.
+// @see has
+// @keywords one of, any of, membership
 func in(v Any?, rest ...Any) Bool
+
+// Returns the iterator that a value stands for.
+//
+// An iterator is returned as it is, and not as a copy: what is taken from one
+// is gone from the other. A list or a `Map` gives a new iterator on each call,
+// that starts from the first value; a `Map` gives its keys and values. `nil`
+// gives an empty iterator. A closed iterator is a fault. A program uses it to
+// hold the iterator that [next] takes, which does not take a list. [Iter]
+// explains what an iterator is.
+//
+// ```b3
+// var scores = [10, 20, 30]
+// var a = iterate(scores)
+// var b = iterate(scores)
+//
+// var x, _ = next(a)
+// x, _ = next(a)
+// var y, _ = next(b)
+// print(x, y)
+//
+// var z, _ = next(iterate(a))
+// print(z)
+// ```
+// ```output
+// 20 10
+// 30
+// ```
+//
+// @see next
+// @keywords iter, iterable
 func iterate(iter Iter?) Iter
+
+// Returns the length of a string, a list or a map.
+//
+// The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6. A
+// `List` has its number of elements, a `Map` its number of pairs, and a buffer
+// from [buf.new] the number of bytes it holds. `nil` has the length 0. Any
+// other value is a fault, an iterator too: [count] counts the values that an
+// iterator gives.
+//
+// ```b3
+// print(len("héllo"))
+// print(len([10, 20, 30]))
+// print(len({a: 1, b: 2}))
+// print(len(nil))
+// ```
+// ```output
+// 6
+// 3
+// 2
+// 0
+// ```
+//
+// @param v the string, the list, the map or the buffer to measure; `nil` has no
+//   length, and gives 0.
+// @see count, buf.len
+// @keywords length, size, count, number of
 func len(v Any?) Int
+
+// Writes its arguments to the standard error on one line.
+//
+// It writes the way [print] does, with the arguments separated by spaces and a
+// line feed at the end, so the text of a log does not mix with the output of
+// the program when that output goes to a file or to another program.
+//
+// ```b3
+// log("reading the input")
+// print("done")
+// ```
+// ```output
+// done
+// ```
+//
+// The line `reading the input` of this example goes to the standard error, so
+// it is not part of the output above.
+//
+// @param args the values to write.
+// @error error.IO writing to the standard error fails.
+// @see print, probe
+// @keywords stderr, diagnostic, debug, warn
 func log(args ...Any)
+
+// Returns an iterator over the results of calling fn on each value of iter.
+//
+// It calls fn with the values that iter gives at a time, a key and a value for
+// a `Map`, and gives the first value that fn returns. It calls fn only as the
+// iterator is read. The iterator closes iter when it ends, when it is closed,
+// and when fn fails. `nil` is an empty iterator.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(map(range(1, 4), &n -> n * n)))
+// print(list.into(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
+// ```
+// ```output
+// [1 4 9]
+// [0:a 1:b]
+// ```
+//
+// @param iter the values to transform.
+// @param fn the function to call with each value, which returns what replaces
+//   it.
+// @see filter, do
+// @keywords transform, apply, convert
 func map(iter Iter?, fn Callable) Iter
+
+// Groups the values of iter by a key and reduces each group with accumulators.
+//
+// The result is a `Map` with a key for each group, in the order the keys first
+// appeared. For each new key, `mapreduce` sets up one accumulator for each
+// reducer, and every value of the group is added to them; the idea is explained
+// in [accum]. A group's entry is the result of its accumulator when `reducers`
+// is one reducer, and a map from each name of `reducers` to the result of its
+// accumulator, in the order of `reducers`, when it is a map. Keys are compared
+// as the keys of a map are: a list or a map is a key by reference, so a new
+// list for each value makes a group of its own for each, and a `Str` should be
+// built instead. A key that is not a `Str` is shown in brackets when the map is
+// printed, and `nil` is a key like any other.
+//
+// `key` is a path expression, which is one of two things. A function is called
+// with each value and gives its key, and `.group` is one, as `len` is. A string
+// names a path: `".group"`, `".customer.name"` and `".items[0]"`. The function
+// `.group` fails on a value that has no group, while the string `".group"` and
+// the function `.group?` give `nil` for it.
+//
+// `reducers` is one reducer, such as `count`, or a map from a name to a
+// reducer, such as `{ lowest: min, highest: max }`. Each is called once for
+// each group. Without a value expression a reducer is given the whole value,
+// and [accum.pick] gives it a part.
+//
+// ```b3
+// print(mapreduce(["a", "bb", "c", "dd", "eee"], len, count))
+//
+// var rows = [{ group: "X" }, { group: "Y" }, {}, { group: "X" }]
+//
+// print(mapreduce(rows, ".group", count))
+// ```
+// ```output
+// {[1]: 2, [2]: 2, [3]: 1}
+// {X: 2, Y: 1, [<nil>]: 1}
+// ```
+//
+// With a map of reducers, [accum.pick] gives each reducer the field it needs:
+//
+// ```b3
+// import "accum"
+//
+// var rows = [
+//   { group: "X", x: 3, y: 10 }
+//   { group: "Y", x: 5, y: 20 }
+//   { group: "X", x: 1, y: 40 }
+// ]
+//
+// print(mapreduce(rows, .group, {
+//   rows: count
+//   min_x: accum.pick(.x, min)
+//   max_y: accum.pick(.y, max)
+// }))
+// ```
+// ```output
+// {X: {rows: 2, min_x: 1, max_y: 40}, Y: {rows: 1, min_x: 5, max_y: 20}}
+// ```
+//
+// The arguments are checked before the first value is read: a `key` or `value`
+// that is neither a function nor a string, or `reducers` that is not a reducer
+// or a map of them, fail. An empty `iter`, or `nil`, gives an empty map, and no
+// reducer is called. It closes iter when it returns, also when it fails.
+//
+// @param iter the values to group; `nil` is an empty iterator.
+// @param key the path expression that gives the key of a value, as a function
+//   or a string.
+// @param value the path expression that gives what is added to the accumulators
+//   in place of the whole value, as a function or a string.
+// @param reducers one reducer, or a map from a name to a reducer.
+// @see reduce, accum.pick
+// @keywords group, group by, aggregate, summarize
 func mapreduce(iter Iter?, key Any, reducers Any) Map
+
+// With a value expression, each accumulator is given the value that `value`
+// picks from each value of the group instead of the whole value, and a reducer
+// that wants another part of it uses [accum.pick].
+//
+// ```b3
+// var data = [
+//   { group: "X", value: 10 }
+//   { group: "Y", value: 20 }
+//   { group: "X", value: 30 }
+// ]
+//
+// print(mapreduce(data, .group, .value, sum))
+// print(mapreduce(data, ".group", ".value", { lowest: min, highest: max }))
+// ```
+// ```output
+// {X: 40, Y: 20}
+// {X: {lowest: 10, highest: 30}, Y: {lowest: 20, highest: 20}}
+// ```
 func mapreduce(iter Iter?, key Any, value Any, reducers Any) Map
 func max(acc Accum) Accum
+
+// Returns the greatest of the values of iter.
+//
+// The values are compared with `>`: numbers by value, an `Int` against a
+// `Float` too, and strings byte by byte. A value of any other type, or a string
+// against a number, is a fault. The result is the value as it is, so an `Int`
+// stays an `Int`, and of values that are equal it is the first. `nil` values
+// are skipped, and with no value to compare, as with an empty iter or `nil`,
+// the result is `nil`. A `Map` gives its keys. It closes iter when it returns,
+// also when it fails.
+//
+// The values may also be given as arguments, `max(3, 8, 5)`; `max(nil)` is
+// `nil`.
+//
+// ```b3
+// print(max([3, 1.5, 2]), max(4, 8, 2), max(["pear", "fig"]), max([]))
+// ```
+// ```output
+// 3 8 pear <nil>
+// ```
+//
+// With an accumulator, `max(acc)` is the accumulator form of the function. It
+// sets up `acc` to keep the greatest value that is added to it and returns
+// `acc`, which makes `max` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is `nil` while no value
+// was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, max))
+// ```
+// ```output
+// {red: 10, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to compare.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see min, sort
+// @keywords greatest, largest, highest, maximum
 func max(iter Iter) Any
 func max(v Any?, rest ...Any) Any
 func min(acc Accum) Accum
+
+// Returns the smallest of the values of iter.
+//
+// The values are compared with `<`: numbers by value, an `Int` against a
+// `Float` too, and strings byte by byte. A value of any other type, or a string
+// against a number, is a fault. The result is the value as it is, so an `Int`
+// stays an `Int`, and of values that are equal it is the first. `nil` values
+// are skipped, and with no value to compare, as with an empty iter or `nil`,
+// the result is `nil`. A `Map` gives its keys. It closes iter when it returns,
+// also when it fails.
+//
+// The values may also be given as arguments, `min(3, 8, 5)`; `min(nil)` is
+// `nil`.
+//
+// ```b3
+// print(min([3, 1.5, 2]), min(4, 8, 2), min(["pear", "fig"]), min([]))
+// ```
+// ```output
+// 1.5 2 fig <nil>
+// ```
+//
+// With an accumulator, `min(acc)` is the accumulator form of the function. It
+// sets up `acc` to keep the smallest value that is added to it and returns
+// `acc`, which makes `min` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is `nil` while no value
+// was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, min))
+// ```
+// ```output
+// {red: 4, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to compare.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see max, sort
+// @keywords smallest, lowest, minimum
 func min(iter Iter) Any
 func min(v Any?, rest ...Any) Any
+
+// Returns the remainder of dividing a by b.
+//
+// Given two `Int`s, it returns an `Int` that has the sign of `a`, the dividend:
+// `mod(-7, 3)` is `-1` and `mod(7, -3)` is `1`, and the sign of `b` makes no
+// difference. Given two durations ([time.Duration]), it returns a duration
+// under the same rule. Dividing by zero is a fault, and so is any other
+// argument, `nil` and a `Float` included, though `/` takes `Float`s. Bag3l has
+// no operator for the remainder, so `mod` is the way to get it.
+//
+// ```b3
+// print(mod(7, 3))
+// print(mod(-7, 3))
+// print(mod(7, -3))
+// print(mod(6, 3))
+// ```
+// ```output
+// 1
+// -1
+// 1
+// 0
+// ```
+//
+// It tells an even number from an odd one, or finds every third:
+//
+// ```b3
+// import "list"
+//
+// var thirds = filter(range(10), &n -> mod(n, 3) == 0)
+// print(list.into(thirds))
+// ```
+// ```output
+// [0 3 6 9]
+// ```
+//
+// With durations, it gives what is left of a over a whole number of `b`:
+//
+// ```b3
+// import "time"
+//
+// print(mod(time.SECOND * 7, time.SECOND * 3))
+// ```
+// ```output
+// 1s
+// ```
+//
+// @param a the dividend, an `Int` or a duration.
+// @param b the divisor, of the same type as a; it cannot be zero.
+// @return the remainder, an `Int` or a duration like the arguments.
+// @keywords modulo, modulus, remainder, percent
 func mod(a Any?, b Any?) Any
+
+// Returns how many arguments the call that is running passed.
+//
+// The count is of the call of the enclosing function, whatever the function
+// declares. It tells an argument that was left out from one that is `nil`,
+// which a parameter cannot. At the top level of a program there is no call and
+// the count is 0.
+//
+// ```b3
+// func greet(name) {
+//   if narg() == 0 {
+//     return "nobody"
+//   }
+//   return name
+// }
+//
+// print(greet(), greet(nil), greet("Ada"))
+// ```
+// ```output
+// nobody <nil> Ada
+// ```
+//
+// @see args
+// @keywords arguments, count, optional, variadic
 func narg() Int
+
+// Takes the next value of an iterator, and reports whether there was one.
+//
+// It takes an iterator and not a list or a `Map`: [iterate] makes one. After
+// the values that the iterator gives at a time it returns a `Bool`, `true`, so
+// a call that asks for a single value gets only that `Bool`. When the iterator
+// has no more values, `nil` takes the place of each value and the `Bool` is
+// `false`. An iterator that has ended is closed, and taking a value from a
+// closed one is a fault.
+//
+// ```b3
+// var it = iterate(["a", "b"])
+//
+// var s, ok = next(it)
+// while ok {
+//   print(s)
+//   s, ok = next(it)
+// }
+//
+// var i, name, found = next(enumerate(["x"]))
+// print(i, name, found)
+// ```
+// ```output
+// a
+// b
+// 0 x true
+// ```
+//
+// @return the values that iter gives at a time, and `true`; or `nil` for each
+//   value and `false` when iter has ended.
+// @see first, iterate, close
+// @keywords advance, step, pull
 func next(iter Iterator) ...Any
+
+// Writes its arguments to the standard output on one line.
+//
+// The arguments are separated by a space and followed by a line feed; without
+// arguments it writes an empty line. A `Str` is written as it is, with no
+// quotes. The other values are written as follows:
+//
+// - A number is written in its shortest form: `3.0` as `3`, `1000000.0` as
+//   `1e+06`.
+// - `nil` is `<nil>`, and a `Bool` is `true` or `false`.
+// - A list is written between brackets, with its elements separated by spaces
+//   and its strings with no quotes: `[1 a <nil>]`.
+// - A map is written between braces. A key that is a name is written as it is
+//   and any other key between brackets, and a string value is in quotes:
+//   `{name: "Ada", [2]: "two"}`. A list that is a value of a map is written
+//   as above, so a string in it has no quotes.
+// - A function is written as `<func>`, and an iterator as `<Iterator>`.
+//
+// ```b3
+// print("total:", 3.0, nil, [1, "a"])
+// print({name: "Ada", [2]: "two"})
+// print()
+// print("done")
+// ```
+// ```output
+// total: 3 <nil> [1 a]
+// {name: "Ada", [2]: "two"}
+//
+// done
+// ```
+//
+// @param args the values to write.
+// @error error.IO writing to the standard output fails.
+// @see print_iter, print_table, log, probe
+// @keywords output, write, show, display, println, echo, stdout
 func print(args ...Any)
+
+// Prints each value of an iterator on a line of its own.
+//
+// An entry that has several values, such as the ones of [enumerate], is printed
+// on one line with its values separated by spaces, the way [print] prints its
+// arguments. It prints nothing for `nil` or an empty iterator. It closes iter
+// when it returns, also when it fails.
+//
+// ```b3
+// print_iter(range(3) | map(&n -> n * n))
+// print_iter(enumerate(["a", "b"]))
+// ```
+// ```output
+// 0
+// 1
+// 4
+// 0 a
+// 1 b
+// ```
+//
+// @param iter the values to print; `nil` is an empty iterator.
+// @error error.IO writing to the standard output fails.
+// @see print, print_table, do
+// @keywords each, show, display
 func print_iter(iter Iter?)
 
+// Holds the options of [print_table].
+//
+// The options are given to the function as a `Map` with the names of the
+// fields as keys, such as `{padding: 3}`; a key that is not a field is a fault.
 struct PrintTableOptions {
+  // Aligns the text of each cell to the right edge of its column.
+  //
+  // The cells are aligned to the left when it is `false`, or when the option is
+  // omitted.
+  //
+  // ```b3
+  // var scores = [{name: "Ada", points: 9}, {name: "Grace", points: 120}]
+  //
+  // print_table(scores, {alignright: true})
+  // ```
+  // ```output
+  //   name points
+  //    Ada      9
+  //  Grace    120
+  // ```
   alignright Bool
+
+  // Sets the least width of a column, in characters.
+  //
+  // The width counts the padding. A column is wider when its text needs it. It
+  // is 0 when the option is omitted.
+  //
+  // ```b3
+  // print_table([{a: 1}], {minwidth: 4, alignright: true})
+  // ```
+  // ```output
+  //    a
+  //    1
+  // ```
   minwidth Int
+
+  // Sets how much padding is added to the longest text of a column.
+  //
+  // The width of a column is the length of its longest text plus the padding.
+  // It is 1 when the option is omitted or is 0.
+  //
+  // ```b3
+  // print_table([{a: 1, b: 2}], {padding: 3, padchar: 46})
+  // ```
+  // ```output
+  // a...b...
+  // 1...2...
+  // ```
   padding Int
+
+  // Sets the character that fills the padding, as its ASCII code.
+  //
+  // The code 46 is `.`. It is a space (32) when the option is omitted or is 0.
+  //
+  // ```b3
+  // print_table([{a: 1, b: 2}], {padchar: 45})
+  // ```
+  // ```output
+  // a-b-
+  // 1-2-
+  // ```
   padchar Int
 }
 
+// Prints the maps of an iterator as a table with aligned columns.
+//
+// Each value of iter is a row and is a `Map`: the keys of the first one, which
+// are strings, are the headers of the columns, and they are written as the
+// first line. A row has a cell for each of those keys; a key that the row does
+// not have gives an empty cell, and a key that is not among the first row's is
+// not shown. The cells are written as [print] writes a value. The columns are
+// left aligned unless the options say otherwise, and every cell, the last of a
+// line too, is followed by padding up to the width of its column. An empty
+// iter prints nothing. The function returns no value, and it closes iter when
+// it returns, also when it fails.
+//
+// ```b3
+// var people = [
+//   {name: "Ada", born: 1815}
+//   {name: "Grace", born: 1906}
+// ]
+//
+// print_table(people, {alignright: true})
+// ```
+// ```output
+//   name born
+//    Ada 1815
+//  Grace 1906
+// ```
+//
+// The table can come from a pipeline, and the options are then the second
+// argument of the call in its last step:
+//
+// ```b3
+// var people = [
+//   {name: "Ada", born: 1815}
+//   {name: "Grace", born: 1906}
+// ]
+//
+// people | filter(&p -> p.born > 1900) | print_table({padchar: 46})
+// ```
+// ```output
+// name..born.
+// Grace.1906.
+// ```
+//
+// @param iter the rows, each a `Map`: a list of maps, or an iterator of them.
+// @param opts how to lay out the table; see [PrintTableOptions].
+// @error error.IO writing to the standard output fails.
+// @see print, print_iter, str.lines
+// @keywords table, columns, grid, tabular, format
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
+
+// Writes a value to the standard error, after some labels, and returns it.
+//
+// The labels and the value are written on one line, separated by spaces, the
+// way [print] does for the standard output, so a program can look at a value in
+// the middle of an expression without changing the output that it writes. The
+// value comes back unchanged. An iterator is written as a value and is not
+// consumed: use [probe_iter] to see the values that it gives.
+//
+// ```b3
+// var total = probe(2 + 3, "sum:") * 10
+// print(total)
+// ```
+// ```output
+// 50
+// ```
+//
+// The line `sum: 5` of this example goes to the standard error, so it is not
+// part of the output above.
+//
+// @param v the value to write and return.
+// @param labels the values to write before v, to tell one probe from another.
+// @return v, unchanged.
+// @error error.IO writing to the standard error fails.
+// @see probe_iter, print, log
+// @keywords debug, trace, tap, inspect
 func probe(v Any?, labels ...Any) Any
+
+// Returns an iterator over iter that writes each value to the standard error as
+// it goes through.
+//
+// Each value is written when the consumer asks for it, and not when the
+// pipeline is built, after the labels and on one line, separated by spaces; the
+// values of an entry that has several are on one line. The values are passed on
+// as they are, and the iterator that it returns gives as many as iter does. It
+// closes iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | list.into
+// print(doubled)
+// ```
+// ```output
+// [0 2 4]
+// ```
+//
+// The lines `in: 0`, `in: 1` and `in: 2` of this example go to the standard
+// error, so they are not part of the output above.
+//
+// @param iter the values to pass on; `nil` is an empty iterator.
+// @param labels the values to write before each value of iter.
+// @error error.IO writing to the standard error fails.
+// @see probe, print_iter
+// @keywords debug, trace, tap, inspect
 func probe_iter(iter Iter?, labels ...Any) Iter
+
+// Asks the user a question at the terminal, and returns the answer.
+//
+// With a `Str`, it shows the message and reads a line of text, which it returns
+// as a `Str`. With a `Map`, the question is described by its keys, all of them
+// optional except where said:
+//
+// - `type`: the kind of question. It is `"input"` for a line of text, the
+//   default; `"select"` for choosing one of `options`; and `"multi-select"` for
+//   choosing any number of them.
+// - `message`: the question to show.
+// - `default`: for `"input"`, the text that is returned when the user types
+//   nothing; for `"select"`, the option that is chosen at first, which is the
+//   first when there is no `default`. It has no effect on `"multi-select"`.
+// - `help`: a text that the user can ask to see.
+// - `options`: a list of strings, to choose from. It is required for `"select"`
+//   and `"multi-select"`.
+// - `pagesize`: how many options are shown at a time.
+// - `vimmode`: lets the user move in the options with `j` and `k`, as well as
+//   with the arrows.
+// - `validate`: a function for `"input"`, which is called with the text that
+//   the user typed. It rejects the text by throwing an error, and the message
+//   of the error is shown before the question is asked again. An error that
+//   has no type, a fault, ends the prompt and is raised by it.
+//
+// The answer of `"input"` is a `Str`. The answer of `"select"` is the index of
+// the option that was chosen, an `Int` that starts at 0, and the one of
+// `"multi-select"` is the list of the indexes of the options that were chosen.
+// An unknown key, a wrong `type`, and `"select"` or `"multi-select"` without
+// options are faults. So is an interrupt: the user who types Ctrl-C at the
+// question ends the program.
+//
+// The prompt needs a terminal, so the examples are only compiled.
+//
+// ```b3
+// var name = prompt("What is your name?")
+// print("Hello,", name)
+// ```
+//
+// A question that has a few answers, and a text that is checked:
+//
+// ```b3
+// var colors = ["red", "green", "blue"]
+//
+// var i = prompt({
+//   type: "select"
+//   message: "Pick a color"
+//   options: colors
+//   default: "green"
+// })
+// print("You picked", colors[i])
+//
+// var age = prompt({
+//   message: "How old are you?"
+//   validate: func(text) {
+//     if len(text) == 0 {
+//       throw "an age is required"
+//     }
+//   }
+// })
+// print(age)
+// ```
+//
+// @param message the question to show.
+// @param opts the description of the question.
+// @return a `Str`, an `Int` or a list of `Int` values, as the type of the
+//   question says.
+// @error error.IO there is no terminal, or its input ends.
+// @keywords ask, input, question, read, interactive, choose, menu, stdin
 func prompt(message Str) Any
 func prompt(opts Map) Any
 
@@ -114,25 +1387,629 @@ func range(start Int, end Int) Iter
 // ```
 func range(start Int, end Int, step Int) Iter
 
+// Reads from a reader and returns what it read as a string.
+//
+// `read(r)` reads r to its end. It closes r when it has something to release,
+// such as a file, also when the read fails. `read(r, n)` reads at most `n`
+// bytes, and fewer when r ends first. It leaves r open and in place, so that
+// the next call reads the bytes that follow. A negative `n` reads all of r, as
+// `read(r)` does, and `0` returns an empty string. `r` is a [Reader], so a
+// `Str` is read as it is, and `nil` is an empty reader that gives an empty
+// string. It raises whatever the reader raises.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello,world")
+// print(read(b, 5))
+// print(read(b, 1))
+// print(read(b))
+// ```
+// ```output
+// hello
+// ,
+// world
+// ```
+//
+// @param r the reader to read from; `nil` is an empty reader.
+// @param n the most bytes to read. Without it, or when it is negative, `read`
+//   reads all of r.
+// @see str.lines, take, skip, stream
+// @keywords bytes, text, contents, input
 func read(r Reader?, n Int = `-1`) Str
+
+// Adds the values of iter to an accumulator that a reducer sets up, and returns
+// its result.
+//
+// The reducer is a callable that sets up a blank accumulator, as [accum]
+// explains: `sum` and the other statistics of the library are reducers, and so
+// is a function that a program writes with [accum.setup]. `reduce` calls it
+// once, also when iter is empty, and then adds each value of iter to the
+// accumulator; when iter gives several values at a time, only the first of them
+// is added. What it returns is the result of the accumulator, which is what the
+// reducer says it is: with nothing added, `nil` for `sum` and `[]` for
+// `collect`. It closes iter when it returns, also when it fails. `nil` is an
+// empty iterator.
+//
+// ```b3
+// print(reduce([3, 1, 2], max))
+// print(reduce(range(1, 5), sum))
+// print(reduce([], sum), reduce([], collect))
+// ```
+// ```output
+// 3
+// 10
+// <nil> []
+// ```
+//
+// @param iter the values to add.
+// @param reducer the callable that sets up the accumulator.
+// @return the result of the accumulator.
+// @see mapreduce, collect
+// @keywords fold, aggregate, accumulate
 func reduce(iter Iter?, reducer Callable) Any
+
+// Compiles a string into a regular expression.
+//
+// It is for a pattern that is only known while the program runs; a pattern that
+// is written in the program is a regex literal, ``r`\d+` ``, which needs no
+// doubled backslashes. The pattern is in the syntax that [Regex] describes. A
+// string that is not a valid pattern is a fault, and its message says why.
+//
+// ```b3
+// import "str"
+//
+// var sep = ","
+// var re = regex("\\s*" + sep + "\\s*")
+//
+// print(re)
+// print(str.split("a, b ,c", re))
+// ```
+// ```output
+// \s*,\s*
+// [a b c]
+// ```
+//
+// @see str.match, str.split
+// @keywords regexp, regular expression, pattern, compile
 func regex(s Str) Regex
+
+// Returns the SHA-1 digest of what a reader gives.
+//
+// It reads `r` to its end, as a string, a file or any other reader allows. It
+// does not close `r`, and it raises whatever the reader raises when it fails.
+// `nil` is an empty reader, so its digest is the one of no bytes.
+//
+// The digest is returned as the 20 raw bytes of the hash, in a `Str`, and not
+// as text of hexadecimal digits: [encoding/hex.encode] turns it into the usual
+// 40 characters.
+//
+// ```b3
+// import "encoding/hex"
+//
+// var digest = sha1("abc")
+//
+// print(len(digest))
+// print(hex.encode(digest))
+// print(hex.encode(sha1(nil)))
+// ```
+// ```output
+// 20
+// a9993e364706816aba3e25717850c26c9cd0d89d
+// da39a3ee5e6b4b0d3255bfef95601890afd80709
+// ```
+//
+// @see encoding/hex.encode
+// @keywords hash, digest, checksum
 func sha1(r Reader?) Str
+
+// Returns the values of a list or an iterator in a random order, as a list.
+//
+// A list is shuffled in place, and the same list is returned: it is not a copy,
+// so the order of the list that was given is lost. Any other iterable, an
+// iterator or a `Map` (its keys), is read to its end and closed, and the
+// shuffled values are a new list. `nil` gives an empty list. The order is
+// different in each run.
+//
+// ```b3
+// var cards = [1, 2, 3, 4, 5]
+// var shuffled = shuffle(cards)
+//
+// print(shuffled == cards)
+// print(len(shuffled))
+// print(sort(shuffled))
+// print(sort(shuffle(range(3))))
+// ```
+// ```output
+// true
+// 5
+// [1 2 3 4 5]
+// [0 1 2]
+// ```
+//
+// @param v the list or the iterable to shuffle; `nil` is empty.
+// @see sort
+// @keywords random, randomize, permute
 func shuffle(v Any?) List
+
+// Returns an iterator over the values of iter that follow its first n.
+//
+// It gives nothing when iter has n values or fewer, and skips nothing when `n`
+// is zero or negative. An entry that has several values, such as the ones of
+// [enumerate], counts as one. Nothing is taken from iter until the result is
+// asked for a value. The result closes iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip([1, 2, 3, 4, 5], 2)))
+// print(list.into(skip(range(3), 5)))
+// ```
+// ```output
+// [3 4 5]
+// []
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param r the reader whose first bytes are skipped.
+// @param n the number of values, or of bytes for a reader, to skip.
+// @see skip_while, skip_until, take
+// @keywords drop, offset, discard, ignore, first
 func skip(iter Iter?, n Int) Iter
+
+// The reader form counts bytes, and not values. It reads and drops the first
+// `n` bytes of r when it is called, and returns r itself, positioned after
+// them, so the bytes that follow are what a read of the result gives. When r
+// has `n` bytes or fewer, the result is an empty reader, and a zero or negative
+// `n` skips nothing. A `Str` is a reader of its bytes. Skipping does not close
+// r: the consumer of the result does, as it would for r. It raises whatever r
+// raises.
+//
+// ```b3
+// print(read(skip("abcdef", 2)))
+// ```
+// ```output
+// cdef
+// ```
 func skip(r Reader, n Int) Reader
+
+// Returns an iterator over the values of iter that follow the first one that
+// passes fn.
+//
+// It calls `fn` with each value, from the first, until the result is neither
+// `false` nor `nil`. That value is skipped too, and all the values that follow
+// are given without calling `fn` again. It gives nothing when no value passes.
+// An entry that has several values, such as the ones of [enumerate], is given
+// to `fn` as several arguments. The result closes iter when it ends and when it
+// is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// ```
+// ```output
+// [2 4]
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   neither `false` nor `nil` ends the skipping.
+// @see skip_while, skip, take_until
+// @keywords drop, after
 func skip_until(iter Iter?, fn Callable) Iter
+
+// Returns an iterator over iter without its first values, for as long as they
+// pass fn.
+//
+// It calls `fn` with each value, from the first, as long as the result is
+// neither `false` nor `nil`, and skips those values. The first value that fails
+// is given, and so are all the values that follow, without calling `fn` again.
+// It gives nothing when every value passes. An entry that has several values,
+// such as the ones of [enumerate], is given to `fn` as several arguments. The
+// result closes iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
+// ```
+// ```output
+// [5 2 4]
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   `false` or `nil` ends the skipping.
+// @see skip_until, skip, take_while
+// @keywords drop, leading
 func skip_while(iter Iter?, fn Callable) Iter
+
+// Pauses the program for a time, and then goes on.
+//
+// The time is a [time.Duration], or an `Int` that is a number of seconds. A
+// time of zero or less returns at once.
+//
+// ```b3
+// import "time"
+//
+// sleep(10 * time.MILLISECOND)
+// sleep(0)
+// print("woke up")
+// ```
+// ```output
+// woke up
+// ```
+//
+// The sleep ends early with an error when the deadline of a
+// [co.run_with_timeout] that is running the program passes.
+//
+// ```b3
+// import "co"
+// import "error"
+// import "time"
+//
+// try {
+//   co.run_with_timeout(func() { sleep(5) }, 20 * time.MILLISECOND)
+// } catch e of error.Timeout {
+//   print("timed out")
+// }
+// ```
+// ```output
+// timed out
+// ```
+//
+// @param d how long to sleep.
+// @param secs how many seconds to sleep.
+// @error error.Timeout the deadline of [co.run_with_timeout] passes during the
+//   sleep.
+// @see co.run_with_timeout, time.Duration
+// @keywords wait, pause, delay, suspend
 func sleep(d Duration)
 func sleep(secs Int)
+
+// Sorts a list in place, or the values of an iterator into a new list.
+//
+// `v` is a list, which is reordered and returned: the result is the same list,
+// not a copy, so a program that needs the original order sorts a copy. Any
+// other iterable, an iterator or a `Map` (its keys), is read to its end and
+// closed, and the sorted values are a new list. `nil` gives an empty list.
+//
+// The sort is not stable: values that compare equal can come out in any order,
+// so a program that cares about the order of ties gives a second path, below,
+// to break them.
+//
+// With only `v`, the values go in ascending order, as `<` compares them:
+// numbers, an `Int` and a `Float` together, by value, and strings byte by byte.
+// A `nil` value goes first. Values that cannot be compared, such as booleans,
+// lists, or a number and a string, are a fault.
+//
+// ```b3
+// var scores = [30, 5, 12.5, 7]
+// var sorted = sort(scores)
+//
+// print(sorted)
+// print(sorted == scores)
+// print(sort({pear: 1, apple: 2}))
+// ```
+// ```output
+// [5 7 12.5 30]
+// true
+// [apple pear]
+// ```
+//
+// With a function, `sort(v, less)`, the order is the one of `less`: it is
+// called with two values, and returns `true` when the first goes before the
+// second. A result that is not a `Bool` is a fault.
+//
+// ```b3
+// var words = ["pear", "fig", "banana"]
+//
+// print(sort(words, func(a, b) { return len(a) > len(b) }))
+// ```
+// ```output
+// [banana pear fig]
+// ```
+//
+// With strings, `sort(v, path, ...)`, each is a path to the key to sort by, in
+// every value. A path starts with a dot: `".age"` is the field `age` of a map,
+// `".address.city"` goes through two fields, `".[0]"` is the first element of a
+// list, and `"."` is the value itself. `,d` after a path makes it descending,
+// as in `".age,d"`, and `,a` says ascending, which is the default. A value
+// where the path leads nowhere, or to `nil`, has no key: it goes before the
+// others in ascending order, and after them in descending order. When there are
+// several paths, each one breaks the ties of the paths before it, and has a
+// direction of its own. A path that is not valid, or has another qualifier, is
+// a fault.
+//
+// ```b3
+// var people = [
+//   {name: "ann", age: 30}
+//   {name: "bob", age: 25}
+//   {name: "cid", age: 30}
+// ]
+//
+// print(sort(people, ".age,d", ".name"))
+// print(sort(people, ".name,d"))
+// ```
+// ```output
+// [{name: "ann", age: 30} {name: "cid", age: 30} {name: "bob", age: 25}]
+// [{name: "cid", age: 30} {name: "bob", age: 25} {name: "ann", age: 30}]
+// ```
+//
+// @param v the list, or the iterable, to sort; `nil` is empty.
+// @param args nothing, for ascending order; or one function, called with two
+//   values, that tells whether the first goes before the second; or one or more
+//   path strings, such as `".age,d"`.
+// @return the sorted values: `v` itself when it is a list, and a new list
+//   otherwise.
+// @see min, max, shuffle
+// @keywords order, arrange, ascending, descending, rank, compare
 func sort(v Any?, args ...Any) List
+
+// Returns a reader that gives the values of an iterator as lines of text.
+//
+// Each value becomes a line: its text, as [print] shows it, and a line feed.
+// When an entry has several values, as the ones of [enumerate] do, only the
+// first is used, and for a `Map` that is the key. The values are taken from
+// iter as the reader is read, and not before, and the reader ends when the
+// iterator does. Closing the reader, or reading it to its end, closes iter. An
+// error that the iterator raises is raised by the read that reaches it.
+//
+// ```b3
+// import "list"
+// import "str"
+//
+// var r = stream(range(3))
+// print(list.into(str.lines(r)))
+// ```
+// ```output
+// [0 1 2]
+// ```
+//
+// @param iter the values to give as lines; `nil` is an empty iterator.
+// @see read, str.lines, discard
+// @keywords lines, iterator to reader, pipe
 func stream(iter Iter?) Reader
 func sum(acc Accum) Accum
+
+// Returns the sum of the values of iter.
+//
+// The values are added with `+`, in order: numbers, which stay an `Int` until a
+// `Float` makes the total a `Float`, and strings, which are joined. A value
+// that `+` does not take with the total so far is a fault. `nil` values are
+// skipped, and with nothing to add, as with an empty iter or `nil`, the result
+// is `nil`, not 0. A `Map` gives its keys. It closes iter when it returns, also
+// when it fails.
+//
+// The values may also be given as arguments, `sum(1, 2, 3)`; `sum(nil)` is
+// `nil`.
+//
+// ```b3
+// print(sum([1, 2, 3]), sum(1, 2.5), sum(["a", "b"]), sum([]))
+// ```
+// ```output
+// 6 3.5 ab <nil>
+// ```
+//
+// With an accumulator, `sum(acc)` is the accumulator form of the function. It
+// sets up `acc` to add the values that are added to it and returns `acc`, which
+// makes `sum` a reducer for [reduce] and [mapreduce]; the idea is explained in
+// [accum]. The result of the accumulator is `nil` while no value was added.
+//
+// ```b3
+// var games = [
+//   { team: "red", points: 10 }
+//   { team: "blue", points: 7 }
+//   { team: "red", points: 4 }
+// ]
+//
+// print(mapreduce(games, .team, .points, sum))
+// ```
+// ```output
+// {red: 14, blue: 7}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to add.
+// @param v the first value, when the values are given as arguments.
+// @param rest the other values, when they are given as arguments.
+// @see avg, count
+// @keywords total, add, plus
 func sum(iter Iter) Any
 func sum(v Any?, rest ...Any) Any
+
+// Returns an iterator over the first n values of iter.
+//
+// It gives fewer when iter has fewer, and nothing when `n` is zero or negative.
+// An entry that has several values, such as the ones of [enumerate], counts as
+// one. The result closes iter when it gives `n` values and is asked for one
+// more, when iter ends, and when the result is closed. So `take` can cut an
+// endless iterator short, and the rest of the values are lost: [dont_close]
+// keeps them.
+//
+// ```b3
+// import "list"
+//
+// func naturals() {
+//   var n = 1
+//   while true {
+//     yield n
+//     n += 1
+//   }
+// }
+//
+// print(list.into(take(naturals(), 3)))
+// ```
+// ```output
+// [1 2 3]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param r the reader whose first bytes are taken.
+// @param n the number of values, or of bytes for a reader, to take.
+// @see take_while, take_until, skip, first
+// @keywords limit, head, first, slice
 func take(iter Iter?, n Int) Iter
+
+// The reader form counts bytes, and not values. It returns a reader of the
+// first `n` bytes of r, which ends there, as if r had no more. The bytes after
+// them stay in r, for a later read. A zero or negative `n` gives an empty
+// reader. Nothing is read from r until the result is read. Closing the result
+// closes r, and so does reading all of it with [read]. A read that stops at `n`
+// bytes does not.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("abcdef")
+// print(read(take(b, 2)))
+// print(read(b))
+// ```
+// ```output
+// ab
+// cdef
+// ```
 func take(r Reader, n Int) Reader
+
+// Returns an iterator over the values of iter up to and including the first one
+// that passes fn.
+//
+// It calls `fn` with each value, from the first, and gives the value. The first
+// one for which the result is neither `false` nor `nil` is the last: it is
+// given, and the iterator ends. It gives every value of iter when none passes.
+// An entry that has several values, such as the ones of [enumerate], is given
+// to `fn` as several arguments. The result closes iter when it is asked for a
+// value after the last one, when iter ends, and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// ```
+// ```output
+// [1 3 5]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   neither `false` nor `nil` makes that entry the last one.
+// @see take_while, take, skip_until
+// @keywords until, up to
 func take_until(iter Iter?, fn Callable) Iter
+
+// Returns an iterator over the first values of iter, for as long as they pass
+// fn.
+//
+// It calls `fn` with each value, from the first, and gives the value as long as
+// the result is neither `false` nor `nil`. The first value that fails ends the
+// iterator, and is left out, unless `inclusive` is `true`: then it is given as
+// the last one. It gives every value of iter when none fails. An entry that has
+// several values, such as the ones of [enumerate], is given to `fn` as several
+// arguments. The result closes iter when the first value fails, when iter ends,
+// and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// var numbers = [1, 3, 5, 2, 4]
+// print(list.into(take_while(numbers, &n -> n < 4)))
+// print(list.into(take_while(numbers, &n -> n < 4, true)))
+// ```
+// ```output
+// [1 3]
+// [1 3 5]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   `false` or `nil` ends the iterator.
+// @param inclusive whether to give the first value that fails as the last one.
+// @see take_until, take, skip_while
+// @keywords while, leading, prefix
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
+
+// Returns the name of the type of a value, as a string.
+//
+// A program compares the name with a string, as in `type(v) == "list"`. The
+// names are not written in one style, and they are the ones that the table
+// shows:
+//
+// | Value | Name |
+// | --- | --- |
+// | `nil` | `"nil"` |
+// | an `Int` | `"Int"` |
+// | a `Float` | `"float"` |
+// | `true` and `false` | `"Bool"` |
+// | a string | `"str"` |
+// | a list | `"list"` |
+// | a map | `"map"` |
+// | a regular expression | `"Regex"` |
+// | a function, a closure or a builtin | `"Func"` |
+// | a [time.Time] | `"time"` |
+// | a [time.Duration] | `"duration"` |
+// | a [time.Location] | `"location"` |
+// | a [file.File] | `"File"` |
+// | an [accum.Accum] | `"accum"` |
+// | an [exec.Process] | `"Process"` |
+// | an error that was thrown | `"error"` |
+// | an error type, such as [error.Error] | `"error_type"` |
+//
+// Iterators, readers and writers have no single name: it depends on how the
+// value was made, so a program does not compare it.
+//
+// ```b3
+// print(type(1), type(1.5), type(true), type("a"), type(nil))
+// print(type([]), type({}), type(print), type(r`a+`))
+//
+// var v = [1, 2]
+// if type(v) == "list" {
+//   print("a list of", len(v))
+// }
+// ```
+// ```output
+// Int float Bool str nil
+// list map Func Regex
+// a list of 2
+// ```
+//
+// @param v the value to name; `nil` is named `"nil"`.
+// @keywords typeof, kind, class
 func type(v Any?) Str
+
+// Returns the distinct values of iter, as a list.
+//
+// The values come in no particular order, which can change from one run to the
+// next, so a program that needs an order sorts the result. Values are compared
+// as the keys of a map are, so a list or a map is the same value only as a
+// reference to the one list or map. `nil` is a value like any other. An empty
+// iter, or `nil`, gives an empty list. A `Map` gives its keys. It reads iter to
+// its end.
+//
+// With `key`, the values that have the same key are one, and the one that is
+// returned is the last of them. `key` is a path expression, as in [mapreduce]:
+// a function, such as `.team`, that gives the key of a value, or a string that
+// names a path, such as `".team"`. A `key` of `nil` is the same as none, and
+// any other value is a fault.
+//
+// ```b3
+// var users = [
+//   { name: "ann", team: "red" }
+//   { name: "bob", team: "blue" }
+//   { name: "cy", team: "red" }
+// ]
+//
+// print(sort(unique(["a", "b", "a", "c", "b"])))
+// print(sort(unique(users, .team), ".team"))
+// ```
+// ```output
+// [a b c]
+// [{name: "bob", team: "blue"} {name: "cy", team: "red"}]
+// ```
+//
+// @param iter the values to filter; `nil` is an empty iterator.
+// @param key how to tell values apart, when the values themselves are not what
+//   counts.
+// @see hist, sort
+// @keywords distinct, duplicates, dedupe, deduplicate, set
 func unique(iter Iter?, key Any? = `nil`) List

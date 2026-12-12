@@ -1,25 +1,755 @@
+// Works with file paths and with the file system.
+//
+// Most functions here work on paths as text: they split, join, clean and
+// compare them, with the separator of the system, and never look at the disk.
+// They are the functions of Go's `path/filepath`. The others work on the file
+// system itself: [path/filepath.exists], [path/filepath.ls],
+// [path/filepath.mkdir], [path/filepath.remove] and their relatives. A path
+// is a `Str`. Opening, reading and writing files is the job of the `file`
+// package.
+//
+// The examples of this package use `/`, the separator of Unix. On Windows it
+// is `\`, and a path may begin with a volume name such as `C:`.
+//
+// @see file.open
+// @keywords path, directory, folder, filename, file system
 package "path/filepath"
 
+// Returns the absolute path that p names.
+//
+// A path that is already absolute is only cleaned, as [path/filepath.clean]
+// does. A relative one is taken from the working directory of the program, so
+// the result depends on where the program runs. The file does not have to
+// exist.
+//
+// ```b3
+// import "path/filepath"
+//
+// var p = filepath.abs("notes/../todo.txt")
+// print(filepath.is_abs(p))
+// print(filepath.base(p))
+// print(filepath.abs("/a/b/../c"))
+// ```
+// ```output
+// true
+// todo.txt
+// /a/c
+// ```
+//
+// @error error.IO the working directory cannot be found, which only matters
+//   for a relative p.
+// @see path/filepath.rel, path/filepath.is_abs, path/filepath.clean
+// @keywords absolute, full path, resolve
 func abs(p Str) Str
+
+// Returns the last element of p.
+//
+// Separators at the end of p are dropped before the last element is taken.
+// An empty p gives `"."`, and a p that holds only separators gives one
+// separator.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.base("/home/ada/notes.txt"))
+// print(filepath.base("/home/ada/"))
+// print(filepath.base(""))
+// print(filepath.base("/"))
+// ```
+// ```output
+// notes.txt
+// ada
+// .
+// /
+// ```
+//
+// @see path/filepath.dir, path/filepath.ext
+// @keywords file name, filename, basename, last element
 func base(p Str) Str
+
+// Returns the shortest path that names the same place as p.
+//
+// It only works on the text of p, and never looks at the file system, so it
+// does not follow symbolic links. It replaces repeated separators by one,
+// drops each `.` element, resolves each `..` element with the element before
+// it, and drops a `..` that follows the root: `/..` is `/`. A `..` at the
+// start of a relative path stays. A result that would be empty is `"."`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.clean("a//b/./c/../d/"))
+// print(filepath.clean("../../x"))
+// print(filepath.clean("/.."))
+// print(filepath.clean(""))
+// ```
+// ```output
+// a/b/d
+// ../../x
+// /
+// .
+// ```
+//
+// @see path/filepath.join, path/filepath.abs, path/filepath.eval_symlinks
+// @keywords normalize, canonical, simplify
 func clean(p Str) Str
+
+// Returns all of p but its last element, cleaned.
+//
+// It is what [path/filepath.base] leaves out. A p without a separator gives
+// `"."`, an empty p too, and the root gives the root. A separator at the end
+// of p ends an empty last element, so the directory of `"/a/b/"` is `"/a/b"`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.dir("/home/ada/notes.txt"))
+// print(filepath.dir("notes.txt"))
+// print(filepath.dir("/a/b/"))
+// print(filepath.dir("/"))
+// ```
+// ```output
+// /home/ada
+// .
+// /a/b
+// /
+// ```
+//
+// @see path/filepath.base, path/filepath.clean
+// @keywords parent, directory name, dirname
 func dir(p Str) Str
+
+// Returns a path with every symbolic link in it replaced by what it points to.
+//
+// The result is also cleaned, as by [path/filepath.clean]. A relative path
+// gives a relative result. The path has to exist: a link that points to nothing
+// is an error, as is a path that is not there.
+//
+// ```b3
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var real = filepath.join(dir, "real")
+// var link = filepath.join(dir, "link")
+// filepath.mkdir(real)
+// e`sh -c {"ln -s " + real + " " + link}` | discard
+//
+// print(filepath.base(link))
+// print(filepath.base(filepath.eval_symlinks(link)))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// link
+// real
+// ```
+//
+// @error error.NotFound p, or the target of a link in it, does not exist.
+// @error error.IO the path cannot be resolved for any other reason: a part of
+//   it cannot be searched, say.
+// @see path/filepath.abs, path/filepath.clean
+// @keywords symlink, link, resolve, real path, canonical
 func eval_symlinks(p Str) Str
+
+// Returns the extension of p, the suffix that starts at the last dot.
+//
+// Only the last element of p counts, so a dot in a directory name does not
+// make an extension. The dot is part of the result, and the result is empty
+// when the last element has no dot. A name that starts with a dot, such as
+// `.bashrc`, is all extension.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.ext("archive/data.tar.gz"))
+// print(len(filepath.ext("archive/data")))
+// print(len(filepath.ext("v1.2/data")))
+// print(filepath.ext(".bashrc"))
+// ```
+// ```output
+// .gz
+// 0
+// 0
+// .bashrc
+// ```
+//
+// @see path/filepath.base
+// @keywords extension, suffix, file type
 func ext(p Str) Str
+
+// Returns p with each `/` replaced by the separator of the system.
+//
+// It lets a program write a path with `/` and use it on any system. On Unix
+// the separator is `/` already, and p comes back unchanged; on Windows each
+// `/` becomes `\`.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.from_slash("a/b/c.txt"))
+// ```
+// ```output
+// a/b/c.txt
+// ```
+//
+// @see path/filepath.to_slash
 func from_slash(p Str) Str
+
+// Reports whether p is an absolute path.
+//
+// On Unix, a path is absolute when it starts with `/`. On Windows it also
+// needs a volume name, so `C:\a` is absolute and `\a` is not.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.is_abs("/usr/bin"))
+// print(filepath.is_abs("usr/bin"))
+// print(filepath.is_abs(""))
+// ```
+// ```output
+// true
+// false
+// false
+// ```
+//
+// @see path/filepath.abs
+// @keywords absolute, relative, rooted
 func is_abs(p Str) Bool
+
+// Joins path elements into one path, with the separator of the system.
+//
+// The empty elements are ignored, and the result is cleaned as
+// [path/filepath.clean] does, so a `..` in an element can remove the element
+// before it. Joining no element, or only empty ones, gives `""`. Joining does
+// not make a path relative: an element that starts with a separator is added
+// like any other.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.join("home", "ada", "notes.txt"))
+// print(filepath.join("a", "b/", "../c"))
+// print(filepath.join("/a", "/b"))
+// print(len(filepath.join("", "")))
+// ```
+// ```output
+// home/ada/notes.txt
+// a/c
+// /a/b
+// 0
+// ```
+//
+// @see path/filepath.clean, path/filepath.split_list, path/filepath.dir
+// @keywords concatenate, combine, build path
 func join(elem ...Str) Str
+
+// Reports whether path matches the shell pattern pattern.
+//
+// The pattern matches the whole path, not a part of it. In the pattern:
+//
+// | Element | Matches |
+// | --- | --- |
+// | `*` | any sequence of characters other than the separator |
+// | `**` | any sequence of whole elements, none included, as a whole element of its own |
+// | `?` | any one character other than the separator |
+// | `[abc]`, `[a-z]` | one character of the class |
+// | `[!abc]`, `[^a-z]` | one character that is not of the class |
+// | `{a,b}` | either alternative, each a pattern of its own |
+// | `\c` | the character c, literally |
+//
+// Both are split at the separator of the system, so on Windows the pattern
+// and the path use `\`, and `\` does not escape. The path is not looked up in
+// the file system: only the text is matched.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.match("*.txt", "notes.txt"))
+// print(filepath.match("*.txt", "docs/notes.txt"))
+// print(filepath.match("**/*.txt", "docs/2024/notes.txt"))
+// print(filepath.match("**/*.txt", "notes.txt"))
+// print(filepath.match("*.{jpg,png}", "cat.png"))
+// print(filepath.match("file?.[0-9]", "file1.5"))
+// ```
+// ```output
+// true
+// false
+// true
+// true
+// true
+// true
+// ```
+//
+// A pattern that is not well formed, such as `[a` or `{a,b`, is a fault,
+// whatever the path.
+//
+// @param pattern the pattern to match the path against.
+// @param path the path to match.
+// @keywords glob, wildcard
+// @see path/filepath.ls, path/filepath.base
 func match(pattern Str, path Str) Bool
+
+// Returns the relative path that leads from base_path to targ_path.
+//
+// Joining base_path and the result gives targ_path, as
+// [path/filepath.join] does. The work is on the text of the paths: the file
+// system is not read, and neither path has to exist. The result is `"."` when
+// the two paths are the same, and it can start with `..`. Both paths have to
+// be absolute, or both relative to the same place. Otherwise, as when
+// base_path has a `..` that cannot be resolved, there is no relative path and
+// the call is a fault.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.rel("/data/photos/2024/a.jpg", "/data"))
+// print(filepath.rel("/data/photos", "/data/docs/old"))
+// print(filepath.rel("/data", "/data"))
+// ```
+// ```output
+// photos/2024/a.jpg
+// ../../photos
+// .
+// ```
+//
+// @param targ_path the path to reach.
+// @param base_path the path to start from.
+// @see path/filepath.abs, path/filepath.join
+// @keywords relative, make relative, difference
 func rel(targ_path Str, base_path Str) Str
+
+// Splits a list of paths into the paths, as for the `PATH` variable.
+//
+// The paths of the list are separated by the list separator of the system:
+// `:` on Unix and `;` on Windows. An empty path, between two separators or at
+// the end, stays in the result as an empty `Str`, and an empty list gives an
+// empty `List`. It does not look at the paths.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.split_list("/usr/bin:/bin"))
+// print(len(filepath.split_list("/a::/b")))
+// print(len(filepath.split_list("")))
+// ```
+// ```output
+// [/usr/bin /bin]
+// 3
+// 0
+// ```
+//
+// @return the paths, as a `List` of `Str`.
+// @see path/filepath.join
+// @keywords PATH, list separator, search path
 func split_list(path Str) List
+
+// Returns path with each separator of the system replaced by `/`.
+//
+// It gives a path the same form on every system, to compare it or to print
+// it. On Unix the separator is `/` already, and path comes back unchanged; on
+// Windows each `\` becomes `/`.
+//
+// ```b3
+// import "path/filepath"
+//
+// var p = filepath.join("a", "b", "c.txt")
+// print(filepath.to_slash(p))
+// ```
+// ```output
+// a/b/c.txt
+// ```
+//
+// @see path/filepath.from_slash
 func to_slash(path Str) Str
+
+// Returns the volume name at the start of path.
+//
+// On Windows it is the drive, such as `C:`, or the host and share of a
+// network path, such as `\\host\share`. Other systems have no volumes, and the
+// result is always empty.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(len(filepath.volume_name("/a/b")))
+// ```
+// ```output
+// 0
+// ```
+//
+// @see path/filepath.is_abs
+// @keywords drive, disk, share
 func volume_name(path Str) Str
+
+// Reports whether a directory exists at path.
+//
+// A path that does not exist is not an error: the answer is `false`, as it is
+// for a file, which is not a directory.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "note.txt")
+// file.write_to("hello", path)
+//
+// print(filepath.is_dir(dir))
+// print(filepath.is_dir(path))
+// print(filepath.is_dir(filepath.join(dir, "missing")))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// false
+// false
+// ```
+//
+// @error error.IO the file system cannot tell: a part of path is a file instead
+//   of a directory, or a directory in it cannot be searched.
+// @see path/filepath.exists, file.stat
+// @keywords directory, folder, is_file
 func is_dir(path Str) Bool
+
+// Moves a file or a directory to a new path.
+//
+// The move can also change the directory of the item, and the item keeps what
+// it holds. A file that is already at new_path is replaced. Moving between
+// directories may be restricted by the operating system, for example when they
+// are on different file systems, which is an `error.IO`.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var old_path = filepath.join(dir, "draft.txt")
+// var new_path = filepath.join(dir, "final.txt")
+// file.write_to("done", old_path)
+//
+// filepath.rename(old_path, new_path)
+// print(filepath.exists(old_path))
+// print(file.read_all(new_path))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// false
+// done
+// ```
+//
+// @param old_path the path of the file or directory to move.
+// @param new_path the path to move it to.
+// @error error.NotFound old_path does not exist, or the directory of new_path
+//   does not.
+// @error error.IO the move fails for any other reason: the program may not
+//   change one of the directories, say.
+// @see file.remove, path/filepath.remove
+// @keywords move, mv, relocate
 func rename(old_path Str, new_path Str) 
+
+// Reports whether a file or a directory exists at path.
+//
+// A path that does not exist is not an error: the answer is `false`. It is the
+// answer, too, for a path in a directory that does not exist. A symbolic link
+// is not followed, so a link that points to nothing exists.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "note.txt")
+//
+// print(filepath.exists(path))
+// file.write_to("hello", path)
+// print(filepath.exists(path))
+// print(filepath.exists(dir))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// false
+// true
+// true
+// ```
+//
+// @error error.IO the file system cannot tell: a part of path is a file instead
+//   of a directory, or a directory in it cannot be searched.
+// @see path/filepath.is_dir, file.stat
+// @keywords exist, present, check, test, file_exists
 func exists(path Str) Bool
+
+// Returns an iterator over the files and directories that a path or pattern
+// names.
+//
+// Each step yields two values: the path of an entry and a `Bool` that is `true`
+// when the entry is a directory. A loop can take both (`for p, is_dir in
+// filepath.ls(...)`) or only the path. The path is written as the pattern is,
+// so it is relative when the pattern is, and it holds the directory of the
+// entry, not just its name: [path/filepath.base] gives the name.
+//
+// There are two forms:
+//
+// - A path that ends in a separator, such as `"dir/"`, or is `"."`, lists what
+//   that directory holds, sorted by name. Hidden entries are listed, and `.`
+//   and `..` are not. The directory is read when `ls` is called, which raises
+//   an error when it cannot.
+// - A pattern lists the entries whose path matches it: `*` stands for any
+//   characters in a name, `?` for one, `[a-c]` for one of a set, `{a,b}` for
+//   either word, and `**` for any number of directories. `"dir/*"` lists what
+//   `dir` holds, and `"dir/**/*.b3"` the `.b3` files under `dir`, at any depth.
+//   A pattern that matches nothing, or is in a directory that does not exist,
+//   yields nothing and is not an error. The order of the entries is not
+//   specified for a pattern with `**`.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// file.write_to("", filepath.join(dir, "b.txt"))
+// file.write_to("", filepath.join(dir, "a.txt"))
+// filepath.mkdir(filepath.join(dir, "sub"))
+//
+// for p, is_dir in filepath.ls(filepath.join(dir, "*")) {
+//   print(filepath.base(p), is_dir)
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// a.txt false
+// b.txt false
+// sub true
+// ```
+//
+// A directory is listed when `ls` is called and holds nothing open afterwards.
+// A pattern is walked while the iterator is read: the walk ends when the
+// iterator ends, and when it is closed, so a loop that stops early with `break`
+// leaves nothing running. This one finds the `.b3` files at any depth, and
+// sorts their names because the order of a pattern with `**` is not specified:
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// filepath.mkdir_all(filepath.join(dir, "src", "lib"))
+// file.write_to("", filepath.join(dir, "main.b3"))
+// file.write_to("", filepath.join(dir, "src", "util.b3"))
+// file.write_to("", filepath.join(dir, "src", "lib", "deep.b3"))
+// file.write_to("", filepath.join(dir, "src", "notes.txt"))
+//
+// var names = filepath.ls(filepath.join(dir, "**", "*.b3")) |
+//   map(&p -> filepath.to_slash(filepath.rel(p, dir))) |
+//   sort
+// for name in names {
+//   print(name)
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// main.b3
+// src/lib/deep.b3
+// src/util.b3
+// ```
+//
+// @param path a directory to list, written with a trailing separator, or a
+//   pattern.
+// @return an [Iter] that yields the path of each entry and whether it is a
+//   directory.
+// @error error.NotFound path ends in a separator, and the directory does not
+//   exist.
+// @error error.IO path ends in a separator, and the directory cannot be read.
+// @see path/filepath.match, path/filepath.is_dir
+// @keywords list, dir, readdir, glob, walk, files, directory, contents
 func ls(path Str) Iter
+
+// Deletes a file or an empty directory, and reports whether it did.
+//
+// The result is `false` when there is nothing at path, and that is not an
+// error, as it is not for [file.remove]. A directory that holds something is
+// not deleted: use [path/filepath.remove_all] for it. Unlike [file.remove],
+// this function takes a path, and does not need the file to be open.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "scratch.txt")
+// file.write_to("data", path)
+//
+// print(filepath.remove(path))
+// print(filepath.remove(path))
+// print(filepath.exists(path))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// false
+// false
+// ```
+//
+// @return `true` when it deleted the file or the directory, `false` when there
+//   was none.
+// @error error.IO something is there and cannot be deleted: a directory that is
+//   not empty, or one that the program may not change.
+// @see file.remove, path/filepath.remove_all
+// @keywords delete, unlink, rm, rmdir
 func remove(path Str) Bool
+
+// Deletes a path and everything under it.
+//
+// A file is deleted as [path/filepath.remove] does, and a directory with all
+// its files and subdirectories. A path that does not exist is not an error:
+// there is nothing to do. Nothing is returned, and a deleted file cannot be
+// recovered.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// filepath.mkdir_all(filepath.join(dir, "a", "b"))
+// file.write_to("data", filepath.join(dir, "a", "b", "note.txt"))
+//
+// filepath.remove_all(dir)
+// print(filepath.exists(dir))
+//
+// filepath.remove_all(dir)
+// print("again")
+// ```
+// ```output
+// false
+// again
+// ```
+//
+// @error error.IO something under path cannot be deleted: the program may not
+//   change one of the directories, say.
+// @see path/filepath.remove
+// @keywords delete, rm, rmdir, recursive, tree
 func remove_all(path Str)
+
+// Creates a directory.
+//
+// Only the last element of path is created: the directory that holds it has to
+// exist, and path must not. The new directory gets the default permissions of
+// the operating system. Use [path/filepath.mkdir_all] to create the parents
+// too, and to accept a directory that is already there.
+//
+// ```b3
+// import "error"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var sub = filepath.join(dir, "sub")
+//
+// filepath.mkdir(sub)
+// print(filepath.is_dir(sub))
+//
+// try {
+//   filepath.mkdir(sub)
+// } catch e of error.IO {
+//   print("exists")
+// }
+//
+// try {
+//   filepath.mkdir(filepath.join(dir, "x", "y"))
+// } catch e of error.NotFound {
+//   print("no parent")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// exists
+// no parent
+// ```
+//
+// @error error.NotFound the directory that should hold path does not exist.
+// @error error.IO the directory cannot be created for any other reason: path
+//   exists already, or the parent cannot be written to.
+// @see path/filepath.mkdir_all, path/filepath.mkdir_temp
+// @keywords create, make, new, folder, mkdir
 func mkdir(path Str)
+
+// Creates a directory and the parents of it that are missing.
+//
+// A path that is already a directory is not an error, and nothing changes. The
+// directories that the call creates get the default permissions of the
+// operating system.
+//
+// ```b3
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var deep = filepath.join(dir, "a", "b", "c")
+//
+// filepath.mkdir_all(deep)
+// filepath.mkdir_all(deep)
+// print(filepath.is_dir(deep))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// ```
+//
+// @error error.IO the directories cannot be created: a part of path is a file
+//   instead of a directory, or a parent cannot be written to.
+// @see path/filepath.mkdir, path/filepath.mkdir_temp
+// @keywords create, make, new, folder, mkdir_p, parents
 func mkdir_all(path Str)
+
+// Creates a new directory with a name of its own, and returns its path.
+//
+// The name is made of pattern and a random string, so it is not known before
+// the call, and no other file has it. The random string takes the place of the
+// last `*` of pattern, or goes at its end when there is no `*`: `"build-*.d"`
+// gives a name such as `build-1234567.d`. Without a pattern the name is the
+// random string alone. The directory is created in dir, or, when dir is empty,
+// in the directory that the operating system keeps for temporary files, and the
+// result is the path of the directory, joined to dir. On Unix only the user can
+// use the new directory. The program has to delete it:
+// [path/filepath.remove_all] does it, and [file.create_temp] does the same for
+// a file.
+//
+// ```b3
+// import "path/filepath"
+// import "str"
+//
+// var base = filepath.mkdir_temp()
+// var work = filepath.mkdir_temp("build-*.d", base)
+//
+// print(filepath.dir(work) == base)
+// print(str.has_prefix(filepath.base(work), "build-"))
+// print(str.has_suffix(filepath.base(work), ".d"))
+// print(filepath.is_dir(work))
+//
+// filepath.remove_all(base)
+// ```
+// ```output
+// true
+// true
+// true
+// true
+// ```
+//
+// A pattern that holds a path separator is a fault.
+//
+// @param pattern the start and the end of the name of the directory.
+// @param dir the directory to create it in. By default, the directory for
+//   temporary files of the operating system.
+// @error error.NotFound dir does not exist.
+// @error error.IO the directory cannot be created for any other reason: dir
+//   cannot be written to, say.
+// @see file.create_temp, path/filepath.mkdir, path/filepath.remove_all
+// @keywords temporary, tmp, scratch, unique, tempdir
 func mkdir_temp(pattern Str = `""`, dir Str = `""`) Str

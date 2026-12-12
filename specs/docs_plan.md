@@ -1,1142 +1,760 @@
-# Tasks: the documentation system
+# Tasks: documenting the library
 
 The design is `specs/docs.md`; section numbers and D-numbers below refer to it.
-This plan is its phase 1 (section 9): the system, and a sample of documentation
-that exercises every part of it. Serving the documentation (`bag3l doc`, the
-TUI, the website) is not part of it.
+Its phase 1 (the system and a sample) is done. This plan is the part of phase 3
+(section 9) that documents what a program can name: every function, type,
+constant, option struct and field of `lib/`, every package, and the builtin
+value types of `docs/types/`. Topics (`docs/topics/`) are not part of it.
+
+## Where it starts and where it ends
+
+Already documented, and left as they are: the package `str`, `str.to_upper`,
+`str.replace`, `str.lines`, `str.LinesOptions` and its field; `range`;
+`file.File` and `file.read_all`; `io.to_crlf`; `time.Time`; `docs/types/Str.md`;
+the topic `docs/topics/errors.md`.
+
+`go run ./internal/doc/docgen -lint -o /dev/null` exits 0 with 234 warnings,
+all "has no doc comment": 173 functions, 22 packages, 15 fields, 12 constants,
+7 types and 5 structs. The catalog below gives each of them to one task, and
+adds the 12 missing pages of `docs/types/`.
+
+**Acceptance of the plan:** `go run ./internal/doc/docgen -lint -o /dev/null`
+exits 0 and prints nothing (no error and no warning of any kind: every function
+has an example, and `@param` for each parameter when it has two or more), and
+`make test` passes, running every example in both passes.
 
 ## How to run this
 
-- Seven tasks, four waves:
-  1. **T1 and T2 in parallel.** T1 stays in `internal/stub`; T2 creates
-     `internal/doc`. They share no file.
-  2. **T3 and T4 in parallel**, after both are merged. Both add files to
-     `internal/doc` and none of the same ones (T3: `spec*.go`, `comment*.go`;
-     T4: `docfile*.go`). The only shared file is `model.go`, which neither
-     should need to touch; if one must, it adds fields and the tech lead merges.
-  3. **T5**, after T3 and T4. The tech lead split it in two for its size, run
-     one after the other: **T5a** (build and resolve), then **T5b** (warnings,
-     `docgen`, the check of the repository).
-  4. **T6 and T7 in parallel**, after T5. T6 adds a test to `internal/doc`;
-     T7 writes doc comments in `lib/` and files in `docs/`. After both are
-     merged, `make test` runs T7's examples through T6's test: that run is the
-     acceptance of the plan.
-- Full test command: `make test` (it runs the suite a second time with
-  `-tags bag3ldebug`). Every task leaves it green. Test output is noisy by design
-  (see "Tests" in `CLAUDE.md`): judge a run by its `FAIL` / `ok` lines.
-- Go code follows the `go-language` skill (no `if err := f(); err != nil`, files
-  in snake case, `gofmt -w`, tests through the public API only). Tests use
-  `testify/require`, as the rest of the repository does.
-- `internal/doc` reads sources only (T2 of the design): it must not import `lib`,
-  `internal/vm` or `internal/compiler`. Only its tests may (T6 imports
-  `internal/btesting`).
-- Generated files: after editing `internal/stub/parser2/parser.lox`, run `lox .`
-  in that directory and commit the `*.gen.go`. The lox documentation is in
-  `/home/dcaiafa/src/my/lox/docs/markdown` (`parser_reference.md`,
-  `go_reference.md`). After T1, `go generate ./lib/...` must leave every
-  `*.stubgen.go` byte for byte unchanged (S4).
-- The JSON is never committed (O1). Do not add `docs.json` or any output of
-  `docgen` to the repository.
-- **The design is the contract.** Where a task leaves a detail open, take the
-  reading of `specs/docs.md` that is simplest. Where the design and the code
-  disagree (a rule that cannot be implemented as written, a spec that does not
-  parse), the junior stops and reports; the tech lead decides and records the
-  decision in `specs/docs.md`.
+- Twenty tasks in five phases. The tasks of a phase run in parallel (four at
+  most, which every phase respects); a phase starts when the one before it is
+  merged and green. The order matters for two reasons only: the pages of
+  `docs/types/` (phase 1) must exist before a doc links to them, and the
+  aggregate functions of `global` (T7) explain their accumulator forms by
+  linking to the `accum` docs (T4).
+- Each task owns the doc comments of the entities it lists and nothing else.
+  Several tasks edit the same spec (`global.stubgen`: T4, T5, T6, T7, T10,
+  T11; `str.stubgen`: T8, T9; `filepath.stubgen`: T14, T15), each above
+  declarations of its own. A conflict there is two comment blocks inserted at
+  one place: keep both, in the order of the declarations, with a blank line
+  before each.
+- Prompt for a junior: the section "Rules for every task" verbatim, then the
+  task verbatim, then the tech lead notes of earlier tasks that it needs. The
+  junior needs nothing else from `specs/docs.md` than what the rules point it
+  to.
+- Review of a task: read the diff as a reader of the documentation would, and
+  check a sample of claims against the implementation (`lib/<pkg>/*.go`). An
+  example must show what its prose says, not only compile; a summary follows
+  D9; a junior that reports a suspected bug has documented around it (rule 2).
+  Collect the suspected bugs under "Findings" at the end of this file.
+- After merging each task: `go test ./internal/doc ./lib/...`. At the end of
+  each phase: `make test` (both passes), and `go run ./internal/doc/docgen
+  -lint -o /dev/null 2>&1 | wc -l`, recorded in "Status and handoff".
 - **Tech lead notes.** A bullet that starts with "Tech lead:" under a task is a
-  decision taken while running the plan (a detail the task left open, or a
-  correction). It is part of the task's specification, and wins over the text
-  above it. "Status and handoff" at the end of this file says what each merged
-  task built.
+  decision taken while running the plan. It is part of the task's
+  specification, and wins over the text above it.
 
-## The API of `internal/doc`
+## Rules for every task
 
-T2 to T6 build one package. Its exported API is fixed here so that the tasks
-agree; a task may add unexported helpers freely, and exported ones only if a
-test needs them.
-
-```go
-package doc
-
-const Schema = 1
-
-// The model: what docgen writes as JSON (section 7.2). Field names are the
-// JSON keys in snake case; empty optional fields are omitted.
-type Docs struct {
-	Schema   int        `json:"schema"`
-	Packages []*Package `json:"packages"`
-	Entities []*Entity  `json:"entities"`
-	Topics   []*Topic   `json:"topics"`
-}
-
-type Source struct {
-	File string `json:"file"` // relative to the repository root, with "/"
-	Line int    `json:"line"`
-}
-
-type Package struct {
-	ID         string   // "str", "encoding/json", "global"
-	Documented bool
-	Summary    string   // plain text
-	Doc        []*Block
-	Members    []string // entity ids, sorted
-	See        []string  // tech lead: added by T3, as Keywords and Deprecated
-	Keywords   []string
-	Deprecated []*Inline
-	Source     Source
-}
-
-// Entity kinds.
-const (
-	KindFunc        = "func"
-	KindConst       = "const"
-	KindType        = "type"
-	KindStruct      = "struct"
-	KindField       = "field"
-	KindBuiltinType = "builtin_type"
-)
-
-type Entity struct {
-	ID         string
-	Kind       string
-	Package    string // "" for a builtin type
-	Name       string
-	Documented bool
-	Summary    string
-	Doc        []*Block
-	Overloads  []*Overload  // func
-	Errors     []*ErrorDoc  // func
-	Type       *TypeRef     // const, field
-	TypeName   string       // type: @typename
-	TakenBy    []string     // type, struct, builtin_type: function ids
-	Fields     []string     // struct: field entity ids, in declaration order
-	See        []string
-	Keywords   []string
-	Deprecated []*Inline
-	Source     Source
-}
-
-type Overload struct {
-	Signature      string // "replace(s Str, old Regex, rep Str) Str"
-	Params         []*Param
-	Returns        []*TypeRef
-	VariadicReturn bool
-	Return         []*Inline // @return
-	Note           []*Block
-	Source         Source
-}
-
-type Param struct {
-	Name     string
-	Type     *TypeRef
-	Variadic bool
-	Default  *string   // nil: no default; otherwise Bag3l text
-	Doc      []*Inline // @param
-}
-
-type TypeRef struct {
-	Type     string // an entity id once resolved ("Str", "time.Duration")
-	Nullable bool
-}
-
-type ErrorDoc struct {
-	Type string // "error.NotFound"
-	Doc  []*Inline
-}
-
-type Topic struct {
-	ID       string // "topic:errors"
-	Title    string
-	Section  string // language | library | programs | tools
-	Order    int
-	Summary  string
-	Keywords []string
-	Related  []string
-	Headings []*Heading
-	Doc      []*Block
-	Source   Source
-}
-
-type Heading struct {
-	Anchor string
-	Level  int
-	Title  string
-}
-
-// Block and Inline are the tree of section 7.3; T is the "t" of the JSON.
-type Block struct {
-	T       string      `json:"t"`
-	Level   int         `json:"level,omitempty"`
-	Anchor  string      `json:"anchor,omitempty"`
-	Lang    string      `json:"lang,omitempty"`
-	Text    string      `json:"text,omitempty"`
-	Output  *string     `json:"output,omitempty"`
-	Ordered bool        `json:"ordered,omitempty"`
-	Start   int         `json:"start,omitempty"` // tech lead: added by T2's review
-	Items   [][]*Block  `json:"items,omitempty"`
-	Head    [][]*Inline `json:"head,omitempty"`
-	Rows    [][][]*Inline `json:"rows,omitempty"`
-	C       []*Inline   `json:"c,omitempty"`
-	Pos     Source      `json:"-"`
-}
-
-type Inline struct {
-	T    string    `json:"t"`
-	S    string    `json:"s,omitempty"`
-	ID   string    `json:"id,omitempty"`   // ref: the target as written, then the canonical id
-	Href string    `json:"href,omitempty"` // url
-	C    []*Inline `json:"c,omitempty"`
-	Pos  Source    `json:"-"`
-}
-
-// Diagnostics.
-type Severity int
-
-const (
-	Error Severity = iota
-	Warning
-)
-
-type Diag struct {
-	Pos      Source
-	Severity Severity
-	Msg      string
-}
-
-func (d Diag) String() string // "lib/str/str.stubgen:12: error: ..."
-func HasErrors(diags []Diag) bool
-
-// T2: the Markdown subset (section 6) and helpers.
-func ParseMarkdown(src string, at Source, minHeading int) ([]*Block, []Diag)
-func ParseInlines(src string, at Source) ([]*Inline, []Diag)
-func PlainText(inlines []*Inline) string
-func Anchor(title string) string
-
-// T3: one .stubgen spec, before cross-package resolution.
-type Spec struct {
-	Package  *Package
-	Entities []*Entity // TypeRef.Type, See and ErrorDoc.Type hold names as written
-	Types    []*SpecType
-}
-
-type SpecType struct {
-	Name   string // the stubgen name ("Duration")
-	GoPkg  string // Go import path; "" when the Go type is the spec's own
-	GoName string
-	Pos    Source
-	Entity *Entity // tech lead: the declaration's KindType entity; see T3
-}
-
-func LoadSpec(file, pkgID string, src []byte) (*Spec, []Diag)
-
-// T4: doc files.
-func LoadTopic(file string, src []byte) (*Topic, []Diag)
-func LoadType(file string, src []byte) (*Entity, []Diag)
-
-// T5: the whole repository.
-func Build(root string) (*Docs, []Diag)
-
-type Example struct {
-	Where  string  // the id of the entity, package or topic it belongs to
-	Pos    Source
-	Code   string
-	Output *string // nil: compile only
-}
-
-func (d *Docs) Examples() []Example
-```
-
-The JSON tags of the model structs above are omitted for brevity except where
-they matter (`Block`, `Inline`): every field gets a snake case tag
-(`documented`, `taken_by`, `variadic_return`, ...), and optional fields
-(`overloads`, `errors`, `type`, `typename`, `taken_by`, `fields`, `see`,
-`keywords`, `deprecated`, `default`, `return`, `note`, `doc` of a param) get
-`omitempty`. `Docs.Packages`, `Entities` and `Topics` are always present, even
-empty.
+1. **Scope.** Edit only `//` doc comments in the `.stubgen` files of the task,
+   above the declarations that the task lists, and the files of `docs/types/`
+   that it lists. Do not change Go code, generated files (`*.stubgen.go`),
+   tests, declarations (their text or their order: reordering overloads
+   renumbers their implementations), or the docs that are already there.
+2. **Truth.** Before documenting a function, read its implementation in
+   `lib/<pkg>/` (the overload `name0`, `name1`, ... in the order of the spec)
+   and its tests (`lib/<pkg>/*_test.go`). Every claim of the doc is checked, by
+   the code or by an example. When the behavior looks like a bug (it crashes,
+   contradicts its own name, or differs between overloads for no reason), do
+   not fix it and do not document it: leave that detail out of the doc and
+   report it, with a short program that shows it.
+3. **Form.** The rules are `specs/docs.md` section 4 (doc comments: 4.1 to
+   4.4), section 5 (doc files, for `docs/types/`) and section 6 (the Markdown
+   subset). Imitate the documented entities: `str.replace` (overloads, notes,
+   `@param`), `file.read_all` (`@error`, several examples), `range` (a note per
+   overload), `io.to_crlf` (`@default`), `str.lines` and `str.LinesOptions`
+   (an option struct and its field), `file.File` and `time.Time` (types), and
+   `docs/types/Str.md` (a type page).
+4. **Summary.** The first paragraph is one sentence that ends in a period, at
+   most 100 characters, starts with a verb and does not name the entity (D9):
+   - a function: "Returns ...", "Reports whether ..." for one that returns a
+     `Bool`, or what it does ("Writes ...", "Creates ...");
+   - a type: "Holds ..." or "Represents ..."; an option struct: "Holds the
+     options of [pkg.func]."; a field: what it sets ("Limits ...", "Sets
+     ...");
+   - a constant: "Is ..." or "Stands for ...";
+   - a package: what it is for ("Works with ...", "Encodes and decodes ...").
+5. **Body.** Say what a reader cannot guess from the signature: what each form
+   does, what it returns (the shape of a `Map` or `List` it returns, D8), the
+   edge cases (nil, empty, zero, negative, out of range), whether it closes the
+   iterator or reader it is given, and the catchable errors. A builtin raises a
+   catchable error only where `specs/errors.md` section 6.8 says so: give each
+   of those an `@error` tag. A consumer of a reader it was given (`read`,
+   `json.decode`, ...) raises whatever that reader raises: say so in one
+   sentence, with no tag. Faults (a mistake of the caller) get no tag; mention
+   one in the prose only when a reader would not expect it.
+6. **Tags.** At the end of the doc comment, one per line, starting right after
+   the `// ` (section 4.3):
+   - `@param` for every parameter when the function has two or more distinct
+     parameter names over its overloads, and for a lone one whose type does
+     not say enough (`Any`, `Map`, `Callable`);
+   - `@return` when the return type does not say what comes back (`Any`,
+     `Map`, `List`, `...Any`, several values);
+   - `@error` as rule 5 says; `@default` only where `docgen` asks for it;
+   - `@see` for the closest siblings (`str.trim_left` for `str.trim`), and
+     `@keywords` for the words a reader would search with and not find in the
+     name (`length` and `size` for `len`).
+7. **Overloads.** The function doc is on the first overload (section 4.2).
+   Give a later overload a note, with its own example, when it does something
+   that the function doc does not already say; an overload that only takes the
+   same input in another form (a `Reader` for a `Str`) needs no note when the
+   function doc says so.
+8. **Examples.** At least one per function. Each is a whole program that
+   imports what it uses, short (about 15 lines at most), and shows one
+   behavior worth seeing, not every case of a test. It has an `output` block
+   unless its output depends on the machine:
+   - time, randomness, the environment, the working directory, the user's
+     home, the time zone: print something stable derived from it
+     (`print(len(shuffle([1, 2, 3])))`), or leave the `output` block out (the
+     example is then only compiled);
+   - standard input is not given to examples, and only standard output is
+     compared: an example that reads standard input, or writes to standard
+     error (`log`, `io.err`), has no `output` block, or its `output` block
+     holds only what it prints to standard output;
+   - files: create everything under `filepath.mkdir_temp()`, remove it with
+     `filepath.remove_all(dir)` at the end (as the examples of
+     `file.read_all` do), and never print a path that contains the temporary
+     directory;
+   - external commands: only `echo`, `printf`, `cat` and `sh -c`. The
+     examples run on Unix; write prose that holds on Windows too.
+   Run the example before you write its `output` block; copy the output, do
+   not predict it.
+9. **Links.** `[pkg.name]` links any entity of any package, documented or
+   not; a builtin is `[name]` (`[print]`); a field is `[pkg.Struct.field]`.
+   A builtin value type has a page to link to only from phase 2 on (in phase
+   1, only `[Str]`); in prose, a type is written as code (`` `List` ``), and
+   a page is linked at most once in a doc, where the reader would want to
+   follow it. The only topic is `topic:errors` (with its headings, such as
+   `topic:errors#library-errors`): link it, and nothing else, as a topic.
+   A bracket that is not a link is escaped (`\[`) or inside backticks: a list
+   literal in prose is `` `[1, 2]` ``.
+10. **Layout.** A blank line before each doc comment, none added anywhere
+    else. A declaration that only refers to another package's type
+    (`type Duration "…/lib/time".Duration`, `type Accum *"…/lib/accum".Accum`)
+    takes no doc comment: that is an error, the type is documented where it
+    is declared.
+11. **Verify**, from the root of the worktree:
+    - `go run ./internal/doc/docgen -lint -o /dev/null 2>&1`: exit status 0,
+      and no line names an entity of the task (the entities of other tasks
+      still warn).
+    - `go test ./internal/doc` and `go test -tags bag3ldebug ./internal/doc`
+      pass (`TestDocExamples` runs every example; one subtest per example,
+      named `<id>/<N>`).
+    - `go generate ./lib/<pkg>/` for each spec you edited, then `git status
+      --short`: only the files of the task are changed, no `.stubgen.go`.
+12. **Report** the entities documented and the number of examples, each
+    suspected bug (rule 2) with the program that shows it, and any claim you
+    could not check. Commit with the `git-commit` skill.
 
 ## Tasks
 
-- [x] **T1 stubgen: doc comments.** Design section 4.1.
-  - `internal/stub/parser2/parser.lox`: a `COMMENT` token, `'//' ~[\n]*`, in the
-    default mode only (a `//` inside a string stays part of the string). The
-    grammar does not mention it. Regenerate with `lox .`.
-  - `internal/stub/parser2/parser.go`: `Parse` reads tokens through a wrapper
-    lexer (like `internal/parser/lexer.go` wraps `simplelexer`) that removes
-    `COMMENT` tokens before the parser sees them and records each one: its text,
-    its line, and whether a token precedes it on its line (a trailing comment).
-  - Positions: `ast.Unit`, `ConstDecl`, `ImportDecl`, `TypeDecl`, `StructDecl`,
-    `StructField` and `FuncDecl` get a `Pos token.Pos`, the position of their
-    first token (the keyword; the field's name). Set it in the actions.
-  - `ast.Doc` (today an empty struct, and already a field of `FuncDecl`)
-    becomes `{Text string; Pos token.Pos}`: `Text` is the comment lines without
-    `//` and one following space, joined with `\n`; `Pos` is the position of
-    its first line. Add a `Doc *Doc` to `Unit`, `ConstDecl`, `TypeDecl`,
-    `StructDecl` and `StructField`. `ImportDecl` gets none.
-  - After parsing, `Parse` attaches comments: a run of consecutive comment
-    lines, none of them trailing, whose last line is the line just before a
-    declaration's `Pos`, is that declaration's `Doc`. Every other comment is
-    dropped. The doc of `Unit` is the run before `package`.
-  - The generator ignores `Doc`. `go generate ./lib/...` and
-    `go generate ./internal/stub/...` leave every `*.stubgen.go` unchanged.
-  - Tests in `internal/stub/parser2` (`parser_test.go`): a doc comment on each
-    kind of declaration and on a struct field; a blank line between comment and
-    declaration means no doc; a trailing comment on the line before a
-    declaration is not its doc; a comment between two overloads attaches to the
-    second; `//` inside a quoted and inside a backtick string is not a comment;
-    `#` outside a string is still a lexical error; a comment at the end of the
-    file and a file of only comments after `package`.
-  - Docs: `internal/stub/README.md` and `internal/stub/stubgen/README.md`: the
-    sentence "A `.stubgen` file has no comments" becomes the rule of `//`
-    comments and doc comments, pointing to `specs/docs.md` section 4.
-  - Tech lead: a comment is trailing when the token before it *ends* on its
-    line. A backtick string can span lines, so compare with the line of the
-    token's last byte, not of its first.
+The entities are named by id (section 7.1). For a function, the junior
+documents every overload in the spec, as rule 7 says.
 
-- [x] **T2 `internal/doc`: the model and the Markdown subset.** Design
-  sections 6, 7.2 and 7.3, and "The API of `internal/doc`" above.
-  - `internal/doc/doc.go`: the package comment (what the package is; points to
-    `specs/docs.md`). `model.go`: the model types, `Schema`, the kinds. A
-    `diag.go`: `Diag`, `Severity`, `String`, `HasErrors`.
-  - `markdown.go`: `ParseMarkdown` parses the subset of section 6 into blocks.
-    `at` is the position of the first line of `src`; every `Block` and `Inline`
-    gets its `Pos` (line accuracy is enough). `minHeading` is the lowest
-    heading level allowed (2 for topics, 3 for doc comments); a heading below
-    it is an error.
-    - Blocks: paragraphs (single newlines are spaces), ATX headings (with
-      `Anchor` set by `Anchor`), bullet (`-`, `*`) and numbered (`1.`) lists
-      with nesting by indentation, fenced code blocks (```` ``` ```` with a
-      language; a fence without a language is an error), GitHub tables.
-    - An `output` block right after a `b3` block becomes that block's `Output`;
-      an `output` block anywhere else is an error.
-    - Inlines: text, code spans, `*em*` / `_em_`, `**strong**`, `[id]`,
-      `[text][id]` (type `ref`, `ID` as written), `[text](https://...)` and
-      `http://` (type `url`), `\` escapes of punctuation. A link whose target
-      is neither an id nor an `http(s)` URL (a relative file) is an error.
-      `ParseMarkdown` does not resolve ids: T5 does.
-    - Errors for what is outside the subset: raw HTML (a `<` that starts a tag),
-      images (`![`), footnotes (`[^`), setext headings, indented code blocks,
-      an unclosed fence.
-  - `ParseInlines`: one paragraph of inlines, for the text of a tag; a block
-    construct in it is an error.
-  - `PlainText`: the text of inlines with all markup dropped (a `ref` with no
-    text shows its id).
-  - `Anchor`: lower case; letters and digits kept, runs of spaces and `-`
-    become one `-`, anything else dropped (`"Faults and defers"` →
-    `"faults-and-defers"`).
-  - Tests in `internal/doc` (`markdown_test.go`): each block and inline
-    construct, nesting of lists, the `output` folding, each error, `Pos` lines
-    of blocks after a fence, `Anchor`, and the JSON encoding of one small
-    tree (the `t` keys and the omitted empty fields).
-  - Tech lead: the JSON is what the Go types of "The API of `internal/doc`"
-    encode to, also where the abridged example of design section 7.2 differs:
-    a `Param`'s `type` is a nested `TypeRef` object (`{"type": "Str",
-    "nullable": false}`), and exactly the fields listed after the API get
-    `omitempty`, no others.
-  - Tech lead: every unescaped `[...]` outside code is a link (design D4 and
-    the end of section 6). A link target (the `x` of `[x]` and of `[text][x]`)
-    must look like an id, `[A-Za-z0-9_][A-Za-z0-9_./:#-]*`; anything else
-    (`[see below]`, `[ ]`) is an error whose message says to escape the
-    bracket. In `[text](target)` the target must start with `http://` or
-    `https://`. A bare URL in the text is plain text, not a link.
-  - Tech lead: an underscore inside a word (`max_line_size`) is literal text,
-    never emphasis, and a delimiter with no match is literal text. Prose names
-    snake case identifiers all the time: test it.
-  - Tech lead: what the task does not list as an error is ordinary text (a line
-    that starts with `>`, a `---` line after a blank line, two trailing
-    spaces). Add no errors of your own.
-  - Tech lead: a list item holds blocks (`Items` is `[][]*Block`): its text,
-    then whatever is indented to the item's content (a nested list, a fenced
-    code block, another paragraph). Parsing the item's lines, with that
-    indentation removed, as blocks gives this.
+### Phase 1: the builtin value types, and accumulators
 
-- [x] **T3 `internal/doc`: specs.** Depends on T1 and T2. Design sections 4.1
-  to 4.4.
-  - `comment.go`: parses the `Text` of an `ast.Doc` into summary, body and
-    tags. The first paragraph is the summary (`PlainText` of it); it must end
-    in a period (error otherwise). The tags start at the first line that begins
-    with `@`; a tag's text continues on lines indented by two or more spaces;
-    prose after the first tag is an error. The body is parsed with
-    `ParseMarkdown(…, minHeading=3)`, each tag's text with `ParseInlines`.
-    Lines of the comment map to lines of the file, so diagnostics point at the
-    right line.
-  - `spec.go`: `LoadSpec(file, pkgID, src)` parses with
-    `internal/stub/parser2` (collect its errors as `Diag`s through an
-    `errlogger.ErrLogger` that records them) and walks the AST. It does not run
-    the generator's `Check` pass.
-    - `package` → `Package` (summary, doc, `Documented`, `Source`; `Members`
-      filled by T5).
-    - Functions: one `Entity` per name, overloads in source order. The first
-      overload with a doc gives the entity's summary, `Doc` and tags; a doc on
-      a later overload is its `Note`, and may carry only `@param`, `@return`
-      and `@default`, which apply to that overload (section 4.2). A note's first
-      paragraph has no summary rule.
-    - `Signature`: the declaration as written, without `func` and without
-      defaults: `name(p1 T1, p2 ...T2?) R` / `(R1, R2)` / `...Any`.
-    - `@param NAME`: NAME must be a parameter of some overload (of that
-      overload, on a note); its `Doc` goes on every matching `Param` of the
-      overloads it applies to. A note's `@param` wins over the function's.
-    - Defaults (section 4.4): derivable when the expression is an integer
-      (optionally negative), `nil`, `true`, `false`, or a Go interpreted string
-      whose escapes are only `\n`, `\t`, `\"` and `\\` (shown as the same
-      text). Otherwise the overload needs `@default NAME TEXT`
-      (`Default` = TEXT as written); its absence is an error. `@default` for a
-      parameter that has a derivable default, or none, is an error.
-    - `@return` → `Overload.Return` (the function's applies to every overload
-      without its own). `@error TYPE TEXT` → `Errors` (TYPE as written).
-      `@see` and `@keywords`: comma-separated lists. `@deprecated TEXT`.
-      `@typename` only on a type. Unknown tags, and tags on an entity that
-      cannot have them (`@param` on a const, `@error` on a type), are errors.
-    - Constants → `KindConst` with `Type`. `type` declarations → `KindType`
-      entities only when the Go type is the spec's own (`GoPkg == ""`); every
-      `type` declaration also goes into `Spec.Types`. Structs → `KindStruct`
-      with `Fields`, and one `KindField` entity per field
-      (`<pkg>.<Struct>.<field>`, with `Type`).
-    - Ids: `<pkgID>.<name>`. `Documented` is whether the entity has a doc.
-  - Tests in `internal/doc` (`spec_test.go`, `comment_test.go`) on small
-    inline specs: each rule above, including a function whose first overload
-    has no doc (the `avg` case of section 4.2), a note's `@param` overriding
-    the function's, every kind of default, each error, and diagnostic lines.
-  - Tech lead: `Doc` is the body, without the summary. Parse the prose before
-    the tags with `ParseMarkdown`; its first block must be a paragraph, whose
-    `PlainText` is the summary, and the blocks after it are `Doc`. A comment
-    with no prose (tags only) has no summary: an error. A note keeps all its
-    blocks.
-  - Tech lead: a line inside a fenced code block never starts the tags (an
-    example may have a line that begins with `@`): test it. Blank lines
-    between tags are allowed.
-  - Tech lead: `@default NAME` on the function doc applies to every overload
-    that has a parameter NAME whose default cannot be derived, and is an error
-    when there is none. On a note it applies to that overload only, and wins
-    over the function's.
-  - Tech lead: `SpecType` has one more field than the first version of the
-    API, `Entity`. Build a `KindType` entity (id `<pkgID>.<Name>`, with its
-    doc and tags) for *every* `type` declaration and put it in
-    `SpecType.Entity`; append it to `Spec.Entities` only when `GoPkg == ""`,
-    as above. Without it a type whose Go type is outside `lib`
-    (`error.ErrorType`), which T5a makes an entity, could not be documented.
-  - Tech lead: T4 runs in parallel and adds files to this package. Start the
-    name of every unexported package-level identifier you add with `spec`,
-    `comment` or `tag`, so that the two cannot clash.
+The type pages come first because every later doc may link to them.
 
-- [x] **T4 `internal/doc`: doc files.** Depends on T2. Design sections 5.2 and
-  5.3.
-  - `docfile.go`: `LoadTopic` and `LoadType`. A file starts with a front
-    matter between two `---` lines, decoded with `gopkg.in/yaml.v3` with
-    `KnownFields(true)` (an unknown key is an error); the rest is the body.
-    Diagnostics carry the line of the file.
-  - Topic: `id`, `title`, `summary`, `section` are required; `id` matches
-    `[a-z0-9-]+` and equals the file name without `.md`; `section` is one of
-    `language`, `library`, `programs`, `tools`; `order` defaults to 0 (T5
-    sorts by order, then title); `keywords` and `related` optional. `ID` is
-    `topic:<id>`. The body is parsed with `minHeading=2`, and `Headings` lists
-    its headings in order. Two headings with one anchor in a topic is an error.
-  - Type: `name` (required, equals the file name), `summary` (required),
-    `keywords`, `related` (into `See`). `ID` is the name, `Kind` is
-    `KindBuiltinType`, `Package` is empty, `Documented` is true. The body is
-    parsed with `minHeading=2`, as a topic's: a type page is a page of its own,
-    not nested under anything.
-  - A summary must end in a period, as in T3.
-  - Tests in `internal/doc` (`docfile_test.go`): a valid topic and type; each
-    missing field; an unknown key; a bad id; an id that is not the file name; a
-    bad section; heading anchors and their duplicates; lines of diagnostics
-    in the body.
-  - Tech lead: `keywords` and `related` are kept as written (T5a resolves
-    them). A file with no front matter, or one that is not closed, is an
-    error. An error of the YAML decoder carries the line of the file too.
-  - Tech lead: T3 runs in parallel and adds files to this package. Start the
-    name of every unexported package-level identifier you add with `docfile`
-    or `frontMatter`, so that the two cannot clash.
-  - Tech lead: a heading of a topic whose anchor is empty (a title with no
-    letter or digit, like ``## `+` ``) is an error too: nothing could link to
-    it.
+- [x] **T1 Types: scalars.** `docs/types/Int.md`, `Float.md`, `Bool.md`,
+  `nil.md`.
+  - Front matter as section 5.2 for a type: `name`, `summary`, `keywords`,
+    `related`; the body starts at level 2 (`##`). Model: `docs/types/Str.md`.
+  - Cover, each with examples: literals (`Int`: decimal, hex, character
+    literals such as `'a'`; `Float`: the forms of `internal/parser/lexer.lox`),
+    what `type` returns, arithmetic and how `Int` and `Float` mix (division,
+    overflow, `mod`), comparison and equality across types, truthiness (only
+    `nil` and `false` are false), conversions (`[int]`, `[float]`, `str.into`,
+    f-strings), and for `nil`: where it comes from (a missing map key, `?`
+    indexing, a function with no return), what an operation on it does, and
+    `??` if the language has it.
+  - Learn the language from `tests/` (one `*_test.go` per feature) and
+    `specs/vm.md`; claim nothing that an example or a test does not show.
+- [x] **T2 Types: containers.** `docs/types/List.md`, `Map.md`, `Regex.md`,
+  `Any.md`.
+  - `List`: literals, indexing and slicing (as `Str.md` does for strings),
+    mutation, `+` if it applies, equality, iteration, and the packages and
+    builtins that work on lists (`[list]`, `[sort]`, `[len]`, ...).
+  - `Map`: literals, keys (which values may be keys), `m.key` and `m["key"]`,
+    a missing key, deletion (`[maps.delete]`), iteration order, equality.
+  - `Regex`: the literal `` r`...` `` and `[regex]`, the syntax (Go's RE2: say
+    so and link its syntax page with a URL), and the functions that take one
+    (`str.match`, `str.replace`, `str.split`).
+  - `Any`: what a signature means by it (any value; `Any?` also nil), and the
+    list of the builtin value types, each linked.
+  - Learn the language from `tests/` and `specs/vm.md`, as T1 says.
+- [x] **T3 Types: streams and callables.** `docs/types/Iter.md`, `Reader.md`,
+  `Writer.md`, `Callable.md`.
+  - `Iter`: what a parameter of type `Iter` accepts (an iterator, and which
+    values are turned into one: lists, maps, strings, readers, ...: read how
+    the generated code converts an argument), `for` loops, iterator functions
+    and `yield` if the language has them, pipelines (`|`), how an iterator is
+    closed and why (`[close]`, `[dont_close]`), and that most builtins of
+    `global` produce or consume one.
+  - `Reader` and `Writer`: which values are readers (strings, files, buffers,
+    processes, `[stream]`), which are writers, calling a writer with a reader
+    (as `file.File` describes), and the builtins that read and write.
+  - `Callable`: functions, closures, lambdas (`func(x) { ... }`), builtins,
+    and the values that are callable (writers, processes, ...).
+  - Sources: `tests/` (iterators, pipelines, coroutines), `specs/vm.md`
+    (iterators), `lib/core` (the reader and writer interfaces),
+    `internal/stub/README.md` (what each spec type accepts).
+- [x] **T4 Accumulators.** `lib/accum/accum.stubgen`: the package `accum`,
+  `accum.Accum`, `accum.new`, `accum.setup`, `accum.add`, `accum.result`,
+  `accum.pick`. `lib/global/global.stubgen`: `global.collect`,
+  `global.hist`, `global.mapreduce`.
+  - There is no topic on accumulators: the doc of the package `accum` is
+    where the idea is explained (what an accumulator is, how the
+    accumulator forms of `avg`, `count`, `sum`, `min`, `max`, `hist` and
+    `collect` make one, how `mapreduce` uses them), and every accumulator
+    form of the library links to `[accum]`. Its user's view is in
+    `specs/accum.md`; read that first.
+  - `mapreduce` is the largest of them (`lib/global/mapreduce.go`): say what
+    `key`, `value` and `reducers` may be, with an example of each form.
+  - In this phase only `[Str]` has a type page (rule 9).
 
-- **T5 `internal/doc`: build, resolve, check; `docgen`.** Depends on T3 and
-  T4. Design sections 4.4, 7.1, 8.1 and 8.2. Split by the tech lead into T5a
-  and T5b, which together are the T5 of the first version of this plan; T5b
-  also takes the doc of `io.to_crlf` from T7 (see there).
+### Phase 2: iterators, aggregates and searching strings
 
-- [x] **T5a `internal/doc`: build and resolve.** Depends on T3 and T4. Design
-  sections 4.4, 7.1, 7.2, 8.1 and the errors of 8.2.
-  - `build.go` (more files named `build_*.go` if it grows): `Build(root)`:
-    - Discover: every directory under `root/lib` that holds a `*.stubgen`,
-      except `lib/intrinsic`; its package id is its path under `lib/`. Every
-      `*.md` under `root/docs`: `docs/topics/*.md` are topics,
-      `docs/types/*.md` types, any other is an error. A missing `docs/` is not
-      an error.
-    - Types (section 4.4, "A type's owner"): a `SpecType` with `GoPkg ==
-      "github.com/dcaiafa/bag3l/lib/<p>"` refers to `<p>.<GoName>`, which must
-      be a type entity of `<p>` (error otherwise). A `GoPkg` outside `lib`
-      (`internal/vm`) makes the type an entity of the declaring package; when
-      several packages declare the same Go type, the one that is not `global`
-      owns it and the others refer to it; more than one left is an error.
-    - Every `TypeRef` becomes an id: a builtin value type (`Any`, `Bool`,
-      `Callable`, `Float`, `Int`, `Iter`, `List`, `Map`, `Reader`, `Regex`,
-      `Str`, `Writer`) stays as it is; a struct or a `type` of the spec maps to
-      its owner's id. An unknown name is an error. `Signature` keeps the names
-      as written.
-    - `TakenBy`: for each type, struct and builtin type entity, the ids of the
-      functions with an overload whose first parameter is of that type, sorted.
-      `Members`: the entity ids of the package, sorted.
-    - Resolve every `ref` inline (in all blocks and inlines of the model), `See`,
-      `Related` and `ErrorDoc.Type` to canonical ids (section 7.1): an exact id;
-      a `global` member without `global.`; `topic:` omitted when no entity or
-      package has that id; `topic:x#anchor` requires the anchor among the
-      topic's `Headings`. Package ids are valid targets. Anything else is an
-      error at the inline's `Pos` (the entity's `Source` for `See` and
-      `Errors`).
-    - `ErrorDoc.Type` must resolve to a `KindConst` of package `error` whose
-      `Type` is `error.ErrorType`.
-    - Duplicates: two topics with one id; one keyword in the `keywords` of two
-      topics (D12).
-    - Sort packages and entities by id, topics by section, order, title. Set
-      `Schema`.
-  - `Examples()`: every `b3` code block of the model (package, entity and
-    overload-note docs, topic and type docs), in the order above, with the id
-    it belongs to.
-  - Tests in `internal/doc`, `build_test.go`: fixture repositories under
-    `testdata/build/<case>/` (`lib/...` with specs, `docs/...`): type owners
-    (a type re-declared in `global`, a Go type outside `lib` in two packages),
-    type ids in signatures, each resolution form and each resolution error,
-    `@error` with a non-error type, a stray `.md`, duplicate topic ids and
-    keywords, `TakenBy`, `Members`, ordering, and `Examples()`.
-  - Tech lead: a type's owner is found by its Go type, as the design says, not
-    by its stubgen name: `GoPkg` `.../lib/<p>` with `GoName` `G` refers to the
-    `type` declaration of `<p>` that is its own (`GoPkg == ""`) and has
-    `GoName == G`, and the id is `<p>.<that declaration's Name>`. The `*` of a
-    declaration plays no part.
-  - Tech lead: the entity of a `type` that the declaring package owns but
-    whose Go type is outside `lib` is its `SpecType.Entity` (T3 parsed its doc
-    there): add it to the entities. A doc comment on a `type` declaration
-    that only refers to another package's type is an error ("documented where
-    it is owned"), at the declaration.
-  - Tech lead: `Members` leaves out the `KindField` entities: a struct lists
-    its fields in `Fields`.
-  - Tech lead: the JSON has no `null` where a list is expected. `Build`
-    returns `Packages`, `Entities` and `Topics` non-nil, and makes every nil
-    slice of a field without `omitempty` (`doc`, `members`, `params`,
-    `returns`, `headings`, `related`, ...) an empty one.
-  - Tech lead: `Build` returns its diagnostics sorted by file, then line.
-  - Tech lead: resolution order is the order of the bullet above: the exact
-    id first (so `[list]` is the package, and the builtin is `[global.list]`
-    if both exist). A `#anchor` is allowed on a topic only, with or without
-    `topic:`.
-  - Tech lead: `Package` has `See`, `Keywords` and `Deprecated` since T3.
-    Resolve `Package.See` and the inlines of `Package.Deprecated` as an
-    entity's.
-  - Tech lead: the loaders return a value even when they report errors. Keep
-    it in the model unless it has no id, so that one mistake does not cause
-    other errors (a link to a topic whose front matter has a typo): the JSON
-    is never written when there is an error.
-  - Tech lead: drop duplicate diagnostics (same file, line, severity and
-    message). T3 clones the text of a function-level `@param` or `@return`
-    for each overload, so a link in it that does not resolve is met once per
-    overload.
-  - Tech lead: `Build` on this repository reports two errors until T5b fixes
-    them, one for each overload of `io.to_crlf` (`lib/io/io.stubgen:13` and
-    `:14`): a default that cannot be derived and no `@default`.
-    Run `Build` on the repository root once, with a throwaway program or test
-    that you do not commit, and list in your report every error it gives. Do
-    not commit a test that builds the repository: that is T5b's.
+- [x] **T5 Global: iterators.** `lib/global/global.stubgen`:
+  `global.Iterator`, `global.map`, `global.filter`, `global.reduce`,
+  `global.do`, `global.enumerate`, `global.batch`, `global.flatten`,
+  `global.iterate`, `global.first`, `global.next`, `global.close`,
+  `global.dont_close`.
+  - `global.Iterator` is the type of `next`'s parameter: say how it differs
+    from `Iter` (which accepts more than an iterator) and link `[Iter]`.
+  - Say, for each function that takes an iterator, whether it closes it when
+    it stops early or ends; `dont_close` and `close` are about exactly that.
+  - `first` returns `...Any`: say what comes back for an empty iterator, and
+    for an iterator that yields several values at a time.
+- [x] **T6 Global: slicing iterators and readers.**
+  `lib/global/global.stubgen`: `global.skip`, `global.skip_until`,
+  `global.skip_while`, `global.take`, `global.take_until`,
+  `global.take_while`, `global.stream`, `global.read`, `global.discard`,
+  `global.print_iter`, `global.probe`, `global.probe_iter`.
+  - `skip` and `take` have a `Reader` overload, which counts bytes: give it a
+    note.
+  - `take_while`'s `inclusive`; `read`'s `n` (the default `-1`); what `stream`
+    makes of the values an iterator yields.
+  - `probe` and `probe_iter` write where? Read the code: an example's
+    `output` block holds only standard output (rule 8).
+- [x] **T7 Global: aggregates.** `lib/global/global.stubgen`: `global.avg`,
+  `global.count`, `global.sum`, `global.min`, `global.max`, `global.unique`.
+  Depends on T4.
+  - Each of the first five has an accumulator form (`f(acc Accum) Accum`).
+    Follow the pattern that T4 set (its tech lead note says what it is): a
+    note on that overload that links `[accum]`, with an example.
+  - Tech lead: a note on the accumulator overload is not possible: it is
+    declared first, so a doc comment on it would be the function doc (4.2),
+    and the order may not change (rule 1). T4 set this pattern instead, and
+    `global.hist` is its model:
+    - The accumulator overload has no doc comment. The function doc is on the
+      next overload, the iterator form, and is about the main form first:
+      summary, body, example.
+    - After that, one paragraph that starts "With an accumulator, `f(acc)` is
+      the accumulator form of the function." It says that it sets up `acc`
+      and returns it, which makes `f` a reducer for `[reduce]` and
+      `[mapreduce]`, and that the idea is explained in `[accum]` (linked
+      once). It then says what the accumulator's result is when that differs
+      from the main form (nothing added, `nil` skipped, a new value each
+      time).
+    - A short example of its own right after the paragraph, usually
+      `print(mapreduce(rows, .key, .field, f))`, with an `output` block.
+    - Tags on the function doc: `@param acc the accumulator to set up.`, and
+      `@param` for every other parameter. No `@return`: on the function doc it
+      would apply to the accumulator form too, so the main form's result is
+      said in the prose. A sentence about `nil` in the main form goes in the
+      main body, not in the accumulator paragraph.
+  - The iterator form and the variadic form (`max(v, rest...)`): what an
+    empty input gives, how `Int` and `Float` mix, what is compared and how
+    (`min` and `max` of strings?).
+  - `unique`'s `key`.
+- [x] **T8 Str: searching and splitting.** `lib/str/str.stubgen`:
+  `str.find`, `str.find_last`, `str.match`, `str.match_all`, `str.contains`,
+  `str.contains_any`, `str.count`, `str.has_prefix`, `str.has_suffix`,
+  `str.equal_fold`, `str.cut`, `str.split`.
+  - The functions that return `Any` (`find`, `match`, `match_all`, `split`):
+    `@return` saying what comes back, and nil when nothing matches.
+  - `match` and `match_all`: the shape of a match (the groups).
+  - `split`: both overloads and `n` (its `-1` default is derived).
+  - `cut` returns three values: show them.
 
-- [x] **T5b `internal/doc`: warnings, `docgen`, the check of the repository.**
-  Depends on T5a. Design sections 8.1 (step 7), 8.2 (warnings) and 8.3.
-  - `lint.go`: the warnings of section 8.2, which `Build` adds to its
-    diagnostics: an entity or package without a doc; a function with two or
-    more parameters (counted over its overloads) and a parameter without a
-    doc; a summary over 100 characters; a documented function with no `b3`
-    example; a topic that no `ref`, `See` or `Related` points to.
-  - `internal/doc/docgen/main.go`: flags `-root` (default `.`), `-o` (default
-    standard output), `-lint` (also print warnings), `-check` (do not write).
-    Prints errors (and warnings with `-lint`) as `Diag.String()` to standard
-    error, one per line; exits 1 if there is an error, without writing.
-    Writes the JSON with `json.MarshalIndent` and two spaces, and a final
-    newline.
-  - `lib/io/io.stubgen`: the doc comment of `to_crlf` (moved here from T7,
-    because `TestDocsCheck` cannot pass without it): its default
-    (`#goruntime.GOOS == "windows"`) needs `@default convert` (`true` on
-    Windows, `false` elsewhere). Write documentation that is true, as T7
-    says: read the implementation in `lib/io`, give it a summary (D9), a
-    `@param` for each parameter, and a `b3` example with its output that
-    passes `convert` explicitly, so that it prints the same on every system.
-    `go generate ./lib/io/` must leave `io.stubgen.go` unchanged.
-  - Tests in `internal/doc`:
-    - `lint_test.go`: each warning, on fixtures under `testdata/build/`.
-    - `repo_test.go`: `TestDocsCheck` runs `Build("../..")` and fails on any
-      error, listing them. (Warnings are expected: almost nothing is
-      documented yet.)
-    - `docgen`: one test that runs `main`'s logic on a fixture and checks the
-      exit status and that the output decodes into `Docs`.
-  - Check by hand: `go run ./internal/doc/docgen -lint -o /dev/null` from the
-    repository root prints only warnings, one per undocumented entity, and
-    exits 0. Report how many warnings, and whether any looks wrong.
-  - Tech lead: an undocumented entity gets one warning, the missing doc. The
-    warnings about parameters and about the example are for documented
-    functions only. "Two or more parameters" counts the distinct parameter
-    names over the overloads. A summary's length is counted in characters
-    (runes), not bytes. An example in an overload's note counts as the
-    function's.
+### Phase 3: strings, values, the program, files
 
-- [x] **T6 `internal/doc`: run the examples.** Depends on T5. Design section
-  8.3.
-  - `examples_test.go`, package `doc_test`: `TestDocExamples` runs
-    `Build("../..")` (failing on errors) and, for each `Example`, a subtest
-    named after `Where` and its index: with `Output`, run the program through
-    `internal/btesting` and compare with `Output` (both trimmed, as
-    `btesting.RunO` does); without, compile only (`btesting.CompileSource`).
-    A failure names the example's `Pos`.
-  - The same test on a fixture under `testdata/examples/` (a spec with a
-    passing example, a failing one, a compile-only one) to show that a wrong
-    output and a compile error fail: drive it with a `testing.TB` that records
-    failures, as `internal/btesting/compile_test.go` does, so the suite stays
-    green.
-  - Until T7 lands there are no examples in the repository, and
-    `TestDocExamples` runs no subtest.
-  - Tech lead: that is no longer so. T5b documented `io.to_crlf`, whose
-    example `TestDocExamples` runs.
-  - Tech lead: `btesting.Run` and `RunO` take a `*testing.T`. Widen them to
-    `testing.TB` if the recording `testing.TB` needs it: their callers do not
-    change.
+- [x] **T9 Str: transforming and converting.** `lib/str/str.stubgen`:
+  `str.trim`, `str.trim_left`, `str.trim_right`, `str.trim_space`,
+  `str.trim_prefix`, `str.trim_suffix`, `str.to_lower`, `str.to_title`,
+  `str.fields`, `str.repeat`, `str.into`, `str.join`.
+  - `trim` and its kin take a cutset, not a prefix: show the difference with
+    `trim_prefix`. The parameter of `trim_suffix` is named `prefix` in the
+    spec: document it under that name (`@param prefix`), as the
+    declaration may not change.
+  - `str.into`: how each type of value is turned into text (the same as
+    `print`?).
+  - `str.join`: what the iterator may yield (only strings?).
+- [x] **T10 Global: values.** `lib/global/global.stubgen`:
+  `global.len`, `global.has`, `global.in`, `global.type`,
+  `global.deep_equal`, `global.mod`, `global.regex`, `global.sha1`,
+  `global.shuffle`, `global.sort`.
+  - `sort` is declared loosely (`sort(v Any?, args ...Any) List`; see its
+    `REVISIT` comment in `lib/global/sort.go`). The body has to say what the
+    signature cannot: what `v` may be, what `args` may hold, the order, and
+    whether the sort is stable. An example per form.
+  - `type`: the names it returns, which the `@typename` of the types and the
+    pages of `docs/types/` already give for some (`"str"`, `"time"`,
+    `File`): a table of them.
+  - `mod`: the sign of the result with negative operands, and `Float`.
+  - `has` and `in`: what "contains" means for each kind of container.
+  - `shuffle`: an example whose output does not depend on chance (rule 8).
+- [x] **T11 Global: the program and its output.**
+  `lib/global/global.stubgen`: the package `global`, `global.print`,
+  `global.log`, `global.print_table`, `global.PrintTableOptions` and its
+  fields (`alignright`, `minwidth`, `padding`, `padchar`), `global.prompt`,
+  `global.args`, `global.narg`, `global.env`, `global.sleep`.
+  - The package doc: the builtins, which need no import. Its summary starts
+    with a verb like every other one.
+  - `print`: how it shows each kind of value (lists, maps, nil, strings
+    inside a list), and the separator between arguments. `log`: where it
+    writes.
+  - `print_table`: what the iterator yields (rows as lists? maps?), and each
+    option, with an example of the struct as a `Map` argument (as
+    `str.lines` does with `{max_line_size: 6}`).
+  - `prompt`: both forms, and the keys of its `Map`; reads the terminal, so
+    its examples have no `output` block. Its `@error error.IO` (6.8).
+  - `args`, `narg`: what they return, and how they relate to the program
+    parameters of `!param` (`internal/meta`, `cmd/bag3l/flags.go`). `env`
+    with and without a name.
+- [x] **T12 File.** `lib/file/file.stubgen`: the package `file`,
+  `file.OpenOptions` and its fields (`read`, `write`, `append`, `create`,
+  `excl`, `trunc`), `file.create`, `file.open`, `file.stat`, `file.seek`,
+  `file.write_to`, `file.create_temp`, `file.remove`, `file.name`.
+  - `open` without options, and what each combination of options means (they
+    map onto Go's `os.OpenFile` flags: say so in Bag3l terms).
+  - `stat` returns a `Map`: the keys and what they hold (D8), for both
+    overloads.
+  - `seek`'s `whence` values; `remove`'s result; `create_temp`'s pattern.
+  - `@error` for each, as 6.8 lists them (`error.NotFound` and `error.IO`).
 
-- [x] **T7 The sample.** Depends on T5 (to check), merged with T6 (to run the
-  examples). Design section 9, phase 1. Write documentation that is true:
-  read the implementation of each function, and let the examples prove what
-  the prose claims. Summaries follow D9.
-  - `lib/str/str.stubgen`: the package doc (with a link to `[Str]`);
-    `to_upper` (with an example and output); `replace` (a function doc with
-    `@param` for each parameter, one example per form, and a note on the
-    `Callable` overload saying what the callable receives and returns); `lines`
-    (doc, example) and the struct `LinesOptions` with its field
-    `max_line_size` documented. The `-1` default of `replace` and `split` is
-    derived.
-  - `lib/global/global.stubgen`: `range`, with its three overloads (a function
-    doc and examples that show each form).
-  - `lib/file/file.stubgen`: `read_all`, with `@error error.NotFound` (the
-    file does not exist) and `@error error.IO` (any other failure to read it),
-    as `core.IOError` classifies them; the `File` overload reads a file that
-    is already open and closes it. The type `File`: doc and `@typename File`.
-  - `lib/io/io.stubgen`: `to_crlf` is documented by T5b, not here (the tech
-    lead moved it: the repository does not pass `TestDocsCheck` without its
-    `@default`). Leave it as T5b wrote it.
-  - `lib/time/time.stubgen`: the type `Time`, with `@typename time`.
-  - `docs/topics/errors.md`: a topic on errors, `try` and `catch`, from the
-    user's view of `specs/errors.md` section 1 (error types, `throw`, `catch e
-    of T`, library error types, faults), with level-2 headings, `b3`
-    examples that run, and links to `[error.new]`, `[error.is]`,
-    `[file.read_all]` and `[error.NotFound]`; `keywords: [try, catch, throw]`.
-    `file.read_all` gets `@see topic:errors#…` to one of its headings.
-  - `docs/types/Str.md`: the builtin type `Str` (immutable bytes, indexing,
-    concatenation, comparison), linking to `[str]`.
-  - The error constants that the topic links to (`error.NotFound`, `error.IO`,
-    `error.new`, `error.is`) need not be documented: a link to an
-    undocumented entity is valid.
-  - `go run ./internal/doc/docgen -lint -o /tmp/x.json` shows no warning for
-    the entities above except "no example" on types and constants, and
-    `make test` passes with the examples running (after T6 is merged).
-  - Tech lead: a link resolves only to something that exists. Of the builtin
-    value types only `Str` has a page after this task, so `[Str]` is a link
-    and `[Int]`, `[List]`, ... are errors: write those as code (`` `Int` ``).
-  - Tech lead: what the system checks, beyond the first version of this plan
-    (design sections 4.3, 5.2, 6 and 8.2 have it all): a tag starts right
-    after the `// `; a code block's language is `b3`, `output`, `sh` or
-    `text`; a `|` inside a table cell is written `\|`; a front matter value
-    that starts with `!` is quoted; every unescaped bracket in prose is a
-    link.
-  - Docs: `CLAUDE.md`:
-    - Under "Common commands": `go run ./internal/doc/docgen -lint -o
-      out.json` builds and checks the documentation; `go test ./internal/doc`
-      checks it and runs its examples.
-    - Under "Builtin library", a short "Documentation" paragraph: a builtin is
-      documented by a doc comment on its declaration in the spec (rules in
-      `specs/docs.md` section 4); topics are `docs/topics/`, builtin types
-      `docs/types/`; the JSON is not committed.
-    - In "To add a builtin to `lib/<pkg>`", a step after 1: give it a doc
-      comment with a summary and an example.
-    - Under "Architecture", one line for `internal/doc`.
+### Phase 4: streams, paths, time
 
-## Fix round
+- [x] **T13 I/O and buffers.** `lib/io/io.stubgen`: the package `io`,
+  `io.in`, `io.out`, `io.err`, `io.from_crlf`. `lib/buf/buf.stubgen`: the
+  package `buf`, `buf.Buffer`, `buf.new`, `buf.len`, `buf.cap`, `buf.read`,
+  `buf.read_byte`, `buf.read_rune`, `buf.unread_byte`, `buf.read_from`.
+  - `io.out` and `io.err`: what the optional reader does, and what the writer
+    they return is for. `io.in` reads standard input: no `output` block.
+  - `io.from_crlf`: its three overloads, and its `@see io.to_crlf`.
+  - `buf.Buffer`: a reader and a writer? What calling it does. `read_byte`
+    and `read_rune` at the end of the buffer (`Any`: nil?); `buf.read` versus
+    the builtin `[read]`.
+- [x] **T14 Paths.** `lib/path/filepath/filepath.stubgen`: the package
+  `path/filepath`, `path/filepath.abs`, `base`, `clean`, `dir`, `ext`,
+  `from_slash`, `to_slash`, `is_abs`, `join`, `match`, `rel`, `split_list`,
+  `volume_name` (all `path/filepath.`).
+  - These wrap Go's `path/filepath`: say what each does on paths, with the
+    separator of the system; the examples use `/` (rule 8).
+  - `match`: the pattern syntax, and that a bad pattern is a fault (6.8).
+    `rel` of unrelated paths is a fault. `abs`: `@error error.IO`, and its
+    result depends on the working directory (rule 8).
+  - Tech lead: merged, except `path/filepath.match`, which is left
+    undocumented. Its arguments are swapped in the Go code (F28), so every
+    example would document the bug, and this plan fixes none. The task stays
+    open until that is decided: fix `match0` and document it (its syntax is
+    doublestar's, `**` and `{a,b}` included, not Go's `filepath.Match`), or
+    document it as it is.
+  - Tech lead: decided by the user: `match0` is fixed (it takes the pattern
+    first, as the spec declares, with a test in
+    `lib/path/filepath/filepath_test.go`), and `match` is documented.
+- [x] **T15 The file system and the process.**
+  `lib/path/filepath/filepath.stubgen`: `path/filepath.exists`, `is_dir`,
+  `ls`, `mkdir`, `mkdir_all`, `mkdir_temp`, `remove`, `remove_all`,
+  `rename`, `eval_symlinks`. `lib/os/os.stubgen`: the package `os`,
+  `os.home_dir`, `os.get_workdir`, `os.set_workdir`.
+  `lib/runtime/runtime.stubgen`: the package `runtime`,
+  `runtime.script_dir`.
+  - `@error` for each, as 6.8 lists them. `exists` and `is_dir` of a path
+    that does not exist: false, or an error?
+  - `ls`: what the iterator yields (names? maps?), and in what order.
+  - `remove` returns a `Bool`: when is it false?
+  - The results of `os` and `runtime` depend on the machine (rule 8).
+    `set_workdir` changes the working directory of the whole process: its
+    example restores it.
+- [x] **T16 Time.** `lib/time/time.stubgen`: the package `time`,
+  `time.Duration`, `time.Location`, the constants `time.NANOSECOND`,
+  `MICROSECOND`, `MILLISECOND`, `SECOND`, `MINUTE`, `HOUR`, and
+  `time.now`, `from_unix`, `parse`, `format`, `unix`, `unix_nano`,
+  `to_map`, `utc`, `local`, `in`, `fixed_zone`, `load_location`,
+  `truncate`.
+  - `Duration`: how one is made (a constant times an `Int`), printed
+    (`1m30s`), and combined; `@typename` if `type` gives it a name of its
+    own. `Location`: likewise.
+  - `format` and `parse`: the layout is Go's reference time; most readers do
+    not know it. Explain it with a table of the common elements, and link
+    Go's documentation with a URL. The default layout is RFC 3339.
+  - `to_map`: its keys (D8). `parse`: `@error error.Parse`.
+  - Examples: build times with `from_unix`, `parse` and `fixed_zone`, never
+    print `now` or `local` (rule 8). `load_location` with `"UTC"`. An
+    unknown zone name is a fault (6.8).
 
-A fresh agent reviewed `comment.go`, `spec.go`, `docfile.go` and `build*.go`
-after T5a, as one had reviewed T2. These are its findings that are fixed before
-T6 and T7, with the bug that T5a's junior found (F1). Three groups, which touch
-different files and run in parallel.
+### Phase 5: processes, encodings, errors, collections
 
-Group A, `comment.go` (with `comment_test.go`, `spec_test.go`, and a helper in
-`markdown_block.go` if F1 needs one):
+- [x] **T17 Processes and coroutines.** `lib/exec/exec.stubgen`: the
+  package `exec`, `exec.Process`, `exec.exec`, `exec.with_dir`,
+  `exec.with_env`, `exec.with_partial_env`, `exec.with_stderr`,
+  `exec.with_combined_output`, `exec.read_all`. `lib/co/co.stubgen`: the
+  package `co`, `co.start`, `co.run_with_timeout`.
+  - `Process`: when the command starts, what reading it gives, what calling
+    it does, and the exec literal that makes one (find its syntax in
+    `tests/` and `internal/parser`). `@error error.Exec` and
+    `error.Timeout` as 6.8 says, and that `read_all` returns a non-zero
+    exit status instead of raising.
+  - `with_env` versus `with_partial_env`: what each does to the environment
+    the command inherits.
+  - `co.start`: what a coroutine is here (`specs/vm.md`, coroutines; the
+    tests of `lib/co` and `tests/`), and what `run_with_timeout` cancels
+    (6.8: `sleep` and the reads of a `Process`; `@error error.Timeout`).
+  - Commands in examples: rule 8.
+- [x] **T18 Encodings.** The packages `encoding/base64`, `encoding/csv`,
+  `encoding/hex` and `encoding/json`, in their specs under `lib/encoding/`:
+  `encoding/base64.Options` and its fields (`strict`, `mode`),
+  `encoding/base64.encode`, `decode`; `encoding/csv.DecodeOptions` and its
+  field `columns`, `encoding/csv.decode`, `encode`;
+  `encoding/hex.encode`; `encoding/json.EncodeOptions` and its fields
+  (`indent`, `prefix`), `encoding/json.encode`, `decode`, `pretty`.
+  - The values of `mode`, and what `strict` changes.
+  - `csv.decode`: what each record is, with and without `columns`.
+    `csv.encode`: what the iterator yields, and where it writes without
+    `out`.
+  - `json`: how each Bag3l value maps to JSON and back (a table), and the
+    order of keys. A value that cannot be encoded is a fault (6.8).
+  - `@error error.Parse` where 6.8 lists it.
+- [x] **T19 Errors and lists.** `lib/error/error.stubgen`: the package
+  `error`, `error.ErrorType`, the constants `error.Error`, `IO`,
+  `NotFound`, `Parse`, `Exec`, `Timeout`, and `error.new`, `error.is`.
+  `lib/list/list.stubgen`: the package `list`, `list.append`,
+  `list.append_iter`, `list.find`, `list.into`.
+  - The `error` package links `topic:errors` for the language side (`try`,
+    `catch`, `throw`): read that topic and `specs/errors.md` section 1, and
+    do not repeat them. Each constant says what raises it (6.8) and its
+    parent (`lib/core/errors.go`: `NotFound` descends from `IO`); a `catch`
+    example for one of them at least.
+  - `error.new`'s `parent` (default nil: the root, `error.Error`?).
+  - `list.append`: does it change `l`, or return a new list? `list.find`:
+    what it returns when `v` is absent.
+- [x] **T20 Maps and conversions.** `lib/maps/maps.stubgen`: the package
+  `maps`, `maps.clone`, `maps.update`, `maps.union`, `maps.delete`,
+  `maps.make`. The packages `bool`, `int`, `float` and `math` (each spec
+  under `lib/<pkg>/`): `bool.into`, `int.parse`, `int.into`, `float.parse`,
+  `math.trunc`.
+  - `update` and `union`: both forms; which side wins on a shared key; what
+    the `Callable` receives and returns; whether `m` changes. `maps.make`:
+    what the iterator yields, and `f`.
+  - `int.parse`'s `base` (0: from the prefix, as Go's `strconv.ParseInt`?).
+    `int.into` of each type (a `Float` is truncated?). `bool.into`: the
+    truthiness of each value. `@error error.Parse` where 6.8 lists it.
+  - `math.trunc` returns a `Float` for both overloads.
 
-- [x] **F1 The tags start by the block structure.** `commentTagStart` scans
-  for fences line by line, and does not see what the Markdown parser sees. A
-  doc comment with a list item whose fence opens on the marker line
-  (``- ```b3``), then `@see Str` after a blank line: the closing fence opens a
-  phantom fence, `See` stays empty, and the body gets a paragraph `@see Str`,
-  with no diagnostic. The rule: the tags start at the first line that begins
-  with `@` and is not inside a fenced code block, as the block parser sees the
-  lines before it. A fence inside a list item ends with the item at the
-  latest, so a line in the first column is never inside it; only a fence at
-  the top level that is still open holds such a line.
-- [x] **F2 A misplaced tag is an error.** A comment written with two spaces
-  after `//` has every tag one column to the right, and they all become prose
-  without a word (`//  @param a the a.`). A line of the prose that is outside
-  a code block and whose first characters, after white space, are `@` and the
-  name of a tag (`@param`, `@see`, ...) is an error: a tag starts right after
-  the `// `. Design 8.2: "an unknown or misplaced tag".
-- [x] **F8a Tests that were missing:** a line indented by one space after a
-  tag is prose after the tags (the continuation needs two); `@param x`,
-  `@deprecated` and `@typename` given twice.
+## Findings
 
-Group B, `docfile.go` (with `docfile_test.go`):
+Suspected bugs that juniors reported (rule 2), for the tech lead to collect.
+None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
 
-- [x] **F3 The values of a front matter are checked strictly.** Today
-  `keywords: [!info, !param, flag]` gives `["", "", "flag"]` (a `!` starts a
-  YAML tag), `order: 1.5` gives 1, `order: 010` gives 8, `keywords: [null, ~,
-  none]` gives `["none"]`, and `summary: !info declares ...` loses its first
-  word, all without a diagnostic. `!info`, `!param` and `!flag` are words that
-  a topic will want as keywords. The rule: a value of `id`, `name`, `title`,
-  `summary`, `section`, and each element of `keywords` and `related`, is a
-  scalar that YAML reads as a string, a number or a boolean, kept as its text
-  as written; a null, an empty value, a value with a tag (`!info`) and a list
-  or a map where a string goes are errors, at the line of the value, and the
-  message says to quote it. `order` is an integer written in decimal (`-3`,
-  `0`, `30`): anything else is an error. `keywords` and `related` are lists.
-  Decoding the front matter into a `yaml.Node` and walking its pairs gives
-  the line of every key and value, also of one with no value (`title:` on line
-  3 is reported at line 1 today), and the unknown and the repeated keys.
-- [x] **F4 A page keeps its id when its front matter is wrong.** The id of a
-  topic and the name of a type must be the file name, so when the front
-  matter does not give one (it does not decode, or the key is missing) the
-  loader takes it from the file name. The page then stays in the model, and
-  a link to it resolves instead of being one more error.
-
-Group C, `build*.go` (with `build_test.go`, `testdata/build`), and one spec:
-
-- [x] **F5 A type page is for a builtin value type.** `docs/types/File.md`
-  with `name: File` gives an entity `File` of kind `builtin_type`, with no
-  diagnostic. The name of a type page must be one of the builtin value types
-  (the ones of design C2 and `Any`: `Any`, `Bool`, `Callable`, `Float`, `Int`,
-  `Iter`, `List`, `Map`, `Reader`, `Regex`, `Str`, `Writer`, `nil`); any other
-  is an error at the first line of the file.
-- [x] **F6 An id is of one thing.** Two packages with one id (two `.stubgen`
-  files in one directory), and two entities with one id (`type X *X` and
-  `const X Int = ...` in one spec) are errors, at the second one. Today the
-  model holds both and a link finds one of them.
-- [x] **F7 `lib/path/filepath/filepath.stubgen` declares `from_slash` twice**
-  (line 9, `from_slash(p Str) Str`, and line 16, `from_slash(path Str) Str`).
-  The generator reaches only the first (there is no `from_slash1`), so the
-  model shows two overloads of a function that has one. Delete line 16.
-  `go generate ./lib/path/filepath/` must leave `filepath.stubgen.go`
-  unchanged, and `lib/testdata/exports.golden` does not change.
-- [x] **F8c Tests that were missing** (each mutation passes the suite today):
-  the order of resolution (a topic whose id is also the name of a builtin, and
-  one whose id is also a package: `[name]` is the builtin, and the package);
-  the owner of a type found by its Go type when its stubgen name differs
-  (`type File *fileHandle` in one package, `type F *".../lib/<p>".fileHandle`
-  in another); the doc comment on the declaration that does not own a Go type
-  outside `lib` (two packages declare it); an `@error` that names a constant
-  of type `error.ErrorType` of a package that is not `error`.
-
-Not fixed, and recorded in the design instead: a default of `nil` is derived
-also for a parameter that is not nullable (design 4.4).
-
-## Review
-
-After T7 and T6 are merged, a fresh agent reviews the whole of `internal/doc`
-and the sample against `specs/docs.md`: every check of section 8.2 is
-implemented and tested, the JSON matches sections 7.2 and 7.3, and the sample's
-prose agrees with the code it documents. Findings go to the tech lead; fixes
-are tasks of their own.
-
-### Findings
-
-The review ran on the finished branch. Its answers: every check of section 8.2
-is implemented, and each fails a test when it is removed as a whole (M1 and M3
-are the holes); the JSON matches sections 7.1 and 7.2, and differs from 7.3 in
-H1 and M2; the sample's prose agrees with the code except H2, H3, L1 and L2.
-Fix round 2 fixed H1, H2, H3, M1, M2 and M3. The low
-findings are not fixed: each is a task of its own, or a decision for the
-design.
-
-- [x] **H1 The JSON omits keys of blocks and inlines that section 7.3 gives
-  without a `?`.** `{"t":"ref","id":"p.f"}` has no `c`, a bullet list no
-  `ordered`, a table with no row no `rows`, an empty code block no `text`, a
-  heading with an empty anchor no `anchor`. The `omitempty` tags are the ones
-  of "The API of `internal/doc`" above, and `markdown_test.go` pins the
-  shapes: the design and this plan disagree, and one of them has to change.
-- [x] **H2 `str.lines`: a `\r` that ends the input is dropped.** The doc says
-  "A line ends with `\n` or `\r\n`, and the ending is not part of it";
-  `str.lines("a\r")` gives a line of 1 byte (`bufio.ScanLines`).
-- [x] **H3 `time.Time`: "Any other use of an operator on a time is a fault"**
-  is false for `not`, `and` and `or`, which take a time without a fault.
-- [x] **M1 A tag indented by two spaces or more after another tag becomes the
-  text of that tag**, with no diagnostic (`comment.go`, the continuation
-  rule): `@param a the a.` followed by `  @param b the b.` documents `a` with
-  both lines, and `b` with nothing. Section 8.2 makes a tag that does not
-  start its line an error; the check covers the prose before the tags only.
-- [x] **M2 A numbered list that starts at 0 loses its start**: `omitempty`
-  drops `"start": 0`, so it reads as a list that starts at 1.
-- [x] **M3 Sub-cases of section 8.2 that no test would miss if they were
-  removed:** 22 of the 30 pairs of a tag and an entity that cannot have it; an
-  unknown type of a constant and of a field; the `related` of a type page; a
-  link in the header of a table; a front matter key that is a list or a map.
-- [ ] **L1 `docs/topics/errors.md`**: the message of an error with neither a
-  description nor a detail is `<no message>`, which the page does not say.
-- [ ] **L2 `file.read_all`**: a path under a regular file (`ENOTDIR`) is an
-  `error.IO`, not the `error.NotFound` of "A file that does not exist".
-- [ ] **L3 Front matter**: a YAML comment and an anchor still change a value
-  without a diagnostic (`title: Faults #2 and more` is `Faults`, `keywords:
-  [&and b]` is `["b"]`).
-- [ ] **L4 Two topics cannot share any keyword**, though section 5.2 states
-  the rule for the keywords of the language, and O3 calls keywords search
-  aliases.
-- [ ] **L5 `docs/topics/x.MD` and `y.markdown` are skipped** without a
-  diagnostic; section 5.1 says that nothing else goes under `docs/`.
-- [ ] **L6 Design 7.1** says that the spec's `package "json"` gives only the
-  last element; the specs say `package "encoding/json"`, and `docgen` never
-  reads that name (`package "strings"` in `lib/str` builds as `str`).
-
-Left open by the tech lead, for the design (they are recorded where they
-apply, and are not findings of the review):
-
-- A default of `nil` is shown for 12 overloads whose parameter rejects `nil`
-  (design 4.4 now says what it means).
-- A builtin value type without a page has no entity: `[Int]` is an error, and
-  the type ids of the signatures (`Int`, `List`, ...) name nothing until their
-  pages are written.
-- A link in a summary is not kept, so it is not checked.
-- `global.Iterator` is an entity of the builtins, next to the builtin value
-  type `Iter`, because `global.stubgen` declares it for `next`.
-- stubgen accepts a function declared twice with the same parameter types, and
-  reaches only the first (`from_slash` was one). `str.trim_suffix` names its
-  second parameter `prefix`.
-- Nothing ignores the `out.json` that the command of `CLAUDE.md` writes: the
-  repository has no `.gitignore`.
-
-## Fix round 2
-
-The high and medium findings of the review (H1 to H3, M1 to M3), as four
-tasks. They touch different files and run in parallel; every rule of "How to
-run this" holds. The low findings (L1 to L6) and the questions left open stay
-where they are.
-
-- **R1 and the design.** H1 is decided for the design: section 7.3 is the
-  contract, so the code changes and 7.3 does not, except for the sentence that
-  R1 adds. A front end switches on `t` and reads the keys of that `t` without
-  checking that they are there.
-
-Files: R1 `model.go`, `markdown*.go`, `markdown_test.go`, `docgen` and its
-test, `specs/docs.md` 7.3. R2 `comment.go`, `comment_test.go`. R3 only new
-test files (`*_gaps_test.go`) and new fixture directories under
-`testdata/build/`. R4 `lib/str/str.stubgen`, `lib/time/time.stubgen`.
-
-- [x] **R1 Blocks and inlines are encoded as section 7.3 shows them (H1,
-  M2).**
-  - `Block` and `Inline` get a `MarshalJSON` that writes exactly the keys of
-    their `t`, in the order of 7.3, and no other key:
-    - `p`: `t`, `c`.
-    - `h`: `t`, `level`, `anchor`, `c`.
-    - `code`: `t`, `lang`, `text`, and `output` only when `Output` is not nil.
-    - `list`: `t`, `ordered`, `start` only as described below, `items`.
-    - `table`: `t`, `head`, `rows`.
-    - inline `text` and `code`: `t`, `s`.
-    - `em` and `strong`: `t`, `c`.
-    - `ref`: `t`, `id`, `c`.
-    - `url`: `t`, `href`, `c`.
-  - A key that 7.3 gives without `?` is always written, also when it is empty:
-    `""`, `false`, `0`, and `[]` for a list, never `null`. So a `[id]` link
-    has `"c": []`, a bullet list `"ordered": false`, a table with no row
-    `"rows": []`, an empty code block `"text": ""`.
-  - M2: `Block.Start` becomes the number of the first item of every ordered
-    list (1 for a list written `1.`, 0 for one written `0.`), and stays 0 for a
-    bullet list. `start` is written for an ordered list whose `Start` is not 1,
-    so a list that starts at 0 has `"start": 0`. Update the comment on `Block`
-    in `model.go`, and every place in `markdown*.go` that sets or reads
-    `Start`.
-  - Decoding the JSON back into `Docs` is not required to give the same
-    values (`docgen`'s test only checks that the output decodes); it must
-    still decode without error. Keep the struct tags for that.
-  - An unknown `t` is a bug of the package: `MarshalJSON` returns an error.
-  - Tests (`markdown_test.go`): replace the shapes it pins today with the ones
-    above. One JSON test per kind of block and of inline, each with its empty
-    case (`[id]`, a bullet list, a table with only a header, an empty code
-    block, a code block with and without output), a list that starts at 0, one
-    that starts at 1 and one at 3.
-  - `specs/docs.md` 7.3: after the grammar, one sentence: every key shown
-    without `?` is always written, as `""`, `false`, `0` or `[]` when it is
-    empty.
-  - Tech lead: `MarshalJSON` has a value receiver on both types, so that a
-    `Block` and a `*Block` encode alike. Each kind is a local struct with the
-    keys of its `t`, encoded by `encoding/json`. A nil list is `[]` at every
-    depth (an item, a row, a cell), and the value that is encoded is not
-    changed. `start` is written only when `Ordered` is true and `Start` is
-    not 1.
-  - Tech lead: the file list above lacks `spec_test.go`. Line 178
-    (`TestLoadSpecPackage`) pins the `deprecated` of a package, which has a
-    `[str]` link, as `{"t":"ref","id":"str"}`; with R1 it is
-    `{"t":"ref","id":"str","c":[]}`. It is the only shape of a block or an
-    inline that a test outside `markdown_test.go` pins. The user allowed the
-    edit; it was made on the branch before the merge.
-
-- [x] **R2 A tag indented inside the tags is an error (M1).** In the tags of a
-  doc comment, a line that continues a tag (indented by two spaces or more)
-  and whose first characters, after white space, are `@` and the name of a
-  tag (`@param`, `@return`, `@default`, `@error`, `@see`, `@keywords`,
-  `@deprecated`, `@typename`) is an error at its line, with the message of the
-  misplaced tag before the tags (F2): a tag starts right after the `// `. The
-  line is then not added to the text of the tag before it. A continuation line
-  that starts with `@` and a word that is not a tag name stays text. Inside a
-  fenced block nothing changes.
-  - Tests (`comment_test.go`): `@param a the a.` followed by `  @param b the
-    b.` is an error at the second line, and `a`'s doc is only `the a.`; the
-    same with every tag name; `  @foo bar` after a tag is text of that tag;
-    the line of the diagnostic in a comment that does not start on line 1.
-  - Update the comment of `commentParse`.
-  - Tech lead: the line that is reported is skipped and nothing else changes.
-    The tag before it is still the one that the following indented lines
-    continue, so one mistake gives one diagnostic. "Inside a fenced block" is
-    a line that `commentCodeLines` marks as code: it is not checked, in the
-    tags as in the prose. Design 4.3 now states the rule for both places.
-
-- [x] **R3 Tests for the sub-cases of section 8.2 that no test covers
-  (M3).** Each new test must fail when the check it covers is removed: for
-  each one, delete or disable the check, see the test fail, and restore it
-  (do not commit the mutation). Put them in new files so that R1 and R2 do
-  not conflict: `spec_gaps_test.go`, `docfile_gaps_test.go`,
-  `build_gaps_test.go`, with fixtures in new directories under
-  `testdata/build/`.
-  - Every pair of a tag and an entity that cannot have it (section 4.3 and
-    `tagAllowed` in `comment.go`), as one table-driven test: each tag on a
-    package, a function, a note of a later overload, a constant, a type, a
-    struct and a field, with the expected error or none. The review counted 22
-    of the 30 forbidden pairs untested; the table covers all of them and the
-    allowed ones too.
-  - An unknown type as the type of a constant, and of a struct field: an error
-    at the declaration's line.
-  - The `related` of a type page (`docs/types/*.md`) that resolves to nothing:
-    an error. And one that resolves, which lands in the entity's `See`.
-  - A link in the header of a table that resolves to nothing: an error at the
-    table's line.
-  - A front matter key whose value is a list or a map where a string goes
-    (`title: [a, b]`, `summary: {a: b}`), and a scalar where a list goes
-    (`keywords: try`): an error at the line of the value.
-  - If a test shows that a check does not do what section 8.2 says, stop and
-    report it rather than changing the check.
-  - Tech lead: no check disagreed with section 8.2. M3's "front matter key
-    that is a list or a map" was the key itself (`[a, b]: c`), which no test
-    reached; `TestLoadTopicFrontMatterValues` already failed without the
-    checks of the three values that this task lists. The new test covers the
-    values and the key. The error for the `related` of a type page is at line
-    1 of the page, as it is for a topic.
-
-- [x] **R4 The sample says what the code does (H2, H3).** As in T7: read the
-  implementation, and let an example prove each claim.
-  - `lib/str/str.stubgen`, the doc of `lines`: a `\r` that ends the input is
-    dropped as well (`bufio.ScanLines` in `lines0`, `lib/str/str.go`).
-    Rewrite the sentence on line endings so that it is true, and add the case
-    of `"a\r"` to an example with its `output`. Do not change `lines0`.
-  - `lib/time/time.stubgen`, the doc of `Time`: "Any other use of an operator
-    on a time is a fault" is false for `not`, `and` and `or`. Find in
-    `internal/vm` which operators a time takes (the binary operators of the
-    `Time` value and the VM's truth test), and say it as it is: which
-    operators are a fault on a time, and how a time behaves in a condition.
-    Show the condition case in an example.
-  - `go generate ./lib/str/ ./lib/time/` leaves both `*.stubgen.go`
-    unchanged, and `TestDocExamples` runs the new examples.
-  - Tech lead: `%` is not an operator of the language (`mod` is a builtin),
-    and a `+` in front of a value is dropped by the compiler, so the doc of
-    `Time` lists neither. A fault ends the program and no clause catches it,
-    so no example can show one: the junior and the tech lead ran each claim
-    about a fault by hand, and the example shows the condition only.
+- F1 (T1, T2, T3; #91) The names that `type` returns differ in case and form:
+  `print(type(1), type(1.5), type(true), type("a"), type([]), type({}))`
+  prints `Int float Bool str list map`; `type(print)` is `Func`,
+  `` type(r`a`) `` is `Regex`, a native iterator (`range(1)`) is `Iterator`
+  and a generator `iterator`, a `stream` is `reader` and `io.in()` is
+  `Reader`, a `buf.new()` is `Writer` although it is a reader too. The type
+  pages give a name only where it looks deliberate (`str`, `list`, `map`,
+  `nil`).
+- F2 (T1; #92) An integer literal out of the range of an `Int` clamps without an
+  error: `print(9223372036854775808)` prints `9223372036854775807`, and
+  `-9223372036854775808` gives `-9223372036854775807`. The parser ignores the
+  error of `strconv.ParseInt` (`internal/parser/parser.go`, the NUMBER case).
+- F3 (T1; #93) `print(mod(7.5, 2))` fails with "operation not supported", though
+  `/` takes `Float`s. Maybe intended; T10 documents `mod`.
+- F4 (T1; #94) `bool.into(nil)`, `int.into(nil)` and `str.into(nil)` are faults
+  ("invalid argument at index 0"): their parameter is `Any`, not `Any?`, odd
+  for the truthiness of `bool.into`.
+- F5 (T1; #95) A format of the wrong kind in an f-string writes Go's error text:
+  `print(f"{2%.1f}")` prints `%!f(int64=2)`.
+- F6 (T2; #96) A slice of a list shares the storage of the list:
+  `var a = [1, 2, 3, 4]; var s = a[0:2]; s[0] = 99; print(a)` prints
+  `[99 2 3 4]`, and `list.append(s, 99)` then overwrites `a[2]`
+  (`internal/vm/list.go`, `Slice`).
+- F7 (T2; #97) `1 == 1.0` is true, but a map key and the searches of a list tell
+  them apart: `var m = {}; m[1] = 1; print(m[1.0]?)` prints `<nil>`, and
+  `list.find([1, 2.0], 2)` gives nil.
+- F8 (T2; #98) An invalid regex literal panics the VM after reporting the error:
+  ``print(r`(`)`` prints the compile error, then "panic: assert: operand stack
+  underflow at ip 2 (opcode Call)".
+- F9 (T3; #99) `return` inside a `for` loop does not close the loop's iterator
+  (`break` does): with a generator `g` that defers `print("closed")`,
+  `func f() { for x in g() { return x } }; print(f())` never prints
+  "closed". `specs/vm.md` promises only the end, `break` and an error.
+- F10 (T3; #100) Calling a writer with a reader closes the reader for a `Buffer`
+  (`core.WriterBase.Call` calls `CloseReader`) but not for a `File`
+  (`lib/file/file.go`, `File.Call`).
+- F11 (T3; #101) Calling an iterator after its end: a generator returns `false`, a
+  native iterator faults (`var it = range(2); it(); it(); it()`: "external
+  function was expected to return at least 1 values").
+- F12 (T4; #102) A path string with a comma is accepted and its tail dropped:
+  `core.ParsePathExpr` returns the text after the comma as `extra`, which
+  `mapreduce` and `accum.pick` ignore, so `mapreduce(rows, ".a,.b", count)`
+  groups by `.a` only (from the code; not run).
+- F13 (T7; #103) `unique` does not close its iterator when it fails, though the
+  other aggregates do: with a generator that defers `print("closed")`,
+  `unique(gen(), .x)` faults on the `Int`s and never prints "closed".
+- F14 (T6; #104) `stream` panics with a Go nil dereference when the iterator gives
+  nil: `print(read(stream([nil])))` (`lib/global/stream.go:43`,
+  `v[0].String()`).
+- F15 (T6; #105) `read(r, n)` with `n > 0` on a reader at its end is a fault whose
+  text is `EOF`: `var b = buf.new("abc"); read(b, 2); read(b, 2); read(b, 2)`.
+  `lib/global/read_test.go` (`count_at_eof`) expects it, so it may be meant;
+  `read` and `Reader.md` say only "fewer when the reader ends first".
+- F16 (T5; #106) `do` does not close its iterator when the callback fails
+  (`lib/global/do.go`, `do0` returns the error of `m.Call` as it is), though
+  `map`, `filter` and `reduce` do.
+- F17 (T5; #107) `batch` with a negative `n` panics:
+  `list.into(batch([1, 2], -1))` gives "panic: runtime error: makeslice: cap
+  out of range" (`lib/global/batch.go:29`). `batch(x, 0)` gives nothing.
+- F18 (T5; #108) A lambda whose body calls a function that returns nothing faults
+  when it runs: `range(2) | do(&x -> print(x))` fails with "external function
+  was expected to return at least 1 values"; `func(x) { print(x) }` works.
+  Maybe meant: a lambda returns its expression.
+- F19 (T9; #109) `str.join` panics with a Go nil dereference on a nil element:
+  `str.join([nil], ",")` (`lib/str/str.go:237`, `v[0].String()`).
+- F20 (T9; #110) `str.to_title` maps every letter to its title case (Go's
+  `strings.ToTitle`), so `str.to_title("hello world")` is `HELLO WORLD`, the
+  same as `to_upper` but for a few digraphs such as `ǆ`;
+  `lib/str/str_test.go:147` pins it. The name suggests capitalizing words. The
+  doc says what it does.
+- F21 (T10; #111) `deep_equal(1, 1.0)` and `deep_equal([1], [1.0])` are false,
+  though `1 == 1.0` is true (see F7). `deep_equal(nil, nil)` is a fault
+  (its parameters are `Any`); the doc says so.
+- F22 (T10; #112) `sort` by a path does not keep the values that have no key in any
+  order among themselves, since its `Less` is true both ways for them:
+  `sort([{name: "ann"}, {name: "bob"}, {name: "cid"}], ".address.city")`
+  gives bob, cid, ann.
+- F23 (T10; #113) `sort(v, x)` with an `x` that is neither a string nor a callable
+  ignores it: `sort([2, 1], 1)` sorts as `sort([2, 1])`. A callable after a
+  path string is accepted by `core.ParsePathExpr` (from the code; not run).
+- F24 (T11; #84) `print_table` panics when a row is a list: `print_table([[1, 2]])`
+  reaches `panic("not impl")` (`lib/global/print_table.go:112`).
+- F25 (T11; #114) `prompt` with `validate` on a `"select"` or `"multi-select"`
+  question panics once answered: "interface conversion: interface {} is
+  core.OptionAnswer, not string" (`lib/global/prompt.go`,
+  `surveyValidator.Validate`); run in a pty.
+- F26 (T11; #115) `prompt`: `default` does nothing for `"multi-select"` (it passes a
+  string, where survey reads `[]string` or `[]int`), and `filtermessage` is
+  accepted and does nothing (survey overwrites it). From the source; not run.
+  The doc leaves `filtermessage` out.
+- F27 (T12; #116) `file.create_temp` does not call `m.RegisterCloser`, unlike
+  `file.open` and `file.create` (`lib/file/file.go`), so its file may stay
+  open when the VM ends. From the code; not run.
+- F28 (T14) `path/filepath.match` uses its arguments the wrong way round:
+  the spec declares `match(pattern Str, path Str)` and the generated code
+  passes them in that order, but `match0(m, path, pattern string)`
+  (`lib/path/filepath/filepath.go:62`) names them the other way, so
+  `filepath.match("*.txt", "a.txt")` is false and
+  `filepath.match("a.txt", "*.txt")` is true. No test covers it. Its pattern
+  syntax is that of `doublestar.PathMatch` (`**`, `{a,b}`), not Go's
+  `filepath.Match`. Fixed after phase 5: `match0` takes the pattern first,
+  and `match` is documented.
+- F29 (T16; #117) A zero duration is never `==` the `Int` 0, though `<`, `<=`, `>`
+  and `>=` take 0: `var z = 0 * time.SECOND; print(z == 0, z <= 0, z >= 0)`
+  prints `false true true`.
+- F30 (T15; #118) `filepath.ls` of a directory written without a trailing
+  separator gives the directory itself, not what it holds: `ls("q")` gives
+  `q true`, and `ls("q/")` lists it; `ls("missing")` gives nothing, and
+  `ls("missing/")` raises `error.NotFound` (`specs/errors_tasks.md` notes
+  it). The doc says to end the path with a separator or to use `dir/*`.
+- F31 (T15; #119) `filepath.is_dir` uses `Lstat`, so a symbolic link to a directory
+  is not a directory, though `file.stat` follows links. The doc says nothing
+  of links for `is_dir`.
+- F32 (T13; #120) `read(io.in())` closes the standard input when it reads it to the
+  end, so a second read raises `error.IO` ("file already closed"). It follows
+  from `read` closing what it reads to the end, and the doc of `io.in` says
+  so; listed in case it is not meant.
+- F33 (T20; #121) `maps.make` does not close its iterator when it fails
+  (`lib/maps/maps.go`, `make0`): with a generator that defers
+  `print("closed")`, `maps.make(gen(), func(x) { return x })` faults and never
+  prints "closed".
+- F34 (T18; #122) `csv.encode` panics with a Go nil dereference on a nil field:
+  `[["a", nil]] | csv.encode` (`lib/encoding/csv/csv.go:134`).
+- F35 (T18; #123) The options of `base64` without `mode` are a fault ("invalid
+  mode"): `base64.decode("aGVsbG8=", {strict: true})`. The default `"std"`
+  applies only when no options are given (`newEncoding`, `opts == nil`).
+- F36 (T18; #86) `json.encode` of a map with a key that is not a string writes
+  invalid JSON: `var m = {}; m[1] = "x"; print(json.encode(m))` prints
+  `{1:"x"}`, which `json.decode` rejects. The doc says the keys should be
+  strings.
+- F37 (T18; #124) `json.encode` ignores `prefix` when `indent` is empty
+  (`json.encode([1, 2], {prefix: ">"})` gives `[1,2]`), and `json.decode` of a
+  `Str` ignores what follows the first value (`json.decode("[1] garbage")`
+  gives `[1]`).
+- F38 (T17; #125) A `var` statement whose line ends with an exec literal does not
+  parse: ``var p = e`echo hi` `` and, on the next line, `print(read(p))` fail
+  with "unexpected ID" on the second line; a `;` or parentheses work.
+- F39 (T17; #126) A coroutine started inside `co.run_with_timeout` shares its
+  deadline, so when `run_with_timeout` returns, a child still in `sleep` dies
+  with the fault "context canceled" and the program exits 1:
+  `co.run_with_timeout(func() { co.start(func() { sleep(time.SECOND) }) },
+  20 * time.MILLISECOND)`.
+- F40 (T17; #127) `exec.with_env` and `exec.with_partial_env` each set the whole
+  environment, so a second call replaces the first:
+  `exec.with_partial_env(exec.with_partial_env(p, "NAME=bob"), "X=1")` loses
+  `NAME`. In an exec literal, `~` expands anywhere outside quotes (`a~b`).
+- F41 (T19; #128) `list.find(l, nil)` is a fault (its `v` is `Any`), so a program
+  cannot look for nil in a list; `list.into(nil)` and
+  `list.append_iter(l, nil)` are faults too (`Iter`, not `Iter?`). Maybe
+  meant.
+- Not a bug: `filepath.rel(targ_path, base_path)` takes the target first, the
+  reverse of Go's `filepath.Rel(base, targ)`; it is documented as it is.
+- Not a bug: the order of `unique` is that of a Go map and changes from run to
+  run; its doc says the order is unspecified. `discard(nil)` is a fault, since
+  `discard` takes `Any`, where the `Iter?` functions take nil as empty.
+- Not a bug of the library: `docs/types/Str.md` says a character literal is
+  the `Int` of its byte, which holds for ASCII only (`'é'` is 233, its code
+  point). The plan leaves that page as it is (#129).
 
 ## Status and handoff
 
-The tech lead keeps this section: what each merged task built that later tasks
-use, and what turned out different from the plan.
+The tech lead keeps this section: what each merged task decided that later
+tasks need (T4's pattern for the accumulator forms, above all), and the count
+of `docgen -lint` warnings at the end of each phase.
 
-- **T1** (merged). `parser.Parse` of `internal/stub/parser2` attaches the doc
-  comments. `ast.Unit`, `ConstDecl`, `TypeDecl`, `StructDecl`, `StructField`
-  and `FuncDecl` have `Doc *ast.Doc` and `Pos token.Pos` (`internal/token`:
-  `Filename`, `Line`, `Col`); `ImportDecl` has `Pos` only. `Doc` is nil when
-  there is no doc comment. `Doc.Text` is the comment lines without `//`, one
-  following space and the `\r` of a CRLF file, joined with `\n`, so line `i`
-  of `Text` (from 0) is line `Doc.Pos.Line + i` of the file. A comment
-  documents one declaration: before a struct written on one line
-  (`struct S { a Int }`) it is the struct's, not also its first field's.
-- **T2** (merged, then reviewed by a fresh agent and fixed). `internal/doc`
-  has the model (`model.go`), `Diag` (`diag.go`) and the Markdown subset
-  (`markdown*.go`). For the tasks that use it:
-  - `ParseMarkdown(src, at, minHeading)` and `ParseInlines(src, at)` never
-    return a nil slice, and report every problem as a `Diag` with the line of
-    the file: `at.Line` is the line of the first line of `src`. The tree that
-    comes with an error is well formed, but not meant to be used.
-  - `ParseInlines` trims each line of its input, so the continuation lines of
-    a tag can be passed with their indentation.
-  - The values of `Block.T` and `Inline.T` are the unexported constants of
-    `model.go` (`blockPara`, `blockHeading`, `blockCode`, `blockList`,
-    `blockTable`; `inlineText`, `inlineCode`, `inlineEm`, `inlineStrong`,
-    `inlineRef`, `inlineURL`): use them, not string literals.
-  - A code block's `Lang` is `b3`, `sh` or `text` (an `output` block is folded
-    into the `Output` of the `b3` block before it, also inside a list item),
-    and its `Text` has no final newline. Blocks nest: the items of a list
-    hold blocks.
-  - A `ref` inline holds its target as written in `ID`; `C` is empty for
-    `[id]`. `PlainText` of it is then the id.
-  - `Block` has one field more than the first version of the API: `Start`,
-    the number of the first item of an ordered list when it is not 1.
-  - The unexported package-level identifiers of the parser start with `md`.
-  - Known limits, left alone: a tab inside a list item's indentation can be
-    reported as an indented code block; pathological input (tens of thousands
-    of `[` or of emphasis pairs in one paragraph) takes seconds.
-- **T4** (merged). `LoadTopic(file, src)` and `LoadType(file, src)`, in
-  `docfile.go`. For the tasks that use them:
-  - Both always return a value, filled as far as the file could be read, and
-    diagnostics sorted by line. What comes with an error is not meant to be
-    used.
-  - `Topic.ID` is `topic:<id>`. `Keywords` and `Related` (the `See` of a
-    type) are as written, and nil when the key is absent; `Headings` and
-    `Doc` are never nil. `Source.Line` is 1.
-  - `Summary` is the plain text of the front matter's `summary`, which is
-    parsed as inline text of the subset and must end in a period. A link in a
-    summary is not kept, so nothing checks that it resolves; the same holds
-    for the summary of a doc comment.
-  - `Headings` lists the headings of the body in the order of the text, also
-    the ones inside list items. An empty anchor and a repeated one are errors,
-    in topics only: a type page has no `Headings`.
-  - Known limit: `yaml.v3` reports some syntax errors of the front matter one
-    line early.
-- **T3** (merged). `LoadSpec(file, pkgID, src)`, in `spec.go`, with
-  `comment.go` for the doc comments. For the tasks that use it:
-  - It always returns a non-nil `Spec`, and diagnostics sorted by line. A spec
-    that does not parse gives a `Spec` with no entity and a `Package` that is
-    only its id and its file.
-  - `Spec.Entities` is in the order of the declarations: a struct is followed
-    by its fields, and a function is one entity, at the place of its first
-    overload. A field's `Name` is its own name (`read`) and its id is
-    `<pkg>.<Struct>.<field>`.
-  - Names are as written, for T5a to resolve: every `TypeRef.Type`
-    (parameters, returns, the type of a constant and of a field), `See` of an
-    entity and of a package, `ErrorDoc.Type`, and the `ID` of every `ref`
-    inline.
-  - `Package` has three fields more than the first version of the API: `See`,
-    `Keywords` and `Deprecated`. A package doc can carry `@see`, `@keywords`
-    and `@deprecated`, as the design's "any" says.
-  - `SpecType.Entity` is set for every `type` declaration, and is in
-    `Spec.Entities` only when `GoPkg == ""`. Its `Documented` says whether the
-    declaration has a doc comment.
-  - `Doc` (entity, package), `Overload.Params`, `Overload.Returns` and
-    `Package.Members` are never nil. The optional ones (`Note`, `Return`, a
-    parameter's `Doc`, `See`, ...) are nil when absent.
-  - The inlines of a function-level `@param` or `@return` are cloned for each
-    overload they apply to.
-  - A default that cannot be derived and has no `@default` is one error per
-    overload, at the line of the parameter.
-  - `Summary` is the plain text of the first paragraph, and `Doc` the blocks
-    after it. A note (`Overload.Note`) keeps all its blocks.
-- **T5a** (merged). `Build(root)`, `Example` and `(*Docs).Examples()`, in
-  `build.go`, with `build_types.go` (the owner of each type, the ids of the
-  types of the signatures) and `build_resolve.go` (links, `@see`, `related`,
-  `@error`). For the tasks that use them:
-  - `Build` reads through `os.DirFS(root)`, so every `Source.File` is relative
-    to the root, with `/`. It never returns nil, and its diagnostics are
-    sorted by file and then line, without duplicates.
-  - The place for the warnings of T5b is `buildRun.Run` in `build.go`, after
-    `checkTopics` and before `buildNoNils`; `r.add` takes diagnostics.
-    `buildAllProse`, `buildEachBlock`, `buildEachInline` and
-    `buildEachInlineOfBlocks` (`build_resolve.go`) walk the prose of the
-    model, and `buildIndex` finds what an id is.
-  - `Examples()` lists the `b3` blocks of the packages, then of the entities
-    (a function's doc, then the notes of its overloads; the builtin types are
-    entities), then of the topics. `Where` is the id (the function's, for a
-    note) and `Pos` the line of the opening fence.
-  - The fixtures are `testdata/build/ok` (a valid repository) and
-    `testdata/build/errors` (one case of each error).
-  - On this repository `Build` finds 23 packages and 222 entities (179
-    functions, 12 constants, 9 types, 6 structs, 16 fields), no topic, and the
-    two errors of `io.to_crlf` that T5b fixes.
-  - Known bug, to fix before T7: `commentTagStart` (`comment.go`, T3) does not
-    see the block structure. When a list item of a doc comment holds a fenced
-    block whose opening fence it does not recognize, the closing fence opens a
-    phantom one, and the tags that follow become prose without a diagnostic.
-- **T5b** (merged). `lint.go` (the warnings), the command
-  `internal/doc/docgen`, `TestDocsCheck` (`repo_test.go`), and the doc comment
-  of `io.to_crlf` in `lib/io/io.stubgen`, which is the model of a documented
-  function for T7. For the tasks that follow:
-  - `Build` returns the warnings only when there is no error. A test that
-    wants the errors of a fixture filters with `buildErrorsOf`
-    (`build_test.go`).
-  - The check by hand, `go run ./internal/doc/docgen -lint -o /dev/null`, on
-    this repository: exit 0, no error, 244 warnings, all "has no doc comment"
-    (178 functions, 23 packages, 16 fields, 12 constants, 9 types, 6 structs).
-  - The warning about a missing example is for functions only. A type or a
-    constant never gets it, so the sample of T7 has no warning at all.
-  - `docgen` exits 1 when there is an error, and then writes nothing; 2 for a
-    bad command line.
-- **Fix round** (merged, groups A, B and C). After it:
-  - The tags of a doc comment are found by the block structure, and a tag
-    that does not start right after the `// ` is an error.
-  - The front matter is read from its YAML nodes, value by value (design
-    5.2). A page always has an id: the name of its file when the front matter
-    gives none.
-  - `Build` also reports a page of `docs/types` that is not for a builtin
-    value type, and two packages or two entities with one id.
-  - `lib/path/filepath/filepath.stubgen` no longer declares `from_slash`
-    twice. The generated file did not change.
-  - The known bug of the T5a entry (the phantom fence) is fixed.
-- **T6** (merged). `TestDocExamples` (`examples_test.go`) runs every example
-  of the repository: one subtest for each, named `<Where>/<N>` with N counted
-  from 0 among the examples of that `Where` (`go test ./internal/doc -run
-  '^TestDocExamples$/str.replace/1'`). An example with an `output` block goes
-  through `btesting.RunO`, one without through `btesting.CompileSource`. A
-  failure starts with the file and the line of the example's opening fence,
-  relative to the root of the repository. `btesting.Run` and `RunO` take a
-  `testing.TB`.
-- **T7** (merged). The sample: doc comments in `lib/str/str.stubgen` (the
-  package, `to_upper`, `replace`, `lines`, `LinesOptions` and its field),
-  `lib/global/global.stubgen` (`range`), `lib/file/file.stubgen` (`File`,
-  `read_all`) and `lib/time/time.stubgen` (`Time`); `docs/topics/errors.md`;
-  `docs/types/Str.md`; and the four additions to `CLAUDE.md`. With T6 merged,
-  `make test` runs its examples: 29 in the repository, 28 of them with an
-  `output` block, all passing in both passes. `go run ./internal/doc/docgen
-  -lint -o /dev/null` exits 0 with no error and 234 warnings, all "has no doc
-  comment".
-- **Every task of the plan is merged.** What is left is the review below, whose
-  findings are not fixed here.
-- **Fix round 2** (R1 to R4 merged). After it:
-  - R1 was merged last. Its branch needed one more expectation in
-    `spec_test.go` (`TestLoadSpecPackage`, the tech lead's note under R1),
-    which the permission system denied the junior; the user allowed it, and
-    it was changed on the branch before the merge. `make test` is green
-    after the merge.
-    - The tech lead read the diff line by line, and checked with a script the
-      JSON that `docgen` writes from the branch, for this repository and for
-      the fixture `ok`: every block and inline has exactly the keys of 7.3, in
-      its order, and nothing is `null`.
-    - For the tasks that follow: `Block.Start` is the
-      number of the first item of every ordered list, and 0 for a bullet list;
-      the struct tags of `Block` and `Inline` are for decoding only; a nil
-      pointer in a list of blocks or inlines still encodes as `null` (the
-      parser makes none); `Schema` stays 1.
-  - No fresh agent reviewed the tasks of this round: the tech lead read each
-    diff line by line, ran the mutations of R3 again and the claims of R4 by
-    hand. Seen once while testing the trial merge, and not part of this
-    round: `TestConnectionLostWhileStopped` (`internal/debugger/dapserver`)
-    failed with "close of closed channel" in its connection-lost hook, which
-    closes a channel each time it runs; it passed 600 runs on its own.
-  - R4: the doc of `str.lines` counts a `\r` that ends the input among the
-    line endings, and the doc of `time.Time` says which operators are a fault
-    on a time and that a time is true in a condition, with a second example
-    (`time.Time/1`). `TestDocExamples` now runs 30 examples, all passing in
-    both passes, and `docgen -lint` still exits 0 with 234 warnings, all "has
-    no doc comment". Not changed, and still true as far as it goes: the doc of
-    `max_line_size` says that the `\r` of a `\r\n` counts toward the limit; a
-    `\r` that ends the input counts too.
-  - R3: `TestSpecGapsTagsOnKinds` (`spec_gaps_test.go`: the 56 pairs of a tag
-    and a kind of doc comment, one subtest each, such as `param/const`),
-    `TestDocfileGapsFrontMatterShapes` (`docfile_gaps_test.go`) and
-    `TestBuildGaps` (`build_gaps_test.go`, on the fixture
-    `testdata/build/gaps`: four errors, each in a file of its own). The junior
-    and then the tech lead removed each check in turn and saw its test fail:
-    with `tagAllowed` always true the 30 forbidden pairs fail, with it always
-    false the 26 allowed ones. The helpers of these files start with `gaps`.
-  - R2: a line that continues a tag and begins, after white space, with `@`
-    and the name of a tag is an error, "the tag @x is misplaced", and is left
-    out of the text of the tag. `commentMisplaced` (`comment.go`) holds the
-    rule and the message, for the prose and for the tags. A tag whose only
-    text was on such a line is then also reported as malformed (`@return`
-    followed by `  @see Str`).
+**`make test` in this environment.** Three packages fail in both passes at
+the base commit of the plan (`72a3e7f`) as on every later one:
+`internal/debugger/client`, `internal/debugger/dapserver` and
+`internal/debugger/tui`. Their tests put Unix sockets and paths under the
+temporary directory, and macOS's (`/var/folders/.../T/`) makes the socket
+paths longer than the 103 bytes a Unix socket allows. The plan changes no Go
+code; every other package passes in both passes, and that is what a phase
+checks (#130).
+
+**Phase 1** (T1 to T4), merged. `docgen -lint`: 224 lines, all warnings (the
+10 entities of T4 left the 234).
+
+- T1, T2, T3: every page of `docs/types/` exists (`Str`, `Int`, `Float`,
+  `Bool`, `nil`, `List`, `Map`, `Regex`, `Any`, `Iter`, `Reader`, `Writer`,
+  `Callable`), so from phase 2 on a doc links a type page as rule 9 says.
+  `Any.md` links all of them (a tech lead commit, once they existed).
+- What the pages established, which a later doc must agree with: `??` is a
+  ternary (`cond ?? a : b`, by truthiness), not a nil default; `or` gives a
+  default. Reading a missing map key is a fault, and `m.key?` gives nil. A
+  function that returns nothing gives no value: using it is a fault. There
+  are no hex or exponent literals; `int.parse` and `float.parse` read them.
+  Dividing by zero, `Int` or `Float`, is a fault. An `Iter` parameter takes an
+  iterator, a `List` or a `Map` (a pair at a time), and nil where it says
+  `Iter?`; a `Str` and a reader are faults. A `Reader` parameter takes a
+  reader or a `Str`. A writer is called with a reader and returns the number
+  of bytes written. `sort` and `shuffle` change their list and return it, and
+  `unique` does not keep the first-seen order (T2 saw it; T7 and T10 check).
+- T4: the pattern for the accumulator forms is the "Tech lead:" note of T7.
+  `collect` has only the accumulator form, and its doc is a plain function
+  doc. `accum.Accum` has `@typename accum`.
+
+**Phase 2** (T5 to T8), merged. `docgen -lint`: 181 lines, all warnings (the
+43 entities of the phase left the 224).
+
+- Wording for closing, which later docs follow: a function that reads an
+  iterator before it returns says "It closes iter when it returns, also when
+  it fails."; one that returns an iterator says that the iterator it returns
+  closes iter "when it ends, and when it is closed" (and when the callback
+  fails, for `map` and `filter`).
+- T5: `global.Iterator` has no `@typename` (F1). `next` returns the values and
+  then a `Bool`, so a call that asks for one value gets only the `Bool`.
+- T6: `probe` and `probe_iter` write to the standard error. `print_iter`,
+  `probe` and `probe_iter` carry `@error error.IO` for a failed write of the
+  standard output or error, as 6.8 says of `print` and `log`: T11 does the
+  same for `print` and `log`. `read` and `discard` raise what their reader
+  raises, in prose and with no tag.
+- T7: the accumulator forms follow T4's pattern. `avg` always gives a `Float`;
+  `sum`, `min` and `max` of nothing give nil; `min` and `max` compare strings
+  byte by byte.
+- T8: a match of `str.match` is a list of the whole match and then the text of
+  each group, an empty string for a group that took no part; `str.match_all`
+  gives nil, not an empty list, when nothing matches.
+- Tech lead: the doc comments of phases 1 and 2 were reflowed at the end of
+  the phase so that no line passes 80 columns, as the docs written before them.
+  Later tasks keep their lines within 80 columns.
+
+**Phase 3** (T9 to T12), merged. `docgen -lint`: 129 lines, all warnings (the
+52 entities of the phase left the 181).
+
+- T9: `str.into` writes what `print` writes. `str.join` takes elements of any
+  type and turns each into text as `str.into` does.
+- T10: `type` has a table of one name for each value type that has one
+  (`"Int"`, `"float"`, `"Bool"`, `"str"`, `"list"`, `"map"`, `"nil"`,
+  `"Regex"`, `"Func"`, `"time"`, `"duration"`, `"location"`, `"File"`,
+  `"accum"`, `"Process"`, `"error"`, `"error_type"`); iterators, readers and
+  writers have no single name (F1), and their docs give none. `sort` and
+  `shuffle` change a list in place and return it, and make a new list of any
+  other iterable. `sha1` gives the 20 raw bytes and does not close its reader.
+  `mod` takes two `Int`s or two `time.Duration`s; `len` of a `Buffer` is the
+  number of bytes it holds.
+- T11: `args` and `narg` are about the call of the enclosing function (the
+  plan's guess that they relate to the program's parameters was wrong: at the
+  top level they give `[]` and 0). `print`, `log` and `print_table` carry
+  `@error error.IO`; `sleep` carries `@error error.Timeout` and links
+  `co.run_with_timeout`.
+- T12: a missing file is `error.NotFound`, and `excl` on an existing one
+  `error.IO`. `file.stat` gives `name`, `size`, `mod_time` (a `time.Time`) and
+  `is_dir`. `file.remove` closes the file and is false when it was gone
+  already.
+- Tech lead: three doc comments of phases 2 and 3 followed a declaration that
+  already had a blank line after it, which left two (rule 10); the extra lines
+  are removed. A doc comment replaces the blank line it follows; it does not
+  add one.
+
+**Phase 4** (T13 to T16), merged but for `path/filepath.match` (F28).
+`docgen -lint`: 63 lines, all warnings: `path/filepath.match` and the 62
+entities of phase 5.
+
+- T13: `buf.read` is the builtin `read`. `io.out(r)` and `io.err(r)` write
+  `r`, close it, and return the writer; all three of `io` carry `@error
+  error.IO`. `buf.Buffer` has no `@typename` (F1).
+- T14: the package doc of `path/filepath` covers both halves (paths and the
+  file system).
+- T15: `exists` and `is_dir` of a missing path are false, not an error. `ls`
+  gives a path and a `Bool` (is a directory) for each entry; a directory
+  written with a trailing separator is listed sorted by name, and a pattern
+  (doublestar: `*`, `?`, `[...]`, `{a,b}`, `**`) is walked lazily.
+  `runtime.script_dir` cannot run in an example (`internal/btesting` sets no
+  script directory), so its example is only compiled.
+- T16: `Duration` has `@typename duration` and `Location` `@typename
+  location`. A `Duration` takes `+` and `-` with a duration, `*` and `/` by an
+  `Int`, `/` by a duration (an `Int`), and orders against another duration or
+  against 0.
+
+**Phase 5** (T17 to T20), merged. `docgen -lint`: exit status 0, one line:
+the warning that `path/filepath.match` has no doc comment (F28, T14).
+
+- T17: `exec.Process` has `@typename Process`. `docgen` takes `@error` on a
+  function only, so what reading a process raises is prose in the doc of
+  `Process`, and the tags are on `exec.read_all` and `co.run_with_timeout`.
+  The doc of `exec.exec` describes the exec literals.
+- T18: the tables of how values map to JSON and back are in the package doc
+  of `encoding/json`. The four `encoding` packages have package docs.
+- T19: `error.ErrorType` has `@typename error_type`; its doc gives the fields
+  of an error type (`description`, `parent`) and of an error (`message`,
+  `type`, `data`).
+- T20: the packages `bool`, `int`, `float` and `math` have package docs.
+
+**F28**, after phase 5: `match0` is fixed and `match` documented, so `docgen
+-lint -o /dev/null` exits 0 and prints nothing.
+
+**Where the plan ends.** Every entity of `lib/` and every page of
+`docs/types/` is documented. `make test` passes in both passes but for `internal/debugger/dapserver` and
+`internal/debugger/tui` (and, on some runs, `internal/debugger/client`),
+which fail at the base commit of the plan too, for the length of the socket
+paths under macOS's temporary directory (see above); the plan changes no Go
+code but `match0` (F28), and `internal/doc` (every example) passes in both passes.

@@ -59,7 +59,7 @@ func join0(m *vm.VM, elems []string) (string, error) {
 	return filepath.Join(elems...), nil
 }
 
-func match0(m *vm.VM, path, pattern string) (bool, error) {
+func match0(m *vm.VM, pattern, path string) (bool, error) {
 	res, err := doublestar.PathMatch(pattern, path)
 	if err != nil {
 		return false, err
