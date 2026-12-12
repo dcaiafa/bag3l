@@ -8,7 +8,7 @@ import (
 type TypeRef struct {
 	Iter    bool
 	Nilable bool
-	ID      token.Token
+	ID      Token
 
 	Type analysis.Type
 }

@@ -9,7 +9,7 @@ import (
 type FuncDecl struct {
 	Doc    *Doc
 	Pos    token.Pos
-	ID     token.Token
+	ID     Token
 	Params []*FuncParam
 	Rets   []*TypeRef
 	// VarRet is set for a function declared as returning "...T". Rets then
