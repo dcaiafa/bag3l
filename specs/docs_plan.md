@@ -288,7 +288,7 @@ The type pages come first because every later doc may link to them.
 
 ### Phase 3: strings, values, the program, files
 
-- [ ] **T9 Str: transforming and converting.** `lib/str/str.stubgen`:
+- [x] **T9 Str: transforming and converting.** `lib/str/str.stubgen`:
   `str.trim`, `str.trim_left`, `str.trim_right`, `str.trim_space`,
   `str.trim_prefix`, `str.trim_suffix`, `str.to_lower`, `str.to_title`,
   `str.fields`, `str.repeat`, `str.into`, `str.join`.
@@ -299,7 +299,7 @@ The type pages come first because every later doc may link to them.
   - `str.into`: how each type of value is turned into text (the same as
     `print`?).
   - `str.join`: what the iterator may yield (only strings?).
-- [ ] **T10 Global: values.** `lib/global/global.stubgen`:
+- [x] **T10 Global: values.** `lib/global/global.stubgen`:
   `global.len`, `global.has`, `global.in`, `global.type`,
   `global.deep_equal`, `global.mod`, `global.regex`, `global.sha1`,
   `global.shuffle`, `global.sort`.
@@ -313,7 +313,7 @@ The type pages come first because every later doc may link to them.
   - `mod`: the sign of the result with negative operands, and `Float`.
   - `has` and `in`: what "contains" means for each kind of container.
   - `shuffle`: an example whose output does not depend on chance (rule 8).
-- [ ] **T11 Global: the program and its output.**
+- [x] **T11 Global: the program and its output.**
   `lib/global/global.stubgen`: the package `global`, `global.print`,
   `global.log`, `global.print_table`, `global.PrintTableOptions` and its
   fields (`alignright`, `minwidth`, `padding`, `padchar`), `global.prompt`,
@@ -331,7 +331,7 @@ The type pages come first because every later doc may link to them.
   - `args`, `narg`: what they return, and how they relate to the program
     parameters of `!param` (`internal/meta`, `cmd/bag3l/flags.go`). `env`
     with and without a name.
-- [ ] **T12 File.** `lib/file/file.stubgen`: the package `file`,
+- [x] **T12 File.** `lib/file/file.stubgen`: the package `file`,
   `file.OpenOptions` and its fields (`read`, `write`, `append`, `create`,
   `excl`, `trunc`), `file.create`, `file.open`, `file.stat`, `file.seek`,
   `file.write_to`, `file.create_temp`, `file.remove`, `file.name`.
@@ -520,6 +520,36 @@ None is fixed by this plan.
   when it runs: `range(2) | do(&x -> print(x))` fails with "external function
   was expected to return at least 1 values"; `func(x) { print(x) }` works.
   Maybe meant: a lambda returns its expression.
+- F19 (T9) `str.join` panics with a Go nil dereference on a nil element:
+  `str.join([nil], ",")` (`lib/str/str.go:237`, `v[0].String()`).
+- F20 (T9) `str.to_title` maps every letter to its title case (Go's
+  `strings.ToTitle`), so `str.to_title("hello world")` is `HELLO WORLD`, the
+  same as `to_upper` but for a few digraphs such as `ǆ`;
+  `lib/str/str_test.go:147` pins it. The name suggests capitalizing words. The
+  doc says what it does.
+- F21 (T10) `deep_equal(1, 1.0)` and `deep_equal([1], [1.0])` are false,
+  though `1 == 1.0` is true (see F7). `deep_equal(nil, nil)` is a fault
+  (its parameters are `Any`); the doc says so.
+- F22 (T10) `sort` by a path does not keep the values that have no key in any
+  order among themselves, since its `Less` is true both ways for them:
+  `sort([{name: "ann"}, {name: "bob"}, {name: "cid"}], ".address.city")`
+  gives bob, cid, ann.
+- F23 (T10) `sort(v, x)` with an `x` that is neither a string nor a callable
+  ignores it: `sort([2, 1], 1)` sorts as `sort([2, 1])`. A callable after a
+  path string is accepted by `core.ParsePathExpr` (from the code; not run).
+- F24 (T11) `print_table` panics when a row is a list: `print_table([[1, 2]])`
+  reaches `panic("not impl")` (`lib/global/print_table.go:112`).
+- F25 (T11) `prompt` with `validate` on a `"select"` or `"multi-select"`
+  question panics once answered: "interface conversion: interface {} is
+  core.OptionAnswer, not string" (`lib/global/prompt.go`,
+  `surveyValidator.Validate`); run in a pty.
+- F26 (T11) `prompt`: `default` does nothing for `"multi-select"` (it passes a
+  string, where survey reads `[]string` or `[]int`), and `filtermessage` is
+  accepted and does nothing (survey overwrites it). From the source; not run.
+  The doc leaves `filtermessage` out.
+- F27 (T12) `file.create_temp` does not call `m.RegisterCloser`, unlike
+  `file.open` and `file.create` (`lib/file/file.go`), so its file may stay
+  open when the VM ends. From the code; not run.
 - Not a bug: the order of `unique` is that of a Go map and changes from run to
   run; its doc says the order is unspecified. `discard(nil)` is a fault, since
   `discard` takes `Any`, where the `Iter?` functions take nil as empty.
@@ -588,3 +618,31 @@ checks.
 - Tech lead: the doc comments of phases 1 and 2 were reflowed at the end of
   the phase so that no line passes 80 columns, as the docs written before them.
   Later tasks keep their lines within 80 columns.
+
+**Phase 3** (T9 to T12), merged. `docgen -lint`: 129 lines, all warnings (the
+52 entities of the phase left the 181).
+
+- T9: `str.into` writes what `print` writes. `str.join` takes elements of any
+  type and turns each into text as `str.into` does.
+- T10: `type` has a table of one name for each value type that has one
+  (`"Int"`, `"float"`, `"Bool"`, `"str"`, `"list"`, `"map"`, `"nil"`,
+  `"Regex"`, `"Func"`, `"time"`, `"duration"`, `"location"`, `"File"`,
+  `"accum"`, `"Process"`, `"error"`, `"error_type"`); iterators, readers and
+  writers have no single name (F1), and their docs give none. `sort` and
+  `shuffle` change a list in place and return it, and make a new list of any
+  other iterable. `sha1` gives the 20 raw bytes and does not close its reader.
+  `mod` takes two `Int`s or two `time.Duration`s; `len` of a `Buffer` is the
+  number of bytes it holds.
+- T11: `args` and `narg` are about the call of the enclosing function (the
+  plan's guess that they relate to the program's parameters was wrong: at the
+  top level they give `[]` and 0). `print`, `log` and `print_table` carry
+  `@error error.IO`; `sleep` carries `@error error.Timeout` and links
+  `co.run_with_timeout`.
+- T12: a missing file is `error.NotFound`, and `excl` on an existing one
+  `error.IO`. `file.stat` gives `name`, `size`, `mod_time` (a `time.Time`) and
+  `is_dir`. `file.remove` closes the file and is false when it was gone
+  already.
+- Tech lead: three doc comments of phases 2 and 3 followed a declaration that
+  already had a blank line after it, which left two (rule 10); the extra lines
+  are removed. A doc comment replaces the blank line it follows; it does not
+  add one.
