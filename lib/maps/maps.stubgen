@@ -174,7 +174,8 @@ func delete(m Map, k Any) Map
 // iter yields (a key and a value, for a `Map`), and it returns a list of two
 // elements, a key and a value, that go in the result. When two calls return the
 // same key, the later value wins and the key keeps its first place. A result
-// that is not a list of two elements is a fault.
+// that is not a list of two elements is a fault. The iterator is closed when
+// make returns, also when it fails.
 //
 // ```b3
 // import "maps"
