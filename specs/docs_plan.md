@@ -223,7 +223,7 @@ The type pages come first because every later doc may link to them.
 
 ### Phase 2: iterators, aggregates and searching strings
 
-- [ ] **T5 Global: iterators.** `lib/global/global.stubgen`:
+- [x] **T5 Global: iterators.** `lib/global/global.stubgen`:
   `global.Iterator`, `global.map`, `global.filter`, `global.reduce`,
   `global.do`, `global.enumerate`, `global.batch`, `global.flatten`,
   `global.iterate`, `global.first`, `global.next`, `global.close`,
@@ -234,7 +234,7 @@ The type pages come first because every later doc may link to them.
     it stops early or ends; `dont_close` and `close` are about exactly that.
   - `first` returns `...Any`: say what comes back for an empty iterator, and
     for an iterator that yields several values at a time.
-- [ ] **T6 Global: slicing iterators and readers.**
+- [x] **T6 Global: slicing iterators and readers.**
   `lib/global/global.stubgen`: `global.skip`, `global.skip_until`,
   `global.skip_while`, `global.take`, `global.take_until`,
   `global.take_while`, `global.stream`, `global.read`, `global.discard`,
@@ -245,7 +245,7 @@ The type pages come first because every later doc may link to them.
     makes of the values an iterator yields.
   - `probe` and `probe_iter` write where? Read the code: an example's
     `output` block holds only standard output (rule 8).
-- [ ] **T7 Global: aggregates.** `lib/global/global.stubgen`: `global.avg`,
+- [x] **T7 Global: aggregates.** `lib/global/global.stubgen`: `global.avg`,
   `global.count`, `global.sum`, `global.min`, `global.max`, `global.unique`.
   Depends on T4.
   - Each of the first five has an accumulator form (`f(acc Accum) Accum`).
@@ -276,7 +276,7 @@ The type pages come first because every later doc may link to them.
     empty input gives, how `Int` and `Float` mix, what is compared and how
     (`min` and `max` of strings?).
   - `unique`'s `key`.
-- [ ] **T8 Str: searching and splitting.** `lib/str/str.stubgen`:
+- [x] **T8 Str: searching and splitting.** `lib/str/str.stubgen`:
   `str.find`, `str.find_last`, `str.match`, `str.match_all`, `str.contains`,
   `str.contains_any`, `str.count`, `str.has_prefix`, `str.has_suffix`,
   `str.equal_fold`, `str.cut`, `str.split`.
@@ -500,6 +500,29 @@ None is fixed by this plan.
   `core.ParsePathExpr` returns the text after the comma as `extra`, which
   `mapreduce` and `accum.pick` ignore, so `mapreduce(rows, ".a,.b", count)`
   groups by `.a` only (from the code; not run).
+- F13 (T7) `unique` does not close its iterator when it fails, though the
+  other aggregates do: with a generator that defers `print("closed")`,
+  `unique(gen(), .x)` faults on the `Int`s and never prints "closed".
+- F14 (T6) `stream` panics with a Go nil dereference when the iterator gives
+  nil: `print(read(stream([nil])))` (`lib/global/stream.go:43`,
+  `v[0].String()`).
+- F15 (T6) `read(r, n)` with `n > 0` on a reader at its end is a fault whose
+  text is `EOF`: `var b = buf.new("abc"); read(b, 2); read(b, 2); read(b, 2)`.
+  `lib/global/read_test.go` (`count_at_eof`) expects it, so it may be meant;
+  `read` and `Reader.md` say only "fewer when the reader ends first".
+- F16 (T5) `do` does not close its iterator when the callback fails
+  (`lib/global/do.go`, `do0` returns the error of `m.Call` as it is), though
+  `map`, `filter` and `reduce` do.
+- F17 (T5) `batch` with a negative `n` panics:
+  `list.into(batch([1, 2], -1))` gives "panic: runtime error: makeslice: cap
+  out of range" (`lib/global/batch.go:29`). `batch(x, 0)` gives nothing.
+- F18 (T5) A lambda whose body calls a function that returns nothing faults
+  when it runs: `range(2) | do(&x -> print(x))` fails with "external function
+  was expected to return at least 1 values"; `func(x) { print(x) }` works.
+  Maybe meant: a lambda returns its expression.
+- Not a bug: the order of `unique` is that of a Go map and changes from run to
+  run; its doc says the order is unspecified. `discard(nil)` is a fault, since
+  `discard` takes `Any`, where the `Iter?` functions take nil as empty.
 - Not a bug of the library: `docs/types/Str.md` says a character literal is
   the `Int` of its byte, which holds for ASCII only (`'é'` is 233, its code
   point). The plan leaves that page as it is.
@@ -540,3 +563,28 @@ checks.
 - T4: the pattern for the accumulator forms is the "Tech lead:" note of T7.
   `collect` has only the accumulator form, and its doc is a plain function
   doc. `accum.Accum` has `@typename accum`.
+
+**Phase 2** (T5 to T8), merged. `docgen -lint`: 181 lines, all warnings (the
+43 entities of the phase left the 224).
+
+- Wording for closing, which later docs follow: a function that reads an
+  iterator before it returns says "It closes iter when it returns, also when
+  it fails."; one that returns an iterator says that the iterator it returns
+  closes iter "when it ends, and when it is closed" (and when the callback
+  fails, for `map` and `filter`).
+- T5: `global.Iterator` has no `@typename` (F1). `next` returns the values and
+  then a `Bool`, so a call that asks for one value gets only the `Bool`.
+- T6: `probe` and `probe_iter` write to the standard error. `print_iter`,
+  `probe` and `probe_iter` carry `@error error.IO` for a failed write of the
+  standard output or error, as 6.8 says of `print` and `log`: T11 does the
+  same for `print` and `log`. `read` and `discard` raise what their reader
+  raises, in prose and with no tag.
+- T7: the accumulator forms follow T4's pattern. `avg` always gives a `Float`;
+  `sum`, `min` and `max` of nothing give nil; `min` and `max` compare strings
+  byte by byte.
+- T8: a match of `str.match` is a list of the whole match and then the text of
+  each group, an empty string for a group that took no part; `str.match_all`
+  gives nil, not an empty list, when nothing matches.
+- Tech lead: the doc comments of phases 1 and 2 were reflowed at the end of
+  the phase so that no line passes 80 columns, as the docs written before them.
+  Later tasks keep their lines within 80 columns.
