@@ -133,7 +133,8 @@ func avg(n Float, rest ...Any) Any
 // ```
 //
 // @param iter the values to group.
-// @param n how many values go in each list.
+// @param n how many values go in each list. It must be at least 1: a smaller
+//   n is a fault, and iter is closed.
 // @see flatten
 // @keywords chunk, group, split, window
 func batch(iter Iter, n Int) Iter
