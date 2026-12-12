@@ -1,9 +1,271 @@
+// Works with accumulators: values added one at a time, with a result on request.
+//
+// An accumulator, a value of type [accum.Accum], takes values one at a time and
+// gives a result when it is asked for one. What the result is depends on how
+// the accumulator was set up: for [sum] it is the total of the values, and for
+// [max] the greatest one. Asking for the result does not end the accumulation:
+// more values can be added, and the result asked again.
+//
+// A **reducer** is a callable that takes a blank accumulator, sets it up and
+// returns it. [reduce] and [mapreduce] take reducers, and call each one once
+// for every accumulator they need, never once for every value. The functions
+// [avg], [count], [sum], [min], [max], [hist] and [collect] are reducers when
+// their argument is an accumulator, and ordinary functions otherwise, so
+// `reduce(values, sum)` gives what `sum(values)` does. The accumulators that
+// they set up skip `nil`. With nothing added, the result is `nil` for
+// [avg], [min], [max] and [sum], 0 for [count], an empty map for [hist] and an
+// empty list for [collect].
+//
+// A program needs this package to write a reducer ([accum.setup]), to adapt one
+// to the part of a value that it should see ([accum.pick]), or to drive an
+// accumulator by hand ([accum.new], [accum.add] and [accum.result]). A reducer
+// keeps its state in the variables that its two functions share:
+//
+// ```b3
+// import "accum"
+//
+// func product(acc) {
+//   var p = 1
+//   return accum.setup(acc, func(v) { p = p * v }, & -> p)
+// }
+//
+// print(reduce([2, 3, 4], product))
+// print(reduce([2, 3, 4], sum))
+// ```
+// ```output
+// 24
+// 9
+// ```
+//
+// [mapreduce] gives each group of values its own accumulators, one for each
+// reducer it is given. A reducer sees the whole value unless [accum.pick]
+// narrows it:
+//
+// ```b3
+// import "accum"
+//
+// var sales = [
+//   { region: "north", amount: 10 }
+//   { region: "south", amount: 20 }
+//   { region: "north", amount: 30 }
+// ]
+//
+// print(mapreduce(sales, .region, {
+//   orders: count
+//   biggest: accum.pick(.amount, max)
+// }))
+// ```
+// ```output
+// {north: {orders: 2, biggest: 30}, south: {orders: 1, biggest: 20}}
+// ```
+//
+// @see reduce, mapreduce
+// @keywords reducer, fold, aggregate, reduce
 package "accum"
 
+// Represents an accumulator: values are added to it, and it gives a result.
+//
+// A blank one, which [accum.new] returns, cannot be used until a reducer or
+// [accum.setup] sets it up. An accumulator is neither iterable nor callable,
+// and a program can only pass it to the functions of the package [accum] and to
+// the reducers of the library, such as [sum]. The idea is explained in
+// [accum].
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.new()
+// print(type(acc))
+// ```
+// ```output
+// accum
+// ```
+//
+// @typename accum
 type Accum *Accum
 
+// Returns a new accumulator that is not set up.
+//
+// Adding a value to it or asking it for a result fails until a reducer, or
+// [accum.setup], sets it up. A program that drives an accumulator by hand
+// makes one with `new`, gives it to a reducer, then calls [accum.add] and
+// [accum.result]; [reduce] and [mapreduce] do all of that themselves.
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.new()
+// sum(acc)
+// accum.add(acc, 5)
+// accum.add(acc, 7)
+// print(accum.result(acc))
+// ```
+// ```output
+// 12
+// ```
+//
+// @see accum.setup
 func new() Accum
+
+// Sets up acc with the functions that add a value and that give the result.
+//
+// `on_add` is called with each value that [accum.add] passes to the
+// accumulator, `nil` included, and what it returns is ignored. `on_result` is
+// called with no arguments each time [accum.result] asks for the result, and
+// what it returns is that result. Nothing else holds the state of the
+// accumulator: it is kept in the variables that the two functions share.
+//
+// It returns acc, so a function that sets up the accumulator it was given can
+// return what `setup` returns; that is how a reducer is written. Setting up an
+// accumulator that is already set up fails. An error that `on_add` or
+// `on_result` raises reaches the caller of [accum.add] or [accum.result]
+// unchanged.
+//
+// ```b3
+// import "accum"
+//
+// func longest(acc) {
+//   var best = ""
+//   return accum.setup(acc, func(s) {
+//     if len(s) > len(best) {
+//       best = s
+//     }
+//   }, & -> best)
+// }
+//
+// print(reduce(["fig", "banana", "kiwi"], longest))
+// ```
+// ```output
+// banana
+// ```
+//
+// Unlike the accumulators of the library, one that is set up like this sees the
+// `nil` values that are added to it:
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.new()
+// var calls = 0
+// accum.setup(acc, func(v) { calls = calls + 1 }, & -> calls)
+// accum.add(acc, "a")
+// accum.add(acc, nil)
+// print(accum.result(acc))
+// ```
+// ```output
+// 2
+// ```
+//
+// @param acc the accumulator to set up, which must be blank.
+// @param on_add the function that takes each value that is added.
+// @param on_result the function that gives the result.
+// @see accum.new, accum.pick
 func setup(acc Accum, on_add Callable, on_result Callable) Accum
+
+// Adds a value to acc.
+//
+// The value goes to the function that set up the accumulator, `nil` included;
+// it is the accumulators of the library that skip `nil`. Adding to an
+// accumulator that is not set up fails, and so does an error of the function
+// that set it up, which is raised as it is.
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.new()
+// count(acc)
+// accum.add(acc, "a")
+// accum.add(acc, nil)
+// accum.add(acc, "b")
+// print(accum.result(acc))
+// ```
+// ```output
+// 2
+// ```
+//
+// @param acc the accumulator to add to.
+// @param v the value to add.
+// @see accum.result
 func add(acc Accum, v Any?)
+
+// Returns the result of the values that were added to acc so far.
+//
+// Asking does not end the accumulation: more values can be added and the result
+// asked again. When the result is a list or a map, as that of [collect] and
+// [hist], it is a new one each time, and a value added later does not change
+// one that was returned before. Asking an accumulator that is not set up fails.
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.new()
+// sum(acc)
+// print(accum.result(acc))
+// accum.add(acc, 5)
+// accum.add(acc, 6)
+// print(accum.result(acc))
+// accum.add(acc, 7)
+// print(accum.result(acc))
+// ```
+// ```output
+// <nil>
+// 11
+// 18
+// ```
+//
+// @param acc the accumulator to ask.
+// @return what the function that set up acc gives as the result.
+// @see accum.add
 func result(acc Accum) Any
+
+// Returns a reducer that gives reducer the value that expr picks from each value.
+//
+// The accumulator that the new reducer sets up adds `expr(v)` to the
+// accumulator of `reducer`, in place of each value `v`, and has its result. The
+// expression is a function (`.x` is one), or a string that names a path:
+// `".a.b"` is the member b of the member a, and `".items[0]"` the first of the
+// list that is the member items. With the function `.x`, a value that has no x
+// fails. With `.x?` or with the string `".x"`, it gives `nil`, which the
+// accumulators of the library skip, so `accum.pick(.x?, count)` counts the
+// values that have an x.
+//
+// [mapreduce] without a value expression gives every reducer the whole value,
+// and `pick` is how a reducer gets only the part of it that it needs.
+//
+// ```b3
+// import "accum"
+//
+// var rows = [{ x: 4, y: 1 }, { x: 9, y: 2 }, { y: 3 }]
+//
+// print(reduce(rows, accum.pick(".x", max)))
+// print(reduce(rows, accum.pick(.x?, count)))
+// print(reduce(rows, accum.pick(.y, sum)))
+// ```
+// ```output
+// 9
+// 2
+// 6
+// ```
+//
+// A path can go several levels deep:
+//
+// ```b3
+// import "accum"
+//
+// var orders = [
+//   { customer: { name: "Ada" } }
+//   { customer: { name: "Bo" } }
+//   {}
+// ]
+//
+// print(reduce(orders, accum.pick(".customer.name", collect)))
+// ```
+// ```output
+// [Ada Bo]
+// ```
+//
+// @param expr the function, or the path string, that gives the value to add.
+// @param reducer the reducer that receives that value.
+// @return a reducer: a callable that takes a blank accumulator and sets it up.
+// @see mapreduce, reduce
 func pick(expr Any, reducer Callable) Callable

@@ -22,16 +22,181 @@ func env(name Str = `""`) Any
 func filter(iter Iter, test Callable) Iter
 func first(iter Iter?) ...Any
 func flatten(iter Iter?) Iter
+
+// Sets up an accumulator to collect the values that are added to it in a list.
+//
+// This is a function of the accumulator form only: `collect(acc)` sets up `acc`
+// and returns it, as a reducer does, so it is given to [reduce] or [mapreduce],
+// or to [accum.add] and [accum.result] by hand. The idea is explained in
+// [accum]. The result is a list of the values in the order they were added,
+// without the `nil` ones, and it is empty when there are none. It is a new list
+// each time it is asked for, so a value added later does not change a list that
+// was returned before.
+//
+// ```b3
+// print(reduce(["b", nil, "a", "b"], collect))
+// ```
+// ```output
+// [b a b]
+// ```
+//
+// Given to [mapreduce], it collects the values of each group:
+//
+// ```b3
+// var orders = [
+//   { city: "Oslo", item: "tea" }
+//   { city: "Rome", item: "tea" }
+//   { city: "Oslo", item: "coffee" }
+// ]
+//
+// print(mapreduce(orders, .city, .item, collect))
+// ```
+// ```output
+// {Oslo: [tea coffee], Rome: [tea]}
+// ```
+//
+// @see hist, reduce, mapreduce
+// @keywords gather, group, list
 func collect(acc Accum) Accum
 func has(c Any?, v Any?) Bool
 func hist(acc Accum) Accum
+
+// Returns how many times each distinct value of iter appears, as a map.
+//
+// The keys are in the order the values first appeared, and `nil` is not
+// counted. Values are compared as the keys of a map are, so a list or a map is the same
+// value only as a reference to the one list or map. An empty iter, or `nil`,
+// gives an empty map. It closes iter when it returns, also when it fails.
+//
+// ```b3
+// print(hist(["b", "a", "b", "c", nil]))
+// ```
+// ```output
+// {b: 2, a: 1, c: 1}
+// ```
+//
+// With an accumulator, `hist(acc)` is the accumulator form of the function. It
+// sets up `acc` to count the values that are added to it and returns `acc`,
+// which makes `hist` a reducer for [reduce] and [mapreduce]; the idea is
+// explained in [accum]. The result of the accumulator is a new map each time it
+// is asked for, so a value added later does not change a map that was returned
+// before.
+//
+// ```b3
+// var orders = [
+//   { city: "Oslo", item: "tea" }
+//   { city: "Rome", item: "tea" }
+//   { city: "Oslo", item: "coffee" }
+//   { city: "Oslo", item: "tea" }
+// ]
+//
+// print(mapreduce(orders, .city, .item, hist))
+// ```
+// ```output
+// {Oslo: {tea: 2, coffee: 1}, Rome: {tea: 1}}
+// ```
+//
+// @param acc the accumulator to set up.
+// @param iter the values to count; `nil` is an empty iterator.
+// @see collect, count
+// @keywords histogram, frequency, tally
 func hist(iter Iter?) Map
 func in(v Any?, rest ...Any) Bool
 func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
 func map(iter Iter?, fn Callable) Iter
+
+// Groups the values of iter by a key and reduces each group with accumulators.
+//
+// The result is a `Map` with a key for each group, in the order the keys first
+// appeared. For each new key, `mapreduce` sets up one accumulator for each
+// reducer, and every value of the group is added to them; the idea is explained
+// in [accum]. A group's entry is the result of its accumulator when `reducers`
+// is one reducer, and a map from each name of `reducers` to the result of its
+// accumulator, in the order of `reducers`, when it is a map. Keys are compared
+// as the keys of a map are: a list or a map is a key by reference, so a new
+// list for each value makes a group of its own for each, and a `Str` should be
+// built instead. A key that is not a `Str` is shown in brackets when the map is
+// printed, and `nil` is a key like any other.
+//
+// `key` is a path expression, which is one of two things. A function is called
+// with each value and gives its key, and `.group` is one, as `len` is. A string
+// names a path: `".group"`, `".customer.name"` and `".items[0]"`. The function
+// `.group` fails on a value that has no group, while the string `".group"` and
+// the function `.group?` give `nil` for it.
+//
+// `reducers` is one reducer, such as `count`, or a map from a name to a
+// reducer, such as `{ lowest: min, highest: max }`. Each is called once for
+// each group. Without a value expression a reducer is given the whole value, and
+// [accum.pick] gives it a part.
+//
+// ```b3
+// print(mapreduce(["a", "bb", "c", "dd", "eee"], len, count))
+//
+// var rows = [{ group: "X" }, { group: "Y" }, {}, { group: "X" }]
+//
+// print(mapreduce(rows, ".group", count))
+// ```
+// ```output
+// {[1]: 2, [2]: 2, [3]: 1}
+// {X: 2, Y: 1, [<nil>]: 1}
+// ```
+//
+// With a map of reducers, [accum.pick] gives each reducer the field it needs:
+//
+// ```b3
+// import "accum"
+//
+// var rows = [
+//   { group: "X", x: 3, y: 10 }
+//   { group: "Y", x: 5, y: 20 }
+//   { group: "X", x: 1, y: 40 }
+// ]
+//
+// print(mapreduce(rows, .group, {
+//   rows: count
+//   min_x: accum.pick(.x, min)
+//   max_y: accum.pick(.y, max)
+// }))
+// ```
+// ```output
+// {X: {rows: 2, min_x: 1, max_y: 40}, Y: {rows: 1, min_x: 5, max_y: 20}}
+// ```
+//
+// The arguments are checked before the first value is read: a `key` or `value`
+// that is neither a function nor a string, or `reducers` that is not a reducer
+// or a map of them, fail. An empty `iter`, or `nil`, gives an empty map, and no
+// reducer is called. It closes iter when it returns, also when it fails.
+//
+// @param iter the values to group; `nil` is an empty iterator.
+// @param key the path expression that gives the key of a value, as a function
+//   or a string.
+// @param value the path expression that gives what is added to the accumulators
+//   in place of the whole value, as a function or a string.
+// @param reducers one reducer, or a map from a name to a reducer.
+// @see reduce, accum.pick
+// @keywords group, group by, aggregate, summarize
 func mapreduce(iter Iter?, key Any, reducers Any) Map
+
+// With a value expression, each accumulator is given the value that `value`
+// picks from each value of the group instead of the whole value, and a reducer
+// that wants another part of it uses [accum.pick].
+//
+// ```b3
+// var data = [
+//   { group: "X", value: 10 }
+//   { group: "Y", value: 20 }
+//   { group: "X", value: 30 }
+// ]
+//
+// print(mapreduce(data, .group, .value, sum))
+// print(mapreduce(data, ".group", ".value", { lowest: min, highest: max }))
+// ```
+// ```output
+// {X: 40, Y: 20}
+// {X: {lowest: 10, highest: 30}, Y: {lowest: 20, highest: 20}}
+// ```
 func mapreduce(iter Iter?, key Any, value Any, reducers Any) Map
 func max(acc Accum) Accum
 func max(iter Iter) Any
