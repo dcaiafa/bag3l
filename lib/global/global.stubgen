@@ -90,6 +90,36 @@ func count(acc Accum) Accum
 // @keywords length, size, number, total
 func count(iter Iter?) Int
 func deep_equal(a Any, b Any) Bool
+
+// Reads a reader, or takes every value of an iterator, and throws away what it got.
+//
+// It runs a pipeline for its effects alone: the steps of the pipeline run, as they
+// would for a consumer that wants the values, and nothing is kept. `v` is a reader
+// (not a `Str`), an iterator, a `List` or a `Map`. Any other value, `nil` and a
+// `Str` included, is a fault. It returns nothing.
+//
+// A reader is read to its end and closed, as [read] does. An iterator is closed
+// when it returns, also when it fails. It raises whatever the reader or the
+// iterator raises.
+//
+// ```b3
+// func show(n) {
+//   print("visit", n)
+//   return n
+// }
+//
+// range(3) | map(show) | discard
+// discard(e`printf "not shown"`)
+// ```
+// ```output
+// visit 0
+// visit 1
+// visit 2
+// ```
+//
+// @param v the reader, iterator, list or map to consume.
+// @see do, read, print_iter
+// @keywords drain, consume, ignore, exhaust, run
 func discard(v Any)
 func do(iter Iter, fn Callable)
 func dont_close(iter Iter) Iter
@@ -372,6 +402,30 @@ func mod(a Any?, b Any?) Any
 func narg() Int
 func next(iter Iterator) ...Any
 func print(args ...Any)
+
+// Prints each value of an iterator on a line of its own.
+//
+// An entry that has several values, such as the ones of [enumerate], is printed
+// on one line with its values separated by spaces, the way [print] prints its
+// arguments. It prints nothing for `nil` or an empty iterator. It closes iter when
+// it returns, also when it fails.
+//
+// ```b3
+// print_iter(range(3) | map(&n -> n * n))
+// print_iter(enumerate(["a", "b"]))
+// ```
+// ```output
+// 0
+// 1
+// 4
+// 0 a
+// 1 b
+// ```
+//
+// @param iter the values to print; `nil` is an empty iterator.
+// @error error.IO writing to the standard output fails.
+// @see print, print_table, do
+// @keywords each, show, display
 func print_iter(iter Iter?)
 
 struct PrintTableOptions {
@@ -382,7 +436,60 @@ struct PrintTableOptions {
 }
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
+
+// Writes a value to the standard error, after some labels, and returns it.
+//
+// The labels and the value are written on one line, separated by spaces, the way
+// [print] does for the standard output, so a program can look at a value in the
+// middle of an expression without changing the output that it writes. The value
+// comes back unchanged. An iterator is written as a value and is not consumed:
+// use [probe_iter] to see the values that it gives.
+//
+// ```b3
+// var total = probe(2 + 3, "sum:") * 10
+// print(total)
+// ```
+// ```output
+// 50
+// ```
+//
+// The line `sum: 5` of this example goes to the standard error, so it is not part of
+// the output above.
+//
+// @param v the value to write and return.
+// @param labels the values to write before v, to tell one probe from another.
+// @return v, unchanged.
+// @error error.IO writing to the standard error fails.
+// @see probe_iter, print, log
+// @keywords debug, trace, tap, inspect
 func probe(v Any?, labels ...Any) Any
+
+// Returns an iterator over iter that writes each value to the standard error as it goes through.
+//
+// Each value is written when the consumer asks for it, and not when the
+// pipeline is built, after the labels and on one line, separated by spaces; the
+// values of an entry that has several are on one line. The values are passed on
+// as they are, and the iterator that it returns gives as many as iter does. It
+// closes iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | list.into
+// print(doubled)
+// ```
+// ```output
+// [0 2 4]
+// ```
+//
+// The lines `in: 0`, `in: 1` and `in: 2` of this example go to the standard
+// error, so they are not part of the output above.
+//
+// @param iter the values to pass on; `nil` is an empty iterator.
+// @param labels the values to write before each value of iter.
+// @error error.IO writing to the standard error fails.
+// @see probe, print_iter
+// @keywords debug, trace, tap, inspect
 func probe_iter(iter Iter?, labels ...Any) Iter
 func prompt(message Str) Any
 func prompt(opts Map) Any
@@ -443,18 +550,158 @@ func range(start Int, end Int) Iter
 // ```
 func range(start Int, end Int, step Int) Iter
 
+
+// Reads from a reader and returns what it read as a string.
+//
+// `read(r)` reads r to its end. It closes r when it has something to release, such
+// as a file, also when the read fails. `read(r, n)` reads at most `n` bytes, and
+// fewer when r ends first. It leaves r open and in place, so that the next call
+// reads the bytes that follow. A negative `n` reads all of r, as `read(r)` does,
+// and `0` returns an empty string. `r` is a [Reader], so a `Str` is read as it is,
+// and `nil` is an empty reader that gives an empty string. It raises whatever the
+// reader raises.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello,world")
+// print(read(b, 5))
+// print(read(b, 1))
+// print(read(b))
+// ```
+// ```output
+// hello
+// ,
+// world
+// ```
+//
+// @param r the reader to read from; `nil` is an empty reader.
+// @param n the most bytes to read. Without it, or when it is negative, `read` reads
+//   all of r.
+// @see str.lines, take, skip, stream
+// @keywords bytes, text, contents, input
 func read(r Reader?, n Int = `-1`) Str
 func reduce(iter Iter?, reducer Callable) Any
 func regex(s Str) Regex
 func sha1(r Reader?) Str
 func shuffle(v Any?) List
+
+// Returns an iterator over the values of iter that follow its first n.
+//
+// It gives nothing when iter has n values or fewer, and skips nothing when `n` is
+// zero or negative. An entry that has several values, such as the ones of
+// [enumerate], counts as one. Nothing is taken from iter until the result is asked
+// for a value. The result closes iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip([1, 2, 3, 4, 5], 2)))
+// print(list.into(skip(range(3), 5)))
+// ```
+// ```output
+// [3 4 5]
+// []
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param r the reader whose first bytes are skipped.
+// @param n the number of values, or of bytes for a reader, to skip.
+// @see skip_while, skip_until, take
+// @keywords drop, offset, discard, ignore, first
 func skip(iter Iter?, n Int) Iter
+
+// The reader form counts bytes, and not values. It reads and drops the first `n`
+// bytes of r when it is called, and returns r itself, positioned after them, so
+// the bytes that follow are what a read of the result gives. When r has `n` bytes
+// or fewer, the result is an empty reader, and a zero or negative `n` skips
+// nothing. A `Str` is a reader of its bytes. Skipping does not close r: the
+// consumer of the result does, as it would for r. It raises whatever r raises.
+//
+// ```b3
+// print(read(skip("abcdef", 2)))
+// ```
+// ```output
+// cdef
+// ```
 func skip(r Reader, n Int) Reader
+
+// Returns an iterator over the values of iter that follow the first one that passes fn.
+//
+// It calls `fn` with each value, from the first, until the result is neither
+// `false` nor `nil`. That value is skipped too, and all the values that follow are
+// given without calling `fn` again. It gives nothing when no value passes. An
+// entry that has several values, such as the ones of [enumerate], is given to
+// `fn` as several arguments. The result closes iter when it ends and when it is
+// closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// ```
+// ```output
+// [2 4]
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   neither `false` nor `nil` ends the skipping.
+// @see skip_while, skip, take_until
+// @keywords drop, after
 func skip_until(iter Iter?, fn Callable) Iter
+
+// Returns an iterator over iter without its first values, for as long as they pass fn.
+//
+// It calls `fn` with each value, from the first, as long as the result is neither
+// `false` nor `nil`, and skips those values. The first value that fails is given,
+// and so are all the values that follow, without calling `fn` again. It gives
+// nothing when every value passes. An entry that has several values, such as the
+// ones of [enumerate], is given to `fn` as several arguments. The result closes
+// iter when it ends and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
+// ```
+// ```output
+// [5 2 4]
+// ```
+//
+// @param iter the values to skip over; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   `false` or `nil` ends the skipping.
+// @see skip_until, skip, take_while
+// @keywords drop, leading
 func skip_while(iter Iter?, fn Callable) Iter
 func sleep(d Duration)
 func sleep(secs Int)
 func sort(v Any?, args ...Any) List
+
+// Returns a reader that gives the values of an iterator as lines of text.
+//
+// Each value becomes a line: its text, as [print] shows it, and a line feed. When
+// an entry has several values, as the ones of [enumerate] do, only the first is
+// used, and for a `Map` that is the key. The values are taken from iter as the
+// reader is read, and not before, and the reader ends when the iterator does.
+// Closing the reader, or reading it to its end, closes iter. An error that the
+// iterator raises is raised by the read that reaches it.
+//
+// ```b3
+// import "list"
+// import "str"
+//
+// var r = stream(range(3))
+// print(list.into(str.lines(r)))
+// ```
+// ```output
+// [0 1 2]
+// ```
+//
+// @param iter the values to give as lines; `nil` is an empty iterator.
+// @see read, str.lines, discard
+// @keywords lines, iterator to reader, pipe
 func stream(iter Iter?) Reader
 func sum(acc Accum) Accum
 
@@ -502,9 +749,111 @@ func sum(acc Accum) Accum
 // @keywords total, add, plus
 func sum(iter Iter) Any
 func sum(v Any?, rest ...Any) Any
+
+// Returns an iterator over the first n values of iter.
+//
+// It gives fewer when iter has fewer, and nothing when `n` is zero or negative.
+// An entry that has several values, such as the ones of [enumerate], counts as
+// one. The result closes iter when it gives `n` values and is asked for one more,
+// when iter ends, and when the result is closed. So `take` can cut an endless
+// iterator short, and the rest of the values are lost: [dont_close] keeps them.
+//
+// ```b3
+// import "list"
+//
+// func naturals() {
+//   var n = 1
+//   while true {
+//     yield n
+//     n += 1
+//   }
+// }
+//
+// print(list.into(take(naturals(), 3)))
+// ```
+// ```output
+// [1 2 3]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param r the reader whose first bytes are taken.
+// @param n the number of values, or of bytes for a reader, to take.
+// @see take_while, take_until, skip, first
+// @keywords limit, head, first, slice
 func take(iter Iter?, n Int) Iter
+
+// The reader form counts bytes, and not values. It returns a reader of the first
+// `n` bytes of r, which ends there, as if r had no more. The bytes after them stay
+// in r, for a later read. A zero or negative `n` gives an empty reader. Nothing
+// is read from r until the result is read. Closing the result closes r, and so
+// does reading all of it with [read]. A read that stops at `n` bytes does not.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("abcdef")
+// print(read(take(b, 2)))
+// print(read(b))
+// ```
+// ```output
+// ab
+// cdef
+// ```
 func take(r Reader, n Int) Reader
+
+// Returns an iterator over the values of iter up to and including the first one that passes fn.
+//
+// It calls `fn` with each value, from the first, and gives the value. The first
+// one for which the result is neither `false` nor `nil` is the last: it is given,
+// and the iterator ends. It gives every value of iter when none passes. An entry
+// that has several values, such as the ones of [enumerate], is given to `fn` as
+// several arguments. The result closes iter when it is asked for a value after
+// the last one, when iter ends, and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// ```
+// ```output
+// [1 3 5]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   neither `false` nor `nil` makes that entry the last one.
+// @see take_while, take, skip_until
+// @keywords until, up to
 func take_until(iter Iter?, fn Callable) Iter
+
+// Returns an iterator over the first values of iter, for as long as they pass fn.
+//
+// It calls `fn` with each value, from the first, and gives the value as long as the
+// result is neither `false` nor `nil`. The first value that fails ends the
+// iterator, and is left out, unless `inclusive` is `true`: then it is given as the
+// last one. It gives every value of iter when none fails. An entry that has
+// several values, such as the ones of [enumerate], is given to `fn` as several
+// arguments. The result closes iter when the first value fails, when iter ends,
+// and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// var numbers = [1, 3, 5, 2, 4]
+// print(list.into(take_while(numbers, &n -> n < 4)))
+// print(list.into(take_while(numbers, &n -> n < 4, true)))
+// ```
+// ```output
+// [1 3]
+// [1 3 5]
+// ```
+//
+// @param iter the values to take from; `nil` is an empty iterator.
+// @param fn the test, called with the values of an entry. A result that is
+//   `false` or `nil` ends the iterator.
+// @param inclusive whether to give the first value that fails as the last one.
+// @see take_until, take, skip_while
+// @keywords while, leading, prefix
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 func type(v Any?) Str
 
