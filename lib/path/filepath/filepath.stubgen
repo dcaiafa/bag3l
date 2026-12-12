@@ -503,7 +503,8 @@ func exists(path Str) Bool
 //   `dir` holds, and `"dir/**/*.b3"` the `.b3` files under `dir`, at any depth.
 //   A pattern that matches nothing, or is in a directory that does not exist,
 //   yields nothing and is not an error. The order of the entries is not
-//   specified for a pattern with `**`.
+//   specified for a pattern with `**`. A pattern that is malformed is a
+//   mistake of the caller, and `ls` raises it when it is called.
 //
 // ```b3
 // import "file"
@@ -529,7 +530,9 @@ func exists(path Str) Bool
 // A directory is listed when `ls` is called and holds nothing open afterwards.
 // A pattern is walked while the iterator is read: the walk ends when the
 // iterator ends, and when it is closed, so a loop that stops early with `break`
-// leaves nothing running. This one finds the `.b3` files at any depth, and
+// leaves nothing running. A directory of the walk that cannot be read ends it with
+// an error, which the loop raises after the entries that the walk found before
+// it. This one finds the `.b3` files at any depth, and
 // sorts their names because the order of a pattern with `**` is not specified:
 //
 // ```b3
@@ -564,7 +567,8 @@ func exists(path Str) Bool
 //   directory.
 // @error error.NotFound path ends in a separator, and the directory does not
 //   exist.
-// @error error.IO path ends in a separator, and the directory cannot be read.
+// @error error.IO path ends in a separator, and the directory cannot be read, or
+//   path is a pattern, and the walk cannot read a directory.
 // @see path/filepath.match, path/filepath.is_dir
 // @keywords list, dir, readdir, glob, walk, files, directory, contents
 func ls(path Str) Iter
