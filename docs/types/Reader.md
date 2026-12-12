@@ -1,0 +1,133 @@
+---
+name: Reader
+summary: Represents a source of bytes that is read in order, such as a file or a process.
+keywords: [stream, input, read, stdin, bytes, file, process]
+related: [read, stream, take, skip, str.lines, io.in, file.File, buf.Buffer, exec.Process]
+---
+
+A reader is a source of bytes that a program reads from start to end, without
+holding all of it at once: a file, the output of a command, the standard input,
+or a buffer. Builtins that consume text or bytes, such as [read], [str.lines]
+and [encoding/json.decode], take a `Reader`, so they work the same on all of them.
+[Writer] is the other direction, a destination of bytes, and [Iter] is a
+sequence of values instead of bytes.
+
+## What a `Reader` parameter accepts
+
+A parameter of type `Reader` takes:
+
+- a reader, which is used as it is;
+- a [Str], whose bytes are the contents to read;
+- `nil`, as an empty reader, only where the signature says `Reader?`.
+
+Any other value is a fault. That includes a `List` and an iterator: [stream]
+makes a reader of an iterator.
+
+```b3
+import "list"
+import "str"
+
+print(read("hello world", 5))
+print(read(nil) == "")
+print(list.into(str.lines("a\nb\nc")))
+```
+```output
+hello
+true
+[a b c]
+```
+
+## Which values are readers
+
+| Value | Made by |
+| --- | --- |
+| a file | [file.open], [file.create], [file.create_temp] |
+| a buffer | [buf.new] |
+| a process, which gives its standard output | [exec.exec], and the exec literals, such as ``e`echo hi` `` |
+| the standard input | [io.in] |
+| the lines of an iterator, one value to a line | [stream] |
+| a reader that changes another one | [take], [skip], [io.to_crlf], [io.from_crlf] |
+
+A process starts when it is first read, and a reader that is made from another
+one reads from it as it is read itself. [take] and [skip] accept a `Str` too, and
+return a reader.
+
+A file and a buffer are writers as well: see [Writer].
+
+```b3
+import "list"
+import "str"
+
+e`printf "one\ntwo\n"` | str.lines | list.into | print
+"from a pipe" | e`cat` | read | print
+```
+```output
+[one two]
+from a pipe
+```
+
+In the second line, the value on the left of the pipe is the standard input of
+the command.
+
+`stream` turns each value of an iterator into a line, the text of the value
+followed by a line feed:
+
+```b3
+var r = stream(["x", "y"])
+print(read(r) == "x\ny\n")
+
+print(read(skip(take("abcdef", 4), 1)))
+```
+```output
+true
+bcd
+```
+
+## Reading
+
+[read] returns what a reader holds as a string. `read(r)` reads all of it, and
+`read(r, n)` reads at most `n` bytes, fewer when the reader ends first, and can
+be called again for the next ones. The other builtins that take a reader, such
+as [str.lines], [sha1], [encoding/json.decode] and [encoding/csv.decode], read it to the end, or
+as far as they need.
+
+[read] closes a reader that has something to release, such as a file, when it
+reads all of it, and [close] closes one at any other time. A file that
+`read(f, 4)` has only partly read is still open:
+
+```b3
+import "error"
+import "file"
+import "path/filepath"
+
+func is_closed(f) {
+  try {
+    file.stat(f)
+    return false
+  } catch e of error.IO {
+    return true
+  }
+}
+
+var dir = filepath.mkdir_temp()
+var path = filepath.join(dir, "data.txt")
+file.write_to("some data", path)
+
+var f = file.open(path)
+print(read(f, 4))
+print(is_closed(f))
+print(read(f))
+print(is_closed(f))
+
+filepath.remove_all(dir)
+```
+```output
+some
+false
+ data
+true
+```
+
+A builtin that reads a reader raises whatever the reader raises: a file that
+fails to read is an `error.IO`, and the error that a generator behind a
+[stream] throws is that error.

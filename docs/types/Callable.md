@@ -1,0 +1,174 @@
+---
+name: Callable
+summary: Represents a value that a program can call with arguments, such as a function.
+keywords: [function, closure, lambda, callback, call, func]
+related: [map, filter, args, narg, do, reduce]
+---
+
+A callable is a value followed by parentheses: `f(1, 2)`. A function is the
+common one, but not the only one. Where a signature says `Callable`, as the
+`fn` parameter of [map] and [filter] does, it takes any value that can be
+called, and the builtin calls it as it needs to.
+
+## Functions
+
+There are three ways to write a function. A `func` statement gives it a name, a
+`func` expression is a value that can be stored or passed on, and a lambda, which
+starts with `&`, is a short function whose body is one expression:
+
+```b3
+import "list"
+
+func add(a, b) {
+  return a + b
+}
+
+var double = func(x) {
+  return x * 2
+}
+var triple = &x -> x * 3
+var sum2 = &a, b -> a + b
+
+print(add(1, 2))
+print(double(4))
+print(triple(4))
+print(sum2(1, 2))
+print(list.into(map([1, 2], triple)))
+print(type(add), type(double), type(triple), type(len))
+```
+```output
+3
+8
+12
+3
+[3 6]
+Func Func Func Func
+```
+
+The builtins are functions too, so `type` gives `"Func"` for them as well, and a
+program can pass one where it passes its own: `map(["ab", "c"], len)`. A lambda
+as a step of a pipeline is written in parentheses.
+
+## Arguments and results
+
+A function does not check how many arguments it gets: those that it does not
+declare are dropped, and the parameters that get none are `nil`. [narg] tells
+how many arguments a call passed, and [args] gives them as a list. A list can
+be spread into the arguments of a call by following it with `...`. A builtin, on
+the other hand, checks its arguments: too many, too few, or one of the wrong type
+is a fault.
+
+A function can return several values, which the caller takes with several
+variables. A function that returns nothing can be called as a statement, but
+using its value is a fault.
+
+```b3
+func summary(a, b) {
+  return a + b, a * b
+}
+
+var s, p = summary(3, 4)
+print(s, p)
+
+func show(a, b) {
+  print(a, b)
+}
+
+show(1)
+show(1, 2, 3)
+
+func total() {
+  var t = 0
+  for n in args() {
+    t += n
+  }
+  return t
+}
+
+var nums = [4, 5, 6]
+print(total(nums...))
+```
+```output
+7 12
+1 <nil>
+1 2
+15
+```
+
+## Closures
+
+A function keeps the variables that it uses from the scope where it was written,
+and shares them with every other function that uses them. A function that makes
+a function gives each one variables of its own:
+
+```b3
+func counter() {
+  var n = 0
+  return func() {
+    n += 1
+    return n
+  }
+}
+
+var a = counter()
+var b = counter()
+print(a())
+print(a())
+print(b())
+```
+```output
+1
+2
+1
+```
+
+## Callbacks
+
+A builtin that takes a `Callable` calls it with the values that it has: [map],
+[filter] and [do] call it once for each value of an iterator, with the values that
+the iterator gives at a time. A `Map` gives a key and a value, so a lambda that
+takes two parameters can read both:
+
+```b3
+import "list"
+
+var scores = {ann: 3, bob: 5}
+var lines = scores | map(&name, n -> f"{name}={n}")
+print(list.into(lines))
+print(range(3) | map(&n -> n + 1) | list.into)
+```
+```output
+[ann=3 bob=5]
+[1 2 3]
+```
+
+## Other callable values
+
+A function is not the only value that can be called:
+
+- A [Writer] is called with a reader, and writes what the reader gives. A
+  buffer or a file can be passed as the callback of `map`, which then writes
+  each value to it, because a writer is a callable.
+- An error type, such as the result of [error.new], creates an error when it is
+  called, with a detail string and, if the program wants one, a value:
+  `NotFound("no such thing")`.
+
+```b3
+import "buf"
+import "error"
+import "list"
+
+var out = buf.new()
+print(list.into(map(["a", "b"], out)))
+print(read(out))
+
+var NotFound = error.new("not found")
+print(NotFound("no such thing").message)
+```
+```output
+[1 1]
+ab
+not found: no such thing
+```
+
+Calling any other value, a number or a string, is a fault.
