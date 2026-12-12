@@ -164,6 +164,10 @@ lines with its position, and attaches it:
 A comment that follows a token on its own line (`func f() // note`) is a
 trailing comment: plain, never a doc comment.
 
+A doc comment documents one declaration. Before a struct written on one line
+(`struct S { a Int }`), it is the doc of the struct, not also of its first
+field, though both start on the next line.
+
 The doc text is the comment lines with the leading `// ` (or `//`) removed.
 Its first paragraph is the **summary**: one sentence, ending in a period (D9).
 The rest, up to the tags, is the body.
@@ -208,16 +212,29 @@ Tags follow the prose, one per line; a tag's text continues on the following
 lines indented by at least two spaces. A tag's text is in the same Markdown
 subset as the body.
 
+The tags start at the first line that begins with `@` and is not inside a
+fenced code block (an example may have such a line). Blank lines may separate
+them, and prose after the first tag is an error. A tag starts right after the
+`// `: a line that begins with a tag after white space is an error, wherever it
+is outside a fenced code block. In the prose (a comment written with two spaces
+after `//`) it is not prose, and among the lines that continue a tag (a tag
+indented under another one) it is not part of that tag's text. `@see`,
+`@keywords` and `@error` may be given several times; any other tag given twice
+(for one parameter, in the case of `@param` and `@default`) is an error.
+
 | Tag | Applies to | Meaning |
 | --- | --- | --- |
 | `@param NAME TEXT` | function, overload | Documents parameter NAME. On the function doc it applies to every overload that has a parameter of that name; on a note, to that overload only. NAME must exist. |
 | `@return TEXT` | function, overload | What it returns, when the type alone (`Any`, `Map`, `...Any`) does not say. |
 | `@error TYPE TEXT` | function | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package. Faults are not listed: a fault is a mistake of the caller. |
-| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). |
+| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). On the function doc it applies to every overload whose parameter NAME has such a default; on a note, to that overload only. A `@default` for a parameter whose default is derived, or that has none, is an error. |
 | `@see ID, ID...` | any | Related entities or topics. |
 | `@keywords WORD, WORD...` | any | Search aliases. |
 | `@typename NAME` | type | What `type(v)` returns for a value of this type (`"time"` for `time.Time`). |
 | `@deprecated TEXT` | any | Kept for compatibility; TEXT says what to use instead. |
+
+"Any" includes a package: its doc comment can carry `@see`, `@keywords` and
+`@deprecated`, and no other tag.
 
 ### 4.4 Derived facts
 
@@ -226,8 +243,8 @@ From the specs alone:
 | Fact | How |
 | --- | --- |
 | Signatures, parameter names, types, `?`, `...`, return shapes | The stubgen AST. |
-| A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. |
-| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
+| A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. A default of `nil` is derived also for a parameter that is not nullable (`opts EncodeOptions = "nil"`, `r Reader = "nil"`): it then says that the argument can be omitted, not that a program can pass `nil`, which such a parameter rejects. A front end tells the two apart by `nullable`. |
+| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there, and a doc comment on a declaration that only refers to it is an error. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
 | Functions that take a type | Every overload whose first parameter is of that type; listed under the type. |
 
 What only the runtime knows is not derived, since `docgen` does not run `lib`
@@ -246,7 +263,8 @@ where they matter.
 | Builtin value types | `docs/types/<Name>.md` |
 
 Nothing else goes under `docs/`, and `docgen` rejects a Markdown file there
-that is in neither directory.
+that is in neither directory. A page of `docs/types` is for a builtin value
+type: one of C2, or `Any`.
 
 ### 5.2 Front matter
 
@@ -266,6 +284,17 @@ related: [error, error.new]     # see also
 
 A type: `name` (the file name without `.md`), `summary`, `keywords`, `related`.
 
+A value is text, kept as it is written, also when YAML would read it as a
+number or a boolean. What YAML would read as something else, and lose, is an
+error that says to quote it: a value with a tag (a word that starts with `!`,
+such as `!info`), a null, an empty value. `order` is an integer written in
+decimal, `keywords` and `related` are lists, and a key that is unknown or given
+twice is an error. The `summary` is prose of the subset, and ends in a period.
+
+A page whose front matter gives no id (it has a mistake, or lacks the key) is
+reported, and takes the name of its file, so that the links to it still
+resolve.
+
 A keyword of the language (`for`, `try`, `defer`, ...) listed in a topic's
 `keywords` makes that topic the one a search for the keyword lands on; two
 topics may not claim the same keyword. D12 says when every keyword must be
@@ -274,9 +303,11 @@ claimed.
 ### 5.3 Headings
 
 Headings of a topic get anchors from their text (`## Faults` is `faults`), and
-links can target them: `[topic:errors#faults]`. A topic's body starts at level
-2: the title is level 1. Doc comments may use level 3 and below only, so they
-nest under the entity's name wherever it is shown.
+links can target them: `[topic:errors#faults]`. Two headings of a topic with
+one anchor, and a heading with none (its title has no letter or digit), are
+errors. A topic's body starts at level 2: the title is level 1. Doc comments
+may use level 3 and below only, so they nest under the entity's name wherever
+it is shown.
 
 ## 6. The Markdown subset
 
@@ -284,22 +315,32 @@ Allowed:
 
 - Paragraphs; single line breaks are not significant.
 - Headings (section 5.3 says which levels where).
-- Bullet and numbered lists, nested.
+- Bullet (`-`, `*`) and numbered (`1.`) lists, nested. A numbered list keeps
+  the number it starts at.
 - Fenced code blocks with a language: `b3` (Bag3l, highlighted and checked),
   `output` (the expected output of the `b3` block just before it), `sh`,
-  `text`. A `b3` block is a whole program: it imports what it uses, so it runs
-  as it is copied. A fragment that does not compile (one with `...`) is
-  `text`. Indented code blocks are not allowed: with fences the language is
-  always known.
+  `text`. Any other language is an error, so that a mistyped `b3` cannot leave
+  an example unchecked. A `b3` block is a whole program: it imports what it
+  uses, so it runs as it is copied. A fragment that does not compile (one with
+  `...`) is `text`. Indented code blocks are not allowed: with fences the
+  language is always known.
 - Inline code, emphasis, strong.
 - Links: `[id]` and `[text][id]` to entities and topics; `[text](https://...)` to
   the web. Relative file links are not allowed: they would break outside the
-  repository.
-- Tables (GitHub syntax), for small reference tables.
+  repository. A bare URL in the text is not a link: it is shown as written.
+- Tables (GitHub syntax), for small reference tables. A `|` that is part of a
+  cell is written `\|`, also inside code, and a row with more cells than the
+  header is an error.
 
 Not allowed: HTML, images, footnotes, setext headings. `docgen` rejects them,
 so no front end meets a construct it cannot render. A bracket meant literally
-is escaped (`\[`) or, if it is code, written in backticks.
+is escaped (`\[`) or, if it is code, written in backticks. Every other bracket
+is a link, and one whose target does not look like an id (`[see below]`) is an
+error.
+
+What the subset does not name and `docgen` does not reject (a block quote, a
+horizontal rule, a `+` bullet, a `~~~` fence) is not recognized: it is ordinary
+text.
 
 The parser is part of `internal/doc` and covers only this subset; there is no
 Markdown dependency.
@@ -324,7 +365,11 @@ A package's id is its path under `lib/` (`encoding/json`): the spec's
 
 In links, `global.` may be omitted (`[print]`), and so may `topic:` when no
 entity has that id (`[errors]`); `docgen` writes the canonical form to the JSON.
-Ids are case-sensitive.
+Ids are case-sensitive, and an id is of one thing: two packages or two
+entities with one id are an error. A name is tried as an id as it is first,
+then as a member of `global`, then as a topic: `[list]` is the package `list`,
+and a builtin of that name would be `[global.list]`. Only a topic takes a
+`#anchor`, with or without `topic:`.
 
 ### 7.2 Shape
 
@@ -337,6 +382,7 @@ any incompatible change.
   "packages": [
     {
       "id": "str",
+      "documented": true,
       "summary": "Works with strings: case, search, splitting and trimming.",
       "doc": [ /* blocks */ ],
       "members": ["str.to_upper", "str.to_lower", "..."],
@@ -356,19 +402,15 @@ any incompatible change.
         {
           "signature": "to_upper(s Str) Str",
           "params": [
-            {"name": "s", "type": "Str", "nullable": false, "variadic": false,
-             "default": null, "doc": [ /* inlines */ ]}
+            {"name": "s", "type": {"type": "Str", "nullable": false},
+             "variadic": false, "doc": [ /* inlines */ ]}
           ],
           "returns": [{"type": "Str", "nullable": false}],
           "variadic_return": false,
-          "note": [],
           "source": {"file": "lib/str/str.stubgen", "line": 18}
         }
       ],
-      "errors": [],
       "see": ["str.to_lower", "str.to_title"],
-      "keywords": [],
-      "deprecated": null,
       "source": {"file": "lib/str/str.stubgen", "line": 18}
     },
     {
@@ -400,13 +442,24 @@ Types in signatures are ids, so a front end can link each one. Examples are
 not a field of their own: they are the `b3` code blocks of `doc`, left where
 the prose puts them.
 
+`summary` is plain text: the summary paragraph with its markup dropped. `doc`
+is the body, without the summary. A link in a summary is therefore not kept,
+and nothing checks that it resolves. The `members` of a package are its
+entities except the fields, which their struct lists in `fields`.
+
+An optional field that is empty is omitted: `overloads`, `errors`, `type`,
+`typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
+entity (the last three of a package and `keywords` of a topic too), `return`
+and `note` of an overload, `default` and `doc` of a parameter. Every other
+list is always written, as `[]` when it has no element and never as `null`.
+
 ### 7.3 Blocks and inlines
 
 ```
 block  = {"t": "p",     "c": [inline]}
        | {"t": "h",     "level": N, "anchor": "...", "c": [inline]}
        | {"t": "code",  "lang": "b3", "text": "...", "output": "..."?}
-       | {"t": "list",  "ordered": bool, "items": [[block]]}
+       | {"t": "list",  "ordered": bool, "start": N?, "items": [[block]]}
        | {"t": "table", "head": [[inline]], "rows": [[[inline]]]}
 inline = {"t": "text",  "s": "..."}
        | {"t": "code",  "s": "..."}
@@ -415,8 +468,12 @@ inline = {"t": "text",  "s": "..."}
        | {"t": "url",   "href": "https://...", "c": [inline]}
 ```
 
+Every key shown without a `?` is always written, as `""`, `false`, `0` or `[]`
+when it is empty.
+
 An `output` block is folded into the `code` block before it. A `ref` with an
-empty `c` is shown as the target's display name.
+empty `c` is shown as the target's display name. The `start` of an ordered
+list is the number of its first item, when that is not 1.
 
 ## 8. `docgen`
 
@@ -436,26 +493,44 @@ empty `c` is shown as the target's display name.
    output by default).
 
 `docgen` exits non-zero on an error. `-lint` also prints the warnings; `-check`
-stops before writing.
+stops before writing. The diagnostics are sorted by file and line. The model
+is built as far as the sources allow, so that one mistake is reported once: a
+doc file with a mistake in its front matter is still a page that links resolve
+to. A spec that does not parse declares nothing, though, and the links to what
+it would declare are errors too.
 
 ### 8.2 Checks
 
 Errors:
 
-- A doc comment whose first paragraph (the summary) does not end in a period.
+- A doc comment with no summary, and a summary (of a doc comment, a topic or a
+  type page) that does not end in a period.
 - A `@param` that names no parameter; an `@error` type that is not a constant of
-  the `error` package; an unknown or misplaced tag.
-- A default that cannot be derived and has no `@default`.
+  the `error` package; an unknown or misplaced tag: one that its entity cannot
+  have, that does not start its line, or that is given twice where one is
+  allowed; prose after the tags.
+- A default that cannot be derived and has no `@default`, and a `@default` for a
+  parameter that needs none.
 - A link, `@see` or `related` that resolves to nothing.
-- A construct outside the Markdown subset; a heading at a level not allowed
-  there.
+- A construct outside the Markdown subset (section 6: also a code block with no
+  language or an unknown one, a bracket that is not a link, a table row with
+  more cells than its header, lists nested more than 100 deep); a heading at a
+  level not allowed there.
+- A doc file with no front matter, with a key that is unknown, missing or
+  repeated, or with a value that is not what its key takes (section 5.2); a
+  heading of a topic with no anchor, or with the anchor of another.
 - Two topics with one id; a topic whose id is not its file name; two topics
   claiming one keyword; a Markdown file under `docs/` outside `topics/` and
-  `types/`.
+  `types/`; a page of `docs/types` that is not for a builtin value type.
+- Two packages or two entities with one id; a type that a signature names and
+  nothing declares; a doc comment on a `type` declaration that only refers to
+  another package's type; a Go type outside `lib` that two packages other than
+  `global` declare.
 - A `b3` example that does not compile, or whose output differs from its
   `output` block (section 8.3).
 
-Warnings (`-lint`):
+Warnings (`-lint`), reported only when there is no error: a model with an
+error is not complete, and what it lacks would be told a second time.
 
 - A symbol with no doc.
 - A function with two or more parameters and no `@param` for some of them.

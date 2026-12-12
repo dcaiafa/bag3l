@@ -13,7 +13,6 @@ func match(pattern Str, path Str) Bool
 func rel(targ_path Str, base_path Str) Str
 func split_list(path Str) List
 func to_slash(path Str) Str
-func from_slash(path Str) Str
 func volume_name(path Str) Str
 func is_dir(path Str) Bool
 func rename(old_path Str, new_path Str) 

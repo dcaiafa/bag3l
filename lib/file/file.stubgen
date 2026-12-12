@@ -1,5 +1,31 @@
 package "file"
 
+// Represents an open file.
+//
+// [file.open], [file.create] and [file.create_temp] return one. A file is a
+// reader, so it can be given to what reads from one, such as [str.lines].
+// Calling it with a reader writes what the reader holds to the file, and
+// returns the number of bytes written.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var f = file.create(filepath.join(dir, "note.txt"))
+//
+// print(type(f))
+// print(f("hello"))
+//
+// close(f)
+// filepath.remove_all(dir)
+// ```
+// ```output
+// File
+// 5
+// ```
+//
+// @typename File
 type File *File
 
 struct OpenOptions {
@@ -16,8 +42,99 @@ func open(name Str, opt OpenOptions = `nil`) File
 func stat(f File) Map
 func stat(name Str) Map
 func seek(f File, offset Int, whence Str = `"set"`) Int
+
+// Returns the whole content of a file, as a `Str`.
+//
+// The file is given by its name, or as a [file.File] that is already open.
+// With a name, `read_all` opens the file, reads it and closes it.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "greeting.txt")
+// file.write_to("hello", path)
+//
+// print(file.read_all(path))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// hello
+// ```
+//
+// With an open file, `read_all` reads what is left of it, from its current
+// position, and closes it: the file cannot be used afterwards.
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "numbers.txt")
+// file.write_to("12345", path)
+//
+// var f = file.open(path)
+// file.seek(f, 2)
+// print(file.read_all(f))
+//
+// try {
+//   file.stat(f)
+// } catch e of error.IO {
+//   print("closed")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// 345
+// closed
+// ```
+//
+// A file that does not exist is an `error.NotFound`, which is also an
+// `error.IO`, so a clause for `error.NotFound` has to come before one for
+// `error.IO`. A file that cannot be read for any other reason, a directory for
+// one, is an `error.IO`.
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+//
+// try {
+//   file.read_all(filepath.join(dir, "missing.txt"))
+// } catch e of error.NotFound {
+//   print("no such file")
+// }
+//
+// try {
+//   file.read_all(dir)
+// } catch e of error.NotFound {
+//   print("no such file")
+// } catch e of error.IO {
+//   print("cannot be read")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// no such file
+// cannot be read
+// ```
+//
+// @param f the open file to read.
+// @param name the name of the file to read.
+// @error error.NotFound name is the name of a file that does not exist.
+// @error error.IO the file cannot be read for any other reason: it is a
+//   directory, say, or the read fails.
+// @see topic:errors#library-errors
 func read_all(f File) Str
 func read_all(name Str) Str
+
 func write_to(r Reader, filename Str)
 func create_temp(pattern Str = `""`, dir Str = `""`) File
 func remove(f File) Bool

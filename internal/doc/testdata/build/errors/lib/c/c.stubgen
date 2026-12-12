@@ -1,0 +1,22 @@
+// Works with links.
+//
+// @see nosuch.thing
+// @deprecated use [nosuch.other].
+package "c"
+
+// Returns s.
+//
+// Look at [nosuch], [c.f#x], [topic:one#nope], [one#nope] and [typo].
+//
+// @param x the thing, see [nowhere].
+// @error c.f it is not an error type.
+// @error error.Plain it is not an error type either.
+// @error nosuch.Err it does not exist.
+// @see c.g
+func f(x Str) Str
+func f(x Int) Str
+
+// Returns nothing.
+//
+// @error global.Oops it is a constant of another package.
+func h()

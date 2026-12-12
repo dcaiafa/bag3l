@@ -1,0 +1,10 @@
+// Accumulates values while an iterator is consumed.
+package "accum"
+
+// Is an accumulator.
+type Accum *Accum
+
+// Returns a new accumulator.
+func new() Accum
+
+func add(acc Accum, v Any?)

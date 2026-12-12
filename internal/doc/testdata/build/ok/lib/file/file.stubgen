@@ -1,0 +1,30 @@
+// Works with files.
+package "file"
+
+// Is an open file.
+//
+// @typename File
+type File *fileHandle
+
+// Holds the options of open.
+struct OpenOptions {
+  // Tells whether to read.
+  read Bool
+  write Bool
+}
+
+// Returns the content of a file.
+//
+// @param name the name of the file, see [basics].
+// @return the content, which [print] shows.
+// @error error.NotFound the file does not exist, see [errors#faults].
+// @see file.OpenOptions.read, errors#faults
+func read_all(f File) Str
+func read_all(name Str) Str
+
+func open(name Str, opt OpenOptions = `nil`) File
+
+// Returns the status of a file.
+//
+// @deprecated use [print].
+func stat(f File) Map

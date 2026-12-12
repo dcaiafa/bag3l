@@ -20,8 +20,15 @@ which breaks the build of the package: restore it with
 
 ## Language Reference
 
-A `.stubgen` file has no comments: the lexer skips only whitespace, and a `#` or
-`//` outside a string is a lexical error (`unexpected character`).
+A `.stubgen` file may have `//` comments, which run to the end of the line. The
+generator ignores them. A `#` outside a string is a lexical error
+(`unexpected character`), and a `//` inside a string is part of the string.
+
+A run of comment lines that ends on the line just before a `package`, `const`,
+`type`, `struct` or `func` declaration, or a struct field (no blank line
+between), is its doc comment, which the documentation tool reads. Any other
+comment is a plain comment, and so is one that follows code on its line
+(`func f() // note`). `specs/docs.md` section 4 has the rules.
 
 ### Package Declaration
 

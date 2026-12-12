@@ -36,6 +36,10 @@ reserved for the user documentation, whose system `specs/docs.md` designs.
 - Regenerate parser/lexer: `lox .` inside `internal/parser` or
   `internal/stub/parser2` (`go generate` does not run it); the grammars are
   `parser.lox` and `lexer.lox` (loxlex toolchain — produces `*.gen.go`).
+- Build and check the documentation: `go run ./internal/doc/docgen -lint -o
+  out.json` writes the JSON and prints the errors and the warnings (the JSON is
+  not committed); `go test ./internal/doc` checks the documentation and runs its
+  examples.
 
 ## Architecture
 
@@ -73,6 +77,10 @@ Pipeline from source to execution:
    top of a script declare program-level metadata consumed by `cmd/bag3l` to
    build per-program flag/arg parsing (see `cmd/bag3l/flags.go`).
 
+`internal/doc` builds the user documentation from the `.stubgen` specs and
+`docs/`, and checks it; `internal/doc/docgen` is its command. See
+`specs/docs.md`.
+
 ### Builtin library (`lib/`)
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
@@ -99,11 +107,13 @@ an alias of `exec.Exec`.
 To add a builtin to `lib/<pkg>`:
 
 1. Declare it in `<pkg>.stubgen`.
-2. Implement it as `name0` (`name1`, ... for more overloads) in `lib/<pkg>`.
-3. Run `go generate ./lib/<pkg>/` and commit `<pkg>.stubgen.go`; never edit it.
-4. Test it in `lib/<pkg>/<name>_test.go` with snippets run by
+2. Give it a doc comment there, with a summary and an example (see
+   "Documentation" below).
+3. Implement it as `name0` (`name1`, ... for more overloads) in `lib/<pkg>`.
+4. Run `go generate ./lib/<pkg>/` and commit `<pkg>.stubgen.go`; never edit it.
+5. Test it in `lib/<pkg>/<name>_test.go` with snippets run by
    `internal/btesting`: a case per overload and per error it returns.
-5. Update `lib/testdata/exports.golden` (see "Tests") and check its diff.
+6. Update `lib/testdata/exports.golden` (see "Tests") and check its diff.
 
 `internal/stub/stubgen/README.md` has the details. A function that cannot be
 written as typed overloads is declared loosely
@@ -111,6 +121,12 @@ written as typed overloads is declared loosely
 a `// REVISIT:` comment saying what stubgen cannot express:
 `grep -rn REVISIT lib` finds them, and section 8 of `specs/stubgen_plan.md` says
 what stubgen would need for each.
+
+**Documentation.** A builtin is documented by a doc comment on its declaration
+in the spec (`//` lines right above it; the rules are in `specs/docs.md`
+section 4). Topics, the pages about a theme, are the files of `docs/topics/`,
+and the builtin value types (`Str`, `List`, ...) the files of `docs/types/`.
+The JSON that `docgen` writes from all of it is not committed.
 
 ### Debugger
 

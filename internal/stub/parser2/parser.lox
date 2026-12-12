@@ -31,6 +31,12 @@ ID = [A-Za-z_][A-Za-z0-9_]*
 
 ELLIPSIS = '...'
 
+// A comment runs to the end of the line. It is a token of the default mode
+// only: a "//" inside a string (QStr above, RSTRING) is part of the string. The
+// grammar never mentions it: the wrapper lexer (lexer.go) removes it before the
+// parser sees it.
+COMMENT = '//' ~[\n]*
+
 @frag [ \r\n\t]+ @discard
 
 @parser

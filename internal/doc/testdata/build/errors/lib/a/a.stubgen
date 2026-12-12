@@ -1,0 +1,16 @@
+package "a"
+
+type Thing *"github.com/dcaiafa/bag3l/internal/vm".Thing
+type Gone "github.com/dcaiafa/bag3l/lib/nosuch".Gone
+type Missing "github.com/dcaiafa/bag3l/lib/b".Missing
+
+// Is documented in the wrong place.
+type Own "github.com/dcaiafa/bag3l/lib/b".Own
+
+func f(x Foo, y Gone) Bar
+
+type X *X
+const X Int = `1`
+
+type Widget "github.com/dcaiafa/bag3l/internal/vm".Widget
+const Widget Int = `2`

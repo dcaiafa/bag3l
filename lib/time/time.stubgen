@@ -2,7 +2,74 @@ package "time"
 
 import gotime "time"
 
+// Holds a point in time, with nanosecond precision.
+//
+// A time comes from [time.now], [time.parse] or [time.from_unix]. Times
+// compare with `==`, `!=`, `<`, `<=`, `>` and `>=` by the instant that they
+// stand for, whatever time zone they are shown in, and a time is never equal
+// to a value of another type. Subtracting one time from another gives the
+// difference, a [time.Duration], and adding a duration to a time gives another
+// time.
+//
+// Any other `+` or `-` between a time and another value is a fault, a duration
+// taken from a time and a time added to a duration among them. So are a `*` or
+// `/` with a time, a `-` in front of one, and a comparison with `<`, `<=`, `>`
+// or `>=` when the other value is not a time, `nil` included. `==` and `!=` are
+// never a fault.
+//
+// ```b3
+// import "time"
+//
+// var start = time.from_unix(1700000000)
+// var end = start + 90 * time.SECOND
+//
+// print(end - start)
+// print(start < end)
+// print(time.utc(start) == start)
+// print(time.unix(end))
+// print(type(start))
+// ```
+// ```output
+// 1m30s
+// true
+// true
+// 1700000090
+// time
+// ```
+//
+// In a condition a time is true, as is every value except `nil` and `false`,
+// and `not`, `and` and `or` take one without a fault:
+//
+// ```b3
+// import "time"
+//
+// func describe(deadline) {
+//   if deadline {
+//     return f"due at {time.unix(deadline)}"
+//   }
+//   return "no deadline"
+// }
+//
+// var epoch = time.from_unix(0)
+// var missing = nil
+//
+// print(describe(epoch))
+// print(describe(missing))
+// print(describe(missing or epoch))
+// print(describe(epoch and missing))
+// print(not epoch)
+// ```
+// ```output
+// due at 0
+// no deadline
+// due at 0
+// no deadline
+// false
+// ```
+//
+// @typename time
 type Time Time
+
 type Location *Location
 type Duration Duration
 
