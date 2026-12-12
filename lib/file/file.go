@@ -229,7 +229,9 @@ func create_temp0(m *vm.VM, pattern string, dir string) (*File, error) {
 		}
 		return nil, core.IOError(err)
 	}
-	return newFile(f), nil
+	file := newFile(f)
+	m.RegisterCloser(file)
+	return file, nil
 }
 
 func remove0(m *vm.VM, f *File) (bool, error) {

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/file"
 	"github.com/stretchr/testify/require"
 )
 
@@ -180,4 +182,37 @@ func TestCreateTempPatternWithASeparatorIsNotIO(t *testing.T) {
 			print(e.message)
 		}
 	`, t.TempDir()), "createtemp a/b: pattern contains path separator")
+}
+
+// A file that the program leaves open is closed when the VM ends, whichever function
+// returned it (issue #116).
+func TestFileIsClosedWhenTheVMEnds(t *testing.T) {
+	dir := t.TempDir()
+	tests := []struct {
+		name string
+		// call is the call that returns the file.
+		call string
+	}{
+		{"open", fmt.Sprintf(`file.open(%q)`, writeFile(t, "x"))},
+		{"create", fmt.Sprintf(`file.create(%q)`, filepath.Join(dir, "created.txt"))},
+		{"create_temp", fmt.Sprintf(`file.create_temp("leak-*", %q)`, dir)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prog := btesting.CompileSource(t, `
+				!param files
+				list.append(files, `+tt.call+`)
+			`)
+			files := vm.NewList()
+			m := vm.NewVM(prog)
+			require.NoError(t, m.SetParam("files", files))
+
+			require.NoError(t, m.Run(nil))
+
+			f, ok := files.Get(0).(*file.File)
+			require.True(t, ok)
+			// Closing a file that is already closed is the error that says so.
+			require.ErrorIs(t, f.File.Close(), os.ErrClosed)
+		})
+	}
 }
