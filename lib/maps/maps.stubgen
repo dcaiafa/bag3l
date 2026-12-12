@@ -1,9 +1,201 @@
+// Works with maps: copying, merging, removing keys and building them.
+//
+// A map keeps its keys in the order in which they were added. The functions of
+// the package that merge maps keep that order: the keys that are new go at the
+// end. The maps themselves, their literals and their keys are the subject of
+// [Map].
+//
+// @see Map
+// @keywords dictionary, hash, object
 package "maps"
 
+// Returns a new map with the pairs of m.
+//
+// The copy has the same keys, in the same order, and the same values. It is a
+// shallow copy: a value that is a list or a map is shared by m and the copy,
+// not copied. Adding, changing or removing a key of one leaves the other alone.
+//
+// ```b3
+// import "maps"
+//
+// var m = {name: "Ada", tags: ["a"]}
+// var c = maps.clone(m)
+//
+// c.name = "Bob"
+// c.tags[0] = "b"
+// print(m)
+// print(c)
+// ```
+// ```output
+// {name: "Ada", tags: [b]}
+// {name: "Bob", tags: [b]}
+// ```
+//
+// @return the new map.
+// @see maps.union
+// @keywords copy, duplicate
 func clone(m Map) Map
+
+// Adds the pairs of other to m, and returns m.
+//
+// For a key that both maps have, the value of other replaces the value of m,
+// and the key stays where it was in m. The keys that only other has are added
+// at the end of m, in the order of other. The map m is changed and it is also
+// the result; other is not changed. [maps.union] does the same on a copy of m
+// and leaves m alone.
+//
+// ```b3
+// import "maps"
+//
+// var m = {a: 1, b: 2}
+// var r = maps.update(m, {b: 20, c: 30})
+//
+// print(m)
+// print(r == m)
+// ```
+// ```output
+// {a: 1, b: 20, c: 30}
+// true
+// ```
+//
+// @param m the map to change.
+// @param other the map whose pairs are added.
+// @return m.
+// @see maps.union, maps.clone
+// @keywords merge, extend, assign, combine
 func update(m Map, other Map) Map
+
+// Calls f with m, and adds the pairs of the map that it returns to m.
+//
+// The pairs are added as [maps.update] adds those of its second argument: the
+// returned value wins for a key that m has. The function is called once, before
+// any pair is added, so what it sees is m as it was. It must return a `Map`;
+// anything else is a fault.
+//
+// ```b3
+// import "maps"
+//
+// var m = {a: 1, b: 2}
+//
+// maps.update(m, func(x) { return {total: x.a + x.b, a: 0} })
+// print(m)
+// ```
+// ```output
+// {a: 0, b: 2, total: 3}
+// ```
+//
+// @param f called with m; returns the map whose pairs are added.
 func update(m Map, f Callable) Map
+
+// Returns a new map with the pairs of m and of other.
+//
+// The result starts as a copy of m, and the pairs of other are added as
+// [maps.update] adds them: for a key that both maps have, the value of other
+// wins, and the key keeps its place from m; the keys that only other has come
+// after those of m. Neither m nor other is changed.
+//
+// ```b3
+// import "maps"
+//
+// var defaults = {color: "red", size: 1}
+// var custom = maps.union(defaults, {size: 3, shape: "box"})
+//
+// print(custom)
+// print(defaults)
+// ```
+// ```output
+// {color: "red", size: 3, shape: "box"}
+// {color: "red", size: 1}
+// ```
+//
+// @param m the map that the result starts from.
+// @param other the map whose pairs win over those of m.
+// @return the new map; it is not m.
+// @see maps.update, maps.clone
+// @keywords merge, combine, concat
 func union(m Map, other Map) Map
+
+// Calls f with a copy of m, and returns the copy with the returned pairs added.
+//
+// It does what [maps.update] does for a function, on a copy of m: the pairs of
+// the map that f returns win, and m is not changed. The function receives the
+// copy, not m. It must return a `Map`; anything else is a fault.
+//
+// ```b3
+// import "maps"
+//
+// var m = {a: 1, b: 2}
+// var r = maps.union(m, func(x) { return {total: x.a + x.b} })
+//
+// print(r)
+// print(m)
+// ```
+// ```output
+// {a: 1, b: 2, total: 3}
+// {a: 1, b: 2}
+// ```
+//
+// @param f called with the copy of m; returns the map whose pairs are added.
 func union(m Map, f Callable) Map
+
+// Removes the key k from m, and returns m.
+//
+// A key that m does not have is not an error: nothing changes. The map is
+// changed in place, so the result is m itself, not a copy. Setting a key to
+// `nil` does not remove it; this function does.
+//
+// ```b3
+// import "maps"
+//
+// var m = {a: 1, b: 2, c: 3}
+//
+// maps.delete(m, "b")
+// maps.delete(m, "zzz")
+// print(m)
+// print(len(m))
+// ```
+// ```output
+// {a: 1, c: 3}
+// 2
+// ```
+//
+// @param m the map to change.
+// @param k the key to remove.
+// @return m.
+// @keywords remove, drop, erase
 func delete(m Map, k Any) Map
+
+// Builds a map from the values of iter.
+//
+// Without f, every value that iter yields becomes a key, with the value
+// `true`; a value that comes up again sets the same key. When iter yields more
+// than one value at a time, as a `Map` does, only the first is used, so the map
+// of a `Map` has its keys. With f, the function is called with the values that
+// iter yields (a key and a value, for a `Map`), and it returns a list of two
+// elements, a key and a value, that go in the result. When two calls return the
+// same key, the later value wins and the key keeps its first place. A result
+// that is not a list of two elements is a fault.
+//
+// ```b3
+// import "maps"
+//
+// var lengths = maps.make(["a", "bb"], func(s) { return [s, len(s)] })
+// var seen = maps.make([3, 1, 3])
+// var swapped = maps.make({x: 1, y: 2}, func(k, v) { return [v, k] })
+//
+// print(lengths)
+// print(seen)
+// print(swapped)
+// ```
+// ```output
+// {a: 1, bb: 2}
+// {[3]: true, [1]: true}
+// {[1]: "x", [2]: "y"}
+// ```
+//
+// @param iter the values to build the map from.
+// @param f turns what iter yields into a list of a key and a value; without
+//   it, each value is a key.
+// @return the new map.
+// @keywords build, construct, from, dict, to_map, group, set
 func make(iter Iter, f Callable = `nil`) Map

@@ -1,4 +1,77 @@
+// Parses and converts values to the `Int` type.
+//
+// @see Int
+// @keywords integer, convert, cast, atoi
 package "int"
 
+// Returns the integer that the text v writes, read in the given base.
+//
+// The text is an optional sign and digits, with nothing around them: spaces,
+// a fraction and a trailing letter are not accepted. The base is from 2 to 36,
+// and the digits above 9 are the letters, in either case. The default base `0`
+// takes it from a prefix: `0x` is hexadecimal, `0o` and a lone `0` are octal,
+// `0b` is binary, and no prefix is decimal. With base `0` the digits may also
+// be separated by underscores, as in `1_000`. With any other base a prefix is
+// not accepted, so `int.parse("0xff", 16)` fails where `int.parse("ff", 16)`
+// gives `255`.
+//
+// A text that is not an integer, or that is outside the range of an `Int`,
+// raises an error. A base that is not 0 and not from 2 to 36 is a fault.
+//
+// ```b3
+// import "int"
+//
+// print(int.parse("-42"))
+// print(int.parse("0x1f"))
+// print(int.parse("1010", 2))
+// print(int.parse("zz", 36))
+// ```
+// ```output
+// -42
+// 31
+// 10
+// 1295
+// ```
+//
+// @param v the text to parse.
+// @param base the base of the digits, from 2 to 36, or 0 to take it from the
+//   prefix of v.
+// @error error.Parse when v is not an integer in that base, or is out of range.
+// @see int.into, float.parse
+// @keywords string, number, atoi, strtol, radix, hex, binary
 func parse(v Str, base Int = `0`) Int
+
+// Returns v as an `Int`.
+//
+// An `Int` is returned as it is. A `Float` loses its fraction: it is rounded
+// toward zero, so `3.9` gives `3` and `-3.9` gives `-3`. A `Str` is read as
+// [int.parse] reads it with the default base: in decimal, or in the base that
+// its prefix says. Any other value, `nil` and a `Bool` included, is a fault.
+//
+// ```b3
+// import "int"
+// import "error"
+//
+// print(int.into(3.9))
+// print(int.into(-3.9))
+// print(int.into("0x1f"))
+//
+// try {
+//   int.into("forty-two")
+// } catch e of error.Parse {
+//   print("not a number")
+// }
+// ```
+// ```output
+// 3
+// -3
+// 31
+// not a number
+// ```
+//
+// @param v the value to convert.
+// @error error.Parse when v is a string that is not an integer, or is out of
+//   range.
+// @see int.parse, math.trunc
+// @keywords convert, cast, truncate, toint
 func into(v Any) Int

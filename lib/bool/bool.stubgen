@@ -1,3 +1,32 @@
+// Converts values to the `Bool` type.
+//
+// @see Bool
+// @keywords boolean, convert, truthy
 package "bool"
 
+// Returns false for false, and true for the values that count as true.
+//
+// A value counts as true by the rule of a condition, which `Bool` describes:
+// `0`, `0.0`, the empty string, the empty list and the empty map are all true.
+//
+// ```b3
+// import "bool"
+//
+// print(bool.into(false))
+// print(bool.into(true))
+// print(bool.into(0))
+// print(bool.into(""))
+// print(bool.into([]))
+// ```
+// ```output
+// false
+// true
+// true
+// true
+// true
+// ```
+//
+// @param v the value to convert.
+// @see Bool
+// @keywords boolean, truthy, cast
 func into(v Any) Bool

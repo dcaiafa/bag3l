@@ -1,4 +1,44 @@
+// Provides mathematical functions.
+//
+// @keywords arithmetic, numbers
 package "math"
 
+// Returns v with its fraction cut off, as a `Float`.
+//
+// The number is rounded toward zero, so `2.7` gives `2` and `-2.7` gives `-2`.
+// The result is a `Float` for any argument, also for an `Int`, which is
+// returned as the same number in a `Float`. [int.into] gives an `Int`.
+//
+// ```b3
+// import "math"
+//
+// print(math.trunc(2.7))
+// print(math.trunc(-2.7))
+// print(type(math.trunc(-2.7)))
+// ```
+// ```output
+// 2
+// -2
+// float
+// ```
+//
+// @see int.into
+// @keywords truncate, round, floor, integer part
 func trunc(v Float) Float
+
+// Returns v as a `Float`.
+//
+// An `Int` has no fraction to cut, so the number is unchanged; only the type
+// is, from `Int` to `Float`.
+//
+// ```b3
+// import "math"
+//
+// print(math.trunc(3))
+// print(type(math.trunc(3)))
+// ```
+// ```output
+// 3
+// float
+// ```
 func trunc(v Int) Float
