@@ -1,4 +1,5 @@
-// Works with accumulators: values added one at a time, with a result on request.
+// Works with accumulators: values added one at a time, with a result on
+// request.
 //
 // An accumulator, a value of type [accum.Accum], takes values one at a time and
 // gives a result when it is asked for one. What the result is depends on how
@@ -218,7 +219,8 @@ func add(acc Accum, v Any?)
 // @see accum.add
 func result(acc Accum) Any
 
-// Returns a reducer that gives reducer the value that expr picks from each value.
+// Returns a reducer that gives reducer the value that expr picks from each
+// value.
 //
 // The accumulator that the new reducer sets up adds `expr(v)` to the
 // accumulator of `reducer`, in place of each value `v`, and has its result. The
