@@ -90,11 +90,12 @@ func decode(input Reader, opts DecodeOptions = `nil`) Iter
 //
 // Each value of iter must be a `List`, and becomes a line with its elements
 // separated by commas. An element that is not a string is written as the text
-// that [print] shows for it, so an `Int` or a `Float` needs no conversion. A
-// field that has a comma, a double quote or a line break is put between double
-// quotes, with each quote in it doubled, so that [encoding/csv.decode] reads
-// the same fields back. Every list must have as many elements as the first
-// one, and a value that is not a list is a fault.
+// that [print] shows for it, so an `Int` or a `Float` needs no conversion, but
+// `nil` is written as an empty field. A field that has a comma, a double quote
+// or a line break is put between double quotes, with each quote in it doubled,
+// so that [encoding/csv.decode] reads the same fields back. Every list must
+// have as many elements as the first one, and a value that is not a list is a
+// fault.
 //
 // The text goes to out, which is not closed, or to the standard output when
 // out is left out or is `nil`. iter is read to its end before the function

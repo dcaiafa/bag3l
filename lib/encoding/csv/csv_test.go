@@ -122,4 +122,13 @@ a,b,c
 a,b
 1,2
 `)
+
+	btesting.RunSubO(t, "nil_field", `
+		var data = buf.new()
+		[["a", nil, "c"], [nil, 2, nil]] | csv.encode(data)
+		print(data)
+	`, `
+a,,c
+,2,
+`)
 }
