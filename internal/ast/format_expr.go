@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
-
 type FormatExpr struct {
 	PosImpl
 	Target Expr
@@ -19,10 +17,7 @@ func (e *FormatExpr) RunPass(ctx *Context, pass Pass) {
 			Args: []Expr{
 				e.Target,
 				&LiteralExpr{
-					Val: token.Token{
-						Type: token.String,
-						Str:  e.Format,
-					},
+					Val: e.Format,
 				},
 			},
 			RetN: 1,

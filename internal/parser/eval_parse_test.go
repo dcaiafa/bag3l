@@ -229,7 +229,7 @@ func TestParseEvalUnitPseudoVariablesAreIdentifiers(t *testing.T) {
 		require.NoError(t, err)
 		lit, ok := onlyExprStmt(t, unit).(*ast.LiteralExpr)
 		require.True(t, ok)
-		require.Equal(t, "$ret", lit.Val.Str)
+		require.Equal(t, "$ret", lit.Val)
 	})
 
 	t.Run("ends a statement like any identifier", func(t *testing.T) {

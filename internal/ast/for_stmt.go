@@ -2,7 +2,6 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/symbol"
-	"github.com/dcaiafa/bag3l/internal/token"
 )
 
 type ForStmt struct {
@@ -183,7 +182,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 								Target:  &SimpleRef{ID: Ident{Name: "$close_iter"}},
 								Args: []Expr{
 									&SimpleRef{ID: Ident{Name: "$iter"}},
-									&LiteralExpr{Val: token.Token{Type: token.Nil}},
+									&LiteralExpr{Val: nil},
 								},
 							},
 						},

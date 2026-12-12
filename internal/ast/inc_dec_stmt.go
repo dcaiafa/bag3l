@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
+import "math/big"
 
 type IncDecOp int
 
@@ -35,10 +35,7 @@ func (s *IncDecStmt) RunPass(ctx *Context, pass Pass) {
 			Op:     binOp,
 			LValue: s.LValue,
 			RValue: &LiteralExpr{
-				Val: token.Token{
-					Type: token.Int,
-					Int:  1,
-				},
+				Val: big.NewInt(1),
 			},
 		})
 	}
