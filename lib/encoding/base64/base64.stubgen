@@ -14,7 +14,8 @@ package "encoding/base64"
 //
 // The options are given to the function as a `Map` with the names of the
 // fields as keys, such as `{mode: "url"}`; a key that is not a field is a
-// fault. A call with no options uses the `"std"` mode and is not strict.
+// fault. The mode is `"std"` when the options don't give one, and a call is not
+// strict unless they say so.
 struct Options {
   // Tells how decode treats the bits that the last character carries but the
   // data does not need.
@@ -53,8 +54,8 @@ struct Options {
   // - `"rawstd"` and `"rawurl"` are `"std"` and `"url"` with no padding: the
   //   text ends with its last character, and decode rejects an `=`.
   //
-  // Any other value is a fault. When a call has no options the mode is
-  // `"std"`.
+  // Any other value is a fault. When the options don't give a mode, which
+  // includes a call with no options, it is `"std"`.
   //
   // ```b3
   // import "encoding/base64"
