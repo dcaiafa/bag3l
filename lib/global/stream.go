@@ -40,7 +40,7 @@ func (r *iterReader) Read(b []byte) (int, error) {
 			return 0, err
 		}
 		if v != nil {
-			r.buf.Write([]byte(v[0].String()))
+			r.buf.Write([]byte(vm.ToString(v[0])))
 			r.buf.Write([]byte{'\n'})
 		} else {
 			err := r.m.IterClose(r.e)
