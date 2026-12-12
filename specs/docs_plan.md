@@ -164,7 +164,7 @@ documents every overload in the spec, as rule 7 says.
 
 The type pages come first because every later doc may link to them.
 
-- [ ] **T1 Types: scalars.** `docs/types/Int.md`, `Float.md`, `Bool.md`,
+- [x] **T1 Types: scalars.** `docs/types/Int.md`, `Float.md`, `Bool.md`,
   `nil.md`.
   - Front matter as section 5.2 for a type: `name`, `summary`, `keywords`,
     `related`; the body starts at level 2 (`##`). Model: `docs/types/Str.md`.
@@ -178,7 +178,7 @@ The type pages come first because every later doc may link to them.
     `??` if the language has it.
   - Learn the language from `tests/` (one `*_test.go` per feature) and
     `specs/vm.md`; claim nothing that an example or a test does not show.
-- [ ] **T2 Types: containers.** `docs/types/List.md`, `Map.md`, `Regex.md`,
+- [x] **T2 Types: containers.** `docs/types/List.md`, `Map.md`, `Regex.md`,
   `Any.md`.
   - `List`: literals, indexing and slicing (as `Str.md` does for strings),
     mutation, `+` if it applies, equality, iteration, and the packages and
@@ -191,7 +191,7 @@ The type pages come first because every later doc may link to them.
   - `Any`: what a signature means by it (any value; `Any?` also nil), and the
     list of the builtin value types, each linked.
   - Learn the language from `tests/` and `specs/vm.md`, as T1 says.
-- [ ] **T3 Types: streams and callables.** `docs/types/Iter.md`, `Reader.md`,
+- [x] **T3 Types: streams and callables.** `docs/types/Iter.md`, `Reader.md`,
   `Writer.md`, `Callable.md`.
   - `Iter`: what a parameter of type `Iter` accepts (an iterator, and which
     values are turned into one: lists, maps, strings, readers, ...: read how
@@ -207,7 +207,7 @@ The type pages come first because every later doc may link to them.
   - Sources: `tests/` (iterators, pipelines, coroutines), `specs/vm.md`
     (iterators), `lib/core` (the reader and writer interfaces),
     `internal/stub/README.md` (what each spec type accepts).
-- [ ] **T4 Accumulators.** `lib/accum/accum.stubgen`: the package `accum`,
+- [x] **T4 Accumulators.** `lib/accum/accum.stubgen`: the package `accum`,
   `accum.Accum`, `accum.new`, `accum.setup`, `accum.add`, `accum.result`,
   `accum.pick`. `lib/global/global.stubgen`: `global.collect`,
   `global.hist`, `global.mapreduce`.
@@ -251,6 +251,27 @@ The type pages come first because every later doc may link to them.
   - Each of the first five has an accumulator form (`f(acc Accum) Accum`).
     Follow the pattern that T4 set (its tech lead note says what it is): a
     note on that overload that links `[accum]`, with an example.
+  - Tech lead: a note on the accumulator overload is not possible: it is
+    declared first, so a doc comment on it would be the function doc (4.2),
+    and the order may not change (rule 1). T4 set this pattern instead, and
+    `global.hist` is its model:
+    - The accumulator overload has no doc comment. The function doc is on the
+      next overload, the iterator form, and is about the main form first:
+      summary, body, example.
+    - After that, one paragraph that starts "With an accumulator, `f(acc)` is
+      the accumulator form of the function." It says that it sets up `acc`
+      and returns it, which makes `f` a reducer for `[reduce]` and
+      `[mapreduce]`, and that the idea is explained in `[accum]` (linked
+      once). It then says what the accumulator's result is when that differs
+      from the main form (nothing added, `nil` skipped, a new value each
+      time).
+    - A short example of its own right after the paragraph, usually
+      `print(mapreduce(rows, .key, .field, f))`, with an `output` block.
+    - Tags on the function doc: `@param acc the accumulator to set up.`, and
+      `@param` for every other parameter. No `@return`: on the function doc it
+      would apply to the accumulator form too, so the main form's result is
+      said in the prose. A sentence about `nil` in the main form goes in the
+      main body, not in the accumulator paragraph.
   - The iterator form and the variadic form (`max(v, rest...)`): what an
     empty input gives, how `Int` and `Float` mix, what is compared and how
     (`min` and `max` of strings?).
@@ -436,8 +457,86 @@ The type pages come first because every later doc may link to them.
 Suspected bugs that juniors reported (rule 2), for the tech lead to collect.
 None is fixed by this plan.
 
+- F1 (T1, T2, T3) The names that `type` returns differ in case and form:
+  `print(type(1), type(1.5), type(true), type("a"), type([]), type({}))`
+  prints `Int float Bool str list map`; `type(print)` is `Func`,
+  `` type(r`a`) `` is `Regex`, a native iterator (`range(1)`) is `Iterator`
+  and a generator `iterator`, a `stream` is `reader` and `io.in()` is
+  `Reader`, a `buf.new()` is `Writer` although it is a reader too. The type
+  pages give a name only where it looks deliberate (`str`, `list`, `map`,
+  `nil`).
+- F2 (T1) An integer literal out of the range of an `Int` clamps without an
+  error: `print(9223372036854775808)` prints `9223372036854775807`, and
+  `-9223372036854775808` gives `-9223372036854775807`. The parser ignores the
+  error of `strconv.ParseInt` (`internal/parser/parser.go`, the NUMBER case).
+- F3 (T1) `print(mod(7.5, 2))` fails with "operation not supported", though
+  `/` takes `Float`s. Maybe intended; T10 documents `mod`.
+- F4 (T1) `bool.into(nil)`, `int.into(nil)` and `str.into(nil)` are faults
+  ("invalid argument at index 0"): their parameter is `Any`, not `Any?`, odd
+  for the truthiness of `bool.into`.
+- F5 (T1) A format of the wrong kind in an f-string writes Go's error text:
+  `print(f"{2%.1f}")` prints `%!f(int64=2)`.
+- F6 (T2) A slice of a list shares the storage of the list:
+  `var a = [1, 2, 3, 4]; var s = a[0:2]; s[0] = 99; print(a)` prints
+  `[99 2 3 4]`, and `list.append(s, 99)` then overwrites `a[2]`
+  (`internal/vm/list.go`, `Slice`).
+- F7 (T2) `1 == 1.0` is true, but a map key and the searches of a list tell
+  them apart: `var m = {}; m[1] = 1; print(m[1.0]?)` prints `<nil>`, and
+  `list.find([1, 2.0], 2)` gives nil.
+- F8 (T2) An invalid regex literal panics the VM after reporting the error:
+  ``print(r`(`)`` prints the compile error, then "panic: assert: operand stack
+  underflow at ip 2 (opcode Call)".
+- F9 (T3) `return` inside a `for` loop does not close the loop's iterator
+  (`break` does): with a generator `g` that defers `print("closed")`,
+  `func f() { for x in g() { return x } }; print(f())` never prints
+  "closed". `specs/vm.md` promises only the end, `break` and an error.
+- F10 (T3) Calling a writer with a reader closes the reader for a `Buffer`
+  (`core.WriterBase.Call` calls `CloseReader`) but not for a `File`
+  (`lib/file/file.go`, `File.Call`).
+- F11 (T3) Calling an iterator after its end: a generator returns `false`, a
+  native iterator faults (`var it = range(2); it(); it(); it()`: "external
+  function was expected to return at least 1 values").
+- F12 (T4) A path string with a comma is accepted and its tail dropped:
+  `core.ParsePathExpr` returns the text after the comma as `extra`, which
+  `mapreduce` and `accum.pick` ignore, so `mapreduce(rows, ".a,.b", count)`
+  groups by `.a` only (from the code; not run).
+- Not a bug of the library: `docs/types/Str.md` says a character literal is
+  the `Int` of its byte, which holds for ASCII only (`'é'` is 233, its code
+  point). The plan leaves that page as it is.
+
 ## Status and handoff
 
 The tech lead keeps this section: what each merged task decided that later
 tasks need (T4's pattern for the accumulator forms, above all), and the count
 of `docgen -lint` warnings at the end of each phase.
+
+**`make test` in this environment.** Three packages fail in both passes at
+the base commit of the plan (`72a3e7f`) as on every later one:
+`internal/debugger/client`, `internal/debugger/dapserver` and
+`internal/debugger/tui`. Their tests put Unix sockets and paths under the
+temporary directory, and macOS's (`/var/folders/.../T/`) makes the socket
+paths longer than the 103 bytes a Unix socket allows. The plan changes no Go
+code; every other package passes in both passes, and that is what a phase
+checks.
+
+**Phase 1** (T1 to T4), merged. `docgen -lint`: 224 lines, all warnings (the
+10 entities of T4 left the 234).
+
+- T1, T2, T3: every page of `docs/types/` exists (`Str`, `Int`, `Float`,
+  `Bool`, `nil`, `List`, `Map`, `Regex`, `Any`, `Iter`, `Reader`, `Writer`,
+  `Callable`), so from phase 2 on a doc links a type page as rule 9 says.
+  `Any.md` links all of them (a tech lead commit, once they existed).
+- What the pages established, which a later doc must agree with: `??` is a
+  ternary (`cond ?? a : b`, by truthiness), not a nil default; `or` gives a
+  default. Reading a missing map key is a fault, and `m.key?` gives nil. A
+  function that returns nothing gives no value: using it is a fault. There
+  are no hex or exponent literals; `int.parse` and `float.parse` read them.
+  Dividing by zero, `Int` or `Float`, is a fault. An `Iter` parameter takes an
+  iterator, a `List` or a `Map` (a pair at a time), and nil where it says
+  `Iter?`; a `Str` and a reader are faults. A `Reader` parameter takes a
+  reader or a `Str`. A writer is called with a reader and returns the number
+  of bytes written. `sort` and `shuffle` change their list and return it, and
+  `unique` does not keep the first-seen order (T2 saw it; T7 and T10 check).
+- T4: the pattern for the accumulator forms is the "Tech lead:" note of T7.
+  `collect` has only the accumulator form, and its doc is a plain function
+  doc. `accum.Accum` has `@typename accum`.
