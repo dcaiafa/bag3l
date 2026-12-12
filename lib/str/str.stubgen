@@ -309,11 +309,12 @@ func trim_space(s Str) Str
 // @keywords strip, remove prefix, removeprefix
 func trim_prefix(s Str, prefix Str) Str
 
-// Returns s without suffix at its end, when it ends with it.
+// Returns s without the suffix that prefix gives, when s ends with it.
 //
-// Unlike [str.trim], which removes any run of the characters of a set,
-// trim_suffix removes the text suffix once, as a whole. When s does not end
-// with suffix, or suffix is empty, the result is s.
+// The parameter is named prefix, but it is the suffix to remove. Unlike
+// [str.trim], which removes any run of the characters of a set, trim_suffix
+// removes the text of prefix once, as a whole, from the end of s. When s does
+// not end with it, or it is empty, the result is s.
 //
 // ```b3
 // import "str"
@@ -705,8 +706,8 @@ func into(v Any) Str
 // them.
 //
 // Each element is turned into text as [str.into] does it, so the elements need
-// not be strings. A `List` is read in order, and a `Map` is
-// read as its keys. With no elements the result is an empty string. The
+// not be strings. A `List` is read in order, and a `Map` is read as its
+// keys. With no elements the result is an empty string. The
 // iterator is read to its end, and it is closed when join returns, also when
 // it fails; join raises whatever the iterator raises.
 //
