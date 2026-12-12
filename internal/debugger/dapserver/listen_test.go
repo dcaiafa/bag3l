@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/google/go-dap"
 	"github.com/stretchr/testify/require"
 )
@@ -73,7 +75,7 @@ func TestServeOverRealTCP(t *testing.T) {
 // A real unix socket end to end.
 func TestServeOverAUnixSocket(t *testing.T) {
 	daptest.CheckLeaks(t)
-	path := filepath.Join(t.TempDir(), "dbg.sock")
+	path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 	srv, stderr := newOnAddr(t, "unix:"+path, "")
 	require.NoError(t, srv.Start())
 
@@ -113,7 +115,7 @@ func TestStartupLine(t *testing.T) {
 	})
 
 	t.Run("unix, generated token", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "s")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "s")
 		srv, stderr := newOnAddr(t, "unix:"+path, "")
 		require.NoError(t, srv.Start())
 		lines := stderr.Lines()
@@ -122,7 +124,7 @@ func TestStartupLine(t *testing.T) {
 	})
 
 	t.Run("unix, token file", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "s")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "s")
 		srv, stderr := newOnAddr(t, "unix:"+path, writeTokenFile(t, "secret\n"))
 		require.NoError(t, srv.Start())
 		require.Equal(t, []string{"bag3l: debugger listening on unix:" + path}, stderr.Lines())
@@ -142,7 +144,7 @@ func TestStartupLine(t *testing.T) {
 	})
 
 	t.Run("a relative socket path is printed absolute", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := dbgtest.ShortTempDir(t)
 		t.Chdir(dir)
 		srv, stderr := newOnAddr(t, "unix:rel.sock", writeTokenFile(t, "secret\n"))
 		require.NoError(t, srv.Start())
@@ -194,7 +196,7 @@ func TestNonLoopbackWarning(t *testing.T) {
 	})
 
 	t.Run("not for the loopback, nor for a unix socket", func(t *testing.T) {
-		for _, addr := range []string{"127.0.0.1:0", "localhost:0", "0", "unix:" + filepath.Join(t.TempDir(), "s")} {
+		for _, addr := range []string{"127.0.0.1:0", "localhost:0", "0", "unix:" + filepath.Join(dbgtest.ShortTempDir(t), "s")} {
 			srv, stderr := newOnAddr(t, addr, "")
 			require.NoError(t, srv.Start())
 			require.Len(t, stderr.Lines(), 1, addr)
@@ -255,7 +257,7 @@ func TestStartAndClose(t *testing.T) {
 // A unix socket has mode 0600, from the first moment it can be reached, and is
 // removed when the server is closed.
 func TestUnixSocketMode(t *testing.T) {
-	dir := t.TempDir()
+	dir := dbgtest.ShortTempDir(t)
 	path := filepath.Join(dir, "dbg.sock")
 	srv, _ := newOnAddr(t, "unix:"+path, "")
 
@@ -285,7 +287,7 @@ func TestUnixSocketMode(t *testing.T) {
 // another mode, and the only other thing it sees in the directory is the private
 // directory that the socket is made in, which is closed to everybody else.
 func TestUnixSocketIsNeverSeenWithAnotherMode(t *testing.T) {
-	dir := t.TempDir()
+	dir := dbgtest.ShortTempDir(t)
 	path := filepath.Join(dir, "dbg.sock")
 
 	var stop atomic.Bool
@@ -357,7 +359,7 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 	}
 
 	t.Run("a stale socket is replaced", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "dbg.sock")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 		stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 		require.NoError(t, err)
 		stale.SetUnlinkOnClose(false)
@@ -377,7 +379,7 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 	})
 
 	t.Run("a file that is not a socket is an error and is left alone", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "dbg.sock")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 		require.NoError(t, os.WriteFile(path, []byte("precious"), 0o644))
 		_, err := newServer(path)
 		require.Error(t, err)
@@ -388,7 +390,7 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 	})
 
 	t.Run("a directory is an error", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "dbg.sock")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 		require.NoError(t, os.Mkdir(path, 0o700))
 		_, err := newServer(path)
 		require.Error(t, err)
@@ -396,7 +398,7 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 	})
 
 	t.Run("a socket that is in use is an error and keeps working", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "dbg.sock")
+		path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 		live, err := net.Listen("unix", path)
 		require.NoError(t, err)
 		defer live.Close()
@@ -422,7 +424,7 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 	})
 
 	t.Run("a symbolic link at the path is an error", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := dbgtest.ShortTempDir(t)
 		target := filepath.Join(dir, "target")
 		require.NoError(t, os.WriteFile(target, []byte("x"), 0o600))
 		path := filepath.Join(dir, "dbg.sock")
@@ -436,6 +438,9 @@ func TestUnixSocketAtAnExistingPath(t *testing.T) {
 }
 
 func TestUnixSocketPathErrors(t *testing.T) {
+	// The longest path a Unix socket holds, without the terminator.
+	maxUnixPath := len(syscall.RawSockaddrUnix{}.Path) - 1
+
 	newServer := func(path string) error {
 		srv, err := dapserver.New(dapserver.Config{
 			Engine: newFakeEngine(debugger.StateWaiting),
@@ -448,28 +453,30 @@ func TestUnixSocketPathErrors(t *testing.T) {
 	}
 
 	t.Run("a directory that does not exist", func(t *testing.T) {
-		require.Error(t, newServer(filepath.Join(t.TempDir(), "no", "such", "dir", "s")))
+		require.Error(t, newServer(filepath.Join(dbgtest.ShortTempDir(t), "no", "such", "dir", "s")))
 	})
 
 	t.Run("a path that is too long", func(t *testing.T) {
-		err := newServer(filepath.Join(t.TempDir(), strings.Repeat("d", 200)))
+		// One byte past what a Unix socket allows, whatever the length of the base.
+		base := dbgtest.ShortTempDir(t)
+		path := base + "/" + strings.Repeat("d", maxUnixPath+1-len(base)-1)
+		require.Len(t, path, maxUnixPath+1)
+
+		err := newServer(path)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "longer than")
 	})
 
 	t.Run("a path that fits, whose private directory does not", func(t *testing.T) {
-		// The socket is made next to its path, in a private directory of its own, and
-		// the path of the socket in it is longer than the path asked for when the
-		// name asked for is short and the directory is long.
-		base := t.TempDir()
-		pad := 104 - len(base) - 1
-		if pad < 1 {
-			t.Skip("the temp dir is too long for this test")
-		}
-		dir := filepath.Join(base, strings.Repeat("d", pad))
+		// The socket is made next to its path, in a private directory of its own whose
+		// name (".b3s-" and up to 10 digits) is added to the directory of the path.
+		// A directory of maxUnixPath-2 bytes makes the path, which adds "/s", fit
+		// exactly, and the socket in the private directory never.
+		base := dbgtest.ShortTempDir(t)
+		dir := base + "/" + strings.Repeat("d", maxUnixPath-2-len(base)-1)
 		require.NoError(t, os.MkdirAll(dir, 0o700))
 		path := filepath.Join(dir, "s")
-		require.LessOrEqual(t, len(path), 107)
+		require.Len(t, path, maxUnixPath)
 
 		err := newServer(path)
 		require.Error(t, err)
@@ -480,7 +487,7 @@ func TestUnixSocketPathErrors(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root can write anywhere")
 		}
-		dir := t.TempDir()
+		dir := dbgtest.ShortTempDir(t)
 		require.NoError(t, os.Chmod(dir, 0o500))
 		defer os.Chmod(dir, 0o700)
 		require.Error(t, newServer(filepath.Join(dir, "s")))
@@ -489,7 +496,7 @@ func TestUnixSocketPathErrors(t *testing.T) {
 
 // Close removes the socket file only if it is still the one the server made.
 func TestCloseLeavesAnotherFileAlone(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dbg.sock")
+	path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 	srv, _ := newOnAddr(t, "unix:"+path, "")
 	require.NoError(t, srv.Start())
 
@@ -509,7 +516,7 @@ func TestCloseLeavesAnotherFileAlone(t *testing.T) {
 // refused if a client is attached, as here, and costs nothing.)
 func TestTwoServersOnOneSocket(t *testing.T) {
 	daptest.CheckLeaks(t)
-	path := filepath.Join(t.TempDir(), "dbg.sock")
+	path := filepath.Join(dbgtest.ShortTempDir(t), "dbg.sock")
 	first, stderr := newOnAddr(t, "unix:"+path, "")
 	require.NoError(t, first.Start())
 

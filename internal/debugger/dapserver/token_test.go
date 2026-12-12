@@ -14,6 +14,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/google/go-dap"
 	"github.com/stretchr/testify/require"
 )
@@ -233,7 +234,7 @@ func TestTokenFileSymlinks(t *testing.T) {
 
 // A server whose token file is refused has opened nothing: no socket, no file.
 func TestNewThatFailsLeavesNothingBehind(t *testing.T) {
-	dir := t.TempDir()
+	dir := dbgtest.ShortTempDir(t)
 	sock := filepath.Join(dir, "dbg.sock")
 	bad := filepath.Join(dir, "token")
 	require.NoError(t, os.WriteFile(bad, []byte("tok"), 0o600))

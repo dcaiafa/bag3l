@@ -12,6 +12,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapserver/daptest"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/google/go-dap"
 	"github.com/stretchr/testify/require"
 )
@@ -40,7 +41,7 @@ func TestNothingRunsBeforeStart(t *testing.T) {
 }
 
 func TestFailedNewStartsNothingAndOpensNothing(t *testing.T) {
-	dir := t.TempDir()
+	dir := dbgtest.ShortTempDir(t)
 	sock := filepath.Join(dir, "dbg.sock")
 	require.Eventually(t, func() bool { return daptest.Goroutines() == 0 }, 5*time.Second, time.Millisecond)
 

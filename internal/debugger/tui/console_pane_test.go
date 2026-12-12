@@ -15,6 +15,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui"
 	"github.com/dcaiafa/bag3l/internal/debugger/tui/tuitest"
 	"github.com/stretchr/testify/require"
@@ -523,7 +524,9 @@ func TestConsoleTabAsksTheCompleterForWhatOnlyTheSessionKnows(t *testing.T) {
 // source reads the file and runs its commands one after the other, and ends at the first one that
 // fails, unless it starts with "-". A command that fails ends the script that sourced it, too.
 func TestConsoleSourceRunsTheCommandsUntilOneFails(t *testing.T) {
-	dir := t.TempDir()
+	// The console truncates a line to the width of the pane, and the errors that the test
+	// looks for carry the path of a script: a long temp dir would cut them.
+	dir := dbgtest.ShortTempDir(t)
 	inner, fine, outer := filepath.Join(dir, "inner.cmds"), filepath.Join(dir, "fine.cmds"), filepath.Join(dir, "outer.cmds")
 	require.NoError(t, os.WriteFile(inner, []byte("print inner1\nstep\nprint inner2\n"), 0o644))
 	require.NoError(t, os.WriteFile(fine, []byte("print fine1\nprint fine2\n"), 0o644))
