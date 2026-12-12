@@ -705,7 +705,8 @@ func into(v Any) Str
 //
 // Each element is turned into text as [str.into] does it, so the elements need
 // not be strings. A `List` is read in order, and a `Map` is read as its
-// keys. With no elements the result is an empty string. The
+// keys. A nil element is written as `<nil>`, as [print] writes it. With no
+// elements the result is an empty string. The
 // iterator is read to its end, and it is closed when join returns, also when
 // it fails; join raises whatever the iterator raises.
 //
@@ -715,12 +716,14 @@ func into(v Any) Str
 // print(str.join(["a", "b", "c"], ", "))
 // print(str.join(range(1, 4), "+"))
 // print(str.join(["x", 2, 3.5, true], ""))
+// print(str.join([1, nil, 2], ","))
 // print(str.join([], ",") == "")
 // ```
 // ```output
 // a, b, c
 // 1+2+3
 // x23.5true
+// 1,<nil>,2
 // true
 // ```
 //

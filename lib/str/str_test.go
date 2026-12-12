@@ -163,3 +163,9 @@ func TestStrInto(t *testing.T) {
 	btesting.RunSubO(t, "float", `str.into(3.14) | print`, `3.14`)
 	btesting.RunSubO(t, "string", `str.into("hello") | print`, `hello`)
 }
+
+func TestStrJoin(t *testing.T) {
+	btesting.RunSubO(t, "basic", `str.join(["a", 1, true], ",") | print`, `a,1,true`)
+	btesting.RunSubO(t, "nil_element", `str.join([nil], ",") | print`, `<nil>`)
+	btesting.RunSubO(t, "nil_among_elements", `str.join(["a", nil, 2], "-") | print`, `a-<nil>-2`)
+}

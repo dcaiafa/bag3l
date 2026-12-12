@@ -234,7 +234,11 @@ func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
 		if v == nil {
 			break
 		}
-		elems = append(elems, v[0].String())
+		text, err := into0(m, v[0])
+		if err != nil {
+			return "", err
+		}
+		elems = append(elems, text)
 	}
 
 	return strings.Join(elems, sep), nil
