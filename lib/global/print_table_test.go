@@ -42,4 +42,35 @@ a   b
 	btesting.RunSubErr(t, "invalid_arg", `
 		print_table(123)
 	`, nil)
+
+	// A row that is not a Map is a fault, and iter is closed.
+	t.Run("list_rows", func(t *testing.T) {
+		out := btesting.RunFault(t, `
+			var it = [[1, 2], [3, 4]] | iterate
+			func f() {
+				defer func() {
+					print(f"iter_closed={harness.is_iter_closed(it)}")
+				}()
+				print_table(it)
+			}
+			try {
+				f()
+			} catch e {
+				print("caught")
+			}
+		`, "print_table: expected a Map row, got list")
+		if out != "iter_closed=true" {
+			t.Fatalf("unexpected output: %q", out)
+		}
+	})
+
+	t.Run("list_row_after_map_row", func(t *testing.T) {
+		btesting.RunFault(t, `
+			try {
+				print_table([{a: 1}, [2]])
+			} catch e {
+				print("caught")
+			}
+		`, "print_table: expected a Map row, got list")
+	})
 }
