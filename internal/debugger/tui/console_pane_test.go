@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmdlang"
 	"github.com/dcaiafa/bag3l/internal/debugger/cmds"
@@ -362,6 +363,11 @@ func TestConsoleWritesEachStopOnceInARealProgram(t *testing.T) {
 		p.Type("next")
 		p.Key("enter")
 	}
+	// Settle does not wait for the last next, whose stop the session makes on the goroutine of the
+	// command, maybe after Settle has counted the notifications.
+	p.WaitFor("the fifth stop to be written", func(app *tui.App) bool {
+		return strings.Count(ansi.Strip(app.View().Content), "Step, count at examples/wc.b3:12") >= 5
+	})
 	p.Settle()
 	frame := p.Frame()
 	require.Equal(t, 5, strings.Count(frame, "Step, count at examples/wc.b3:12"))

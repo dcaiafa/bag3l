@@ -135,13 +135,15 @@ func (c *clientConn) fail(err error) {
 }
 
 // connectionGone reports whether err says that the other end of the connection,
-// or this end, is closed.
+// or this end, is closed. ENOTCONN is what macOS answers a write to a Unix socket
+// whose peer has closed, where Linux answers EPIPE.
 func connectionGone(err error) bool {
 	return errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, io.ErrClosedPipe) ||
 		errors.Is(err, io.EOF) ||
 		errors.Is(err, syscall.EPIPE) ||
-		errors.Is(err, syscall.ECONNRESET)
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ENOTCONN)
 }
 
 // currentOutbox returns the outbox of the attached client, or nil.

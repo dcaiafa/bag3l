@@ -119,6 +119,10 @@ func TestUnanswerableMessagesEndTheSession(t *testing.T) {
 				wg.Wait()
 				require.NotNil(t, <-lost, "the connection-lost hooks run")
 
+				// The hooks run while the session still holds the slot, which is released
+				// after them: a client that came before that would be refused as busy.
+				synctest.Wait()
+
 				// The listener accepts a client again.
 				again := h.dial()
 				again.Connect(dapwire.AttachArguments{Token: testToken})
