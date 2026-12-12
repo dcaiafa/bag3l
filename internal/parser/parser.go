@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	gotoken "go/token"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -151,18 +152,17 @@ func (p *parser) on_meta_attrib_value(_ Token, value vm.Value) vm.Value {
 }
 
 func (p *parser) on_meta_literal(lit Token) vm.Value {
-	t := p.tokenToNitro(lit)
-	switch t.Type {
-	case token.Nil:
+	switch v := p.literal(lit).(type) {
+	case nil:
 		return nil
-	case token.Int:
-		return vm.NewInt(t.Int)
-	case token.Float:
-		return vm.NewFloat(t.Float)
-	case token.String:
-		return vm.NewString(t.Str)
-	case token.Bool:
-		return vm.NewBool(t.Bool)
+	case *big.Int:
+		return vm.NewInt(v.Int64())
+	case float64:
+		return vm.NewFloat(v)
+	case string:
+		return vm.NewString(v)
+	case bool:
+		return vm.NewBool(v)
 	default:
 		panic("unreachable")
 	}
@@ -171,7 +171,7 @@ func (p *parser) on_meta_literal(lit Token) vm.Value {
 func (p *parser) on_import_stmt(_ Token, alias Token, pkg Token, _ Token) *ast.Import {
 	return &ast.Import{
 		Alias:   string(alias.Str),
-		Package: p.tokenToNitro(pkg).Str,
+		Package: p.literal(pkg).(string),
 	}
 }
 
@@ -618,7 +618,7 @@ func (p *parser) on_regex(r Token) ast.Expr {
 
 func (p *parser) on_simple_literal(lit Token) ast.Expr {
 	return &ast.LiteralExpr{
-		Val: p.tokenToNitro(lit),
+		Val: p.literal(lit),
 	}
 }
 
@@ -643,13 +643,7 @@ func (p *parser) on_string_literal__token(str Token) ast.Expr {
 		panic("unreachable")
 	}
 
-	t := token.Token{
-		Type: token.String,
-		Str:  v,
-	}
-	return &ast.LiteralExpr{
-		Val: t,
-	}
+	return &ast.LiteralExpr{Val: v}
 }
 
 func (p *parser) on_string_literal__format(_ Token, parts []ast.Expr, _ Token) ast.Expr {
@@ -659,16 +653,14 @@ func (p *parser) on_string_literal__format(_ Token, parts []ast.Expr, _ Token) a
 }
 
 func (p *parser) on_fstr_part__token(t Token) ast.Expr {
-	token := token.Token{
-		Type: token.String,
-	}
+	var v string
 
 	switch t.Type {
 	case FBSTR_LITERAL:
-		token.Str = string(t.Str)
+		v = string(t.Str)
 	case FBSTR_ESC_LITERAL:
 		var err error
-		token.Str, err = expandEscapeSequences(string(t.Str))
+		v, err = expandEscapeSequences(string(t.Str))
 		if err != nil {
 			p.errLogger.Failf(p.tokenPos(t), "%v", err)
 		}
@@ -676,9 +668,7 @@ func (p *parser) on_fstr_part__token(t Token) ast.Expr {
 		panic("unreached")
 	}
 
-	return &ast.LiteralExpr{
-		Val: token,
-	}
+	return &ast.LiteralExpr{Val: v}
 }
 
 func (p *parser) on_fstr_part__expr(_ Token, e ast.Expr, _ Token) ast.Expr {
@@ -728,7 +718,7 @@ func (p *parser) on_exec_expr_arg__token(t Token) ast.Expr {
 		EXEC_DQUOTE_LITERAL,
 		EXEC_SQUOTE_LITERAL:
 		return &ast.LiteralExpr{
-			Val: p.tokenToNitro(t),
+			Val: p.literal(t),
 		}
 	case EXEC_WS:
 		return &ast.ExecWS{}
@@ -827,61 +817,56 @@ func (p *parser) ident(t Token) ast.Ident {
 	return ast.Ident{Name: string(t.Str), Pos: p.tokenPos(t)}
 }
 
-func (p *parser) tokenToNitro(at Token) token.Token {
-	var err error
-
-	t := token.Token{}
-	switch at.Type {
+// literal returns the Go value of a literal token: nil, bool, *big.Int,
+// float64 or string. A token that is not a literal of one of those kinds
+// (EXEC_LITERAL) yields its text.
+func (p *parser) literal(t Token) any {
+	switch t.Type {
 	case NIL:
-		t.Type = token.Nil
+		return nil
 
 	case STRING,
 		EXEC_DQUOTE_LITERAL,
 		EXEC_SQUOTE_LITERAL:
-		s := string(at.Str)
+		s := string(t.Str)
 		s = s[1 : len(s)-1] // remove quotes
-		t.Type = token.String
-		t.Str = s
-		t.Str, err = expandEscapeSequences(s)
+		s, err := expandEscapeSequences(s)
 		if err != nil {
-			p.errLogger.Failf(p.tokenPos(at), "Invalid string literal: %v", err)
+			p.errLogger.Failf(p.tokenPos(t), "Invalid string literal: %v", err)
 		}
+		return s
 
 	case CHAR:
-		s := string(at.Str)
+		s := string(t.Str)
 		s = s[1 : len(s)-1] // remove quotes
 		r, err := expandCharEscapeSequences(s)
 		if err != nil {
-			p.errLogger.Failf(p.tokenPos(at), "Invalid character literal: %v", err)
+			p.errLogger.Failf(p.tokenPos(t), "Invalid character literal: %v", err)
 		}
-		t.Type = token.Int
-		t.Int = int64(r)
+		return big.NewInt(int64(r))
 
 	case NUMBER:
-		s := string(at.Str)
+		s := string(t.Str)
 		if strings.IndexByte(s, '.') == -1 {
-			t.Type = token.Int
-			t.Int, _ = strconv.ParseInt(s, 10, 64)
-		} else {
-			t.Type = token.Float
-			t.Float, _ = strconv.ParseFloat(s, 64)
+			i, ok := new(big.Int).SetString(s, 10)
+			if !ok {
+				// The lexer only produces decimal digits for an integer.
+				panic("unreachable")
+			}
+			return i
 		}
+		f, _ := strconv.ParseFloat(s, 64)
+		return f
 
 	case TRUE:
-		t.Type = token.Bool
-		t.Bool = true
+		return true
 
 	case FALSE:
-		t.Type = token.Bool
-		t.Bool = false
+		return false
 
 	default:
-		t.Type = token.String
-		t.Str = string(at.Str)
+		return string(t.Str)
 	}
-
-	t.Pos = p.tokenPos(at)
-	return t
 }
 
 func (p *parser) idents(ts []Token) []ast.Ident {
