@@ -58,8 +58,9 @@ func pretty0(m *vm.VM, v vm.Value) (string, error) {
 	return string(jsonBytes), nil
 }
 
-// ParseJSON parses the JSON value that r starts with. A value that cannot be
-// parsed is an error.Parse. A failure of r is not: the error that r returned is
+// ParseJSON parses the JSON value that r holds, which must be followed by
+// nothing but white space. Text that is not a value, and text after the value,
+// is an error.Parse. A failure of r is not: the error that r returned is
 // wrapped with %w, so an error that Bag3l code raised (r is a stream() of an
 // iterator) keeps its type, and a plain Go error stays plain.
 func ParseJSON(r io.Reader) (vm.Value, error) {
@@ -69,6 +70,9 @@ func ParseJSON(r io.Reader) (vm.Value, error) {
 	}
 	parser.dec.UseNumber()
 	v, err := parser.parseValue()
+	if err == nil {
+		err = parser.expectEnd()
+	}
 	if err != nil {
 		readErr := input.Err()
 		if readErr != nil {
@@ -111,6 +115,18 @@ func (r *recordingReader) Err() error {
 type jsonParser struct {
 	dec *json.Decoder
 	tok json.Token
+}
+
+// expectEnd returns an error unless the input has nothing but white space left.
+func (p *jsonParser) expectEnd() error {
+	_, err := p.dec.Token()
+	if err == io.EOF {
+		return nil
+	}
+	if err == nil {
+		return errors.New("unexpected text after the JSON value")
+	}
+	return err
 }
 
 func (p *jsonParser) parseValue() (vm.Value, error) {
