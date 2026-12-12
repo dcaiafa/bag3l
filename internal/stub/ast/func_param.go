@@ -1,9 +1,7 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
-
 type FuncParam struct {
-	ID           token.Token
+	ID           Token
 	Type         *TypeRef
 	DefaultValue *ConstValue
 	VarArg       bool

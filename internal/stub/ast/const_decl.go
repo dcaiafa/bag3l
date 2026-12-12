@@ -6,7 +6,7 @@ import "github.com/dcaiafa/bag3l/internal/token"
 type ConstDecl struct {
 	Doc     *Doc
 	Pos     token.Pos
-	ID      token.Token
+	ID      Token
 	TypeRef *TypeRef
 	Value   *ConstValue
 }

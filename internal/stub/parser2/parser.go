@@ -69,7 +69,7 @@ func (p *parser) on_unit(u *ast.Unit, decls []ast.AST) *ast.Unit {
 	return u
 }
 
-func (p *parser) on_package(kw Token, n token.Token) *ast.Unit {
+func (p *parser) on_package(kw Token, n ast.Token) *ast.Unit {
 	return &ast.Unit{
 		Pos:     p.tokenPos(kw),
 		Package: n,
@@ -83,20 +83,20 @@ func (p *parser) on_decl(decl ast.AST) ast.AST {
 func (p *parser) on_const_decl(kw Token, id Token, t *ast.TypeRef, _ Token, v *ast.ConstValue) *ast.ConstDecl {
 	return &ast.ConstDecl{
 		Pos:     p.tokenPos(kw),
-		ID:      p.tokenToNitro(id),
+		ID:      p.token(id),
 		TypeRef: t,
 		Value:   v,
 	}
 }
 
-func (p *parser) on_const_value(v token.Token) *ast.ConstValue {
+func (p *parser) on_const_value(v ast.Token) *ast.ConstValue {
 	return &ast.ConstValue{Expr: v.Str}
 }
 
-func (p *parser) on_import_decl(kw Token, a Token, i token.Token) *ast.ImportDecl {
+func (p *parser) on_import_decl(kw Token, a Token, i ast.Token) *ast.ImportDecl {
 	return &ast.ImportDecl{
 		Pos:    p.tokenPos(kw),
-		Alias:  p.tokenToNitro(a).Str,
+		Alias:  p.token(a).Str,
 		Import: i.Str,
 	}
 }
@@ -104,7 +104,7 @@ func (p *parser) on_import_decl(kw Token, a Token, i token.Token) *ast.ImportDec
 func (p *parser) on_struct_decl(kw, n, _ Token, fields []*ast.StructField, _ Token) *ast.StructDecl {
 	return &ast.StructDecl{
 		Pos:    p.tokenPos(kw),
-		Name:   p.tokenToNitro(n).Str,
+		Name:   p.token(n).Str,
 		Fields: fields,
 	}
 }
@@ -112,7 +112,7 @@ func (p *parser) on_struct_decl(kw, n, _ Token, fields []*ast.StructField, _ Tok
 func (p *parser) on_struct_field(n Token, t *ast.TypeRef) *ast.StructField {
 	return &ast.StructField{
 		Pos:  p.tokenPos(n),
-		Name: p.tokenToNitro(n).Str,
+		Name: p.token(n).Str,
 		Type: t,
 	}
 }
@@ -120,7 +120,7 @@ func (p *parser) on_struct_field(n Token, t *ast.TypeRef) *ast.StructField {
 func (p *parser) on_type_decl(kw Token, n Token, gt *ast.GoType) *ast.TypeDecl {
 	return &ast.TypeDecl{
 		Pos:    p.tokenPos(kw),
-		ID:     p.tokenToNitro(n),
+		ID:     p.token(n),
 		GoType: gt,
 	}
 }
@@ -130,16 +130,16 @@ func (p *parser) on_go_type(ref Token, gt *ast.GoType) *ast.GoType {
 	return gt
 }
 
-func (p *parser) on_simple_go_type__full(pkg token.Token, _ Token, id Token) *ast.GoType {
+func (p *parser) on_simple_go_type__full(pkg ast.Token, _ Token, id Token) *ast.GoType {
 	return &ast.GoType{
 		Package: pkg,
-		ID:      p.tokenToNitro(id),
+		ID:      p.token(id),
 	}
 }
 
 func (p *parser) on_simple_go_type(id Token) *ast.GoType {
 	return &ast.GoType{
-		ID: p.tokenToNitro(id),
+		ID: p.token(id),
 	}
 }
 
@@ -153,7 +153,7 @@ type funcRets struct {
 func (p *parser) on_func_decl(kw, n, _ Token, ps []*ast.FuncParam, _ Token, rets *funcRets) *ast.FuncDecl {
 	d := &ast.FuncDecl{
 		Pos:    p.tokenPos(kw),
-		ID:     p.tokenToNitro(n),
+		ID:     p.token(n),
 		Params: ps,
 	}
 	if rets != nil {
@@ -173,7 +173,7 @@ func (p *parser) on_func_param(n Token, vararg Token, t *ast.TypeRef, def *ast.F
 		fp = &ast.FuncParam{}
 	}
 
-	fp.ID = p.tokenToNitro(n)
+	fp.ID = p.token(n)
 	fp.Type = t
 	fp.VarArg = vararg.Type == ELLIPSIS
 
@@ -200,20 +200,19 @@ func (p *parser) on_func_rets__variadic(_ Token, ret *ast.TypeRef) *funcRets {
 
 func (p *parser) on_type_ref(n Token, nilable Token) *ast.TypeRef {
 	return &ast.TypeRef{
-		ID:      p.tokenToNitro(n),
+		ID:      p.token(n),
 		Nilable: nilable.Type == QMARK,
 	}
 }
 
-func (p *parser) tokenToNitro(at Token) token.Token {
+func (p *parser) token(at Token) ast.Token {
 	var err error
 
-	t := token.Token{}
+	t := ast.Token{}
 	switch at.Type {
 	case STRING:
 		s := string(at.Str)
 		s = s[1 : len(s)-1] // remove quotes
-		t.Type = token.String
 		t.Str = s
 		t.Str, err = expandEscapeSequences(s)
 		if err != nil {
@@ -223,11 +222,9 @@ func (p *parser) tokenToNitro(at Token) token.Token {
 	case RSTRING:
 		s := string(at.Str)
 		s = s[1 : len(s)-1] // remove quotes
-		t.Type = token.String
 		t.Str = s
 
 	default:
-		t.Type = token.String
 		t.Str = string(at.Str)
 	}
 
@@ -235,8 +232,8 @@ func (p *parser) tokenToNitro(at Token) token.Token {
 	return t
 }
 
-func (p *parser) on_string(n Token) token.Token {
-	return p.tokenToNitro(n)
+func (p *parser) on_string(n Token) ast.Token {
+	return p.token(n)
 }
 
 var escapeSeqRegex = regexp.MustCompile(

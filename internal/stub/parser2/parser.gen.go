@@ -2,7 +2,6 @@ package parser
 
 import (
 	_i0 "github.com/dcaiafa/bag3l/internal/stub/ast"
-	_i1 "github.com/dcaiafa/bag3l/internal/token"
 )
 
 var _rules = []int32{
@@ -310,7 +309,7 @@ func (p *parser) _act(prod int32) any {
 	case 4:
 		return p.on_package(
 			_cast[Token](p._stack.Peek(1).Sym),
-			_cast[_i1.Token](p._stack.Peek(0).Sym),
+			_cast[_i0.Token](p._stack.Peek(0).Sym),
 		)
 	case 5:
 		return p.on_decl(
@@ -342,13 +341,13 @@ func (p *parser) _act(prod int32) any {
 		)
 	case 11:
 		return p.on_const_value(
-			_cast[_i1.Token](p._stack.Peek(0).Sym),
+			_cast[_i0.Token](p._stack.Peek(0).Sym),
 		)
 	case 12:
 		return p.on_import_decl(
 			_cast[Token](p._stack.Peek(2).Sym),
 			_cast[Token](p._stack.Peek(1).Sym),
-			_cast[_i1.Token](p._stack.Peek(0).Sym),
+			_cast[_i0.Token](p._stack.Peek(0).Sym),
 		)
 	case 13:
 		return p.on_struct_decl(
@@ -376,7 +375,7 @@ func (p *parser) _act(prod int32) any {
 		)
 	case 17:
 		return p.on_simple_go_type__full(
-			_cast[_i1.Token](p._stack.Peek(2).Sym),
+			_cast[_i0.Token](p._stack.Peek(2).Sym),
 			_cast[Token](p._stack.Peek(1).Sym),
 			_cast[Token](p._stack.Peek(0).Sym),
 		)
