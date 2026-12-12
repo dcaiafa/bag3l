@@ -141,8 +141,7 @@ type Location *Location
 //   many times the divisor fits. `/` by zero is a fault.
 // - `mod` of two durations gives a duration; see [mod].
 // - `==`, `!=`, `<`, `<=`, `>` and `>=` between two durations compare their
-//   length. `==` and `!=` with any other value are not equal and never a
-//   fault.
+//   length.
 // - `<`, `<=`, `>` and `>=` also take the `Int` `0` as the other side, which
 //   is how to ask whether a duration is positive or negative (`d > 0`).
 //
