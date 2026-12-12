@@ -1,12 +1,242 @@
+// Works with buffers: bytes held in memory that a program writes to and reads
+// back.
+//
+// A [buf.Buffer] is both a reader and a writer, so it can collect text from
+// anything that writes, such as [encoding/csv.encode], and hand it to anything
+// that reads, such as [str.lines].
+//
+// @see read, len
+// @keywords bytes, memory, string builder, byte buffer
 package "buf"
 
+// Holds bytes in memory, which a program writes to and reads from.
+//
+// [buf.new] returns one. A buffer is a reader and a writer. Calling it with
+// data, a `Str` or a reader, appends the data and returns the number of bytes
+// that it wrote; reading removes what is read from the front, so the buffer
+// holds only the bytes that have not been read. `len` gives the number of those
+// bytes, as [buf.len] does, and printing a buffer shows them.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello")
+// print(b(", world"))
+// print(read(b, 5))
+// print(len(b))
+// print(b)
+// ```
+// ```output
+// 7
+// hello
+// 7
+// , world
+// ```
 type Buffer *Buffer
 
+// Returns the number of bytes that b has room for before it has to grow.
+//
+// It is the size of the memory that b has allocated, which Go chooses, so only
+// its relation to [buf.len] is certain: it is never less. A buffer that is
+// empty and new has no room.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello")
+// print(buf.cap(b) >= buf.len(b))
+// print(buf.cap(buf.new()))
+// ```
+// ```output
+// true
+// 0
+// ```
+//
+// @see buf.len
+// @keywords capacity, size, allocated
 func cap(b Buffer) Int
+
+// Returns the number of bytes that b holds and that have not been read.
+//
+// The builtin [len] gives the same number for a buffer. Reading removes bytes
+// from the buffer, so its length goes down as it is read.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello")
+// print(buf.len(b))
+// buf.read_byte(b)
+// print(buf.len(b))
+// print(buf.len(buf.new()))
+// ```
+// ```output
+// 5
+// 4
+// 0
+// ```
+//
+// @see len, buf.cap
+// @keywords length, size, count, bytes
 func len(b Buffer) Int
+
+// Creates a buffer, empty or holding init.
+//
+// The bytes of init are the first that the buffer gives when it is read, and
+// what is written to the buffer later goes after them.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("one")
+// b("two")
+// print(read(b))
+// print(len(buf.new()))
+// ```
+// ```output
+// onetwo
+// 0
+// ```
+//
+// @param init the text that the buffer starts with.
+// @see buf.read_from
+// @keywords create, make, string builder, byte buffer
 func new(init Str = `""`) Buffer
+
+// Reads from a reader and returns what it read as a string.
+//
+// It does what the builtin [read] does, for any reader and not only for a
+// buffer: `buf.read(r)` reads r to its end and closes it when it has something
+// to release, `buf.read(r, n)` reads at most `n` bytes, fewer when r ends
+// first, and leaves r open, and a negative `n` reads all of r. `nil` is an
+// empty reader, which gives an empty string. It raises whatever the reader
+// raises.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("hello world")
+// print(buf.read(b, 5))
+// print(buf.read(b))
+// ```
+// ```output
+// hello
+//  world
+// ```
+//
+// @param r the reader to read from; `nil` is an empty reader.
+// @param n the most bytes to read. Without it, or when it is negative, it reads
+//   all of r.
+// @see read, buf.read_byte, buf.read_rune
+// @keywords bytes, text, contents
 func read(r Reader?, n Int = `-1`) Str
+
+// Returns the next byte of b as an `Int`, and removes it from b.
+//
+// The byte is a number from 0 to 255, so a character that takes several bytes
+// in UTF-8 is returned one byte at a time: [buf.read_rune] returns it whole.
+// At the end of the buffer it returns `nil`.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("AB")
+// print(buf.read_byte(b))
+// print(buf.read_byte(b))
+// print(buf.read_byte(b))
+// ```
+// ```output
+// 65
+// 66
+// <nil>
+// ```
+//
+// @return the next byte, or `nil` when b holds no more.
+// @see buf.read_rune, buf.unread_byte
+// @keywords next, octet, char
 func read_byte(b Buffer) Any
+
+// Appends everything that r gives to b.
+//
+// The bytes go after those that b already holds. It closes r when it returns,
+// also when it fails. It raises whatever r raises: a buffer itself does not
+// fail.
+//
+// ```b3
+// import "buf"
+// import "encoding/json"
+//
+// var b = buf.new("a")
+// buf.read_from(b, "bc")
+// buf.read_from(b, buf.new("de"))
+// print(b)
+//
+// buf.read_from(b, stream(["f", "g"]))
+// print(json.encode(read(b)))
+// ```
+// ```output
+// abcde
+// "abcdef\ng\n"
+// ```
+//
+// @param b the buffer to append to.
+// @param r the reader to read; `nil` appends nothing.
+// @see buf.new
+// @keywords append, add, fill, copy
 func read_from(b Buffer, r Reader?)
+
+// Returns the next character of b as an `Int`, and its size, and removes it
+// from b.
+//
+// The first value is the Unicode code point of the character, and the second
+// the number of bytes that it took. At the end of the buffer both are `nil`. A
+// byte that does not begin a valid UTF-8 character is returned as 65533, the
+// replacement character, with size 1.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("aé")
+// var r1, n1 = buf.read_rune(b)
+// var r2, n2 = buf.read_rune(b)
+// var r3, n3 = buf.read_rune(b)
+// print(r1, n1)
+// print(r2, n2)
+// print(r3, n3)
+// ```
+// ```output
+// 97 1
+// 233 2
+// <nil> <nil>
+// ```
+//
+// @return the code point and the size in bytes of the next character, or two
+//   `nil` when b holds no more.
+// @see buf.read_byte
+// @keywords character, char, unicode, code point, utf-8
 func read_rune(b Buffer) (Any, Any)
+
+// Puts back the last byte that was read from b, so that it is read again.
+//
+// It undoes only the last read, and only when the last operation on b was a
+// successful read: a call before any read, after a read that found no byte, or
+// after a write is a fault.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.new("AB")
+// print(buf.read_byte(b))
+// buf.unread_byte(b)
+// print(buf.read_byte(b))
+// print(buf.read_byte(b))
+// ```
+// ```output
+// 65
+// 65
+// 66
+// ```
+//
+// @see buf.read_byte
+// @keywords undo, push back, rewind
 func unread_byte(b Buffer)
