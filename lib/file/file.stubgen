@@ -1,3 +1,12 @@
+// Works with files: opening, creating, reading, writing and removing them.
+//
+// An open file is a [file.File], which is a reader and a writer. A function
+// that takes a file name, such as [file.read_all] and [file.write_to], opens
+// and closes the file itself. The functions that work on directories and paths
+// are in `path/filepath`.
+//
+// @see path/filepath.join, path/filepath.mkdir_temp
+// @keywords disk, path, filesystem, io
 package "file"
 
 // Represents an open file.
@@ -28,19 +37,294 @@ package "file"
 // @typename File
 type File *File
 
+// Holds the options of [file.open].
+//
+// The fields that a map leaves out are `false`. At least one of `read` and
+// `write` has to be `true`, and `excl` needs `create`: any other map is a
+// fault, and so is a key that is not a field.
 struct OpenOptions {
+  // Allows reading from the file.
+  //
+  // `{read: true}` opens a file as [file.open] does without options.
   read Bool
+
+  // Allows writing to the file.
+  //
+  // A write starts at the beginning of the file and overwrites what is there,
+  // unless `append` is set, or the program moves with [file.seek].
   write Bool
+
+  // Makes every write go to the end of the file.
+  //
+  // It is meant to be used with `write`.
   append Bool
+
+  // Creates the file when it does not exist.
+  //
+  // A new file gets the default permissions of the operating system. Without
+  // `create`, a file that does not exist is an [error.NotFound].
   create Bool
+
+  // Makes opening fail when the file already exists.
+  //
+  // It needs `create`. It is how a program makes sure that it is the one that
+  // creates the file. The failure is an [error.IO].
   excl Bool
+
+  // Empties the file when it is opened.
+  //
+  // It is meant to be used with `write`.
   trunc Bool
 }
 
+// Creates a file, or empties the one that exists, and opens it for writing.
+//
+// The result is a [file.File] that is also a reader, and it is a writer: call
+// it with the data to write, as a `Str` or a reader, and it returns the number
+// of bytes written. The directory of the file has to exist. Use [file.open]
+// with options to create a file only when it is new, or to keep what a file
+// holds.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "out.txt")
+//
+// var f = file.create(path)
+// print(f("some text"))
+// close(f)
+// print(file.stat(path).size)
+//
+// close(file.create(path))
+// print(file.stat(path).size)
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// 9
+// 9
+// 0
+// ```
+//
+// @param name the name of the file to create.
+// @error error.NotFound the directory of the file does not exist.
+// @error error.IO the file cannot be created for any other reason: the
+//   directory cannot be written to, say, or name is a directory.
+// @see file.open, file.create_temp, file.write_to
+// @keywords new, write, truncate
 func create(name Str) File
+
+// Opens an existing file for reading, or a file as the options say.
+//
+// Without options, the file has to exist and is opened for reading only. The
+// result is a [file.File], which is a reader.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "words.txt")
+// file.write_to("alpha beta", path)
+//
+// var f = file.open(path)
+// print(read(f, 5))
+// close(f)
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// alpha
+// ```
+//
+// The options are a `Map` with the fields of [file.OpenOptions]. `read` and
+// `write` say what the file can do, and at least one of them has to be `true`.
+// The other fields say how it is opened:
+//
+// - Without `create`, the file has to exist. With it, the file is created
+//   when it does not exist.
+// - With `create` and `excl`, the file must not exist: opening one that does
+//   is an error.
+// - With `trunc`, what the file holds is dropped.
+// - With `append`, every write goes to the end of the file. Without it, a
+//   write starts at the beginning of the file, and the position moves with
+//   what is read and written, and with [file.seek].
+//
+// This adds a line to a file:
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "log.txt")
+// file.write_to("one\n", path)
+//
+// var f = file.open(path, {write: true, append: true})
+// f("two\n")
+// close(f)
+// print(file.read_all(path))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// one
+// two
+// ```
+//
+// This one creates a file only when there is none, so that two programs do
+// not both think they made it:
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "lock")
+// var opts = {write: true, create: true, excl: true}
+//
+// close(file.open(path, opts))
+// try {
+//   file.open(path, opts)
+// } catch e of error.IO {
+//   print("already there")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// already there
+// ```
+//
+// Options that cannot work together, a map with neither `read` nor `write`
+// and one with `excl` and no `create`, are a fault, and so is `nil` given
+// as the options: leave them out instead.
+//
+// @param name the name of the file to open.
+// @param opt how to open the file. Without it, the file is opened for reading
+//   only.
+// @error error.NotFound the file does not exist, and the options do not
+//   create it.
+// @error error.IO the file cannot be opened for any other reason: it exists
+//   and `excl` is set, say, or the program may not open it.
+// @see file.create, file.read_all, file.OpenOptions
+// @keywords read, write, append, truncate, exclusive
 func open(name Str, opt OpenOptions = `nil`) File
+
+// Returns the name, size, kind and modification time of a file.
+//
+// The file is given by its name, or as a [file.File] that is open. The result
+// is a `Map` with these keys:
+//
+// - `name`: a `Str`, the last element of the name of the file, without its
+//   directory.
+// - `size`: an `Int`, the number of bytes in the file.
+// - `mod_time`: a [time.Time], when the file was last modified.
+// - `is_dir`: a `Bool`, whether the file is a directory.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "data.txt")
+// file.write_to("12345", path)
+//
+// var info = file.stat(path)
+// print(info.name, info.size, info.is_dir)
+// print(file.stat(dir).is_dir)
+// print(type(info.mod_time))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// data.txt 5 false
+// true
+// time
+// ```
+//
+// @param f the open file to describe.
+// @param name the name of the file to describe.
+// @return a `Map` with the keys `name`, `size`, `mod_time` and `is_dir`.
+// @error error.NotFound name is the name of a file that does not exist.
+// @error error.IO the file cannot be described for any other reason: f was
+//   closed, say.
+// @see path/filepath.exists, file.name
+// @keywords info, size, length, modified, exists, directory
 func stat(f File) Map
+
+// A name that is a symbolic link stands for the file that it points to.
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+//
+// try {
+//   file.stat(filepath.join(dir, "missing.txt"))
+// } catch e of error.NotFound {
+//   print("no such file")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// no such file
+// ```
 func stat(name Str) Map
+
+// Moves the position of a file and returns the new position.
+//
+// The position is the offset, in bytes from the start of the file, where the
+// next read or write happens. offset is relative to the place that whence
+// names:
+//
+// - `"set"`: the start of the file. This is the default.
+// - `"cur"`: the current position. A negative offset goes back.
+// - `"end"`: the end of the file. A negative offset counts back from it.
+//
+// The result is always the position from the start of the file. A position
+// past the end of the file is allowed. Any other whence is a fault.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "digits.txt")
+// file.write_to("0123456789", path)
+//
+// var f = file.open(path)
+// print(file.seek(f, 3))
+// print(read(f, 2))
+// print(file.seek(f, 1, "cur"))
+// print(file.seek(f, -2, "end"))
+// print(read(f))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// 3
+// 34
+// 6
+// 8
+// 89
+// ```
+//
+// A file that `read(f)` has read to the end is closed, and seeking a closed
+// file raises an [error.IO].
+//
+// @param f the file to move in.
+// @param offset how many bytes to move, from the place that whence names.
+// @param whence where offset starts: `"set"`, `"cur"` or `"end"`.
+// @error error.IO the position cannot be set: f was closed, or the new
+//   position would be before the start of the file.
+// @keywords position, offset, rewind, tell
 func seek(f File, offset Int, whence Str = `"set"`) Int
 
 // Returns the whole content of a file, as a `Str`.
@@ -135,7 +419,161 @@ func seek(f File, offset Int, whence Str = `"set"`) Int
 func read_all(f File) Str
 func read_all(name Str) Str
 
+// Writes everything that a reader holds to a file.
+//
+// The file is created, or emptied when it exists, and then written. The
+// reader is closed when the copy ends, or fails. `r` can be anything that
+// a reader parameter accepts, such as a `Str`, an open file or a [stream].
+// Whatever the reader raises while it is read is raised as it is.
+//
+// ```b3
+// import "error"
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var from = filepath.join(dir, "from.txt")
+// var to = filepath.join(dir, "to.txt")
+// file.write_to("a long first line", from)
+// file.write_to("short", from)
+// print(file.read_all(from))
+//
+// var src = file.open(from)
+// file.write_to(src, to)
+// print(file.read_all(to))
+// try {
+//   file.stat(src)
+// } catch e of error.IO {
+//   print("source closed")
+// }
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// short
+// short
+// source closed
+// ```
+//
+// @param r the reader whose content is written.
+// @param filename the name of the file to write.
+// @error error.NotFound the directory of the file does not exist.
+// @error error.IO the file cannot be created or written for any other reason:
+//   filename is a directory, say, or the disk is full.
+// @see file.create, file.read_all
+// @keywords save, copy, store
 func write_to(r Reader, filename Str)
+
+// Creates a new file with a name of its own, in a directory for temporary
+// files.
+//
+// The name is made of pattern and a random string, so it is not known before
+// the call, and no other file has it. The random string takes the place of the
+// last `*` of pattern, or goes at its end when there is no `*`: `"note-*.txt"`
+// gives a name such as `note-1234567.txt`. Without a pattern the name is the
+// random string alone. The file is created in dir, or, when dir is empty, in
+// the directory that the operating system keeps for temporary files, and it is
+// not removed by the program: [file.remove] does it.
+//
+// The result is a [file.File] open for reading and writing, which is
+// positioned at its start. [file.name] gives its name.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+// import "str"
+//
+// var dir = filepath.mkdir_temp()
+// var f = file.create_temp("note-*.txt", dir)
+//
+// f("scratch data")
+// print(file.seek(f, 0))
+// print(read(f, 7))
+// print(str.has_suffix(file.name(f), ".txt"))
+// print(file.remove(f))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// 0
+// scratch
+// true
+// true
+// ```
+//
+// A pattern that holds a path separator is a fault.
+//
+// @param pattern the start and the end of the name of the file.
+// @param dir the directory to create the file in. By default, the directory
+//   for temporary files of the operating system.
+// @error error.NotFound dir does not exist.
+// @error error.IO the file cannot be created for any other reason: dir cannot
+//   be written to, say.
+// @see file.create, file.remove, path/filepath.mkdir_temp
+// @keywords temporary, tmp, scratch, unique
 func create_temp(pattern Str = `""`, dir Str = `""`) File
+
+// Closes a file and deletes it from the disk, and reports whether it did.
+//
+// The file is removed by the name it has in [file.name], so it is the one on
+// the disk now with that name, which is not the open file if the program has
+// replaced or renamed it. The result is `false` when there is no such file any
+// more, and a call that finds the file already gone is not an error. The file
+// is closed in both cases, and it cannot be used afterwards.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "scratch.txt")
+//
+// var f = file.create(path)
+// print(file.remove(f))
+// print(filepath.exists(path))
+// print(file.remove(f))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// false
+// false
+// ```
+//
+// @return `true` when it deleted the file, `false` when the file was not
+//   there.
+// @error error.IO the file exists and cannot be deleted: the program may not
+//   delete it, say.
+// @see path/filepath.remove, path/filepath.remove_all
+// @keywords delete, unlink, rm
 func remove(f File) Bool
+
+// Returns the name of a file.
+//
+// It is the name that the file was opened or created with, as it was given:
+// a relative name stays relative. For a file from [file.create_temp], it is
+// the name made of the directory and the new name. The name is still there
+// after the file is closed.
+//
+// ```b3
+// import "file"
+// import "path/filepath"
+//
+// var dir = filepath.mkdir_temp()
+// var path = filepath.join(dir, "report.txt")
+//
+// var f = file.create(path)
+// close(f)
+// print(file.name(f) == path)
+// print(filepath.base(file.name(f)))
+//
+// filepath.remove_all(dir)
+// ```
+// ```output
+// true
+// report.txt
+// ```
+//
+// @see file.stat, path/filepath.base
 func name(f File) Str
