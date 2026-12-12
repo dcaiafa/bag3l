@@ -188,7 +188,7 @@ func TestRealSession(t *testing.T) {
 	require.NoError(t, sess.Start(t.Context()))
 
 	p.WaitForText("STOPPED entry │ main │ main.b3:7 │ source │ debuggee")
-	p.WaitForText("var base = 10")
+	p.WaitForText("Ln 7/10") // The Source pane shows the file (the console shows the line too).
 
 	// A breakpoint in add, set at the line that the cursor is moved to.
 	toggleBreakpointAt(p, lineOfReal(t, "var sum = a + b"))
@@ -230,7 +230,7 @@ func TestRestartAfterTheProgramExited(t *testing.T) {
 	p := tuitest.NewProgram(t, tui.Config{Session: sess, Executor: ex, Addr: "debuggee", Launched: true}, 120, 40)
 	require.NoError(t, sess.Start(t.Context()))
 	p.WaitForText("STOPPED entry │ main │ main.b3:7")
-	p.WaitForText("var base = 10")
+	p.WaitForText("Ln 7/10") // The Source pane shows the file (the console shows the line too).
 	toggleBreakpointAt(p, lineOfReal(t, "var sum = a + b"))
 	p.WaitFor("the breakpoint to be bound", func(*tui.App) bool {
 		list := sess.Breakpoints()
@@ -287,15 +287,17 @@ func TestLostConnectionAndReconnect(t *testing.T) {
 	p := tuitest.NewProgram(t, tui.Config{Session: sess, Executor: ex, Addr: "debuggee"}, 120, 40)
 	require.NoError(t, sess.Start(t.Context()))
 	p.WaitForText("STOPPED entry │ main │ main.b3:7")
-	p.WaitForText("var base = 10")
+	p.WaitForText("Ln 7/10") // The Source pane shows the file (the console shows the line too).
 
 	cut()
 	p.WaitForText("DISCONNECTED │ source │ connection lost")
 	p.WaitForText("R reconnect")
+	// The console writes behind the lookups of the stop it has, so what it says of the loss may come after
+	// the status bar does.
+	p.WaitForText("Lost the connection to the debuggee")
 	frame := p.Frame()
 	require.Contains(t, frame, "var base = 10", "the source stays")
 	require.Contains(t, frame, "main.b3:7", "so does the stack")
-	require.Contains(t, frame, "Lost the connection to the debuggee", "and the console says what happened")
 
 	// The key connects again: the debuggee is as it was, stopped at its entry, and the program can step.
 	p.Key("R")
