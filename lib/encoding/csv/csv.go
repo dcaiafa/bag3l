@@ -131,7 +131,13 @@ func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) error {
 		}
 
 		for j := 0; j < recordValues.Len(); j++ {
-			records[j] = recordValues.Get(j).String()
+			field := recordValues.Get(j)
+			if field == nil {
+				// A missing value is an empty field, as a spreadsheet writes it.
+				records[j] = ""
+				continue
+			}
+			records[j] = field.String()
 		}
 
 		err = csvOut.Write(records)
