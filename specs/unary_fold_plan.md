@@ -286,7 +286,7 @@ examples; `go test ./internal/doc` runs them.
     finds nothing outside generated text that lox wrote; `go generate ./lib/...`
     leaves every `*.stubgen.go` unchanged; `make test` passes.
 
-- [ ] **T3 `LiteralExpr.Val any`; delete `token.Token`.** Section 3.3, D3.
+- [x] **T3 `LiteralExpr.Val any`; delete `token.Token`.** Section 3.3, D3.
   Depends on T1 and T2.
   - Files: `internal/ast/literal_expr.go`, `formatted_string_literal.go`,
     `inc_dec_stmt.go`, `format_expr.go`, `for_stmt.go` (and any other
