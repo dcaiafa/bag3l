@@ -1,3 +1,12 @@
+// Provides the builtins, which a program uses without importing anything.
+//
+// Every other package is imported by name, as in `import "str"`, and its
+// functions are called through it (`str.trim`). The builtins are in scope in
+// every program. They show values and talk to the terminal ([print],
+// [prompt]), look at values ([len], [type]), work on iterators ([map],
+// [filter], [reduce]) and reach the program's surroundings ([env], [sleep]).
+//
+// @keywords builtins, prelude, global
 package "global"
 
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
@@ -34,6 +43,29 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 // ```
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
+// Returns the arguments of the call that is running, as a list.
+//
+// It gives every argument that the call of the enclosing function passed,
+// those that the function declares as parameters and those that it does not.
+// The list is a new one, so changing it does not change the arguments. At the
+// top level of a program there is no call, and the list is empty.
+//
+// ```b3
+// func show(first) {
+//   print(first, args())
+// }
+//
+// show("a", "b", "c")
+// show()
+// ```
+// ```output
+// a [a b c]
+// <nil> []
+// ```
+//
+// @return the arguments of the call, in order.
+// @see narg
+// @keywords arguments, variadic, varargs, rest
 func args() Any
 func avg(acc Accum) Accum
 
@@ -296,6 +328,29 @@ func dont_close(iter Iter) Iter
 // @see batch
 // @keywords index, number, count
 func enumerate(iter Iter) Iter
+
+// Returns the value of an environment variable, or the whole environment.
+//
+// With a name, it returns the value of that variable as a `Str`. A variable
+// that is not set gives the empty string, the same as one that is set to
+// nothing, so the result does not tell the two apart. Without a name, or with
+// an empty one, it returns a list with one `Str` of the form `NAME=value` for
+// each variable of the environment, in the order that the system gives them.
+//
+// ```b3
+// print(env("BAG3L_DOC_EXAMPLE_UNSET") == "")
+// print(type(env("BAG3L_DOC_EXAMPLE_UNSET")))
+// print(type(env()))
+// ```
+// ```output
+// true
+// str
+// list
+// ```
+//
+// @param name the name of the variable; empty for the whole environment.
+// @return a `Str` for a name, and a list of `NAME=value` strings without one.
+// @keywords environment, getenv, variable, setting
 func env(name Str = `""`) Any
 
 // Returns an iterator over the values of iter that test accepts.
@@ -490,6 +545,28 @@ func in(v Any?, rest ...Any) Bool
 // @keywords iter, iterable
 func iterate(iter Iter?) Iter
 func len(v Any?) Int
+
+// Writes its arguments to the standard error on one line.
+//
+// It writes the way [print] does, with the arguments separated by spaces and a
+// line feed at the end, so the text of a log does not mix with the output of
+// the program when that output goes to a file or to another program.
+//
+// ```b3
+// log("reading the input")
+// print("done")
+// ```
+// ```output
+// done
+// ```
+//
+// The line `reading the input` of this example goes to the standard error, so
+// it is not part of the output above.
+//
+// @param args the values to write.
+// @error error.IO writing to the standard error fails.
+// @see print, probe
+// @keywords stderr, diagnostic, debug, warn
 func log(args ...Any)
 
 // Returns an iterator over the results of calling fn on each value of iter.
@@ -707,6 +784,30 @@ func min(acc Accum) Accum
 func min(iter Iter) Any
 func min(v Any?, rest ...Any) Any
 func mod(a Any?, b Any?) Any
+
+// Returns how many arguments the call that is running passed.
+//
+// The count is of the call of the enclosing function, whatever the function
+// declares. It tells an argument that was left out from one that is `nil`,
+// which a parameter cannot. At the top level of a program there is no call and
+// the count is 0.
+//
+// ```b3
+// func greet(name) {
+//   if narg() == 0 {
+//     return "nobody"
+//   }
+//   return name
+// }
+//
+// print(greet(), greet(nil), greet("Ada"))
+// ```
+// ```output
+// nobody <nil> Ada
+// ```
+//
+// @see args
+// @keywords arguments, count, optional, variadic
 func narg() Int
 
 // Takes the next value of an iterator, and reports whether there was one.
@@ -741,6 +842,41 @@ func narg() Int
 // @see first, iterate, close
 // @keywords advance, step, pull
 func next(iter Iterator) ...Any
+
+// Writes its arguments to the standard output on one line.
+//
+// The arguments are separated by a space and followed by a line feed; without
+// arguments it writes an empty line. A `Str` is written as it is, with no
+// quotes. The other values are written as follows:
+//
+// - A number is written in its shortest form: `3.0` as `3`, `1000000.0` as
+//   `1e+06`.
+// - `nil` is `<nil>`, and a `Bool` is `true` or `false`.
+// - A list is written between brackets, with its elements separated by spaces
+//   and its strings with no quotes: `[1 a <nil>]`.
+// - A map is written between braces. A key that is a name is written as it is
+//   and any other key between brackets, and a string value is in quotes:
+//   `{name: "Ada", [2]: "two"}`. A list that is a value of a map is written
+//   as above, so a string in it has no quotes.
+// - A function is written as `<func>`, and an iterator as `<Iterator>`.
+//
+// ```b3
+// print("total:", 3.0, nil, [1, "a"])
+// print({name: "Ada", [2]: "two"})
+// print()
+// print("done")
+// ```
+// ```output
+// total: 3 <nil> [1 a]
+// {name: "Ada", [2]: "two"}
+//
+// done
+// ```
+//
+// @param args the values to write.
+// @error error.IO writing to the standard output fails.
+// @see print_iter, print_table, log, probe
+// @keywords output, write, show, display, println, echo, stdout
 func print(args ...Any)
 
 // Prints each value of an iterator on a line of its own.
@@ -768,13 +904,117 @@ func print(args ...Any)
 // @keywords each, show, display
 func print_iter(iter Iter?)
 
+// Holds the options of [print_table].
+//
+// The options are given to the function as a `Map` with the names of the
+// fields as keys, such as `{padding: 3}`; a key that is not a field is a fault.
 struct PrintTableOptions {
+  // Aligns the text of each cell to the right edge of its column.
+  //
+  // The cells are aligned to the left when it is `false`, or when the option is
+  // omitted.
+  //
+  // ```b3
+  // var scores = [{name: "Ada", points: 9}, {name: "Grace", points: 120}]
+  //
+  // print_table(scores, {alignright: true})
+  // ```
+  // ```output
+  //   name points
+  //    Ada      9
+  //  Grace    120
+  // ```
   alignright Bool
+
+  // Sets the least width of a column, in characters.
+  //
+  // The width counts the padding. A column is wider when its text needs it. It
+  // is 0 when the option is omitted.
+  //
+  // ```b3
+  // print_table([{a: 1}], {minwidth: 4, alignright: true})
+  // ```
+  // ```output
+  //    a
+  //    1
+  // ```
   minwidth Int
+
+  // Sets how much padding is added to the longest text of a column.
+  //
+  // The width of a column is the length of its longest text plus the padding.
+  // It is 1 when the option is omitted or is 0.
+  //
+  // ```b3
+  // print_table([{a: 1, b: 2}], {padding: 3, padchar: 46})
+  // ```
+  // ```output
+  // a...b...
+  // 1...2...
+  // ```
   padding Int
+
+  // Sets the character that fills the padding, as its ASCII code.
+  //
+  // The code 46 is `.`. It is a space (32) when the option is omitted or is 0.
+  //
+  // ```b3
+  // print_table([{a: 1, b: 2}], {padchar: 45})
+  // ```
+  // ```output
+  // a-b-
+  // 1-2-
+  // ```
   padchar Int
 }
 
+// Prints the maps of an iterator as a table with aligned columns.
+//
+// Each value of iter is a row and is a `Map`: the keys of the first one, which
+// are strings, are the headers of the columns, and they are written as the
+// first line. A row has a cell for each of those keys; a key that the row does
+// not have gives an empty cell, and a key that is not among the first row's is
+// not shown. The cells are written as [print] writes a value. The columns are
+// left aligned unless the options say otherwise, and every cell, the last of a
+// line too, is followed by padding up to the width of its column. An empty
+// iter prints nothing. The function returns no value, and it closes iter when
+// it returns, also when it fails.
+//
+// ```b3
+// var people = [
+//   {name: "Ada", born: 1815}
+//   {name: "Grace", born: 1906}
+// ]
+//
+// print_table(people, {alignright: true})
+// ```
+// ```output
+//   name born
+//    Ada 1815
+//  Grace 1906
+// ```
+//
+// The table can come from a pipeline, and the options are then the second
+// argument of the call in its last step:
+//
+// ```b3
+// var people = [
+//   {name: "Ada", born: 1815}
+//   {name: "Grace", born: 1906}
+// ]
+//
+// people | filter(&p -> p.born > 1900) | print_table({padchar: 46})
+// ```
+// ```output
+// name..born.
+// Grace.1906.
+// ```
+//
+// @param iter the rows, each a `Map`: a list of maps, or an iterator of them.
+// @param opts how to lay out the table; see [PrintTableOptions].
+// @error error.IO writing to the standard output fails.
+// @see print, print_iter, str.lines
+// @keywords table, columns, grid, tabular, format
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
 
 // Writes a value to the standard error, after some labels, and returns it.
@@ -832,6 +1072,75 @@ func probe(v Any?, labels ...Any) Any
 // @see probe, print_iter
 // @keywords debug, trace, tap, inspect
 func probe_iter(iter Iter?, labels ...Any) Iter
+
+// Asks the user a question at the terminal, and returns the answer.
+//
+// With a `Str`, it shows the message and reads a line of text, which it returns
+// as a `Str`. With a `Map`, the question is described by its keys, all of them
+// optional except where said:
+//
+// - `type`: the kind of question. It is `"input"` for a line of text, the
+//   default; `"select"` for choosing one of `options`; and `"multi-select"` for
+//   choosing any number of them.
+// - `message`: the question to show.
+// - `default`: for `"input"`, the text that is returned when the user types
+//   nothing; for `"select"`, the option that is chosen at first, which is the
+//   first when there is no `default`. It has no effect on `"multi-select"`.
+// - `help`: a text that the user can ask to see.
+// - `options`: a list of strings, to choose from. It is required for `"select"`
+//   and `"multi-select"`.
+// - `pagesize`: how many options are shown at a time.
+// - `vimmode`: lets the user move in the options with `j` and `k`, as well as
+//   with the arrows.
+// - `validate`: a function for `"input"`, which is called with the text that
+//   the user typed. It rejects the text by throwing an error, and the message
+//   of the error is shown before the question is asked again. An error that
+//   has no type, a fault, ends the prompt and is raised by it.
+//
+// The answer of `"input"` is a `Str`. The answer of `"select"` is the index of
+// the option that was chosen, an `Int` that starts at 0, and the one of
+// `"multi-select"` is the list of the indexes of the options that were chosen.
+// An unknown key, a wrong `type`, and `"select"` or `"multi-select"` without
+// options are faults. So is an interrupt: the user who types Ctrl-C at the
+// question ends the program.
+//
+// The prompt needs a terminal, so the examples are only compiled.
+//
+// ```b3
+// var name = prompt("What is your name?")
+// print("Hello,", name)
+// ```
+//
+// A question that has a few answers, and a text that is checked:
+//
+// ```b3
+// var colors = ["red", "green", "blue"]
+//
+// var i = prompt({
+//   type: "select"
+//   message: "Pick a color"
+//   options: colors
+//   default: "green"
+// })
+// print("You picked", colors[i])
+//
+// var age = prompt({
+//   message: "How old are you?"
+//   validate: func(text) {
+//     if len(text) == 0 {
+//       throw "an age is required"
+//     }
+//   }
+// })
+// print(age)
+// ```
+//
+// @param message the question to show.
+// @param opts the description of the question.
+// @return a `Str`, an `Int` or a list of `Int` values, as the type of the
+//   question says.
+// @error error.IO there is no terminal, or its input ends.
+// @keywords ask, input, question, read, interactive, choose, menu, stdin
 func prompt(message Str) Any
 func prompt(opts Map) Any
 
@@ -1049,6 +1358,47 @@ func skip_until(iter Iter?, fn Callable) Iter
 // @see skip_until, skip, take_while
 // @keywords drop, leading
 func skip_while(iter Iter?, fn Callable) Iter
+
+// Pauses the program for a time, and then goes on.
+//
+// The time is a [time.Duration], or an `Int` that is a number of seconds. A
+// time of zero or less returns at once.
+//
+// ```b3
+// import "time"
+//
+// sleep(10 * time.MILLISECOND)
+// sleep(0)
+// print("woke up")
+// ```
+// ```output
+// woke up
+// ```
+//
+// The sleep ends early with an error when the deadline of a
+// [co.run_with_timeout] that is running the program passes.
+//
+// ```b3
+// import "co"
+// import "error"
+// import "time"
+//
+// try {
+//   co.run_with_timeout(func() { sleep(5) }, 20 * time.MILLISECOND)
+// } catch e of error.Timeout {
+//   print("timed out")
+// }
+// ```
+// ```output
+// timed out
+// ```
+//
+// @param d how long to sleep.
+// @param secs how many seconds to sleep.
+// @error error.Timeout the deadline of [co.run_with_timeout] passes during the
+//   sleep.
+// @see co.run_with_timeout, time.Duration
+// @keywords wait, pause, delay, suspend
 func sleep(d Duration)
 func sleep(secs Int)
 func sort(v Any?, args ...Any) List
