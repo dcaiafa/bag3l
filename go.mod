@@ -11,7 +11,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/exp/teatest/v2 v2.0.0-20261129182253-74a711b537c8
-	github.com/dcaiafa/loxlex v0.5.0
+	github.com/dcaiafa/loxlex v0.6.0
 	github.com/fatih/color v1.17.0
 	github.com/google/go-dap v0.12.0
 	github.com/stretchr/testify v1.10.0

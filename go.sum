@@ -39,8 +39,8 @@ github.com/creack/pty v1.1.17/go.mod h1:MOBLtS5ELjhRRrroQr9kyvTxUAFNvYEK993ew/Vr
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
-github.com/dcaiafa/loxlex v0.5.0 h1:UFuL0t2B0EOCdG/95Lrz+m3vliPZ52jr8bDdvU/jDgY=
-github.com/dcaiafa/loxlex v0.5.0/go.mod h1:YtX/9OQs4vnb/Whags9C4VqtndFpjeyJ6cxxt8BiHRY=
+github.com/dcaiafa/loxlex v0.6.0 h1:EUqevzRvT2XrRYkyYBZtQ4wp/3QgVF/OVwzRBIof6gc=
+github.com/dcaiafa/loxlex v0.6.0/go.mod h1:YtX/9OQs4vnb/Whags9C4VqtndFpjeyJ6cxxt8BiHRY=
 github.com/fatih/color v1.17.0 h1:GlRw1BRJxkpqUCBKzKOw098ed57fEsKeNjpTe3cSjK4=
 github.com/fatih/color v1.17.0/go.mod h1:YZ7TlrGPkiz6ku9fK3TLD/pl3CpsiFyu8N92HLgmosI=
 github.com/google/go-dap v0.12.0 h1:rVcjv3SyMIrpaOoTAdFDyHs99CwVOItIJGKLQFQhNeM=

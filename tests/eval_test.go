@@ -787,8 +787,8 @@ func TestDollarNamesAreStillAnErrorInPrograms(t *testing.T) {
 // is not closed is rejected, where it used to hang the compiler.
 func TestUnterminatedRawStringIsAnError(t *testing.T) {
 	_, err := compile("print(`abc")
-	require.EqualError(t, err, "main.b3:1:7: unexpected EOF")
+	require.EqualError(t, err, "main.b3:1:7: unexpected end of input")
 
 	_, err = compile("var x = `abc\nprint(x)\n")
-	require.EqualError(t, err, "main.b3:1:9: unexpected EOF")
+	require.EqualError(t, err, "main.b3:1:9: unexpected end of input")
 }
