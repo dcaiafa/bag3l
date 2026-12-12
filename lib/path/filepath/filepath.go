@@ -129,6 +129,10 @@ type lsDoubleStarIter struct {
 	outChan chan *lsDoubleStarIterEntry
 	wg      sync.WaitGroup
 	cancel  context.CancelFunc
+
+	// err is the failure that ended the walk. It is written before outChan is
+	// closed, so a receiver that sees the channel closed can read it.
+	err error
 }
 
 func newLSDoubleStarIter(base, pattern string) *lsDoubleStarIter {
@@ -150,8 +154,15 @@ func (i *lsDoubleStarIter) run(ctx context.Context) {
 	defer i.wg.Done()
 	defer close(i.outChan)
 
+	// A base that is not a directory has nothing under it, just like one that
+	// does not exist, which doublestar already skips quietly.
+	fi, err := os.Stat(i.base)
+	if err == nil && !fi.IsDir() {
+		return
+	}
+
 	fsys := os.DirFS(i.base)
-	doublestar.GlobWalk(fsys, i.pattern, func(path string, d fs.DirEntry) error {
+	err = doublestar.GlobWalk(fsys, i.pattern, func(path string, d fs.DirEntry) error {
 		if d.Name() == "." || d.Name() == ".." {
 			return ctx.Err()
 		}
@@ -162,14 +173,23 @@ func (i *lsDoubleStarIter) run(ctx context.Context) {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	})
+	}, doublestar.WithFailOnIOErrors())
+	if err != nil && ctx.Err() == nil {
+		// The path in the error is relative to the root of fsys, which the
+		// program does not know.
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			pathErr.Path = filepath.FromSlash(filepath.Join(i.base, pathErr.Path))
+		}
+		i.err = core.IOError(err)
+	}
 }
 
 func (i *lsDoubleStarIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	entry, ok := <-i.outChan
 	if !ok {
 		i.cancel()
-		return nil, nil
+		return nil, i.err
 	}
 
 	return []vm.Value{
@@ -216,6 +236,11 @@ func ls0(m *vm.VM, path string) (vm.Iterator, error) {
 		}
 
 		return vm.NewIterator(iter.Next, nil, 2), nil
+	}
+
+	if !doublestar.ValidatePattern(pattern) {
+		// Raised here rather than by the first step, as match does.
+		return nil, doublestar.ErrBadPattern
 	}
 
 	iter := newLSDoubleStarIter(base, pattern)
