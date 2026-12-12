@@ -264,8 +264,75 @@ func split(s Str, sep Str, n Int = "-1") Any
 // ```
 func split(s Str, sep Regex, n Int = "-1") Any
 
+// Returns s without the white space at its start and at its end.
+//
+// White space is what Unicode says it is: the space, the tab, the line
+// endings and the no-break space, among others. The white space inside s stays.
+//
+// ```b3
+// import "str"
+//
+// var s = str.trim_space("  \tone  two\r\n")
+//
+// print(f"[{s}]")
+// ```
+// ```output
+// [one  two]
+// ```
+//
+// @see str.trim, str.trim_left, str.trim_right
+// @keywords strip, whitespace, blank
 func trim_space(s Str) Str
+
+// Returns s without prefix at its start, when it starts with it.
+//
+// Unlike [str.trim], which removes any run of the characters of a set,
+// trim_prefix removes the text prefix once, as a whole. When s does not start
+// with prefix, or prefix is empty, the result is s.
+//
+// ```b3
+// import "str"
+//
+// print(str.trim_prefix("xxhi", "x"))
+// print(str.trim("xxhi", "x"))
+// print(str.trim_prefix("hello", "x") == "hello")
+// ```
+// ```output
+// xhi
+// hi
+// true
+// ```
+//
+// @param s the text to trim.
+// @param prefix the text to remove from the start of s.
+// @see str.trim_suffix, str.trim_left, str.has_prefix
+// @keywords strip, remove prefix, removeprefix
 func trim_prefix(s Str, prefix Str) Str
+
+// Returns s without suffix at its end, when it ends with it.
+//
+// Unlike [str.trim], which removes any run of the characters of a set,
+// trim_suffix removes the text suffix once, as a whole. When s does not end
+// with suffix, or suffix is empty, the result is s.
+//
+// ```b3
+// import "str"
+//
+// print(str.trim_suffix("report.txt", ".txt"))
+// print(str.trim_suffix("hixx", "x"))
+// print(str.trim_right("hixx", "x"))
+// ```
+// ```output
+// report
+// hix
+// hi
+// ```
+//
+// @param s the text to trim.
+// @param prefix the text to remove from the end of s. Despite its name, it is
+//   the suffix.
+// @see str.trim_prefix, str.trim_right, str.has_suffix
+// @keywords strip, remove suffix, removesuffix
 func trim_suffix(s Str, prefix Str) Str
 
 // Returns s with every letter mapped to its upper case.
@@ -282,6 +349,18 @@ func trim_suffix(s Str, prefix Str) Str
 // @see str.to_lower, str.to_title
 func to_upper(s Str) Str
 
+// Returns s with every letter mapped to its lower case.
+//
+// ```b3
+// import "str"
+//
+// print(str.to_lower("HÉLLO"))
+// ```
+// ```output
+// héllo
+// ```
+//
+// @see str.to_upper, str.to_title, str.equal_fold
 func to_lower(s Str) Str
 
 // Reports whether s starts with prefix.
@@ -458,14 +537,198 @@ func equal_fold(s Str, t Str) Bool
 // @see str.split, str.find
 // @keywords partition, divide, before, after
 func cut(s Str, sep Str) (Str, Str, Bool)
+// Returns s without the characters of cutset at its start and at its end.
+//
+// cutset is a set of characters, not a text to remove: every character at
+// either end that is in cutset is removed, in any order, up to the first one
+// that is not. To remove one exact prefix or suffix, use [str.trim_prefix] or
+// [str.trim_suffix]. An empty cutset removes nothing.
+//
+// ```b3
+// import "str"
+//
+// print(str.trim("xyhixxy", "xy"))
+// print(str.trim("¡¡Hola!!", "!¡"))
+// print(str.trim_prefix("xyhixxy", "xy"))
+// ```
+// ```output
+// hi
+// Hola
+// hixxy
+// ```
+//
+// @param s the text to trim.
+// @param cutset the characters to remove, in any order.
+// @see str.trim_left, str.trim_right, str.trim_space, str.trim_prefix
+// @keywords strip, chomp, remove characters
 func trim(s Str, cutset Str) Str
+
+// Returns s without the characters of cutset at its start.
+//
+// The characters of cutset are a set, as in [str.trim]. The end of s is left
+// as it is.
+//
+// ```b3
+// import "str"
+//
+// print(str.trim_left("0012300", "0"))
+// ```
+// ```output
+// 12300
+// ```
+//
+// @param s the text to trim.
+// @param cutset the characters to remove, in any order.
+// @see str.trim, str.trim_right, str.trim_prefix
+// @keywords strip, lstrip
 func trim_left(s Str, cutset Str) Str
+
+// Returns s without the characters of cutset at its end.
+//
+// The characters of cutset are a set, as in [str.trim]. The start of s is left
+// as it is.
+//
+// ```b3
+// import "str"
+//
+// print(str.trim_right("0012300", "0"))
+// ```
+// ```output
+// 00123
+// ```
+//
+// @param s the text to trim.
+// @param cutset the characters to remove, in any order.
+// @see str.trim, str.trim_left, str.trim_suffix
+// @keywords strip, rstrip
 func trim_right(s Str, cutset Str) Str
+
+// Returns s with every letter mapped to its title case.
+//
+// The title case of most letters is their upper case. A few letters have a
+// title case of their own, such as the digraph `ǆ`, whose upper case is `Ǆ` and
+// whose title case is `ǅ`.
+//
+// ```b3
+// import "str"
+//
+// print(str.to_title("ǆ"))
+// print(str.to_upper("ǆ"))
+// ```
+// ```output
+// ǅ
+// Ǆ
+// ```
+//
+// @see str.to_upper, str.to_lower
 func to_title(s Str) Str
+
+// Returns the parts of s that are separated by white space.
+//
+// Any run of white space, as [str.trim_space] defines it, is one separator, so
+// the parts are never empty and the white space at either end of s is dropped.
+// A s that is empty or only white space gives an empty list.
+//
+// ```b3
+// import "str"
+//
+// print(str.fields("  one two\tthree\n four "))
+// print(len(str.fields("   ")))
+// print(len(str.split("  a  b ", " ")))
+// ```
+// ```output
+// [one two three four]
+// 0
+// 6
+// ```
+//
+// @param s the text to split.
+// @return a list of strings, the parts of s.
+// @see str.split, str.lines, str.trim_space
+// @keywords words, tokens, whitespace, split
 func fields(s Str) Any
+
+// Returns s repeated n times.
+//
+// With an n of 0, or with an empty s, the result is an empty string. A
+// negative n, or one so large that the result would not fit in a string, is a
+// fault.
+//
+// ```b3
+// import "str"
+//
+// print(str.repeat("ab", 3))
+// print(str.repeat("-", 10))
+// print(len(str.repeat("ab", 0)))
+// ```
+// ```output
+// ababab
+// ----------
+// 0
+// ```
+//
+// @param s the text to repeat.
+// @param n how many times to repeat it.
+// @keywords times, multiply, pad
 func repeat(s Str, n Int) Str
+
+// Returns the text of v, the same that [print] writes for it.
+//
+// A `Str` is returned as it is. An `Int`, a `Float` and a `Bool` give their
+// usual text, such as `42`, `3` for `3.0` and `true`. A list or a map gives the
+// text that [print] writes for a list or a map, with the text of its elements
+// in the same way. A regular expression gives its pattern, and a function or an
+// iterator gives a short name in angle brackets, not its contents.
+//
+// ```b3
+// import "str"
+//
+// print(str.into(42) + "!")
+// print(str.into(3.0))
+// print(str.into(true))
+// print(str.into([1, "a", 2.5]))
+// print(str.into({name: "Ada"}))
+// ```
+// ```output
+// 42!
+// 3
+// true
+// [1 a 2.5]
+// {name: "Ada"}
+// ```
+//
+// @param v the value to turn into text.
+// @keywords string, convert, to string, tostring, format, stringify
 func into(v Any) Str
 
+// Returns the elements of iter, written as text and joined with sep between
+// them.
+//
+// Each element is turned into text as [str.into] does it, so the elements need
+// not be strings. A `List` is read in order, and a `Map` is
+// read as its keys. With no elements the result is an empty string. The
+// iterator is read to its end, and it is closed when join returns, also when
+// it fails; join raises whatever the iterator raises.
+//
+// ```b3
+// import "str"
+//
+// print(str.join(["a", "b", "c"], ", "))
+// print(str.join(range(1, 4), "+"))
+// print(str.join(["x", 2, 3.5, true], ""))
+// print(str.join([], ",") == "")
+// ```
+// ```output
+// a, b, c
+// 1+2+3
+// x23.5true
+// true
+// ```
+//
+// @param iter the elements to join: an iterator, a `List` or a `Map`.
+// @param sep the text to put between two elements.
+// @see str.split, str.fields, str.into
+// @keywords concatenate, implode, combine
 func join(iter Iter, sep Str) Str
 
 // Holds the options of `str.lines`.
