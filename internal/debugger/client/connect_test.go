@@ -13,6 +13,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/client"
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/google/go-dap"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +45,7 @@ func TestConnectAttaches(t *testing.T) {
 		},
 		{
 			"unix",
-			func(t *testing.T) string { return "unix:" + filepath.Join(t.TempDir(), "s") },
+			func(t *testing.T) string { return "unix:" + filepath.Join(dbgtest.ShortTempDir(t), "s") },
 			func(a net.Addr) string { return "unix:" + a.String() },
 		},
 	}
