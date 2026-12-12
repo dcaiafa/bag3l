@@ -2,6 +2,36 @@ package "global"
 
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
+
+// Represents an iterator: a sequence of values that is produced one at a time.
+//
+// The type is what [next] takes, and it differs from `Iter`, the type of the
+// parameters of most functions. Where a signature says [Iter], the function
+// takes an iterator, but also a `List`, a `Map` and, for `Iter?`, `nil`, and it
+// makes an iterator from them. Where it says `Iterator`, only an iterator will
+// do: [next] takes one value at a time from the iterator it is given, and a
+// list would give its first value on every call, because each call would
+// start a new iterator from it. [iterate] makes the iterator of a list.
+//
+// ```b3
+// var scores = [10, 20, 30]
+// var it = iterate(scores)
+//
+// next(it)
+// for n in it {
+//   print(n)
+// }
+// for n in scores {
+//   print(n)
+// }
+// ```
+// ```output
+// 20
+// 30
+// 10
+// 20
+// 30
+// ```
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
 func args() Any
@@ -50,7 +80,70 @@ func avg(acc Accum) Accum
 func avg(iter Iter?) Any
 func avg(n Int, rest ...Any) Any
 func avg(n Float, rest ...Any) Any
+
+// Returns an iterator over the values of iter in lists of n values.
+//
+// Each list holds the next n values of iter, and the last one holds those that
+// are left, so it can be shorter. An empty iter gives no lists. When iter
+// gives several values at a time, only the first of each goes into a list. It
+// takes values from iter only as the iterator that it returns is read. That
+// iterator closes iter when it ends, and when it is closed.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(batch(range(5), 2)))
+// ```
+// ```output
+// [[0 1] [2 3] [4]]
+// ```
+//
+// @param iter the values to group.
+// @param n how many values go in each list.
+// @see flatten
+// @keywords chunk, group, split, window
 func batch(iter Iter, n Int) Iter
+
+// Closes an iterator, or a file or a reader that has something to release.
+//
+// Closing an iterator ends it, and releases what it holds: the `defer`
+// statements of a generator run, and the reader of an iterator that reads a
+// file is closed. Nothing can be read from it afterwards: that is a fault. A
+// program calls `close` when it stops reading an iterator before the end, as
+// it does with [next]; a `for` loop and the builtins close the iterator they
+// read by themselves. [Iter] says when an iterator is closed.
+//
+// Closing something that is closed already does nothing. A file or a reader
+// made by [stream] is closed as well, which closes the iterator that the
+// reader reads. Any other value, `nil` included, is a fault. An error that a
+// `defer` of a generator raises when the generator is closed is raised by
+// `close`.
+//
+// ```b3
+// func lines() {
+//   defer func() { print("released") }()
+//   yield "a"
+//   yield "b"
+// }
+//
+// var it = lines()
+// var line, _ = next(it)
+// print(line)
+//
+// close(it)
+// close(it)
+// print("done")
+// ```
+// ```output
+// a
+// released
+// done
+// ```
+//
+// @param v the iterator, file or reader to close.
+// @error error.IO the file cannot be closed.
+// @see dont_close, next
+// @keywords release, dispose, end
 func close(v Any)
 func count(acc Accum) Accum
 
@@ -121,12 +214,164 @@ func deep_equal(a Any, b Any) Bool
 // @see do, read, print_iter
 // @keywords drain, consume, ignore, exhaust, run
 func discard(v Any)
+
+// Calls fn with each value of iter, one after the other.
+//
+// It returns nothing. It calls fn with the values that iter gives at a time, so
+// a `Map` gives it a key and a value, and ignores what fn returns. It closes
+// iter when it has read all of its values.
+//
+// ```b3
+// func show(name, n) {
+//   print(name, n * 2)
+// }
+//
+// range(2) | do(func(n) { print(n) })
+// {ann: 3, bob: 5} | do(show)
+// ```
+// ```output
+// 0
+// 1
+// ann 6
+// bob 10
+// ```
+//
+// @param iter the values to call fn with.
+// @param fn the function to call for each value.
+// @see map
+// @keywords each, foreach, for_each, apply
 func do(iter Iter, fn Callable)
+
+// Returns an iterator over the values of iter that does not close iter.
+//
+// Reading from the result reads from iter, as many values at a time as iter
+// gives. Closing the result leaves iter open. That is what a builtin does when
+// it stops before the end, as [take] and [first] do, so `dont_close` lets a
+// program take some of the values of an iterator and the rest later. The
+// result is closed like any other iterator, and cannot be read again; iter
+// still closes itself when it ends. The idea is explained in [Iter].
+//
+// ```b3
+// import "list"
+//
+// var it = range(6)
+// print(list.into(take(dont_close(it), 2)))
+// print(list.into(it))
+// ```
+// ```output
+// [0 1]
+// [2 3 4 5]
+// ```
+//
+// @see close
+// @keywords keep open, leave open
 func dont_close(iter Iter) Iter
+
+// Returns an iterator over the values of iter, each one preceded by its index.
+//
+// The index counts from 0. The iterator gives one more value at a time than
+// iter does: the index, and then the values of iter, so a `Map` gives an index,
+// a key and a value. It takes values from iter only as it is read, and closes
+// iter when it ends, and when it is closed.
+//
+// ```b3
+// for i, name in enumerate(["ann", "bob"]) {
+//   print(i, name)
+// }
+//
+// for i, key, value in enumerate({x: 1}) {
+//   print(i, key, value)
+// }
+// ```
+// ```output
+// 0 ann
+// 1 bob
+// 0 x 1
+// ```
+//
+// @see batch
+// @keywords index, number, count
 func enumerate(iter Iter) Iter
 func env(name Str = `""`) Any
+
+// Returns an iterator over the values of iter that test accepts.
+//
+// It calls test with the values that iter gives at a time, a key and a value
+// for a `Map`, and gives those values when test returns anything but `nil` or
+// `false`: `0` and an empty string are accepted. It calls test only as the
+// iterator is read. The iterator closes iter when it ends, when it is closed,
+// and when test fails.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(filter(range(10), &n -> mod(n, 3) == 0)))
+// print(list.into(filter([0, nil, 3, false, 5], &v -> v)))
+// print(list.into(filter({a: 1, b: 2}, &k, v -> v > 1)))
+// ```
+// ```output
+// [0 3 6 9]
+// [0 3 5]
+// [b]
+// ```
+//
+// @param iter the values to choose from.
+// @param test the function that decides, for each value, whether it is kept.
+// @see map, take_while
+// @keywords select, where, keep, grep
 func filter(iter Iter, test Callable) Iter
+
+// Returns the first value of iter, or nil when it has none.
+//
+// It takes the first value and stops: it closes iter when it returns, also
+// when it fails, so the rest of the values is never read. The values of an
+// iterator that gives several at a time (a `Map` gives a key and a value) all
+// come back, in order. `nil` is an empty iterator.
+//
+// ```b3
+// print(first([10, 20, 30]))
+// print(first([]))
+//
+// var index, name = first(enumerate(["ann", "bob"]))
+// print(index, name)
+//
+// var a, b, c = first(nil)
+// print(a, b, c)
+// ```
+// ```output
+// 10
+// <nil>
+// 0 ann
+// <nil> <nil> <nil>
+// ```
+//
+// @return the first value of iter, or all the values that iter gives at a time
+//   for its first step. When iter is empty, `nil` for each value that the caller
+//   asks for.
+// @see next, take
+// @keywords head, one
 func first(iter Iter?) ...Any
+
+// Returns an iterator over the values inside the values of iter.
+//
+// A value of iter that is iterable (a list, a `Map`, an iterator, or `nil`,
+// which is empty) is replaced by its values, and any other value goes through
+// as it is. It goes one level deep, and it takes one value at a time: a `Map`
+// gives its keys, and an iter that gives several values at a time gives only
+// the first. The iterator closes iter, and the value that it is in the middle
+// of, when it ends and when it is closed. `nil` is an empty iterator.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(flatten([[1, 2], 3, [], range(4, 6), nil])))
+// ```
+// ```output
+// [1 2 3 4 5]
+// ```
+//
+// @see batch
+// @keywords concat, nested, join, merge
 func flatten(iter Iter?) Iter
 
 // Sets up an accumulator to collect the values that are added to it in a list.
@@ -208,9 +453,62 @@ func hist(acc Accum) Accum
 // @keywords histogram, frequency, tally
 func hist(iter Iter?) Map
 func in(v Any?, rest ...Any) Bool
+
+// Returns the iterator that a value stands for.
+//
+// An iterator is returned as it is, and not as a copy: what is taken from one
+// is gone from the other. A list or a `Map` gives a new iterator on each call,
+// that starts from the first value; a `Map` gives its keys and values. `nil`
+// gives an empty iterator. A closed iterator is a fault. A program uses it to
+// hold the iterator that [next] takes, which does not take a list. [Iter]
+// explains what an iterator is.
+//
+// ```b3
+// var scores = [10, 20, 30]
+// var a = iterate(scores)
+// var b = iterate(scores)
+//
+// var x, _ = next(a)
+// x, _ = next(a)
+// var y, _ = next(b)
+// print(x, y)
+//
+// var z, _ = next(iterate(a))
+// print(z)
+// ```
+// ```output
+// 20 10
+// 30
+// ```
+//
+// @see next
+// @keywords iter, iterable
 func iterate(iter Iter?) Iter
 func len(v Any?) Int
 func log(args ...Any)
+
+// Returns an iterator over the results of calling fn on each value of iter.
+//
+// It calls fn with the values that iter gives at a time, a key and a value for
+// a `Map`, and gives the first value that fn returns. It calls fn only as the
+// iterator is read. The iterator closes iter when it ends, when it is closed,
+// and when fn fails. `nil` is an empty iterator.
+//
+// ```b3
+// import "list"
+//
+// print(list.into(map(range(1, 4), &n -> n * n)))
+// print(list.into(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
+// ```
+// ```output
+// [1 4 9]
+// [0:a 1:b]
+// ```
+//
+// @param iter the values to transform.
+// @param fn the function to call with each value, which returns what replaces it.
+// @see filter, do
+// @keywords transform, apply, convert
 func map(iter Iter?, fn Callable) Iter
 
 // Groups the values of iter by a key and reduces each group with accumulators.
@@ -400,6 +698,38 @@ func min(iter Iter) Any
 func min(v Any?, rest ...Any) Any
 func mod(a Any?, b Any?) Any
 func narg() Int
+
+// Takes the next value of an iterator, and reports whether there was one.
+//
+// It takes an iterator and not a list or a `Map`: [iterate] makes one. After the
+// values that the iterator gives at a time it returns a `Bool`, `true`, so a
+// call that asks for a single value gets only that `Bool`. When the iterator has
+// no more values, `nil` takes the place of each value and the `Bool` is
+// `false`. An iterator that has ended is closed, and taking a value from a
+// closed one is a fault.
+//
+// ```b3
+// var it = iterate(["a", "b"])
+//
+// var s, ok = next(it)
+// while ok {
+//   print(s)
+//   s, ok = next(it)
+// }
+//
+// var i, name, found = next(enumerate(["x"]))
+// print(i, name, found)
+// ```
+// ```output
+// a
+// b
+// 0 x true
+// ```
+//
+// @return the values that iter gives at a time, and `true`; or `nil` for each
+//   value and `false` when iter has ended.
+// @see first, iterate, close
+// @keywords advance, step, pull
 func next(iter Iterator) ...Any
 func print(args ...Any)
 
@@ -581,6 +911,35 @@ func range(start Int, end Int, step Int) Iter
 // @see str.lines, take, skip, stream
 // @keywords bytes, text, contents, input
 func read(r Reader?, n Int = `-1`) Str
+
+// Adds the values of iter to an accumulator that a reducer sets up, and returns its result.
+//
+// The reducer is a callable that sets up a blank accumulator, as [accum]
+// explains: `sum` and the other statistics of the library are reducers, and so
+// is a function that a program writes with [accum.setup]. `reduce` calls it
+// once, also when iter is empty, and then adds each value of iter to the
+// accumulator; when iter gives several values at a time, only the first of
+// them is added. What it returns is the result of the accumulator, which is what
+// the reducer says it is: with nothing added, `nil` for `sum` and `[]` for
+// `collect`. It closes iter when it returns, also when it fails. `nil` is an
+// empty iterator.
+//
+// ```b3
+// print(reduce([3, 1, 2], max))
+// print(reduce(range(1, 5), sum))
+// print(reduce([], sum), reduce([], collect))
+// ```
+// ```output
+// 3
+// 10
+// <nil> []
+// ```
+//
+// @param iter the values to add.
+// @param reducer the callable that sets up the accumulator.
+// @return the result of the accumulator.
+// @see mapreduce, collect
+// @keywords fold, aggregate, accumulate
 func reduce(iter Iter?, reducer Callable) Any
 func regex(s Str) Regex
 func sha1(r Reader?) Str
