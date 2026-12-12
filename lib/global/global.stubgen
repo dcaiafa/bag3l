@@ -848,11 +848,10 @@ func min(v Any?, rest ...Any) Any
 //
 // Given two `Int`s, it returns an `Int` that has the sign of `a`, the dividend:
 // `mod(-7, 3)` is `-1` and `mod(7, -3)` is `1`, and the sign of `b` makes no
-// difference. Given two durations of the [time] package, it returns a duration
-// under the same rule. Dividing by zero is a fault. Any other argument is a
-// fault, `nil` and a `Float` included: `mod(7.5, 2)` fails with "operation not
-// supported", though `/` takes `Float`s. Bag3l has no operator for the
-// remainder, so `mod` is the way to get it.
+// difference. Given two durations ([time.Duration]), it returns a duration
+// under the same rule. Dividing by zero is a fault, and so is any other
+// argument, `nil` and a `Float` included, though `/` takes `Float`s. Bag3l has
+// no operator for the remainder, so `mod` is the way to get it.
 //
 // ```b3
 // print(mod(7, 3))
