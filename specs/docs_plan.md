@@ -344,7 +344,7 @@ The type pages come first because every later doc may link to them.
 
 ### Phase 4: streams, paths, time
 
-- [ ] **T13 I/O and buffers.** `lib/io/io.stubgen`: the package `io`,
+- [x] **T13 I/O and buffers.** `lib/io/io.stubgen`: the package `io`,
   `io.in`, `io.out`, `io.err`, `io.from_crlf`. `lib/buf/buf.stubgen`: the
   package `buf`, `buf.Buffer`, `buf.new`, `buf.len`, `buf.cap`, `buf.read`,
   `buf.read_byte`, `buf.read_rune`, `buf.unread_byte`, `buf.read_from`.
@@ -363,7 +363,13 @@ The type pages come first because every later doc may link to them.
   - `match`: the pattern syntax, and that a bad pattern is a fault (6.8).
     `rel` of unrelated paths is a fault. `abs`: `@error error.IO`, and its
     result depends on the working directory (rule 8).
-- [ ] **T15 The file system and the process.**
+  - Tech lead: merged, except `path/filepath.match`, which is left
+    undocumented. Its arguments are swapped in the Go code (F28), so every
+    example would document the bug, and this plan fixes none. The task stays
+    open until that is decided: fix `match0` and document it (its syntax is
+    doublestar's, `**` and `{a,b}` included, not Go's `filepath.Match`), or
+    document it as it is.
+- [x] **T15 The file system and the process.**
   `lib/path/filepath/filepath.stubgen`: `path/filepath.exists`, `is_dir`,
   `ls`, `mkdir`, `mkdir_all`, `mkdir_temp`, `remove`, `remove_all`,
   `rename`, `eval_symlinks`. `lib/os/os.stubgen`: the package `os`,
@@ -377,7 +383,7 @@ The type pages come first because every later doc may link to them.
   - The results of `os` and `runtime` depend on the machine (rule 8).
     `set_workdir` changes the working directory of the whole process: its
     example restores it.
-- [ ] **T16 Time.** `lib/time/time.stubgen`: the package `time`,
+- [x] **T16 Time.** `lib/time/time.stubgen`: the package `time`,
   `time.Duration`, `time.Location`, the constants `time.NANOSECOND`,
   `MICROSECOND`, `MILLISECOND`, `SECOND`, `MINUTE`, `HOUR`, and
   `time.now`, `from_unix`, `parse`, `format`, `unix`, `unix_nano`,
@@ -550,6 +556,32 @@ None is fixed by this plan.
 - F27 (T12) `file.create_temp` does not call `m.RegisterCloser`, unlike
   `file.open` and `file.create` (`lib/file/file.go`), so its file may stay
   open when the VM ends. From the code; not run.
+- F28 (T14) `path/filepath.match` uses its arguments the wrong way round:
+  the spec declares `match(pattern Str, path Str)` and the generated code
+  passes them in that order, but `match0(m, path, pattern string)`
+  (`lib/path/filepath/filepath.go:62`) names them the other way, so
+  `filepath.match("*.txt", "a.txt")` is false and
+  `filepath.match("a.txt", "*.txt")` is true. No test covers it. Its pattern
+  syntax is that of `doublestar.PathMatch` (`**`, `{a,b}`), not Go's
+  `filepath.Match`. Left undocumented: it is the one warning of `docgen
+  -lint` that this plan cannot remove.
+- F29 (T16) A zero duration is never `==` the `Int` 0, though `<`, `<=`, `>`
+  and `>=` take 0: `var z = 0 * time.SECOND; print(z == 0, z <= 0, z >= 0)`
+  prints `false true true`.
+- F30 (T15) `filepath.ls` of a directory written without a trailing
+  separator gives the directory itself, not what it holds: `ls("q")` gives
+  `q true`, and `ls("q/")` lists it; `ls("missing")` gives nothing, and
+  `ls("missing/")` raises `error.NotFound` (`specs/errors_tasks.md` notes
+  it). The doc says to end the path with a separator or to use `dir/*`.
+- F31 (T15) `filepath.is_dir` uses `Lstat`, so a symbolic link to a directory
+  is not a directory, though `file.stat` follows links. The doc says nothing
+  of links for `is_dir`.
+- F32 (T13) `read(io.in())` closes the standard input when it reads it to the
+  end, so a second read raises `error.IO` ("file already closed"). It follows
+  from `read` closing what it reads to the end, and the doc of `io.in` says
+  so; listed in case it is not meant.
+- Not a bug: `filepath.rel(targ_path, base_path)` takes the target first, the
+  reverse of Go's `filepath.Rel(base, targ)`; it is documented as it is.
 - Not a bug: the order of `unique` is that of a Go map and changes from run to
   run; its doc says the order is unspecified. `discard(nil)` is a fault, since
   `discard` takes `Any`, where the `Iter?` functions take nil as empty.
@@ -646,3 +678,23 @@ checks.
   already had a blank line after it, which left two (rule 10); the extra lines
   are removed. A doc comment replaces the blank line it follows; it does not
   add one.
+
+**Phase 4** (T13 to T16), merged but for `path/filepath.match` (F28).
+`docgen -lint`: 63 lines, all warnings: `path/filepath.match` and the 62
+entities of phase 5.
+
+- T13: `buf.read` is the builtin `read`. `io.out(r)` and `io.err(r)` write
+  `r`, close it, and return the writer; all three of `io` carry `@error
+  error.IO`. `buf.Buffer` has no `@typename` (F1).
+- T14: the package doc of `path/filepath` covers both halves (paths and the
+  file system).
+- T15: `exists` and `is_dir` of a missing path are false, not an error. `ls`
+  gives a path and a `Bool` (is a directory) for each entry; a directory
+  written with a trailing separator is listed sorted by name, and a pattern
+  (doublestar: `*`, `?`, `[...]`, `{a,b}`, `**`) is walked lazily.
+  `runtime.script_dir` cannot run in an example (`internal/btesting` sets no
+  script directory), so its example is only compiled.
+- T16: `Duration` has `@typename duration` and `Location` `@typename
+  location`. A `Duration` takes `+` and `-` with a duration, `*` and `/` by an
+  `Int`, `/` by a duration (an `Int`), and orders against another duration or
+  against 0.
