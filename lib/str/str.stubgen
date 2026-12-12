@@ -4,9 +4,138 @@
 // lengths count bytes, not characters; see [Str].
 package "str"
 
+
+// Returns the position of the first occurrence of substr in s, or nil.
+//
+// The position counts bytes, not characters, and the first byte of s is at 0.
+// An empty substr is found at 0.
+//
+// ```b3
+// import "str"
+//
+// print(str.find("banana", "an"))
+// print(str.find("banana", "x"))
+// print(str.find("héllo", "l"))
+// print(str.find("abc", ""))
+// ```
+// ```output
+// 1
+// <nil>
+// 3
+// 0
+// ```
+//
+// @param s the text to search.
+// @param substr the text to look for.
+// @return the position of the first occurrence as an `Int`, or nil when
+//   substr is not in s.
+// @see str.find_last, str.contains, str.cut
+// @keywords index, position, indexof, search, locate
 func find(s Str, substr Str) Any
+
+// Returns the position of the last occurrence of substr in s, or nil.
+//
+// The position counts bytes, not characters, and the first byte of s is at 0.
+// It is the position where the last occurrence starts. An empty substr is
+// found at the end of s, at its length.
+//
+// ```b3
+// import "str"
+//
+// print(str.find_last("banana", "an"))
+// print(str.find_last("banana", "x"))
+// print(str.find_last("abc", ""))
+// ```
+// ```output
+// 3
+// <nil>
+// 3
+// ```
+//
+// @param s the text to search.
+// @param substr the text to look for.
+// @return the position of the last occurrence as an `Int`, or nil when substr
+//   is not in s.
+// @see str.find, str.contains, str.cut
+// @keywords index, position, lastindexof, rfind, search, locate
 func find_last(s Str, substr Str) Any
+
+// Returns the first match of regex in s, with the text of its groups.
+//
+// The match is a list of strings: the text of the whole match first, then the
+// text of each group of the pattern, in the order of their opening
+// parentheses. The list has one more element than the pattern has groups. A
+// group that took no part in the match, such as an optional one, gives an
+// empty string. When regex does not match anywhere in s, the result is nil.
+//
+// ```b3
+// import "str"
+//
+// var date = r`(\d+)-(\d+)`
+// var m = str.match("due 2024-05, then 2025-06", date)
+//
+// print(m)
+// print(m[1])
+// print(str.match("no date", date))
+// ```
+// ```output
+// [2024-05 2024 05]
+// 2024
+// <nil>
+// ```
+//
+// ```b3
+// import "str"
+//
+// var m = str.match("abc", r`(a)(x)?`)
+//
+// print(len(m))
+// print(m[2] == "")
+// ```
+// ```output
+// 3
+// true
+// ```
+//
+// @param s the text to search.
+// @param regex the pattern to look for.
+// @return a list of strings, the whole match followed by the text of each
+//   group, or nil when nothing matches.
+// @see str.match_all, str.find
+// @keywords regexp, regular expression, capture, group, search
 func match(s Str, regex Regex) Any
+
+// Returns every match of regex in s, each with the text of its groups.
+//
+// The result is a list with one element per match, from the start of s. The
+// matches do not overlap. Each is a list of strings as [str.match] gives it:
+// the text of the whole match, then the text of each group. When regex does
+// not match anywhere in s, the result is nil and not an empty list.
+//
+// ```b3
+// import "str"
+//
+// var pair = r`(\w)=(\d+)`
+//
+// for m in str.match_all("a=1, b=22", pair) {
+//   print(f"{m[1]} is {m[2]}")
+// }
+// print(str.match_all("a=1, b=22", pair))
+// print(str.match_all("none", pair))
+// ```
+// ```output
+// a is 1
+// b is 22
+// [[a=1 a 1] [b=22 b 22]]
+// <nil>
+// ```
+//
+// @param s the text to search.
+// @param regex the pattern to look for.
+// @return a list with a list of strings per match, or nil when nothing
+//   matches.
+// @see str.match, str.split
+// @keywords regexp, regular expression, capture, group, findall, search
 func match_all(s Str, regex Regex) Any
 
 // Returns s with the occurrences of old replaced by rep.
@@ -82,7 +211,57 @@ func replace(s Str, old Regex, rep Str) Str
 //   replaces it.
 func replace(s Str, old Regex, rep Callable) Str
 
+
+// Returns the parts of s that lie between the occurrences of sep.
+//
+// The result is a list of strings, without the separators. Two separators in a
+// row, or one at either end of s, leave an empty string between them. When sep
+// is not in s, the only part is s. An empty sep splits s into its characters,
+// and an empty s with another sep gives a list with one empty string.
+//
+// n limits the number of parts. With a positive n there are at most n of them,
+// and the last one is the rest of s, not split. With 0, the list is empty. The
+// default, a negative n, splits at every occurrence.
+//
+// ```b3
+// import "str"
+//
+// print(str.split("a,b,c", ","))
+// print(str.split("a,b,c", ",", 2))
+// print(len(str.split("a,,b,", ",")))
+// print(str.split("a,b,c", ",", 0))
+// ```
+// ```output
+// [a b c]
+// [a b,c]
+// 4
+// []
+// ```
+//
+// @param s the text to split.
+// @param sep what separates the parts: a `Str`, which is searched for as it
+//   is, or a `Regex`, which matches a pattern.
+// @param n the most parts to return. A negative n splits at every occurrence.
+// @return a list of strings, the parts of s.
+// @see str.fields, str.lines, str.cut, str.join
+// @keywords separate, tokenize, explode
 func split(s Str, sep Str, n Int = "-1") Any
+
+// Each match of the pattern is a separator, and the text that its groups
+// matched is not in the result. n limits the parts as it does for a `Str`.
+//
+// ```b3
+// import "str"
+//
+// print(str.split("a1b22c", r`\d+`))
+// print(str.split("a1b22c", r`\d+`, 2))
+// print(str.split("a, b ,c", r`\s*,\s*`))
+// ```
+// ```output
+// [a b c]
+// [a b22c]
+// [a b c]
+// ```
 func split(s Str, sep Regex, n Int = "-1") Any
 
 func trim_space(s Str) Str
@@ -104,12 +283,180 @@ func trim_suffix(s Str, prefix Str) Str
 func to_upper(s Str) Str
 
 func to_lower(s Str) Str
+
+// Reports whether s starts with prefix.
+//
+// An empty prefix is a prefix of every string.
+//
+// ```b3
+// import "str"
+//
+// print(str.has_prefix("banana", "ban"))
+// print(str.has_prefix("banana", "nan"))
+// print(str.has_prefix("banana", ""))
+// ```
+// ```output
+// true
+// false
+// true
+// ```
+//
+// @param s the text to test.
+// @param prefix the text that s may start with.
+// @see str.has_suffix, str.trim_prefix
+// @keywords starts with, startswith, begins with
 func has_prefix(s Str, prefix Str) Bool
+
+// Reports whether s ends with suffix.
+//
+// An empty suffix is a suffix of every string.
+//
+// ```b3
+// import "str"
+//
+// print(str.has_suffix("report.txt", ".txt"))
+// print(str.has_suffix("report.txt", ".md"))
+// print(str.has_suffix("report.txt", ""))
+// ```
+// ```output
+// true
+// false
+// true
+// ```
+//
+// @param s the text to test.
+// @param suffix the text that s may end with.
+// @see str.has_prefix, str.trim_suffix
+// @keywords ends with, endswith
 func has_suffix(s Str, suffix Str) Bool
+
+// Reports whether substr occurs in s.
+//
+// An empty substr occurs in every string.
+//
+// ```b3
+// import "str"
+//
+// print(str.contains("seafood", "foo"))
+// print(str.contains("seafood", "bar"))
+// print(str.contains("", ""))
+// ```
+// ```output
+// true
+// false
+// true
+// ```
+//
+// @param s the text to search.
+// @param substr the text to look for.
+// @see str.contains_any, str.find
+// @keywords includes, in, substring
 func contains(s Str, substr Str) Bool
+
+// Reports whether s holds any of the characters of chars.
+//
+// The characters of chars are looked for one by one, not as a sequence, and a
+// character counts as a whole when it takes several bytes. An empty chars
+// holds no character, so the result is false.
+//
+// ```b3
+// import "str"
+//
+// print(str.contains_any("failure", "uv"))
+// print(str.contains_any("failure", "xyz"))
+// print(str.contains_any("héllo", "é"))
+// print(str.contains_any("failure", ""))
+// ```
+// ```output
+// true
+// false
+// true
+// false
+// ```
+//
+// @param s the text to search.
+// @param chars the characters to look for.
+// @see str.contains
+// @keywords any of, characters
 func contains_any(s Str, chars Str) Bool
+
+// Returns how many times substr occurs in s, without overlapping.
+//
+// The occurrences are counted from the start of s, and one that would overlap
+// the one before it is not counted. An empty substr occurs once before each
+// character of s and once at its end, so the count is the number of characters
+// plus one.
+//
+// ```b3
+// import "str"
+//
+// print(str.count("banana", "na"))
+// print(str.count("aaaa", "aa"))
+// print(str.count("héllo", ""))
+// ```
+// ```output
+// 2
+// 2
+// 6
+// ```
+//
+// @param s the text to search.
+// @param substr the text to count.
+// @see str.contains, str.match_all
+// @keywords occurrences, how many
 func count(s Str, substr Str) Int
+
+// Reports whether s and t are equal when the case of their letters is ignored.
+//
+// The comparison uses the simple case folding of Unicode, which matches one
+// letter with one letter, so the German `ß` is not equal to `SS`.
+//
+// ```b3
+// import "str"
+//
+// print(str.equal_fold("Go", "GO"))
+// print(str.equal_fold("É", "é"))
+// print(str.equal_fold("Go", "Golang"))
+// ```
+// ```output
+// true
+// true
+// false
+// ```
+//
+// @param s the first text.
+// @param t the second text.
+// @see str.to_lower, str.to_upper
+// @keywords case insensitive, ignore case, compare
 func equal_fold(s Str, t Str) Bool
+
+// Splits s around the first occurrence of sep, and tells whether there was one.
+//
+// It returns three values: the text of s before sep, the text after it, and
+// `true`. When sep is not in s, they are s, an empty string and `false`. An
+// empty sep is found at the start of s, which gives an empty string, s and
+// `true`.
+//
+// ```b3
+// import "str"
+//
+// var key, value, found = str.cut("name=Ada=Lovelace", "=")
+// print(f"{key}|{value}|{found}")
+//
+// var key2, value2, found2 = str.cut("name", "=")
+// print(f"{key2}|{value2}|{found2}")
+// ```
+// ```output
+// name|Ada=Lovelace|true
+// name||false
+// ```
+//
+// @param s the text to split.
+// @param sep the text to cut at.
+// @return the text before the first sep, the text after it, and whether sep
+//   was found.
+// @see str.split, str.find
+// @keywords partition, divide, before, after
 func cut(s Str, sep Str) (Str, Str, Bool)
 func trim(s Str, cutset Str) Str
 func trim_left(s Str, cutset Str) Str
