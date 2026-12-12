@@ -466,7 +466,7 @@ The type pages come first because every later doc may link to them.
 Suspected bugs that juniors reported (rule 2), for the tech lead to collect.
 None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
 
-- F1 (T1, T2, T3) The names that `type` returns differ in case and form:
+- F1 (T1, T2, T3; #91) The names that `type` returns differ in case and form:
   `print(type(1), type(1.5), type(true), type("a"), type([]), type({}))`
   prints `Int float Bool str list map`; `type(print)` is `Func`,
   `` type(r`a`) `` is `Regex`, a native iterator (`range(1)`) is `Iterator`
@@ -474,89 +474,89 @@ None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
   `Reader`, a `buf.new()` is `Writer` although it is a reader too. The type
   pages give a name only where it looks deliberate (`str`, `list`, `map`,
   `nil`).
-- F2 (T1) An integer literal out of the range of an `Int` clamps without an
+- F2 (T1; #92) An integer literal out of the range of an `Int` clamps without an
   error: `print(9223372036854775808)` prints `9223372036854775807`, and
   `-9223372036854775808` gives `-9223372036854775807`. The parser ignores the
   error of `strconv.ParseInt` (`internal/parser/parser.go`, the NUMBER case).
-- F3 (T1) `print(mod(7.5, 2))` fails with "operation not supported", though
+- F3 (T1; #93) `print(mod(7.5, 2))` fails with "operation not supported", though
   `/` takes `Float`s. Maybe intended; T10 documents `mod`.
-- F4 (T1) `bool.into(nil)`, `int.into(nil)` and `str.into(nil)` are faults
+- F4 (T1; #94) `bool.into(nil)`, `int.into(nil)` and `str.into(nil)` are faults
   ("invalid argument at index 0"): their parameter is `Any`, not `Any?`, odd
   for the truthiness of `bool.into`.
-- F5 (T1) A format of the wrong kind in an f-string writes Go's error text:
+- F5 (T1; #95) A format of the wrong kind in an f-string writes Go's error text:
   `print(f"{2%.1f}")` prints `%!f(int64=2)`.
-- F6 (T2) A slice of a list shares the storage of the list:
+- F6 (T2; #96) A slice of a list shares the storage of the list:
   `var a = [1, 2, 3, 4]; var s = a[0:2]; s[0] = 99; print(a)` prints
   `[99 2 3 4]`, and `list.append(s, 99)` then overwrites `a[2]`
   (`internal/vm/list.go`, `Slice`).
-- F7 (T2) `1 == 1.0` is true, but a map key and the searches of a list tell
+- F7 (T2; #97) `1 == 1.0` is true, but a map key and the searches of a list tell
   them apart: `var m = {}; m[1] = 1; print(m[1.0]?)` prints `<nil>`, and
   `list.find([1, 2.0], 2)` gives nil.
-- F8 (T2) An invalid regex literal panics the VM after reporting the error:
+- F8 (T2; #98) An invalid regex literal panics the VM after reporting the error:
   ``print(r`(`)`` prints the compile error, then "panic: assert: operand stack
   underflow at ip 2 (opcode Call)".
-- F9 (T3) `return` inside a `for` loop does not close the loop's iterator
+- F9 (T3; #99) `return` inside a `for` loop does not close the loop's iterator
   (`break` does): with a generator `g` that defers `print("closed")`,
   `func f() { for x in g() { return x } }; print(f())` never prints
   "closed". `specs/vm.md` promises only the end, `break` and an error.
-- F10 (T3) Calling a writer with a reader closes the reader for a `Buffer`
+- F10 (T3; #100) Calling a writer with a reader closes the reader for a `Buffer`
   (`core.WriterBase.Call` calls `CloseReader`) but not for a `File`
   (`lib/file/file.go`, `File.Call`).
-- F11 (T3) Calling an iterator after its end: a generator returns `false`, a
+- F11 (T3; #101) Calling an iterator after its end: a generator returns `false`, a
   native iterator faults (`var it = range(2); it(); it(); it()`: "external
   function was expected to return at least 1 values").
-- F12 (T4) A path string with a comma is accepted and its tail dropped:
+- F12 (T4; #102) A path string with a comma is accepted and its tail dropped:
   `core.ParsePathExpr` returns the text after the comma as `extra`, which
   `mapreduce` and `accum.pick` ignore, so `mapreduce(rows, ".a,.b", count)`
   groups by `.a` only (from the code; not run).
-- F13 (T7) `unique` does not close its iterator when it fails, though the
+- F13 (T7; #103) `unique` does not close its iterator when it fails, though the
   other aggregates do: with a generator that defers `print("closed")`,
   `unique(gen(), .x)` faults on the `Int`s and never prints "closed".
-- F14 (T6) `stream` panics with a Go nil dereference when the iterator gives
+- F14 (T6; #104) `stream` panics with a Go nil dereference when the iterator gives
   nil: `print(read(stream([nil])))` (`lib/global/stream.go:43`,
   `v[0].String()`).
-- F15 (T6) `read(r, n)` with `n > 0` on a reader at its end is a fault whose
+- F15 (T6; #105) `read(r, n)` with `n > 0` on a reader at its end is a fault whose
   text is `EOF`: `var b = buf.new("abc"); read(b, 2); read(b, 2); read(b, 2)`.
   `lib/global/read_test.go` (`count_at_eof`) expects it, so it may be meant;
   `read` and `Reader.md` say only "fewer when the reader ends first".
-- F16 (T5) `do` does not close its iterator when the callback fails
+- F16 (T5; #106) `do` does not close its iterator when the callback fails
   (`lib/global/do.go`, `do0` returns the error of `m.Call` as it is), though
   `map`, `filter` and `reduce` do.
-- F17 (T5) `batch` with a negative `n` panics:
+- F17 (T5; #107) `batch` with a negative `n` panics:
   `list.into(batch([1, 2], -1))` gives "panic: runtime error: makeslice: cap
   out of range" (`lib/global/batch.go:29`). `batch(x, 0)` gives nothing.
-- F18 (T5) A lambda whose body calls a function that returns nothing faults
+- F18 (T5; #108) A lambda whose body calls a function that returns nothing faults
   when it runs: `range(2) | do(&x -> print(x))` fails with "external function
   was expected to return at least 1 values"; `func(x) { print(x) }` works.
   Maybe meant: a lambda returns its expression.
-- F19 (T9) `str.join` panics with a Go nil dereference on a nil element:
+- F19 (T9; #109) `str.join` panics with a Go nil dereference on a nil element:
   `str.join([nil], ",")` (`lib/str/str.go:237`, `v[0].String()`).
-- F20 (T9) `str.to_title` maps every letter to its title case (Go's
+- F20 (T9; #110) `str.to_title` maps every letter to its title case (Go's
   `strings.ToTitle`), so `str.to_title("hello world")` is `HELLO WORLD`, the
   same as `to_upper` but for a few digraphs such as `ǆ`;
   `lib/str/str_test.go:147` pins it. The name suggests capitalizing words. The
   doc says what it does.
-- F21 (T10) `deep_equal(1, 1.0)` and `deep_equal([1], [1.0])` are false,
+- F21 (T10; #111) `deep_equal(1, 1.0)` and `deep_equal([1], [1.0])` are false,
   though `1 == 1.0` is true (see F7). `deep_equal(nil, nil)` is a fault
   (its parameters are `Any`); the doc says so.
-- F22 (T10) `sort` by a path does not keep the values that have no key in any
+- F22 (T10; #112) `sort` by a path does not keep the values that have no key in any
   order among themselves, since its `Less` is true both ways for them:
   `sort([{name: "ann"}, {name: "bob"}, {name: "cid"}], ".address.city")`
   gives bob, cid, ann.
-- F23 (T10) `sort(v, x)` with an `x` that is neither a string nor a callable
+- F23 (T10; #113) `sort(v, x)` with an `x` that is neither a string nor a callable
   ignores it: `sort([2, 1], 1)` sorts as `sort([2, 1])`. A callable after a
   path string is accepted by `core.ParsePathExpr` (from the code; not run).
-- F24 (T11) `print_table` panics when a row is a list: `print_table([[1, 2]])`
+- F24 (T11; #84) `print_table` panics when a row is a list: `print_table([[1, 2]])`
   reaches `panic("not impl")` (`lib/global/print_table.go:112`).
-- F25 (T11) `prompt` with `validate` on a `"select"` or `"multi-select"`
+- F25 (T11; #114) `prompt` with `validate` on a `"select"` or `"multi-select"`
   question panics once answered: "interface conversion: interface {} is
   core.OptionAnswer, not string" (`lib/global/prompt.go`,
   `surveyValidator.Validate`); run in a pty.
-- F26 (T11) `prompt`: `default` does nothing for `"multi-select"` (it passes a
+- F26 (T11; #115) `prompt`: `default` does nothing for `"multi-select"` (it passes a
   string, where survey reads `[]string` or `[]int`), and `filtermessage` is
   accepted and does nothing (survey overwrites it). From the source; not run.
   The doc leaves `filtermessage` out.
-- F27 (T12) `file.create_temp` does not call `m.RegisterCloser`, unlike
+- F27 (T12; #116) `file.create_temp` does not call `m.RegisterCloser`, unlike
   `file.open` and `file.create` (`lib/file/file.go`), so its file may stay
   open when the VM ends. From the code; not run.
 - F28 (T14) `path/filepath.match` uses its arguments the wrong way round:
@@ -568,51 +568,51 @@ None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
   syntax is that of `doublestar.PathMatch` (`**`, `{a,b}`), not Go's
   `filepath.Match`. Fixed after phase 5: `match0` takes the pattern first,
   and `match` is documented.
-- F29 (T16) A zero duration is never `==` the `Int` 0, though `<`, `<=`, `>`
+- F29 (T16; #117) A zero duration is never `==` the `Int` 0, though `<`, `<=`, `>`
   and `>=` take 0: `var z = 0 * time.SECOND; print(z == 0, z <= 0, z >= 0)`
   prints `false true true`.
-- F30 (T15) `filepath.ls` of a directory written without a trailing
+- F30 (T15; #118) `filepath.ls` of a directory written without a trailing
   separator gives the directory itself, not what it holds: `ls("q")` gives
   `q true`, and `ls("q/")` lists it; `ls("missing")` gives nothing, and
   `ls("missing/")` raises `error.NotFound` (`specs/errors_tasks.md` notes
   it). The doc says to end the path with a separator or to use `dir/*`.
-- F31 (T15) `filepath.is_dir` uses `Lstat`, so a symbolic link to a directory
+- F31 (T15; #119) `filepath.is_dir` uses `Lstat`, so a symbolic link to a directory
   is not a directory, though `file.stat` follows links. The doc says nothing
   of links for `is_dir`.
-- F32 (T13) `read(io.in())` closes the standard input when it reads it to the
+- F32 (T13; #120) `read(io.in())` closes the standard input when it reads it to the
   end, so a second read raises `error.IO` ("file already closed"). It follows
   from `read` closing what it reads to the end, and the doc of `io.in` says
   so; listed in case it is not meant.
-- F33 (T20) `maps.make` does not close its iterator when it fails
+- F33 (T20; #121) `maps.make` does not close its iterator when it fails
   (`lib/maps/maps.go`, `make0`): with a generator that defers
   `print("closed")`, `maps.make(gen(), func(x) { return x })` faults and never
   prints "closed".
-- F34 (T18) `csv.encode` panics with a Go nil dereference on a nil field:
+- F34 (T18; #122) `csv.encode` panics with a Go nil dereference on a nil field:
   `[["a", nil]] | csv.encode` (`lib/encoding/csv/csv.go:134`).
-- F35 (T18) The options of `base64` without `mode` are a fault ("invalid
+- F35 (T18; #123) The options of `base64` without `mode` are a fault ("invalid
   mode"): `base64.decode("aGVsbG8=", {strict: true})`. The default `"std"`
   applies only when no options are given (`newEncoding`, `opts == nil`).
-- F36 (T18) `json.encode` of a map with a key that is not a string writes
+- F36 (T18; #86) `json.encode` of a map with a key that is not a string writes
   invalid JSON: `var m = {}; m[1] = "x"; print(json.encode(m))` prints
   `{1:"x"}`, which `json.decode` rejects. The doc says the keys should be
   strings.
-- F37 (T18) `json.encode` ignores `prefix` when `indent` is empty
+- F37 (T18; #124) `json.encode` ignores `prefix` when `indent` is empty
   (`json.encode([1, 2], {prefix: ">"})` gives `[1,2]`), and `json.decode` of a
   `Str` ignores what follows the first value (`json.decode("[1] garbage")`
   gives `[1]`).
-- F38 (T17) A `var` statement whose line ends with an exec literal does not
+- F38 (T17; #125) A `var` statement whose line ends with an exec literal does not
   parse: ``var p = e`echo hi` `` and, on the next line, `print(read(p))` fail
   with "unexpected ID" on the second line; a `;` or parentheses work.
-- F39 (T17) A coroutine started inside `co.run_with_timeout` shares its
+- F39 (T17; #126) A coroutine started inside `co.run_with_timeout` shares its
   deadline, so when `run_with_timeout` returns, a child still in `sleep` dies
   with the fault "context canceled" and the program exits 1:
   `co.run_with_timeout(func() { co.start(func() { sleep(time.SECOND) }) },
   20 * time.MILLISECOND)`.
-- F40 (T17) `exec.with_env` and `exec.with_partial_env` each set the whole
+- F40 (T17; #127) `exec.with_env` and `exec.with_partial_env` each set the whole
   environment, so a second call replaces the first:
   `exec.with_partial_env(exec.with_partial_env(p, "NAME=bob"), "X=1")` loses
   `NAME`. In an exec literal, `~` expands anywhere outside quotes (`a~b`).
-- F41 (T19) `list.find(l, nil)` is a fault (its `v` is `Any`), so a program
+- F41 (T19; #128) `list.find(l, nil)` is a fault (its `v` is `Any`), so a program
   cannot look for nil in a list; `list.into(nil)` and
   `list.append_iter(l, nil)` are faults too (`Iter`, not `Iter?`). Maybe
   meant.
@@ -623,7 +623,7 @@ None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
   `discard` takes `Any`, where the `Iter?` functions take nil as empty.
 - Not a bug of the library: `docs/types/Str.md` says a character literal is
   the `Int` of its byte, which holds for ASCII only (`'é'` is 233, its code
-  point). The plan leaves that page as it is.
+  point). The plan leaves that page as it is (#129).
 
 ## Status and handoff
 
@@ -638,7 +638,7 @@ the base commit of the plan (`72a3e7f`) as on every later one:
 temporary directory, and macOS's (`/var/folders/.../T/`) makes the socket
 paths longer than the 103 bytes a Unix socket allows. The plan changes no Go
 code; every other package passes in both passes, and that is what a phase
-checks.
+checks (#130).
 
 **Phase 1** (T1 to T4), merged. `docgen -lint`: 224 lines, all warnings (the
 10 entities of T4 left the 234).
