@@ -2,12 +2,11 @@ package ast
 
 import (
 	"github.com/dcaiafa/bag3l/internal/symbol"
-	"github.com/dcaiafa/bag3l/internal/token"
 )
 
 type SimpleRef struct {
 	PosImpl
-	ID token.Token
+	ID Ident
 
 	sym symbol.Symbol
 
@@ -19,7 +18,7 @@ func (r *SimpleRef) isExpr() {}
 func (r *SimpleRef) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:
-		symName := r.ID.Str
+		symName := r.ID.Name
 
 		// The blank identifier is only valid as an assignment target, never as a
 		// value to read.
@@ -45,7 +44,7 @@ func (r *SimpleRef) RunPass(ctx *Context, pass Pass) {
 				ctx.Failf(
 					r.Pos(),
 					"%v is an import, and cannot be used as a value",
-					r.ID.Str)
+					r.ID.Name)
 				return
 			}
 		}

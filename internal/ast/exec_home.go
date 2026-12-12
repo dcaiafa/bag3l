@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/dcaiafa/bag3l/internal/token"
-
 type ExecHome struct {
 	PosImpl
 	suggar AST
@@ -13,10 +11,7 @@ func (e *ExecHome) RunPass(ctx *Context, pass Pass) {
 	if pass == Rewrite {
 		e.suggar = &FuncCallExpr{
 			Target: &SimpleRef{
-				ID: token.Token{
-					Type: token.String,
-					Str:  "$home",
-				},
+				ID: Ident{Name: "$home"},
 			},
 			RetN: 1,
 		}

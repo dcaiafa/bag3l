@@ -31,7 +31,7 @@ type CatchClause struct {
 	// Var is the variable that the error is bound to, nil if the clause has none,
 	// which only a catch-all has. The blank identifier `_` is the same as none:
 	// it declares nothing.
-	Var *token.Token
+	Var *Ident
 
 	// Type is the expression for the error type that the clause catches, nil for
 	// a catch-all.
@@ -62,7 +62,7 @@ func NewTryCatchStmt(tryBlock AST, clauses []CatchClause) *TryCatchStmt {
 // and to no other. The handler closes the iterator and throws the error again.
 func NewImplicitTryCatchStmt(
 	tryBlock AST,
-	catchVar *token.Token,
+	catchVar *Ident,
 	catchStmts AST,
 ) *TryCatchStmt {
 	s := NewTryCatchStmt(tryBlock, []CatchClause{{
@@ -178,7 +178,7 @@ func (s *TryCatchStmt) check(ctx *Context) {
 type catchBlock struct {
 	PosImpl
 
-	catchVar *token.Token
+	catchVar *Ident
 	typ      Expr // nil for a catch-all clause
 	stmts    AST
 
@@ -220,9 +220,9 @@ func (b *catchBlock) RunPass(ctx *Context, pass Pass) {
 		b.scope = scope.NewScope(scope.Block)
 
 		// The blank identifier declares nothing, as in `var _`: the error is popped.
-		if b.catchVar != nil && b.catchVar.Str != "_" {
+		if b.catchVar != nil && b.catchVar.Name != "_" {
 			l := ctx.CurrentFunc().NewLocal()
-			l.SetName(b.catchVar.Str)
+			l.SetName(b.catchVar.Name)
 			l.SetPos(b.catchVar.Pos)
 			if !b.scope.PutSymbol(ctx, l) {
 				return

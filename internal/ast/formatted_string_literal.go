@@ -35,10 +35,7 @@ func (e *FormattedStringLiteral) rewrite() {
 
 	concat := &FuncCallExpr{
 		Target: &SimpleRef{
-			ID: token.Token{
-				Type: token.String,
-				Str:  "$concat",
-			},
+			ID: Ident{Name: "$concat"},
 		},
 		Args: e.Parts,
 		RetN: 1,
