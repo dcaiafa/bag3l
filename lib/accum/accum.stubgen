@@ -166,8 +166,8 @@ func setup(acc Accum, on_add Callable, on_result Callable) Accum
 //
 // The value goes to the function that set up the accumulator, `nil` included;
 // it is the accumulators of the library that skip `nil`. Adding to an
-// accumulator that is not set up fails, and so does an error of the function
-// that set it up, which is raised as it is.
+// accumulator that is not set up fails, and an error that the function raises
+// reaches the caller of `add` unchanged.
 //
 // ```b3
 // import "accum"

@@ -64,9 +64,9 @@ func hist(acc Accum) Accum
 // Returns how many times each distinct value of iter appears, as a map.
 //
 // The keys are in the order the values first appeared, and `nil` is not
-// counted. Values are compared as the keys of a map are, so a list or a map is the same
-// value only as a reference to the one list or map. An empty iter, or `nil`,
-// gives an empty map. It closes iter when it returns, also when it fails.
+// counted. Values are compared as the keys of a map are, so a list or a map is
+// the same value only as a reference to the one list or map. An empty iter, or
+// `nil`, gives an empty map. It closes iter when it returns, also when it fails.
 //
 // ```b3
 // print(hist(["b", "a", "b", "c", nil]))
