@@ -243,6 +243,51 @@ func is_abs(p Str) Bool
 // @see path/filepath.clean, path/filepath.split_list, path/filepath.dir
 // @keywords concatenate, combine, build path
 func join(elem ...Str) Str
+
+// Reports whether path matches the shell pattern pattern.
+//
+// The pattern matches the whole path, not a part of it. In the pattern:
+//
+// | Element | Matches |
+// | --- | --- |
+// | `*` | any sequence of characters other than the separator |
+// | `**` | any sequence of whole elements, none included, as a whole element of its own |
+// | `?` | any one character other than the separator |
+// | `[abc]`, `[a-z]` | one character of the class |
+// | `[!abc]`, `[^a-z]` | one character that is not of the class |
+// | `{a,b}` | either alternative, each a pattern of its own |
+// | `\c` | the character c, literally |
+//
+// Both are split at the separator of the system, so on Windows the pattern
+// and the path use `\`, and `\` does not escape. The path is not looked up in
+// the file system: only the text is matched.
+//
+// ```b3
+// import "path/filepath"
+//
+// print(filepath.match("*.txt", "notes.txt"))
+// print(filepath.match("*.txt", "docs/notes.txt"))
+// print(filepath.match("**/*.txt", "docs/2024/notes.txt"))
+// print(filepath.match("**/*.txt", "notes.txt"))
+// print(filepath.match("*.{jpg,png}", "cat.png"))
+// print(filepath.match("file?.[0-9]", "file1.5"))
+// ```
+// ```output
+// true
+// false
+// true
+// true
+// true
+// true
+// ```
+//
+// A pattern that is not well formed, such as `[a` or `{a,b`, is a fault,
+// whatever the path.
+//
+// @param pattern the pattern to match the path against.
+// @param path the path to match.
+// @keywords glob, wildcard
+// @see path/filepath.ls, path/filepath.base
 func match(pattern Str, path Str) Bool
 
 // Returns the relative path that leads from base_path to targ_path.

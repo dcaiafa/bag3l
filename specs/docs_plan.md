@@ -354,7 +354,7 @@ The type pages come first because every later doc may link to them.
   - `buf.Buffer`: a reader and a writer? What calling it does. `read_byte`
     and `read_rune` at the end of the buffer (`Any`: nil?); `buf.read` versus
     the builtin `[read]`.
-- [ ] **T14 Paths.** `lib/path/filepath/filepath.stubgen`: the package
+- [x] **T14 Paths.** `lib/path/filepath/filepath.stubgen`: the package
   `path/filepath`, `path/filepath.abs`, `base`, `clean`, `dir`, `ext`,
   `from_slash`, `to_slash`, `is_abs`, `join`, `match`, `rel`, `split_list`,
   `volume_name` (all `path/filepath.`).
@@ -369,6 +369,9 @@ The type pages come first because every later doc may link to them.
     open until that is decided: fix `match0` and document it (its syntax is
     doublestar's, `**` and `{a,b}` included, not Go's `filepath.Match`), or
     document it as it is.
+  - Tech lead: decided by the user: `match0` is fixed (it takes the pattern
+    first, as the spec declares, with a test in
+    `lib/path/filepath/filepath_test.go`), and `match` is documented.
 - [x] **T15 The file system and the process.**
   `lib/path/filepath/filepath.stubgen`: `path/filepath.exists`, `is_dir`,
   `ls`, `mkdir`, `mkdir_all`, `mkdir_temp`, `remove`, `remove_all`,
@@ -461,7 +464,7 @@ The type pages come first because every later doc may link to them.
 ## Findings
 
 Suspected bugs that juniors reported (rule 2), for the tech lead to collect.
-None is fixed by this plan.
+None is fixed by this plan, but for F28. Each is filed as a GitHub issue.
 
 - F1 (T1, T2, T3) The names that `type` returns differ in case and form:
   `print(type(1), type(1.5), type(true), type("a"), type([]), type({}))`
@@ -563,8 +566,8 @@ None is fixed by this plan.
   `filepath.match("*.txt", "a.txt")` is false and
   `filepath.match("a.txt", "*.txt")` is true. No test covers it. Its pattern
   syntax is that of `doublestar.PathMatch` (`**`, `{a,b}`), not Go's
-  `filepath.Match`. Left undocumented: it is the one warning of `docgen
-  -lint` that this plan cannot remove.
+  `filepath.Match`. Fixed after phase 5: `match0` takes the pattern first,
+  and `match` is documented.
 - F29 (T16) A zero duration is never `==` the `Int` 0, though `<`, `<=`, `>`
   and `>=` take 0: `var z = 0 * time.SECOND; print(z == 0, z <= 0, z >= 0)`
   prints `false true true`.
@@ -746,11 +749,12 @@ the warning that `path/filepath.match` has no doc comment (F28, T14).
   `type`, `data`).
 - T20: the packages `bool`, `int`, `float` and `math` have package docs.
 
+**F28**, after phase 5: `match0` is fixed and `match` documented, so `docgen
+-lint -o /dev/null` exits 0 and prints nothing.
+
 **Where the plan ends.** Every entity of `lib/` and every page of
-`docs/types/` is documented, but for `path/filepath.match` (F28): `docgen
--lint -o /dev/null` exits 0 and prints that one warning. `make test` passes
-in both passes but for `internal/debugger/dapserver` and
+`docs/types/` is documented. `make test` passes in both passes but for `internal/debugger/dapserver` and
 `internal/debugger/tui` (and, on some runs, `internal/debugger/client`),
 which fail at the base commit of the plan too, for the length of the socket
 paths under macOS's temporary directory (see above); the plan changes no Go
-code, and `internal/doc` (every example) passes in both passes.
+code but `match0` (F28), and `internal/doc` (every example) passes in both passes.

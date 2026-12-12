@@ -50,3 +50,22 @@ func TestMkdirTempPatternWithASeparatorIsNotIO(t *testing.T) {
 		}
 	`, t.TempDir()), "mkdirtemp a/b: pattern contains path separator")
 }
+
+// The pattern is the first argument and the path the second, as the spec declares.
+func TestMatchTakesThePatternFirst(t *testing.T) {
+	btesting.RunO(t, `
+		print(filepath.match("*.txt", "a.txt"))
+		print(filepath.match("a.txt", "*.txt"))
+		print(filepath.match("**/*.txt", "a/b/c.txt"))
+	`, "true\nfalse\ntrue")
+}
+
+func TestMatchOfABadPatternIsAFault(t *testing.T) {
+	btesting.RunFault(t, `
+		try {
+			filepath.match("[a", "b")
+		} catch e {
+			print(e.message)
+		}
+	`, "syntax error in pattern")
+}
