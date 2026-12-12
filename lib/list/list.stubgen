@@ -1,6 +1,172 @@
+// Works with lists: adds elements, finds one, and collects an iterator.
+//
+// The functions that add elements change the list that they are given, and
+// return it. The lists themselves, with their literals, indexes and slices, are
+// described in [List].
+//
+// ```b3
+// import "list"
+//
+// var a = [1, 2]
+// list.append(a, 3)
+// list.append_iter(a, range(10, 12))
+//
+// print(a)
+// print(list.find(a, 10))
+// print(list.into(range(3)))
+// ```
+// ```output
+// [1 2 3 10 11]
+// 3
+// [0 1 2]
+// ```
+//
+// @see list.append, list.append_iter, list.find, list.into
+// @keywords array, push, add, collect
 package "list"
 
+// Adds values at the end of a list, and returns the list.
+//
+// It changes `l`, and the list that it returns is `l` itself, not a copy. A
+// value is added as one element, whatever it is: a list is a nested element,
+// not spread, and `nil` is an element too. Without values the list is
+// unchanged.
+//
+// ```b3
+// import "list"
+//
+// var a = [1, 2]
+// var b = list.append(a, 3, [4, 5])
+//
+// print(a)
+// print(b == a)
+// print(list.append(a))
+// print(len(a))
+// ```
+// ```output
+// [1 2 3 [4 5]]
+// true
+// [1 2 3 [4 5]]
+// 4
+// ```
+//
+// @param l the list to change.
+// @param v the values to add, in order.
+// @return `l`, with the values added.
+// @see list.append_iter, list.into
+// @keywords push, add, extend
 func append(l List, v ...Any) List
+
+// Adds every value that an iterator produces at the end of a list, and returns
+// the list.
+//
+// It changes `l`, and the list that it returns is `l` itself, not a copy. It
+// reads `iter` to its end and closes it when it returns, also when it fails; a
+// list gives its elements, and a `Map` its keys. When `iter` raises an error
+// the values that came before it are already in the list.
+//
+// ```b3
+// import "list"
+//
+// func letters() {
+//   defer print("closed")
+//   yield "a"
+//   yield "b"
+// }
+//
+// var l = [0]
+// list.append_iter(l, range(1, 3))
+// list.append_iter(l, letters())
+// list.append_iter(l, {k: 1})
+// print(l)
+// ```
+// ```output
+// closed
+// [0 1 2 a b k]
+// ```
+//
+// @param l the list to change.
+// @param iter the values to add.
+// @return `l`, with the values added.
+// @see list.append, list.into
+// @keywords extend, concat, push
 func append_iter(l List, iter Iter) List
+
+// Returns the position of the first element of a list that equals a value.
+//
+// It gives the position, counting from 0, of the first element that is the
+// same as `v`, and nil when there is none. Elements are compared as [has]
+// does: strings and numbers by value, and a list or a map only when it is the
+// very same one, so a list with equal elements is not found.
+//
+// ```b3
+// import "list"
+//
+// var names = ["ann", "bob", "ann"]
+// print(list.find(names, "ann"))
+// print(list.find(names, "bob"))
+// print(list.find(names, "cy"))
+//
+// var inner = [1]
+// var nested = [[1], inner]
+// print(list.find(nested, [1]))
+// print(list.find(nested, inner))
+// ```
+// ```output
+// 0
+// 1
+// <nil>
+// <nil>
+// 1
+// ```
+//
+// @param l the list to search.
+// @param v the value to look for.
+// @return the position of the first match, or nil when `v` is not in `l`.
+// @see has
+// @keywords index, indexof, search, position, contains
 func find(l List, v Any) Any
+
+// Returns a new list with the values that an iterator produces.
+//
+// It reads `v` to its end and closes it when it returns, also when it fails.
+// A list gives a shallow copy of itself, so adding to the result, or replacing
+// one of its elements, does not reach the original, and a `Map` gives its
+// keys. A failure of the iterator is raised as it is.
+//
+// ```b3
+// import "list"
+//
+// func numbers() {
+//   defer print("closed")
+//   yield 1
+//   yield 2
+//   throw "stop"
+// }
+//
+// print(list.into(range(3)))
+// print(list.into({a: 1, b: 2}))
+//
+// var src = [1, 2]
+// var copy = list.into(src)
+// copy[0] = 9
+// print(src, copy)
+//
+// try {
+//   list.into(numbers())
+// } catch e {
+//   print(e.message)
+// }
+// ```
+// ```output
+// [0 1 2]
+// [a b]
+// [1 2] [9 2]
+// closed
+// stop
+// ```
+//
+// @param v the values to collect.
+// @see list.append_iter
+// @keywords collect, tolist, to_list, convert, materialize
 func into(v Iter) List
