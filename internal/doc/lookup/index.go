@@ -32,6 +32,10 @@ type Index struct {
 	// when there are two, which a valid model does not have (an id is of one
 	// thing, section 7.1 of specs/docs.md).
 	byID map[string]int
+	// text is what the search reads of each thing. New does not make it: the first
+	// search does, under a sync.Once (section 8.5 of specs/doc_cli.md). Its zero
+	// value is the one that New leaves.
+	text searchTexts
 }
 
 // New returns the Index of d. It computes everything that the methods of the
