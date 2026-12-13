@@ -1,0 +1,40 @@
+struct str.LinesOptions
+
+    Holds the options of str.lines.
+
+    The options are given to str.lines as a Map with the names of the fields as
+    keys.
+
+FIELDS
+    max_line_size Int
+        Limits the length of a line, in bytes.
+
+        A line has to be shorter than max_line_size bytes. The iteration raises
+        a parse error when it reaches a line that is not shorter.
+
+            import "error"
+            import "str"
+
+            try {
+              for line in str.lines("12345\n123456\n", {max_line_size: 6}) {
+                print(line)
+              }
+            } catch e of error.Parse {
+              print("a line is too long")
+            }
+
+        Output:
+
+            12345
+            a line is too long
+
+    keep_ends Bool
+        Keeps the line ending at the end of each line.
+
+USED BY
+    str.count_lines
+    str.lines
+
+SEE ALSO
+    error.Parse  Is the type of the errors where a builtin cannot parse its
+                 input.

@@ -1,0 +1,47 @@
+import "time"
+
+    Works with points in time, lengths of time and time zones.
+
+    A time.Time is a point in time and a time.Duration is a length of time, such
+    as time.HOUR. Times come from time.now and time.from_unix.
+
+        import "time"
+
+        var start = time.from_unix(1700000000)
+        var later = start + 36 * time.HOUR
+
+        print(time.utc(later))
+
+    Output:
+
+        2023-11-16T10:13:20Z
+
+CONSTANTS
+    HOUR          Is the duration of one hour, 60 minutes.
+    MICROSECOND   Is the duration of one microsecond, 1000 nanoseconds.
+    MINUTE        Is the duration of one minute, 60 seconds.
+
+TYPES
+    Duration      Represents a length of time, with nanosecond precision.
+    Location      Represents a time zone.
+    Time          Holds a point in time, with nanosecond precision.
+
+FUNCTIONS
+    add           Returns t moved by a duration.
+    after         Reports whether t is after another time.
+    before        Reports whether t is before another time.
+    format        Returns t as text, written the way that layout shows.
+    from_unix     Returns the time that is sec seconds after 1970-01-01 00:00:00
+                  UTC.
+    in            Returns t, shown in another time zone.
+    local         Returns t, shown in the time zone of the machine.
+    now           Returns the time of the moment that it is called.
+    to_map        Returns the fields of t, in a Map.
+    unix          Returns the number of whole seconds from 1970-01-01 00:00:00
+                  UTC to t.
+    unix_nano
+    utc           Returns t, shown in UTC.
+
+SEE ALSO
+    time.Time      Holds a point in time, with nanosecond precision.
+    time.Duration  Represents a length of time, with nanosecond precision.

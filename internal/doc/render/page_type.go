@@ -1,0 +1,66 @@
+package render
+
+import (
+	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/doc/lookup"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
+)
+
+// pageTypeKind lays out the page of the type or the builtin value type t (section
+// 7.3 of specs/doc_cli.md): "type KEY", then the line type(v) is "..." when it has a
+// typename, which is before DEPRECATED: and the summary, and then what every page
+// has (pageSkeleton) with TAKEN BY between the doc and SEE ALSO. The level 2
+// headings of the doc of a builtin value type are labels, as Blocks makes them.
+func pageTypeKind(p *pass, t lookup.Thing) []Line {
+	e := t.Entity()
+	declaration := pageJoin(pageDeclaration("type "+t.Key()), pageTypeName(e))
+	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
+		return [][]Line{pageSection("TAKEN BY", pageTakenBy(p, e))}
+	})
+}
+
+// pageTypeName returns the line type(v) is "..." of a type (section 7.3 of
+// specs/doc_cli.md): its typename at pageIndent, plain and not Prose. A thing that
+// has no typename has no line.
+func pageTypeName(e *model.Entity) []Line {
+	if e.TypeName == "" {
+		return nil
+	}
+	return []Line{newLine(false, newSpan(spaces(pageIndent)+`type(v) is "`+e.TypeName+`"`, 0))}
+}
+
+// pageTakenBy returns the lines of the content of TAKEN BY, with no label (section
+// 7.3 of specs/doc_cli.md): the functions of the taken_by of e grouped by package,
+// one row for each. A row is the package, as the name that completes the key of its
+// functions (builtins for global), padded to the longest of them plus pageMemberGap,
+// then the names of its functions, unqualified and in the order of taken_by, with ", "
+// between them, wrapped under themselves. The packages are in the order in which
+// taken_by has them first, which is that of the model. An id that the index does not
+// have is left out.
+func pageTakenBy(p *pass, e *model.Entity) []Line {
+	var packages []string // The ids of the packages, in order.
+	names := make(map[string][]string)
+	for _, id := range e.TakenBy {
+		f, found := p.index.Thing(id)
+		if !found || f.Entity() == nil {
+			continue
+		}
+		pkg := f.Entity().Package
+		_, seen := names[pkg]
+		if !seen {
+			packages = append(packages, pkg)
+		}
+		names[pkg] = append(names[pkg], f.Entity().Name)
+	}
+
+	rows := make([]pageRow, 0, len(packages))
+	for _, pkg := range packages {
+		name := pkg
+		if pkg == pageGlobalID {
+			name = pageBuiltinsName
+		}
+		rows = append(rows, pageRow{Name: name, Text: []*model.Inline{pageText(strings.Join(names[pkg], ", "))}})
+	}
+	return pageRows(p, rows, pageIndent, pageMemberGap)
+}
