@@ -171,7 +171,7 @@ and the reviewed design. The Go code there is that of `971f6bf`:
 T2 edits `internal/doc/model` and `internal/doc`; T3 only adds
 `internal/doc/lookup`.
 
-- [ ] **T2 Decoding, and `default_doc`.** Section 4.4; D7; `specs/docs.md`
+- [x] **T2 Decoding, and `default_doc`.** Section 4.4; D7; `specs/docs.md`
   sections 4.3 (`@default`), 7.2 (the two default fields) and 7.3 (blocks and
   inlines).
   - `UnmarshalJSON` for `*model.Block` and `*model.Inline`
@@ -663,3 +663,20 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     they build their values with the Markdown parser. Leave them there; the
     tests of `UnmarshalJSON` build their values in Go, as
     `internal/doc/model/plain_text_test.go` does.
+
+### Phase 2
+
+- **T2** is merged (`d60eb03`). `(*model.Block).UnmarshalJSON` and
+  `(*model.Inline).UnmarshalJSON` are in `internal/doc/model/unmarshal.go`;
+  `model.Param.DefaultDoc []*model.Inline` (`default_doc`) follows `Default`.
+  `docgen` now writes 32 `default` and 2 `default_doc` (the two `convert` of
+  `io.to_crlf`), and no parameter has both.
+  - A decoded model has no nil list where the JSON has `[]`, a zero `Pos`
+    everywhere, and nil pointers only where foreign JSON has `null`.
+  - An unknown `t` is the error `unknown block type "x"` or `unknown inline
+    type "x"`.
+  - The text of a `@default` is parsed as inlines, so its markup is checked
+    like that of a `@param`, and each overload has its own copy of the
+    inlines.
+  - Decoding the repository's model takes about 8 ms (the design measured
+    6 ms before the methods).
