@@ -141,7 +141,7 @@ and the reviewed design. The Go code there is that of `971f6bf`:
 
 ### Phase 1: the model moves
 
-- [ ] **T1 The package `internal/doc/model`.** Sections 4.4 and 9; D3. A move
+- [x] **T1 The package `internal/doc/model`.** Sections 4.4 and 9; D3. A move
   with no change of behavior: the JSON that `docgen` writes is the same, byte
   for byte.
   - Before anything else: `go run ./internal/doc/docgen -o /tmp/before.json`.
@@ -266,6 +266,9 @@ T2 edits `internal/doc/model` and `internal/doc`; T3 only adds
     `related`, `taken_by`, the types of the signatures, the `id` of every
     `ref`) is found by `Thing`. That is what keeps `lookup` and the resolver
     of `internal/doc` (`build_resolve.go`) in step (D4).
+  - Tech lead: T3 runs beside T2, so its worktree has no `Param.DefaultDoc`.
+    The tech lead adds the refs of `DefaultDoc` to the test on the
+    repository's model once both tasks are merged.
 
 ### Phase 3: the file, the prose, the search
 
@@ -442,6 +445,8 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
     `str.to_upper` first, `try` finds the topic `errors` at tier 0, `json`
     finds `encoding/json` at tier 1, and `Suggest("uper")` gives
     `str.to_upper`.
+  - Tech lead: the body of a function (section 8.1) includes the text of the
+    `default_doc` of its parameters, which a page prints with their docs.
 
 ### Phase 4: pages and lists
 
@@ -640,4 +645,21 @@ where it differs from the shapes above, and the layout choices of T5 and T7
 that T8 and T9 must follow), and at the end of each phase the result of
 `make test`.
 
-Nothing is done yet.
+### Phase 1: done
+
+T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
+`docgen` writes is the same as at `543393d`, byte for byte.
+
+- **T1.** `internal/doc/model` (package `model`) holds the types under the
+  names they had, the constants `BlockPara`, `BlockHeading`, `BlockCode`,
+  `BlockList`, `BlockTable`, `InlineText`, `InlineCode`, `InlineEm`,
+  `InlineStrong`, `InlineRef`, `InlineURL` (strings), the entity kinds
+  (`model.KindFunc`, ... which are strings too), and `PlainText(inlines
+  []*Inline) string` in `plain_text.go`. It imports `encoding/json`, `fmt` and
+  `strings`. `doc.Examples(d *model.Docs) []Example` replaces the method.
+  - For T2: the tests of `MarshalJSON` (`TestModelJSON`, `TestBlockJSON`,
+    `TestInlineJSON`, `TestJSONEmptyKeys`, `TestJSONValueAndPointer`,
+    `TestJSONUnknownType`) stayed in `internal/doc/markdown_test.go`, because
+    they build their values with the Markdown parser. Leave them there; the
+    tests of `UnmarshalJSON` build their values in Go, as
+    `internal/doc/model/plain_text_test.go` does.
