@@ -24,7 +24,9 @@ const (
 
 // Index answers what a front end asks of one model.Docs. It does not change the
 // model, and is safe for concurrent use once made: the things, their kinds and
-// their keys are computed by New, and no call changes the Index.
+// their keys are computed by New, and the only thing that a call adds is the
+// text of the search, which the first Search or Suggest makes under a sync.Once.
+// An Index is used through its pointer, and is not copied.
 type Index struct {
 	// things is every thing, in the order of the model.
 	things []Thing
@@ -38,10 +40,11 @@ type Index struct {
 	text searchTexts
 }
 
-// New returns the Index of d. It computes everything that the methods of the
-// Index answer with, the shortest key of each thing included, so that none of
-// them changes it. An entity whose Kind is not one that the model defines is left
-// out, since there is no kind of Thing for it.
+// New returns the Index of d. It computes the things and the shortest key of
+// each, which is all that Resolve, Thing and Things answer with; the text that
+// Search and Suggest read is left to the first of them (section 8.5 of
+// specs/doc_cli.md). An entity whose Kind is not one that the model defines is
+// left out, since there is no kind of Thing for it.
 func New(d *model.Docs) *Index {
 	n := len(d.Packages) + len(d.Entities) + len(d.Topics)
 	for _, topic := range d.Topics {
