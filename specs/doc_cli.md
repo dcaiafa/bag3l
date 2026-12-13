@@ -251,8 +251,8 @@ backticks, emphasis without asterisks.
 | `h` of level 3 and below | As written, at the indent of the doc, bold. Doc comments have only these, so they never mix with the labels. |
 | `code` `b3` | The code, indented. When it has an `output`: a line `Output:`, then the output, indented, as Go prints its examples. |
 | `code` `sh`, `text` | The code, indented, with no label. |
-| `list` | `- `, or the number and `.` (from `start`); a wrapped line hangs under the text of its item; a nested list is indented by 2 more. |
-| `table` | Columns aligned, a line of `-` under the head; when the table is wider than the width, its widest column wraps. |
+| `list` | `- `, or the number and `.` (from `start`); a wrapped line hangs under the text of its item; a nested list starts where the text of its item does, which is 2 more under a bullet. |
+| `table` | Columns aligned, a line of `-` under the head; when the table is wider than the width, its widest column wraps, or its widest columns together when that makes the table shorter. |
 
 ### 6.4 Inlines
 
@@ -572,9 +572,13 @@ exits 1. It adds `did you mean: ...?`, on a line of its own, with the things
 (as shortest keys) that have a word of their name one edit from a word of the
 term, or two for a word of five letters or more: `uper` gives `did you mean:
 str.to_upper?`. An edit is a letter added, removed or replaced, or two
-neighbors swapped. The three closest are given, in the order of tiers 0 to 5
-among equals; when there is none, the line is left out. Sections are not
-suggested.
+neighbors swapped. A word of the term that is a word of some key was typed
+right: nothing is suggested for being close to it, so `error.NotFuond` gives
+`error.NotFound` and not `errors`. The three closest are given: the things
+whose name is close to more of the misspelled words, then those whose key has
+more of the words typed right (`file.reed` gives `file.read_all` before
+`read`), then those with fewer edits, in the order of tiers 0 to 5 among
+equals. When there is none, the line is left out. Sections are not suggested.
 
 ### 8.5 Cost
 
