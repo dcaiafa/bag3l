@@ -611,6 +611,30 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
   - Tech lead: the one existing file to edit is `page.go`, for the dispatch
     of `Page`. If a helper of T5 or of T7 needs a change to serve a kind, make
     it and say so in the report: no other task is in the package now.
+  - Tech lead: what sections 7.2 to 7.6 leave open, settled for this task:
+    - The declaration of a type, a struct, a constant and a field names the
+      thing by its shortest key (`Thing.Key()`, D6), which is its id but for a
+      thing of `global`: `type Iterator`, `PrintTableOptions.padding Int`, and
+      `Field of PrintTableOptions.` Under `FIELDS` a field is its name alone,
+      and its type.
+    - `type(v) is "..."` is a line of its own at 4, not `Prose`, right after
+      the declaration: before `DEPRECATED:` and the summary.
+    - `TAKEN BY`: one row for each package, its key (`builtins` for `global`)
+      padded to the longest plus 3, then the names of its functions with `, `
+      between them, wrapped under themselves.
+    - `FIELDS`: `name Type` at 4, then at 8 what the page of the field has
+      between its declaration and `Field of`; a blank line between two fields.
+      `USED BY`: the shortest keys at 4, in the order of the model.
+    - The page of a field: `Field of KEY.` is a paragraph at 4 after the doc,
+      before `SEE ALSO`.
+    - The page of a section does not print its heading again, which its
+      declaration has: the body starts after the heading. A section with
+      nothing under its heading is its declaration alone.
+    - `SEE ALSO` of a topic leaves out the topic's own sections, whose keys
+      `CONTENTS` has.
+  - Tech lead: a link in the doc of a field that `FIELDS` prints is a link of
+    the struct's page: its target is under the `SEE ALSO` of the struct. The
+    fixture has such a link, with a text of its own.
 
 - [ ] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
   "the command" of section 11; D5, D8; R1, R6, R7.
@@ -681,6 +705,13 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
     zero `Thing`, and `Suggest` nothing when every word of the term is a word
     of some key: each of those is the "no documentation" path, never an empty
     page with status 0.
+  - Tech lead: the output goes through one buffered writer. When it cannot be
+    written (an error of `WritePlain`, of `WriteANSI` or of the flush), the
+    command prints `Error: ...` on standard error and returns 2, as for an
+    error of `Load`. A terminal whose size cannot be read is 80 columns wide.
+  - Tech lead: T9 runs beside this task and replaces the pages of every kind
+    but a function. The tests ask for the page of a function, and require
+    some of its lines, not its whole text.
 
 - [ ] **T11 The documents.** No code.
   - `CLAUDE.md`: under "Common commands", `make build` and `make install`
