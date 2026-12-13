@@ -81,14 +81,15 @@ func listFixtureDocs() *model.Docs {
 			listEntity(model.KindFunc, "file.flush", ""),
 			listEntity(model.KindFunc, "file.flush_all", "Writes the buffered data of every open file."),
 
-			// At a terminal of 40 columns these have 18 cells for the summary. The
-			// first one has 17 wide characters, 34 cells, and its 9th character
-			// would pass the width, so it is cut a cell short; the second one has
-			// 9, which fit to the last cell; the third one has Latin letters and
-			// wide ones, and is cut to the last cell; the fourth one has accents,
-			// which are 2 bytes and one cell.
+			// At a terminal of 40 columns a line has 39 cells, and these have 17 for
+			// the summary. The first one has 17 wide characters, 34 cells: it is cut
+			// to the last cell, with 8 of them and the ellipsis. The second one has
+			// 17 cells, and fits to the last one. The third one has Latin letters
+			// and wide characters, and the next wide character would pass the width,
+			// so it is cut a cell short. The fourth one has accents, which are 2
+			// bytes and one cell, and is cut to the last cell.
 			listEntity(model.KindFunc, "width.of", "文字列の表示幅をセル数で返します。"),
-			listEntity(model.KindFunc, "width.fit", "全角文字を数える。"),
+			listEntity(model.KindFunc, "width.fit", "全角文字は2倍幅。"),
 			listEntity(model.KindFunc, "width.count", "Counts 日本語の文字を数えます。"),
 			listEntity(model.KindFunc, "width.pad", "Añade espacios a un Str hasta un ancho dado."),
 		},
@@ -154,7 +155,8 @@ func listSearch(t *testing.T, docs *model.Docs, term string, cfg render.ListConf
 // listRequireGolden requires the plain text of lines to be the golden file
 // testdata/name, after it has checked what every list has: no escape sequence in
 // the plain text, no Prose line, no space at the end of a line, and, when width is
-// positive, no line wider than width.
+// positive, which is the width of the terminal, no line wider than width-1, so that
+// the last column of the terminal is free.
 func listRequireGolden(t *testing.T, name string, lines []render.Line, width int) {
 	t.Helper()
 	text := plainText(t, lines)
@@ -164,7 +166,7 @@ func listRequireGolden(t *testing.T, name string, lines []render.Line, width int
 		row := strings.TrimSuffix(plainText(t, []render.Line{l}), "\n")
 		require.False(t, strings.HasSuffix(row, " "), "%q", row)
 		if width > 0 {
-			require.LessOrEqual(t, cellsOfLine(t, l), width, "%q", row)
+			require.LessOrEqual(t, cellsOfLine(t, l), width-1, "%q", row)
 		}
 	}
 	requireGolden(t, name, text)

@@ -17,6 +17,12 @@ const (
 	// column of keys.
 	listGap = 2
 
+	// listSpare is how many cells at the end of a line a list for a terminal leaves
+	// free: the last column of the terminal. A line that fills it makes some
+	// terminals wrap, and print an empty line after it, and the lines of the example
+	// of section 8.3 stop one cell short of it.
+	listSpare = 1
+
 	// listMaxThings is how many things the list of a search shows at a terminal,
 	// the two groups of it together.
 	listMaxThings = 20
@@ -33,14 +39,15 @@ const (
 // specs/doc_cli.md).
 type ListConfig struct {
 	// Terminal is true when the list is for a terminal: the summaries are cut so
-	// that no line is wider than Width, and the list stops at 20 things. When it
-	// is false the summaries are whole and the list is complete, which is what
-	// grep and head need.
+	// that no line reaches the last column of the terminal, and the list stops at
+	// 20 things. When it is false the summaries are whole and the list is complete,
+	// which is what grep and head need.
 	Terminal bool
 
 	// Width is the width of the terminal, in display cells, and counts only when
 	// Terminal is true. It is the terminal's own width, not the one that prose
-	// wraps at. A Width that is not positive is 80, as for Config.
+	// wraps at, and a line of the list is at most Width-1 cells wide, so that the
+	// last column stays free. A Width that is not positive is 80, as for Config.
 	Width int
 }
 
@@ -68,13 +75,15 @@ type ListConfig struct {
 // With cfg.Terminal false the list is complete and the summaries are whole, for grep
 // and head. With it true:
 //
-//   - A summary that would make its line wider than cfg.Width is cut, by display
-//     cells, to the longest start of it that leaves one cell for the ellipsis "…",
-//     which ends it. A wide character is never cut in half or pushed past the width,
-//     so the line may be a cell shorter. A summary that fits is whole. The kind and
-//     the key are never cut, since a key has to work with --doc-get: where they
-//     leave no room for a summary, the line has none, and no ellipsis, and may be
-//     wider than cfg.Width.
+//   - A line is at most cfg.Width-1 cells wide, so that the last column of the
+//     terminal stays free (some terminals wrap after a line that fills it). A
+//     summary that would make its line wider is cut, by display cells, to the
+//     longest start of it that leaves one cell for the ellipsis "…", which ends it.
+//     A wide character is never cut in half or pushed past that width, so the line
+//     may be a cell shorter. A summary that fits is whole. The kind and the key are
+//     never cut, since a key has to work with --doc-get: where they leave no room
+//     for a summary, the line has none, and no ellipsis, and may be wider than
+//     cfg.Width-1.
 //   - The list stops after 20 things, the two groups counted together, and ends with
 //     the line "… and N more", N being the number of things that it leaves out. The
 //     column of keys is as wide as the longest key of the things that are shown, so
@@ -141,8 +150,9 @@ type listLayout struct {
 	// cut is true when a summary is cut to room.
 	cut bool
 
-	// room is how many cells of a line are left for the summary, once the kind and
-	// the key are in it. It is not positive when they leave none.
+	// room is how many cells of a line are left for the summary, once the kind, the
+	// key and the spare last column are in it. It is not positive when they leave
+	// none.
 	room int
 }
 
@@ -164,7 +174,7 @@ func listNewLayout(cfg ListConfig, groups ...[]lookup.Thing) listLayout {
 	return listLayout{
 		keyWidth: keyWidth,
 		cut:      cfg.Terminal,
-		room:     width - (listKindWidth + listGap) - keyWidth,
+		room:     width - listSpare - (listKindWidth + listGap) - keyWidth,
 	}
 }
 

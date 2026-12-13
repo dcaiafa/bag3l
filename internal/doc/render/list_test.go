@@ -25,8 +25,8 @@ func TestListPiped(t *testing.T) {
 }
 
 // TestListTerminalPlain lists the same search at a terminal of 60 columns: the
-// summaries that do not fit are cut with an ellipsis, and no line is wider than the
-// terminal.
+// summaries that do not fit are cut with an ellipsis, and no line is wider than 59
+// cells, so that the last column of the terminal is free.
 func TestListTerminalPlain(t *testing.T) {
 	lines := listSearch(t, listFixtureDocs(), "read file", listTerminal(60))
 	listRequireGolden(t, "list_terminal.txt", lines, 60)
@@ -131,9 +131,10 @@ func TestListEmptySummary(t *testing.T) {
 
 // TestListWide cuts summaries that have wide characters (2 cells each, 3 bytes)
 // and accents (1 cell, 2 bytes) at a terminal of 40 columns, by cells: no line is
-// wider than 40 cells, a summary that fits to the last cell is whole and has no
-// ellipsis, and the others end in one. A wide character that would pass the width
-// is not cut in half, so its line is a cell short.
+// wider than 39 cells, so that the last column is free, a summary that fits to the
+// last of them is whole and has no ellipsis, and the others end in one. A wide
+// character that would pass that width is not cut in half, so its line is a cell
+// short.
 func TestListWide(t *testing.T) {
 	lines := listSearch(t, listFixtureDocs(), "width", listTerminal(40))
 	require.Equal(t, 4, listThingCount(lines))
