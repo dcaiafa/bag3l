@@ -478,7 +478,7 @@ of T5 that needs a change is reported, not changed. Both use the helpers and
 the test helpers of T5 that "Status and handoff" lists, and make every line
 with `newLine`.
 
-- [ ] **T7 `render`: the page of a function.** Sections 6.5, 7 (its first
+- [x] **T7 `render`: the page of a function.** Sections 6.5, 7 (its first
   paragraph) and 7.1.
   - `func (r *Renderer) Page(t lookup.Thing) []Line` (`page.go`): the
     skeleton that every kind shares (the declaration, bold; `DEPRECATED:` and
@@ -536,7 +536,7 @@ with `newLine`.
     width. Prose wraps at the width, so a golden file differs from them in
     its line breaks, and only there.
 
-- [ ] **T8 `render`: the list of a search.** Section 8.3, and section 6.2
+- [x] **T8 `render`: the list of a search.** Section 8.3, and section 6.2
   for the dim kind.
   - Shape (`list.go`):
 
@@ -602,6 +602,15 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
     sections that holds a deeper heading. And `page_repo_test.go`: every thing
     of the repository's model is rendered plain at width 80 and at 40, no
     `Prose` line is wider than the width, and no page is empty.
+  - Tech lead: build every kind on `pageSkeleton` and on the other helpers
+    of T7 that "Status and handoff" lists, and keep its conventions: every
+    package-level name starts with `page`, in the tests too; a declaration and
+    a label are bold and nothing else that the page adds has a style; every
+    line is made with `newLine`. The golden files of T7 are
+    `testdata/page_func_*`: name the new ones after their kind.
+  - Tech lead: the one existing file to edit is `page.go`, for the dispatch
+    of `Page`. If a helper of T5 or of T7 needs a change to serve a kind, make
+    it and say so in the report: no other task is in the package now.
 
 - [ ] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
   "the command" of section 11; D5, D8; R1, R6, R7.
@@ -663,6 +672,15 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
     with results, one with none; `Load` returning `ErrNoDocs` (status 2, the
     message of section 1); each usage error. Run the dependency test of T4
     again: it now guards real imports.
+  - Tech lead: add to `TestDependencies` (`deps_test.go`), for the run with
+    `-tags bag3ldocs` and for the one without, that the list has
+    `github.com/dcaiafa/bag3l/internal/doc/docdata`: the test then shows that
+    it looked at a build that carries the loader. `deps_test.go` is a file of
+    this task for that one change.
+  - Tech lead: `SearchList` returns no line for no match, `Page` none for the
+    zero `Thing`, and `Suggest` nothing when every word of the term is a word
+    of some key: each of those is the "no documentation" path, never an empty
+    page with status 0.
 
 - [ ] **T11 The documents.** No code.
   - `CLAUDE.md`: under "Common commands", `make build` and `make install`
@@ -687,6 +705,15 @@ later tasks need (above all the exported API of `lookup` and of `render`
 where it differs from the shapes above, and the layout choices of T5 and T7
 that T8 and T9 must follow), and at the end of each phase the result of
 `make test`.
+
+**Where the plan stands.** Phases 1 to 4 are done: T1 to T8 are merged on
+`doc-cli`, and `make test` is green at `00faf3c`. Phase 5 is next: T9, T10 and
+T11, which run in parallel, and then "Acceptance of the plan". Nothing of
+phase 5 is started, and no worktree or task branch is left. The foundations
+(`lookup`, the decoder, `docdata`, `render`, the search, the pages and the
+list) were each reviewed by a fresh agent after they were merged, and what the
+reviews found is fixed or listed below. One question is open for the user, at
+the end of this section: it does not block phase 5.
 
 ### Phase 1: done
 
@@ -904,3 +931,123 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     `lib/exec/exec.stubgen:4` and `:101`, and `lib/global/global.stubgen:1457`,
     so four pages print a space before the comma that follows the code.
 - `make test` at the end of phase 3: green, both passes.
+
+### Phase 4: done
+
+- **T8** is merged (`6146b55`). `render` has `ListConfig{Terminal bool; Width
+  int}` and `(*Renderer).SearchList(matches []lookup.Match, cfg ListConfig)
+  []Line`, as the shape. For T10:
+  - `Width` counts only when `Terminal` is true, and is the terminal's own
+    width (0 is 80). At a terminal a line is at most `Width`-1 cells wide: the
+    last column stays free, as in the example of section 8.3, which now says
+    so. Piped, nothing is cut and nothing is left out.
+  - The column of keys is as wide as the longest key that is shown, plus 2.
+    `… and N more` is the last line, plain, and N counts the things of both
+    groups that are not shown. `MENTIONED IN` is left out when the 20 things
+    hold no match of the text. A thing with no summary is its kind and its
+    key. A kind and a key are never cut, so on a very narrow terminal a line
+    can pass the width.
+  - With no match, `SearchList` returns no line: T10 prints the message of
+    section 8.4 instead.
+- **T7** is merged (`219266d`). `render` has `(*Renderer).Page(t lookup.Thing)
+  []Line`; the zero `Thing` has no line. A function has the page of section
+  7.1. Every other kind has the skeleton for now: its id as the declaration,
+  then `DEPRECATED:`, the summary and the doc (a topic: its doc), and `SEE
+  ALSO`; a section is its id alone. T9 replaces the last line of `Page`, the
+  fallthrough after its `switch`. What T9 builds on, all unexported, each with
+  a doc comment; each takes the one `pass` of the page, `p`:
+  - `pageSkeleton(p, t, declaration, head, sections func() [][]Line) []Line`:
+    the declaration, the head, the sections of the kind and `SEE ALSO`, one
+    blank line apart. `sections` runs after the head and before `SEE ALSO`,
+    which keeps the targets in the order of the page.
+  - `pageHeadOf(t) pageHead` (`Deprecated`, `Summary`, `Doc`, `See`) and
+    `pageBody(p, head)`: `DEPRECATED:`, the summary and the doc, at 4.
+  - `pageDeclaration(texts ...string)`: bold lines at column 0, not `Prose`.
+    `pageSection(label, lines)`: the bold label at column 0 and the lines, or
+    nothing when there are no lines. `pageJoin(parts ...[]Line)`.
+  - `pageRows(p, []pageRow{Name, Text}, indent, gap)`: names padded to the
+    longest plus `gap`, the text wrapped under itself. The constants
+    `pageIndent` (4), `pageOverloadIndent` (8), `pageParamGap` (3) and
+    `pageKeyGap` (2). `pageText(s)` and `pagePara(inlines...)` make inlines
+    and blocks without touching the model.
+  - `pageType(p, ownPackageID, ref)`: the type of a signature by section 6.5,
+    for a constant and a field too (`ownPackageID` is `e.Package`);
+    `pageSignature(p, f, o)`; `pageProgramName(id)`.
+  - `pageSeeAlso(p, t, see)`: the `see`, then `p.Targets()`, each once, never
+    `t`; an id that the index does not have is skipped.
+  - Layout that the design left open: `DEPRECATED:` and its text are one bold
+    paragraph at 4, before the summary. Under `OVERLOADS` a signature is plain
+    at 4, and under it, at 8 and a blank line apart: the note, the rows of its
+    own parameters, and `Returns: ` with its own return doc. Two docs are the
+    same when the doc and the `default_doc` encode to the same JSON.
+    `PARAMETERS` is in the order in which the names first appear.
+  - The test helpers of T7 are in `page_fixture_test.go` and `page_test.go`,
+    all named `page...`; its golden files are `testdata/page_func_*.txt` and
+    `page_func_overloads.ansi`. `page_func_simple.txt` is the example of
+    section 1, byte for byte.
+- **Independent review** of the pages (T7) and of the list (T8), by a fresh
+  agent at `219266d`: no bug. It compared 20,000 random functions with an
+  oracle written from the steps of section 7.1, rendered the 264 things of the
+  repository's model at widths 80 and 40, and checked 19,000 cut rows of
+  random lists. What it found:
+  - Fixed (`00faf3c`): `pageRows` put the text beside the longest name
+    whatever its length, so at a width of 40 a key of 35 cells left the text a
+    word on each line, past the width. Where the names leave the text less
+    than 20 cells (`pageMinText`), every row is now its name on a line and its
+    text under it, 4 further in. `CONTENTS` and `SEE ALSO` of T9 get this from
+    `pageRows`.
+  - For T9, what the helpers of T7 do not do yet (T9 may change them, and says
+    so in its report):
+    - `pageRows` sizes its column of names at each call, and section 7.2 wants
+      one column across `CONSTANTS`, `TYPES` and `FUNCTIONS`: pad the names
+      first (`padTo`), or give `pageRows` the width.
+    - The text of a `pageRow` cannot start with spaces (`newLine` and the
+      wrapping drop them), so the 2 columns for each level of a title under
+      `CONTENTS` (section 7.6) need another way.
+    - `pageSkeleton` has no place between the declaration and the doc, where
+      `type(v) is "..."` (section 7.3) and `CONTENTS` (7.6) go, and it always
+      adds `SEE ALSO`, which the page of a section does not have.
+    - `pageSeeAlso` leaves out the thing itself, by its id. A topic that links
+      to one of its own sections would list it; none does today.
+  - For T10: prose wraps at the width that `render.New` is given, so on a
+    terminal of 80 columns a line of a page can fill the last column, which
+    the list of a search keeps free. The design says to wrap at the width of
+    the terminal (section 6.1), and T10 does that; whether a page should keep
+    the last column free too is for the user.
+  - Not defects of the code, for the user: the page of `encoding/json.encode`
+    says "it also writes <, > and & as <, > and &", because the escapes are
+    missing from `lib/encoding/json/json.stubgen:150`; and the `@default` of
+    `io.to_crlf` (`lib/io/io.stubgen:195`) has no period, so its row ends
+    "Default: true on Windows, false elsewhere".
+- `make test` at the end of phase 4: green, both passes.
+
+### Open question for the user
+
+Section 7.1 of the design says two things about a parameter whose doc a note
+overrides, and they cannot both hold for `str.replace` as it is documented
+(`lib/str/str.stubgen`: the note of the third overload has its own `@param
+rep`):
+
+- Step 4: such a parameter "is left to `OVERLOADS`". The page then has no
+  `rep` under `PARAMETERS`, and lists all three overloads under `OVERLOADS`,
+  the first two with the same doc of `rep`.
+- The example of the same section lists `rep` under `PARAMETERS`, with the doc
+  that the first two overloads share, and only the third overload under
+  `OVERLOADS`.
+
+T7 follows step 4, as written. The other reading can be had from the model,
+which does not say which doc is the function's and which a note's: the doc
+that the most overloads have (the first one, when they tie) goes under
+`PARAMETERS`, and only the overloads that differ from it list their own. It is
+a change of `pageSplitDocs` in `internal/doc/render/page_func.go` and of the
+golden file `page_func_overloads.txt`. The tech lead did not settle it: the
+plan says to ask.
+
+Two more cases follow the letter of steps 4 and 5 and read oddly; no function
+of the repository has either today. A `@return` that one note alone gives is
+printed under `RETURNS`, as if it held for every overload (step 5: "every
+overload that has one"), while a `@param` that one note alone gives stays
+under its overload. And a parameter whose doc is the same everywhere, with a
+prose default in some overloads only, leaves `PARAMETERS`: every overload that
+has it is then repeated under `OVERLOADS`, though no note overrides anything.
+The answer to the question above settles these as well.
