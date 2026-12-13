@@ -118,12 +118,17 @@ func TestDecodeErrors(t *testing.T) {
 	otherSchema, err := docdata.Encode(other)
 	require.NoError(t, err)
 
-	// A gzip stream that holds text that is not JSON.
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	_, err = zw.Write([]byte("this is not JSON"))
-	require.NoError(t, err)
-	require.NoError(t, zw.Close())
+	// gzipped returns a gzip stream that holds text.
+	gzipped := func(text string) []byte {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, err := zw.Write([]byte(text))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+		return buf.Bytes()
+	}
+	// A file of a later schema, with a kind of block that this binary does not know.
+	later := fmt.Sprintf(`{"schema":%d,"packages":[{"id":"x","doc":[{"t":"quote"}]}]}`, model.Schema+1)
 
 	tests := []struct {
 		name string
@@ -131,9 +136,15 @@ func TestDecodeErrors(t *testing.T) {
 		want []string // What the error says.
 	}{
 		{"not gzip", []byte("this is not gzip data"), []string{"decompressing"}},
-		{"gzip that is not JSON", buf.Bytes(), []string{"decoding"}},
+		{"gzip that is not JSON", gzipped("this is not JSON"), []string{"decoding"}},
+		{"a block that the schema does not have", gzipped(`{"schema":1,"packages":[{"id":"x","doc":[{"t":"quote"}]}]}`),
+			[]string{"decoding", `"quote"`}},
 		{
 			"another schema", otherSchema,
+			[]string{fmt.Sprintf("schema %d", model.Schema+1), fmt.Sprintf("schema %d", model.Schema)},
+		},
+		{
+			"another schema, which does not decode as this one", gzipped(later),
 			[]string{fmt.Sprintf("schema %d", model.Schema+1), fmt.Sprintf("schema %d", model.Schema)},
 		},
 	}

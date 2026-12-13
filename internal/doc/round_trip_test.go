@@ -17,7 +17,9 @@ import (
 // decoded and the one that was built differ by the Pos that the JSON leaves out,
 // and by nothing that it holds.
 func TestRoundTrip(t *testing.T) {
-	built, _ := doc.Build("../..")
+	built, diags := doc.Build("../..")
+	require.False(t, doc.HasErrors(diags), "the documentation has errors")
+	require.NotEmpty(t, built.Entities, "the model of the repository is empty")
 
 	first, err := docdata.Encode(built)
 	require.NoError(t, err)

@@ -51,7 +51,8 @@ func Load() (*model.Docs, error) {
 // specs/doc_cli.md). It reads the whole stream, so that the checksum of gzip is
 // checked and a file that is cut or damaged is an error. It rejects a schema other
 // than model.Schema, which the binary cannot read, with both numbers in the
-// error.
+// error: also when the file does not decode as this schema, which is what a file
+// of another one may well do.
 func Decode(gz []byte) (*model.Docs, error) {
 	data, err := decompress(gz)
 	if err != nil {
@@ -60,13 +61,34 @@ func Decode(gz []byte) (*model.Docs, error) {
 	var d model.Docs
 	err = json.Unmarshal(data, &d)
 	if err != nil {
+		// The schema alone is read only here, since it takes a pass of its own.
+		schema, ok := schemaOf(data)
+		if ok && schema != model.Schema {
+			return nil, schemaError(schema)
+		}
 		return nil, fmt.Errorf("docdata: decoding the documentation: %w", err)
 	}
 	if d.Schema != model.Schema {
-		return nil, fmt.Errorf("docdata: the documentation has schema %d, and this binary reads schema %d",
-			d.Schema, model.Schema)
+		return nil, schemaError(d.Schema)
 	}
 	return &d, nil
+}
+
+// schemaOf returns the schema of the documentation that data is the JSON of,
+// whatever else it holds, and false when data is not the JSON of an object.
+func schemaOf(data []byte) (int, bool) {
+	var head struct {
+		Schema int `json:"schema"`
+	}
+	err := json.Unmarshal(data, &head)
+	return head.Schema, err == nil
+}
+
+// schemaError returns the error of Decode for documentation of the schema, which
+// is not the one that this binary reads.
+func schemaError(schema int) error {
+	return fmt.Errorf("docdata: the documentation has schema %d, and this binary reads schema %d",
+		schema, model.Schema)
 }
 
 // Encode is the inverse of Decode: the compact JSON of d, gzipped at its best
