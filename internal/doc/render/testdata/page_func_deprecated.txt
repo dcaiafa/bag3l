@@ -1,0 +1,11 @@
+str.upcase(s Str) Str
+
+    DEPRECATED: Use str.to_upper instead: the functions that map the case of a
+    Str have names that start with to_, and this is the one that does not.
+
+    Returns s with every letter mapped to its upper case.
+
+    It is kept so that the programs that call upcase go on working.
+
+SEE ALSO
+    str.to_upper  Returns s with every letter mapped to its upper case.

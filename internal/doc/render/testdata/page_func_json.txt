@@ -1,0 +1,26 @@
+json.encode(v Any, opts EncodeOptions = nil) Str
+json.encode(v Any, f file.File, opts EncodeOptions = nil) Int
+
+    Returns the JSON text of a value, or writes it to a file.
+
+    The text is on one line, with no space that JSON does not need.
+
+PARAMETERS
+    v      the value to encode.
+    opts   the options, a Map with the fields of encoding/json.EncodeOptions.
+           Leave it out for compact JSON.
+    f      the file to write the JSON text to.
+
+OVERLOADS
+    json.encode(v Any, opts EncodeOptions = nil) Str
+
+        Returns: the JSON text of v.
+
+    json.encode(v Any, f file.File, opts EncodeOptions = nil) Int
+
+        Returns: the number of bytes written to f.
+
+SEE ALSO
+    encoding/json.pretty  Returns the JSON text of a value, indented with two
+                          spaces.
+    encoding/json.decode  Parses JSON text into a value.

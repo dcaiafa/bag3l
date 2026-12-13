@@ -1,0 +1,59 @@
+file.read_all(name Str, encoding Str = …) Str
+file.read_all(f File, max Int = -1) Str
+file.read_all(r Reader, max Int = -1, encoding Str = …) Str
+
+    Returns the whole content of a file, as a Str.
+
+    Reads the file from where it is, which is its start unless it was moved, to
+    its end, and takes what it holds as text. How a failed read is raised and
+    caught is told in Errors, try and catch.
+
+    The whole file is held in memory: read a large one in parts.
+
+PARAMETERS
+    name       the name of the file to read.
+    encoding   the encoding of the text that is read. Default: utf-8, or the
+               encoding that the file declares
+    f          the open file to read, from where it is: seek moves it.
+    r          the reader to read.
+
+RETURNS
+    the text that was read.
+
+ERRORS
+    error.NotFound  name is the name of a file that does not exist.
+    error.IO        the file cannot be read for any other reason: it is a
+                    directory, say, or the read fails.
+
+OVERLOADS
+    file.read_all(f File, max Int = -1) Str
+
+        max   the most bytes to read. A negative max reads them all.
+
+    file.read_all(r Reader, max Int = -1, encoding Str = …) Str
+
+        Reads from where the reader is, not from its start. The readers that
+        stream and open return are two, and a Reader that is closed is an error.
+
+            import "buf"
+            import "file"
+
+            var r = buf.new("one\ntwo\nthree\n")
+            print(file.read_all(r, 7))
+
+        Output:
+
+            one
+            two
+
+        max   the most bytes to read from r, counting from where it is.
+
+SEE ALSO
+    errors#library-errors  Errors, try and catch › Library errors
+    file.open              Opens an existing file for reading, or a file as the
+                           options say.
+    errors                 Errors, try and catch
+    file.seek              Moves the position of a file and returns the new
+                           position.
+    stream                 Returns a reader that gives the values of an iterator
+                           as lines of text.

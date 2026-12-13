@@ -1,0 +1,2 @@
+str.reverse(s Str) Str
+str.reverse(l List) List
