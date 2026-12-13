@@ -1,0 +1,105 @@
+[1mINLINES[0m
+
+    A paragraph is wrapped at the width of the terminal. It has [1mstrong[0m words,
+    [3memphasized[0m ones, and [1;3mwords that are both[0m. Inline code, such as
+    [36mstr.replace(s, old, rep)[0m, keeps its spaces and has a color.
+
+    A link with no text shows the name of its target: [4mstr.to_upper[0m and [4mprint[0m are
+    keys, [4mstr[0m is a package, [4mErrors, try and catch[0m is a topic, and [4mErrors, try[0m
+    [4mand catch › Faults[0m is a section of it.
+
+    A link can have a text of its own, which is not a key: [4mthe printer[0m, [4mhow[0m
+    [4merrors work[0m, [4mwhat a fault is[0m. A link to the web shows its address after its
+    text, as in [4mthe Go site (https://go.dev)[0m, unless its text is the address:
+    [4mhttps://go.dev/doc[0m.
+
+    Widths are counted in cells: héllo is 5 wide, and 日本語 is 6. A word in a
+    language of wide characters, 日本語の文章, is not broken.
+
+[1mHEADINGS[0m
+
+    A heading of level 2 is a label. One of level 3 or below is as written.
+
+    [1mA heading of level 3[0m
+
+    The text under it.
+
+    [1mA heading of level 4[0m
+
+    The text under that.
+
+[1mLISTS[0m
+
+    A bullet list, with a list nested in it:
+
+    - The first item is short.
+    - The second item is long enough to wrap, and what wraps hangs under the
+      text of the item, not under its marker.
+      - A nested item.
+      - Another one, with a [4mlink[0m in it, which is also long enough to wrap.
+    - The third item.
+
+    A numbered list that starts at 8, so that its markers get wider:
+
+    8.  Eighth.
+    9.  Ninth, with a numbered list in it:
+        1. First of the inner list.
+        2. Second of the inner list, which wraps as well.
+    10. Tenth, whose text starts where that of the others does.
+
+    The items of a list that has more than a paragraph in one are apart:
+
+    - Run this:
+
+          bag3l --doc-get print
+
+    - Then read what it prints.
+
+[1mTABLES[0m
+
+    A table whose columns fit has them aligned, and a line under its head:
+
+    Word    Cells
+    ------  -----
+    héllo   5
+    日本語  6
+    abc     3
+
+    A table that is too wide wraps its widest column:
+
+    Option    Meaning                                                     See
+    --------  ----------------------------------------------------------  ------
+    [36mmax_size[0m  Limits the length of a line, counted in bytes and not in    [4mtypes[0m
+              characters, so that a line with accents is shorter than it
+              looks.
+    [36mkeep[0m      Keeps the line ends in each line that it returns, and does  [4mstruct[0m
+              not strip them.
+
+[1mCODE[0m
+
+    Code is indented by 4 more, and it is not wrapped:
+
+        import "str"
+
+        print(str.to_upper("héllo"))
+
+    Output:
+
+        HÉLLO
+
+    A block of another language has no output, and no label:
+
+        $ bag3l --doc-get str.to_upper
+
+        one
+          two
+
+        four
+
+        print(1)
+        print(2)
+
+    Output:
+
+        1
+        2

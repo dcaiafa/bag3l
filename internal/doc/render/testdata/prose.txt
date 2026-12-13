@@ -1,0 +1,105 @@
+INLINES
+
+    A paragraph is wrapped at the width of the terminal. It has strong words,
+    emphasized ones, and words that are both. Inline code, such as
+    str.replace(s, old, rep), keeps its spaces and has a color.
+
+    A link with no text shows the name of its target: str.to_upper and print are
+    keys, str is a package, Errors, try and catch is a topic, and Errors, try
+    and catch › Faults is a section of it.
+
+    A link can have a text of its own, which is not a key: the printer, how
+    errors work, what a fault is. A link to the web shows its address after its
+    text, as in the Go site (https://go.dev), unless its text is the address:
+    https://go.dev/doc.
+
+    Widths are counted in cells: héllo is 5 wide, and 日本語 is 6. A word in a
+    language of wide characters, 日本語の文章, is not broken.
+
+HEADINGS
+
+    A heading of level 2 is a label. One of level 3 or below is as written.
+
+    A heading of level 3
+
+    The text under it.
+
+    A heading of level 4
+
+    The text under that.
+
+LISTS
+
+    A bullet list, with a list nested in it:
+
+    - The first item is short.
+    - The second item is long enough to wrap, and what wraps hangs under the
+      text of the item, not under its marker.
+      - A nested item.
+      - Another one, with a link in it, which is also long enough to wrap.
+    - The third item.
+
+    A numbered list that starts at 8, so that its markers get wider:
+
+    8.  Eighth.
+    9.  Ninth, with a numbered list in it:
+        1. First of the inner list.
+        2. Second of the inner list, which wraps as well.
+    10. Tenth, whose text starts where that of the others does.
+
+    The items of a list that has more than a paragraph in one are apart:
+
+    - Run this:
+
+          bag3l --doc-get print
+
+    - Then read what it prints.
+
+TABLES
+
+    A table whose columns fit has them aligned, and a line under its head:
+
+    Word    Cells
+    ------  -----
+    héllo   5
+    日本語  6
+    abc     3
+
+    A table that is too wide wraps its widest column:
+
+    Option    Meaning                                                     See
+    --------  ----------------------------------------------------------  ------
+    max_size  Limits the length of a line, counted in bytes and not in    types
+              characters, so that a line with accents is shorter than it
+              looks.
+    keep      Keeps the line ends in each line that it returns, and does  struct
+              not strip them.
+
+CODE
+
+    Code is indented by 4 more, and it is not wrapped:
+
+        import "str"
+
+        print(str.to_upper("héllo"))
+
+    Output:
+
+        HÉLLO
+
+    A block of another language has no output, and no label:
+
+        $ bag3l --doc-get str.to_upper
+
+        one
+          two
+
+        four
+
+        print(1)
+        print(2)
+
+    Output:
+
+        1
+        2
