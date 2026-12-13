@@ -1,0 +1,26 @@
+print(args ...Any)
+
+    Writes its arguments to the standard output on one line.
+
+    The arguments are separated by a space and followed by a line feed; without
+    arguments it writes an empty line. A Str is written as it is, with no
+    quotes. The other values are written as follows:
+
+    - A number is written in its shortest form: 3.0 as 3.
+    - nil is <nil>, and a list is written between brackets.
+
+        print("total:", 3.0, nil, [1, "a"])
+
+    Output:
+
+        total: 3 <nil> [1 a]
+
+PARAMETERS
+    args   the values to write.
+
+ERRORS
+    error.IO  writing to the standard output fails.
+
+SEE ALSO
+    log    Writes its arguments to the standard error on one line.
+    probe

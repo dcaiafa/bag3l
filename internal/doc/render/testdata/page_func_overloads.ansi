@@ -1,0 +1,59 @@
+[1mfile.read_all(name Str, encoding Str = …) Str[0m
+[1mfile.read_all(f File, max Int = -1) Str[0m
+[1mfile.read_all(r Reader, max Int = -1, encoding Str = …) Str[0m
+
+    Returns the whole content of a file, as a Str.
+
+    Reads the file from where it is, which is its start unless it was moved, to
+    its end, and takes what it holds as text. How a failed read is raised and
+    caught is told in [4mErrors, try and catch[0m.
+
+    The [1mwhole[0m file is held in memory: [3mread a large one in parts[0m.
+
+[1mPARAMETERS[0m
+    name       the name of the file to read.
+    encoding   the encoding of the text that is read. Default: utf-8, or the
+               encoding that the file declares
+    f          the open file to read, from where it is: [4mseek[0m moves it.
+    r          the reader to read.
+
+[1mRETURNS[0m
+    the text that was read.
+
+[1mERRORS[0m
+    error.NotFound  name is the name of a file that does not exist.
+    error.IO        the file cannot be read for any other reason: it is a
+                    directory, say, or the read fails.
+
+[1mOVERLOADS[0m
+    file.read_all(f File, max Int = -1) Str
+
+        max   the most bytes to read. A negative max reads them all.
+
+    file.read_all(r Reader, max Int = -1, encoding Str = …) Str
+
+        Reads from where the reader is, not from its start. The readers that
+        [4mstream[0m and [4mopen[0m return are two, and a [36mReader[0m that is closed is an error.
+
+            import "buf"
+            import "file"
+
+            var r = buf.new("one\ntwo\nthree\n")
+            print(file.read_all(r, 7))
+
+        Output:
+
+            one
+            two
+
+        max   the most bytes to read from r, counting from where it is.
+
+[1mSEE ALSO[0m
+    errors#library-errors  Errors, try and catch › Library errors
+    file.open              Opens an existing file for reading, or a file as the
+                           options say.
+    errors                 Errors, try and catch
+    file.seek              Moves the position of a file and returns the new
+                           position.
+    stream                 Returns a reader that gives the values of an iterator
+                           as lines of text.
