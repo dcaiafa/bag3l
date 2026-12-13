@@ -1,0 +1,27 @@
+func     items.op01          Applies operation 1 to an element.
+func     items.op02          Applies operation 2 to each element of a list, in order, and returns the results.
+func     items.op03          Applies operation 3 to an element.
+func     items.op04          Applies operation 4 to each element of a list, in order, and returns the results.
+func     items.op05          Applies operation 5 to an element.
+func     items.op06          Applies operation 6 to each element of a list, in order, and returns the results.
+func     items.op07          Applies operation 7 to an element.
+func     items.op08          Applies operation 8 to each element of a list, in order, and returns the results.
+func     items.op09          Applies operation 9 to an element.
+func     items.op10          Applies operation 10 to each element of a list, in order, and returns the results.
+func     items.op11          Applies operation 11 to an element.
+func     items.op12          Applies operation 12 to each element of a list, in order, and returns the results.
+func     items.op13          Applies operation 13 to an element.
+func     items.op14          Applies operation 14 to each element of a list, in order, and returns the results.
+func     items.op15          Applies operation 15 to an element.
+func     items.op16          Applies operation 16 to each element of a list, in order, and returns the results.
+func     items.op17          Applies operation 17 to an element.
+func     items.op18          Applies operation 18 to each element of a list, in order, and returns the results.
+
+MENTIONED IN
+func     list.pop            Does pop on a list, and returns the list.
+func     list.push           Does push on a list, and returns the list.
+func     list.sort           Does sort on a list, and returns the list.
+func     list.append         Does append on a list, and returns the list.
+func     list.insert         Does insert on a list, and returns the list.
+func     list.reverse        Does reverse on a list, and returns the list.
+func     list.shrink_to_fit  Does shrink_to_fit on a list, and returns the list.

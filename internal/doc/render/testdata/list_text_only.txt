@@ -1,0 +1,4 @@
+MENTIONED IN
+func     io.copy       Copies the content of a reader to a writer.
+func     file.copy     Copies a file.
+func     buf.write_to  Writes the content of a buffer to a writer.
