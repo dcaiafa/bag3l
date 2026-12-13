@@ -635,6 +635,12 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
   - Tech lead: a link in the doc of a field that `FIELDS` prints is a link of
     the struct's page: its target is under the `SEE ALSO` of the struct. The
     fixture has such a link, with a text of its own.
+  - Tech lead, after the review of the task: a heading can be in an item of a
+    list, and it is a section all the same: `internal/doc/docfile.go` puts the
+    headings of list items in `headings`. The body of a section is what
+    follows its heading in the sequence of blocks that holds it (the doc, or
+    the item), up to the next heading of the same or a higher level in that
+    sequence, or to its end.
 
 - [x] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
   "the command" of section 11; D5, D8; R1, R6, R7.
