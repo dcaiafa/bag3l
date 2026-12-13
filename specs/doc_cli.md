@@ -561,8 +561,9 @@ instead of its summary, a section `Title › Heading`. The things of tier 6
 follow the label `MENTIONED IN`: their match is in the text only, and often by
 chance.
 
-At a terminal the summaries are cut with `…` at its width, the list stops at
-20 things, followed by `… and N more`, and section 6.2 styles it. Piped, the
+At a terminal the summaries are cut with `…` one column short of its width,
+so that the last column stays free, the list stops at 20 things, followed by
+`… and N more`, and section 6.2 styles it. Piped, the
 summaries are whole and the list is complete, for `grep` and `head`.
 
 ### 8.4 No match
