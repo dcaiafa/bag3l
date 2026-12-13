@@ -40,6 +40,17 @@ reserved for the user documentation, whose system `specs/docs.md` designs.
   out.json` writes the JSON and prints the errors and the warnings (the JSON is
   not committed); `go test ./internal/doc` checks the documentation and runs its
   examples.
+  - `go run ./internal/doc/docgen -o FILE.gz` writes what the binary embeds: the
+    JSON, compact and gzipped. `make build` writes it to
+    `internal/doc/docdata/docs.json.gz`, which is not committed.
+- Build the CLI with the documentation: `make build` writes `./bag3l`, and
+  `make install` installs it. Both run `docgen` and build with the tag
+  `bag3ldocs`, which embeds the file that `docgen` writes. A plain `go build`,
+  `go install` or `go run` makes a binary without documentation.
+- Read the documentation: `bag3l --doc-get KEY` prints the page of one thing
+  (`print`, `str.to_upper`, `errors#faults`), and `bag3l --doc-search TERM`
+  lists what matches a term. Both need a binary with the documentation, such as
+  the `./bag3l` of `make build`.
 
 ## Architecture
 
@@ -80,6 +91,22 @@ Pipeline from source to execution:
 `internal/doc` builds the user documentation from the `.stubgen` specs and
 `docs/`, and checks it; `internal/doc/docgen` is its command. See
 `specs/docs.md`.
+
+`bag3l --doc-get` and `--doc-search` print that documentation from a file that
+the binary embeds. `internal/doc/model` holds the Go types of the JSON, which
+encode and decode. `internal/doc/docdata` embeds `docs.json.gz` (only with the
+tag `bag3ldocs`) and loads it. `internal/doc/lookup` resolves keys and searches.
+`internal/doc/render` turns a thing, or the list of a search, into lines of
+styled spans and writes them as ANSI or as plain text. `cmd/bag3l/doc.go` has
+the flags, their messages and their exit statuses. See `specs/doc_cli.md`.
+
+Outside tests, none of these packages, and nothing in `cmd/bag3l`, imports
+`internal/doc` or `internal/stub/parser2`: the binary carries the built
+documentation, never the code that parses its sources. `TestDependencies`
+(`cmd/bag3l/deps_test.go`) checks it with `go list -e -deps`, with and without
+`-tags bag3ldocs`. The golden files of `internal/doc/render` are rewritten by
+running its tests with `-update` (`go test ./internal/doc/render -update`); read
+the diff before committing.
 
 ### Builtin library (`lib/`)
 
