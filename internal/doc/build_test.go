@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,7 +45,7 @@ func buildWarningsOf(diags []doc.Diag) []doc.Diag {
 }
 
 // buildOK builds the fixture ok, which must have no error.
-func buildOK(t *testing.T) *doc.Docs {
+func buildOK(t *testing.T) *model.Docs {
 	t.Helper()
 	d, diags := doc.Build(buildFixture("ok"))
 	require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
@@ -52,7 +53,7 @@ func buildOK(t *testing.T) *doc.Docs {
 	return d
 }
 
-func buildEntity(t *testing.T, d *doc.Docs, id string) *doc.Entity {
+func buildEntity(t *testing.T, d *model.Docs, id string) *model.Entity {
 	t.Helper()
 	for _, e := range d.Entities {
 		if e.ID == id {
@@ -63,7 +64,7 @@ func buildEntity(t *testing.T, d *doc.Docs, id string) *doc.Entity {
 	return nil
 }
 
-func buildPackage(t *testing.T, d *doc.Docs, id string) *doc.Package {
+func buildPackage(t *testing.T, d *model.Docs, id string) *model.Package {
 	t.Helper()
 	for _, p := range d.Packages {
 		if p.ID == id {
@@ -74,7 +75,7 @@ func buildPackage(t *testing.T, d *doc.Docs, id string) *doc.Package {
 	return nil
 }
 
-func buildTopic(t *testing.T, d *doc.Docs, id string) *doc.Topic {
+func buildTopic(t *testing.T, d *model.Docs, id string) *model.Topic {
 	t.Helper()
 	for _, topic := range d.Topics {
 		if topic.ID == id {
@@ -94,7 +95,7 @@ func buildDiagStrings(diags []doc.Diag) []string {
 }
 
 // buildTypeText returns a type of a signature as it reads: "...Iter?".
-func buildTypeText(r *doc.TypeRef, variadic bool) string {
+func buildTypeText(r *model.TypeRef, variadic bool) string {
 	s := r.Type
 	if r.Nullable {
 		s += "?"
@@ -107,7 +108,7 @@ func buildTypeText(r *doc.TypeRef, variadic bool) string {
 
 // buildOverloadTypes returns the types of an overload, as Build resolved them:
 // "acc accum.Accum -> accum.Accum".
-func buildOverloadTypes(o *doc.Overload) string {
+func buildOverloadTypes(o *model.Overload) string {
 	var params, returns []string
 	for _, p := range o.Params {
 		params = append(params, p.Name+" "+buildTypeText(p.Type, p.Variadic))
@@ -120,7 +121,7 @@ func buildOverloadTypes(o *doc.Overload) string {
 
 func TestBuildPackages(t *testing.T) {
 	d := buildOK(t)
-	require.Equal(t, doc.Schema, d.Schema)
+	require.Equal(t, model.Schema, d.Schema)
 
 	var ids []string
 	members := make(map[string][]string)
@@ -132,7 +133,7 @@ func TestBuildPackages(t *testing.T) {
 	// The id of a package is its path under lib/, and lib/intrinsic is not a
 	// package.
 	require.Equal(t, []string{"accum", "bare", "encoding/json", "error", "file", "global", "list", "str"}, ids)
-	require.Equal(t, doc.Source{File: "lib/encoding/json/json.stubgen", Line: 2}, buildPackage(t, d, "encoding/json").Source)
+	require.Equal(t, model.Source{File: "lib/encoding/json/json.stubgen", Line: 2}, buildPackage(t, d, "encoding/json").Source)
 
 	// Members are sorted, and a struct lists its fields itself.
 	require.Equal(t, []string{"encoding/json.decode"}, members["encoding/json"])
@@ -184,7 +185,7 @@ func TestBuildTypeOwners(t *testing.T) {
 
 	// The doc comment of the declaration of an owner is the entity's.
 	e := buildEntity(t, d, "error.ErrorType")
-	require.Equal(t, doc.KindType, e.Kind)
+	require.Equal(t, model.KindType, e.Kind)
 	require.True(t, e.Documented)
 	require.Equal(t, "Is the type of the errors that a program catches.", e.Summary)
 	require.Equal(t, "File", buildEntity(t, d, "file.File").TypeName)
@@ -231,8 +232,8 @@ func TestBuildTypeIDs(t *testing.T) {
 	require.Equal(t, "new(description Str, parent ErrorType?) ErrorType", buildEntity(t, d, "error.new").Overloads[0].Signature)
 
 	// The type of a constant and of a field.
-	require.Equal(t, &doc.TypeRef{Type: "error.ErrorType"}, buildEntity(t, d, "error.NotFound").Type)
-	require.Equal(t, &doc.TypeRef{Type: "Bool"}, buildEntity(t, d, "file.OpenOptions.read").Type)
+	require.Equal(t, &model.TypeRef{Type: "error.ErrorType"}, buildEntity(t, d, "error.NotFound").Type)
+	require.Equal(t, &model.TypeRef{Type: "Bool"}, buildEntity(t, d, "file.OpenOptions.read").Type)
 }
 
 func TestBuildTakenBy(t *testing.T) {
@@ -265,10 +266,10 @@ func TestBuildTakenBy(t *testing.T) {
 
 // buildRefs returns the ids of the links of the prose of d, which Build has
 // resolved, by what holds the prose and where.
-func buildRefs(d *doc.Docs) map[string][]string {
+func buildRefs(d *model.Docs) map[string][]string {
 	refs := make(map[string][]string)
-	var inlines func(key string, is []*doc.Inline)
-	inlines = func(key string, is []*doc.Inline) {
+	var inlines func(key string, is []*model.Inline)
+	inlines = func(key string, is []*model.Inline) {
 		for _, in := range is {
 			if in.T == "ref" {
 				refs[key] = append(refs[key], in.ID)
@@ -276,8 +277,8 @@ func buildRefs(d *doc.Docs) map[string][]string {
 			inlines(key, in.C)
 		}
 	}
-	var blocks func(key string, bs []*doc.Block)
-	blocks = func(key string, bs []*doc.Block) {
+	var blocks func(key string, bs []*model.Block)
+	blocks = func(key string, bs []*model.Block) {
 		for _, b := range bs {
 			inlines(key, b.C)
 			for _, cell := range b.Head {
@@ -347,7 +348,7 @@ func TestBuildResolvesLinks(t *testing.T) {
 	ref := errors.Doc[1].Items[13][0].C[0] // The last item of the list.
 	require.Equal(t, "ref", ref.T)
 	require.Equal(t, "str.to_upper", ref.ID)
-	require.Equal(t, "with text", doc.PlainText(ref.C))
+	require.Equal(t, "with text", model.PlainText(ref.C))
 
 	// Every other place that has prose: the doc of a package, an entity, a
 	// builtin type and a topic, a note, a deprecation, a return, a parameter
@@ -411,14 +412,14 @@ func TestBuildExamples(t *testing.T) {
 	// not an example.
 	output, topicOutput := "A", "1"
 	require.Equal(t, []doc.Example{
-		{Where: "str", Pos: doc.Source{File: "lib/str/str.stubgen", Line: 5},
+		{Where: "str", Pos: model.Source{File: "lib/str/str.stubgen", Line: 5},
 			Code: "import \"str\"\n\nprint(str.to_upper(\"a\"))", Output: &output},
-		{Where: "Str", Pos: doc.Source{File: "docs/types/Str.md", Line: 10}, Code: `print("a")`},
-		{Where: "str.replace", Pos: doc.Source{File: "lib/str/str.stubgen", Line: 24}, Code: "print(1)"},
-		{Where: "str.replace", Pos: doc.Source{File: "lib/str/str.stubgen", Line: 34}, Code: "print(2)"},
-		{Where: "topic:errors", Pos: doc.Source{File: "docs/topics/errors.md", Line: 38}, Code: "print(1)", Output: &topicOutput},
-		{Where: "topic:files", Pos: doc.Source{File: "docs/topics/files.md", Line: 11}, Code: "print(3)"},
-	}, d.Examples())
+		{Where: "Str", Pos: model.Source{File: "docs/types/Str.md", Line: 10}, Code: `print("a")`},
+		{Where: "str.replace", Pos: model.Source{File: "lib/str/str.stubgen", Line: 24}, Code: "print(1)"},
+		{Where: "str.replace", Pos: model.Source{File: "lib/str/str.stubgen", Line: 34}, Code: "print(2)"},
+		{Where: "topic:errors", Pos: model.Source{File: "docs/topics/errors.md", Line: 38}, Code: "print(1)", Output: &topicOutput},
+		{Where: "topic:files", Pos: model.Source{File: "docs/topics/files.md", Line: 11}, Code: "print(3)"},
+	}, doc.Examples(d))
 }
 
 const (
@@ -539,7 +540,7 @@ func buildRequireNoNull(t *testing.T, path string, v any) {
 
 // buildRequireJSONHasNoNull encodes d as JSON and requires that it has no null.
 // The text "null" itself would not do: the JSON has the key "nullable".
-func buildRequireJSONHasNoNull(t *testing.T, d *doc.Docs) {
+func buildRequireJSONHasNoNull(t *testing.T, d *model.Docs) {
 	t.Helper()
 	data, err := json.Marshal(d)
 	require.NoError(t, err)
@@ -592,7 +593,7 @@ func TestBuildMissingDirectories(t *testing.T) {
 		d, diags := doc.Build(t.TempDir())
 		require.NotNil(t, d)
 		require.Len(t, diags, 1)
-		require.Equal(t, doc.Source{File: "lib", Line: 1}, diags[0].Pos)
+		require.Equal(t, model.Source{File: "lib", Line: 1}, diags[0].Pos)
 		require.Equal(t, doc.Error, diags[0].Severity)
 	})
 
@@ -603,8 +604,8 @@ func TestBuildMissingDirectories(t *testing.T) {
 		buildWrite(t, root, "lib/p/p.stubgen", "package \"p\"\n")
 		d, diags := doc.Build(root)
 		require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
-		require.Equal(t, []*doc.Topic{}, d.Topics)
-		require.Equal(t, []*doc.Entity{}, d.Entities)
+		require.Equal(t, []*model.Topic{}, d.Topics)
+		require.Equal(t, []*model.Entity{}, d.Entities)
 		require.Equal(t, []string{}, buildPackage(t, d, "p").Members)
 		buildRequireJSONHasNoNull(t, d)
 	})

@@ -8,6 +8,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,7 +25,7 @@ import (
 // method that btesting.RunO and btesting.CompileSource report a failure with.
 type exampleTB struct {
 	testing.TB
-	Pos doc.Source
+	Pos model.Source
 }
 
 func (e exampleTB) Fatalf(format string, args ...any) {
@@ -53,7 +54,7 @@ func buildExamples(t *testing.T, root string) []doc.Example {
 	d, diags := doc.Build(root)
 	errs := buildDiagStrings(buildErrorsOf(diags))
 	require.Emptyf(t, errs, "the documentation has errors:\n%s", strings.Join(errs, "\n"))
-	return d.Examples()
+	return doc.Examples(d)
 }
 
 // TestDocExamples runs the examples of the documentation of this repository. Each

@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
-var testAt = doc.Source{File: "t.md", Line: 1}
+var testAt = model.Source{File: "t.md", Line: 1}
 
 // jt is the JSON of a text inline, and jp of a paragraph of that text.
 func jt(s string) string { return `{"t":"text","s":"` + s + `"}` }
@@ -291,11 +292,11 @@ func TestParseMarkdownPos(t *testing.T) {
 		"|---|",                     // 27
 		"| [row] |",                 // 28
 	}, "\n")
-	at := doc.Source{File: "docs/x.md", Line: 10}
+	at := model.Source{File: "docs/x.md", Line: 10}
 	blocks, diags := doc.ParseMarkdown(src, at, 2)
 
-	var lines func(blocks []*doc.Block) []string
-	lines = func(blocks []*doc.Block) []string {
+	var lines func(blocks []*model.Block) []string
+	lines = func(blocks []*model.Block) []string {
 		var out []string
 		for _, b := range blocks {
 			out = append(out, fmt.Sprintf("%s:%d", b.T, b.Pos.Line))
@@ -309,9 +310,9 @@ func TestParseMarkdownPos(t *testing.T) {
 
 	ref := blocks[2].C[1]
 	require.Equal(t, "ref", ref.T)
-	require.Equal(t, doc.Source{File: "docs/x.md", Line: 17}, ref.Pos)
+	require.Equal(t, model.Source{File: "docs/x.md", Line: 17}, ref.Pos)
 	cell := blocks[5].Rows[0][0][0]
-	require.Equal(t, doc.Source{File: "docs/x.md", Line: 28}, cell.Pos)
+	require.Equal(t, model.Source{File: "docs/x.md", Line: 28}, cell.Pos)
 
 	require.Len(t, diags, 1)
 	require.Equal(t, "docs/x.md:17: error: raw HTML is not allowed: write \\< for a literal <, or put it in backticks", diags[0].String())
@@ -319,34 +320,27 @@ func TestParseMarkdownPos(t *testing.T) {
 
 // ParseInlines gives the lines of the file, from the line that it is given.
 func TestParseInlinesPos(t *testing.T) {
-	at := doc.Source{File: "lib/str/str.stubgen", Line: 40}
+	at := model.Source{File: "lib/str/str.stubgen", Line: 40}
 	inlines, diags := doc.ParseInlines("the [str.lower] and\nthen `code`", at)
 	require.Empty(t, diags)
 	require.Len(t, inlines, 4)
-	require.Equal(t, doc.Source{File: at.File, Line: 40}, inlines[1].Pos)
+	require.Equal(t, model.Source{File: at.File, Line: 40}, inlines[1].Pos)
 	require.Equal(t, "code", inlines[3].T)
-	require.Equal(t, doc.Source{File: at.File, Line: 41}, inlines[3].Pos)
+	require.Equal(t, model.Source{File: at.File, Line: 41}, inlines[3].Pos)
 
 	_, diags = doc.ParseInlines("a\nb [ ]", at)
 	require.Len(t, diags, 1)
-	require.Equal(t, doc.Source{File: at.File, Line: 41}, diags[0].Pos)
+	require.Equal(t, model.Source{File: at.File, Line: 41}, diags[0].Pos)
 }
 
 func TestDiag(t *testing.T) {
-	warning := doc.Diag{Pos: doc.Source{File: "lib/str/str.stubgen", Line: 12}, Severity: doc.Warning, Msg: "no doc"}
-	failure := doc.Diag{Pos: doc.Source{File: "docs/topics/errors.md", Line: 3}, Severity: doc.Error, Msg: "bad"}
+	warning := doc.Diag{Pos: model.Source{File: "lib/str/str.stubgen", Line: 12}, Severity: doc.Warning, Msg: "no doc"}
+	failure := doc.Diag{Pos: model.Source{File: "docs/topics/errors.md", Line: 3}, Severity: doc.Error, Msg: "bad"}
 	require.Equal(t, "lib/str/str.stubgen:12: warning: no doc", warning.String())
 	require.Equal(t, "docs/topics/errors.md:3: error: bad", failure.String())
 	require.False(t, doc.HasErrors(nil))
 	require.False(t, doc.HasErrors([]doc.Diag{warning, warning}))
 	require.True(t, doc.HasErrors([]doc.Diag{warning, failure}))
-}
-
-func TestPlainText(t *testing.T) {
-	inlines, diags := doc.ParseInlines("`code` **bold _em_** [error.new] [see][str.to_upper] [Go](https://go.dev) \\*x", testAt)
-	require.Empty(t, diags)
-	require.Equal(t, "code bold em error.new see Go *x", doc.PlainText(inlines))
-	require.Equal(t, "", doc.PlainText(nil))
 }
 
 func TestAnchor(t *testing.T) {
@@ -367,31 +361,31 @@ func TestAnchor(t *testing.T) {
 // The keys of the JSON are the names of the fields in snake case; the fields
 // that are optional are left out when empty, and a Param's type is an object.
 func TestModelJSON(t *testing.T) {
-	src := doc.Source{File: "lib/str/str.stubgen", Line: 18}
-	docs := &doc.Docs{
-		Schema:   doc.Schema,
-		Packages: []*doc.Package{{ID: "str", Doc: []*doc.Block{}, Members: []string{"str.to_upper"}, Source: src}},
-		Entities: []*doc.Entity{{
-			ID: "str.to_upper", Kind: doc.KindFunc, Package: "str", Name: "to_upper", Documented: true,
-			Summary: "Returns s in upper case.", Doc: []*doc.Block{},
-			Overloads: []*doc.Overload{{
+	src := model.Source{File: "lib/str/str.stubgen", Line: 18}
+	docs := &model.Docs{
+		Schema:   model.Schema,
+		Packages: []*model.Package{{ID: "str", Doc: []*model.Block{}, Members: []string{"str.to_upper"}, Source: src}},
+		Entities: []*model.Entity{{
+			ID: "str.to_upper", Kind: model.KindFunc, Package: "str", Name: "to_upper", Documented: true,
+			Summary: "Returns s in upper case.", Doc: []*model.Block{},
+			Overloads: []*model.Overload{{
 				Signature: "to_upper(s Str) Str",
-				Params:    []*doc.Param{{Name: "s", Type: &doc.TypeRef{Type: "Str"}}},
-				Returns:   []*doc.TypeRef{{Type: "Str"}},
+				Params:    []*model.Param{{Name: "s", Type: &model.TypeRef{Type: "Str"}}},
+				Returns:   []*model.TypeRef{{Type: "Str"}},
 				Source:    src,
 			}},
-			Errors: []*doc.ErrorDoc{{Type: "error.IO", Doc: []*doc.Inline{}}},
+			Errors: []*model.ErrorDoc{{Type: "error.IO", Doc: []*model.Inline{}}},
 			See:    []string{"str.to_lower"},
 			Source: src,
 		}, {
-			ID: "file.File", Kind: doc.KindType, Package: "file", Name: "File", Doc: []*doc.Block{},
+			ID: "file.File", Kind: model.KindType, Package: "file", Name: "File", Doc: []*model.Block{},
 			TypeName: "File", TakenBy: []string{"file.stat"}, Source: src,
 		}},
-		Topics: []*doc.Topic{{
+		Topics: []*model.Topic{{
 			ID: "topic:errors", Title: "Errors", Section: "language", Order: 30,
 			Related:  []string{},
-			Headings: []*doc.Heading{{Anchor: "faults", Level: 2, Title: "Faults"}},
-			Doc:      []*doc.Block{}, Source: src,
+			Headings: []*model.Heading{{Anchor: "faults", Level: 2, Title: "Faults"}},
+			Doc:      []*model.Block{}, Source: src,
 		}},
 	}
 	srcJSON := `{"file":"lib/str/str.stubgen","line":18}`
@@ -481,26 +475,26 @@ func TestInlineJSON(t *testing.T) {
 // built by hand, since the parser leaves none. Encoding does not change the
 // value, so the lists that were nil still are.
 func TestJSONEmptyKeys(t *testing.T) {
-	list := doc.Block{T: "list", Items: [][]*doc.Block{nil}}
-	table := doc.Block{T: "table", Head: [][]*doc.Inline{nil}, Rows: [][][]*doc.Inline{nil, {nil}}}
+	list := model.Block{T: "list", Items: [][]*model.Block{nil}}
+	table := model.Block{T: "table", Head: [][]*model.Inline{nil}, Rows: [][][]*model.Inline{nil, {nil}}}
 	tests := []struct {
 		name string
 		v    any
 		want string
 	}{
-		{"paragraph", doc.Block{T: "p"}, `{"t":"p","c":[]}`},
-		{"heading", doc.Block{T: "h"}, `{"t":"h","level":0,"anchor":"","c":[]}`},
-		{"code", doc.Block{T: "code"}, `{"t":"code","lang":"","text":""}`},
-		{"list", doc.Block{T: "list"}, `{"t":"list","ordered":false,"items":[]}`},
+		{"paragraph", model.Block{T: "p"}, `{"t":"p","c":[]}`},
+		{"heading", model.Block{T: "h"}, `{"t":"h","level":0,"anchor":"","c":[]}`},
+		{"code", model.Block{T: "code"}, `{"t":"code","lang":"","text":""}`},
+		{"list", model.Block{T: "list"}, `{"t":"list","ordered":false,"items":[]}`},
 		{"list_item", list, `{"t":"list","ordered":false,"items":[[]]}`},
-		{"table", doc.Block{T: "table"}, `{"t":"table","head":[],"rows":[]}`},
+		{"table", model.Block{T: "table"}, `{"t":"table","head":[],"rows":[]}`},
 		{"table_row_and_cells", table, `{"t":"table","head":[[]],"rows":[[],[[]]]}`},
-		{"text", doc.Inline{T: "text"}, `{"t":"text","s":""}`},
-		{"code_inline", doc.Inline{T: "code"}, `{"t":"code","s":""}`},
-		{"em", doc.Inline{T: "em"}, `{"t":"em","c":[]}`},
-		{"strong", doc.Inline{T: "strong"}, `{"t":"strong","c":[]}`},
-		{"ref", doc.Inline{T: "ref"}, `{"t":"ref","id":"","c":[]}`},
-		{"url", doc.Inline{T: "url"}, `{"t":"url","href":"","c":[]}`},
+		{"text", model.Inline{T: "text"}, `{"t":"text","s":""}`},
+		{"code_inline", model.Inline{T: "code"}, `{"t":"code","s":""}`},
+		{"em", model.Inline{T: "em"}, `{"t":"em","c":[]}`},
+		{"strong", model.Inline{T: "strong"}, `{"t":"strong","c":[]}`},
+		{"ref", model.Inline{T: "ref"}, `{"t":"ref","id":"","c":[]}`},
+		{"url", model.Inline{T: "url"}, `{"t":"url","href":"","c":[]}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -517,11 +511,11 @@ func TestJSONEmptyKeys(t *testing.T) {
 // A Block and a *Block encode alike, and so do an Inline and an *Inline: with a
 // method of a pointer receiver, the value would be written by its tags.
 func TestJSONValueAndPointer(t *testing.T) {
-	b := doc.Block{T: "list"}
+	b := model.Block{T: "list"}
 	require.Equal(t, `{"t":"list","ordered":false,"items":[]}`, jsonMarshal(t, b))
 	require.Equal(t, jsonMarshal(t, b), jsonMarshal(t, &b))
 
-	in := doc.Inline{T: "ref", ID: "x.y"}
+	in := model.Inline{T: "ref", ID: "x.y"}
 	require.Equal(t, `{"t":"ref","id":"x.y","c":[]}`, jsonMarshal(t, in))
 	require.Equal(t, jsonMarshal(t, in), jsonMarshal(t, &in))
 }
@@ -529,12 +523,12 @@ func TestJSONValueAndPointer(t *testing.T) {
 // A T that is none of the kinds of section 7.3 is a bug of the package: the
 // encoding fails, also deep in a tree, instead of guessing a shape.
 func TestJSONUnknownType(t *testing.T) {
-	_, err := json.Marshal(doc.Block{T: "bogus"})
+	_, err := json.Marshal(model.Block{T: "bogus"})
 	require.ErrorContains(t, err, "bogus")
-	_, err = json.Marshal(doc.Inline{T: "bogus"})
+	_, err = json.Marshal(model.Inline{T: "bogus"})
 	require.ErrorContains(t, err, "bogus")
 
-	deep := &doc.Block{T: "list", Items: [][]*doc.Block{{{T: "p", C: []*doc.Inline{{T: "bogus"}}}}}}
+	deep := &model.Block{T: "list", Items: [][]*model.Block{{{T: "p", C: []*model.Inline{{T: "bogus"}}}}}}
 	_, err = json.Marshal(deep)
 	require.ErrorContains(t, err, "bogus")
 }

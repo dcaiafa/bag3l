@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/dcaiafa/bag3l/internal/stub/ast"
 )
 
@@ -90,7 +91,7 @@ type commentDoc struct {
 	Summary string
 
 	// Body is the blocks of the prose, without the summary.
-	Body []*Block
+	Body []*model.Block
 
 	// Tags are the tags, in order. Those that are unknown, that the comment
 	// cannot have, or that are incomplete or repeated, are not here: they are
@@ -114,7 +115,7 @@ type commentTag struct {
 	Line int    // The line of the file that the tag starts on.
 
 	Arg     string
-	Inlines []*Inline
+	Inlines []*model.Inline
 	Text    string
 	List    []string
 
@@ -146,7 +147,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 	c := &commentDoc{}
 
 	prose := strings.Join(lines[:split], "\n")
-	body, diags := ParseMarkdown(prose, Source{File: file, Line: first}, 3)
+	body, diags := ParseMarkdown(prose, model.Source{File: file, Line: first}, 3)
 	diags = append(diags, commentMisplacedTags(file, lines[:split], first, code)...)
 	if target == commentNote {
 		c.Body = body
@@ -189,7 +190,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 }
 
 func commentError(file string, line int, format string, args ...any) Diag {
-	return Diag{Pos: Source{File: file, Line: line}, Severity: Error, Msg: fmt.Sprintf(format, args...)}
+	return Diag{Pos: model.Source{File: file, Line: line}, Severity: Error, Msg: fmt.Sprintf(format, args...)}
 }
 
 // commentLines returns the lines of the text of a doc comment. The parser of the
@@ -275,17 +276,17 @@ func commentMisplaced(file, line string, n int) (Diag, bool) {
 
 // commentSplitSummary takes the summary, which is the first paragraph, off the
 // blocks of the prose of a doc comment that starts on the given line.
-func commentSplitSummary(file string, line int, blocks []*Block) (string, []*Block, []Diag) {
+func commentSplitSummary(file string, line int, blocks []*model.Block) (string, []*model.Block, []Diag) {
 	if len(blocks) == 0 {
 		return "", blocks, []Diag{commentError(file, line,
 			"the doc comment has no summary: it must start with a sentence that ends in a period")}
 	}
 	first := blocks[0]
-	if first.T != blockPara {
+	if first.T != model.BlockPara {
 		return "", blocks, []Diag{commentError(file, first.Pos.Line,
 			"the doc comment must start with its summary, a paragraph that ends in a period")}
 	}
-	summary := PlainText(first.C)
+	summary := model.PlainText(first.C)
 	var diags []Diag
 	if !strings.HasSuffix(strings.TrimSpace(summary), ".") {
 		diags = append(diags, commentError(file, first.Pos.Line, "the summary (the first paragraph) must end in a period"))
@@ -388,13 +389,13 @@ func (t *commentTag) Parse(file string) ([]Diag, bool) {
 		if t.Name == tagDefault {
 			t.Text = strings.ReplaceAll(rest, "\n", " ")
 		} else {
-			t.Inlines, diags = ParseInlines(rest, Source{File: file, Line: restLine})
+			t.Inlines, diags = ParseInlines(rest, model.Source{File: file, Line: restLine})
 		}
 	case tagReturn, tagDeprecated:
 		if t.raw == "" {
 			return malformed()
 		}
-		t.Inlines, diags = ParseInlines(t.raw, Source{File: file, Line: t.rawLine})
+		t.Inlines, diags = ParseInlines(t.raw, model.Source{File: file, Line: t.rawLine})
 	case tagSee, tagKeywords:
 		for _, item := range strings.Split(strings.ReplaceAll(t.raw, "\n", " "), ",") {
 			item = strings.TrimSpace(item)

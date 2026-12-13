@@ -6,16 +6,18 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // mdNode is an element of the text that mdInlineParser is parsing: an inline
 // that is finished, or a run of * or _ whose meaning (emphasis, or just the
 // characters) is decided once the whole text is known.
 type mdNode struct {
-	In       *Inline // The inline; nil for a run of delimiters.
-	Delim    byte    // '*' or '_': the character of a run.
-	N        int     // How many characters of the run are not used yet.
-	Orig     int     // The length of the run.
+	In       *model.Inline // The inline; nil for a run of delimiters.
+	Delim    byte          // '*' or '_': the character of a run.
+	N        int           // How many characters of the run are not used yet.
+	Orig     int           // The length of the run.
 	CanOpen  bool
 	CanClose bool
 	Off      int // The offset in the source.
@@ -38,7 +40,7 @@ type mdInlineParser struct {
 	diags []Diag
 }
 
-func newMDInlineParser(src string, at Source) *mdInlineParser {
+func newMDInlineParser(src string, at model.Source) *mdInlineParser {
 	p := &mdInlineParser{src: src, file: at.File, line: at.Line, urls: mdBareURLs(src)}
 	for i := 0; i < len(src); i++ {
 		if src[i] == '\n' {
@@ -49,7 +51,7 @@ func newMDInlineParser(src string, at Source) *mdInlineParser {
 }
 
 // Parse returns the inlines of the text. The diagnostics are in Diags.
-func (p *mdInlineParser) Parse() []*Inline {
+func (p *mdInlineParser) Parse() []*model.Inline {
 	return p.parse(0, len(p.src))
 }
 
@@ -89,8 +91,8 @@ func (p *mdInlineParser) inBareURL(off int) bool {
 }
 
 // pos returns the position of the offset off of the text.
-func (p *mdInlineParser) pos(off int) Source {
-	return Source{File: p.file, Line: p.line + sort.SearchInts(p.nl, off)}
+func (p *mdInlineParser) pos(off int) model.Source {
+	return model.Source{File: p.file, Line: p.line + sort.SearchInts(p.nl, off)}
 }
 
 func (p *mdInlineParser) errorf(off int, format string, args ...any) {
@@ -98,7 +100,7 @@ func (p *mdInlineParser) errorf(off int, format string, args ...any) {
 }
 
 // parse returns the inlines of src[start:end].
-func (p *mdInlineParser) parse(start, end int) []*Inline {
+func (p *mdInlineParser) parse(start, end int) []*model.Inline {
 	var nodes []*mdNode
 	var text strings.Builder
 	textOff := start
@@ -110,7 +112,7 @@ func (p *mdInlineParser) parse(start, end int) []*Inline {
 	}
 	flush := func() {
 		if text.Len() > 0 {
-			nodes = append(nodes, &mdNode{In: &Inline{T: inlineText, S: text.String(), Pos: p.pos(textOff)}})
+			nodes = append(nodes, &mdNode{In: &model.Inline{T: model.InlineText, S: text.String(), Pos: p.pos(textOff)}})
 			text.Reset()
 		}
 	}
@@ -142,7 +144,7 @@ func (p *mdInlineParser) parse(start, end int) []*Inline {
 				i = j
 				continue
 			}
-			addNode(&mdNode{In: &Inline{T: inlineCode, S: mdCodeSpanText(p.src[j:k]), Pos: p.pos(i)}})
+			addNode(&mdNode{In: &model.Inline{T: model.InlineCode, S: mdCodeSpanText(p.src[j:k]), Pos: p.pos(i)}})
 			i = k + (j - i)
 
 		case c == '_' && p.inBareURL(i):
@@ -174,7 +176,7 @@ func (p *mdInlineParser) parse(start, end int) []*Inline {
 				i++
 				continue
 			}
-			var link *Inline
+			var link *model.Inline
 			link, i = p.link(i, closing, end)
 			addNode(&mdNode{In: link})
 
@@ -329,7 +331,7 @@ func (p *mdInlineParser) skipBracketed(open, end int) int {
 // bracket is src[closing]: [id], [text][id] or [text](https://...). It returns
 // the inline, and the offset where the construct ends. A target that is not
 // valid is an error, and the construct is returned as text.
-func (p *mdInlineParser) link(open, closing, end int) (*Inline, int) {
+func (p *mdInlineParser) link(open, closing, end int) (*model.Inline, int) {
 	pos := p.pos(open)
 	next := closing + 1
 	if next < end && p.src[next] == '(' {
@@ -344,7 +346,7 @@ func (p *mdInlineParser) link(open, closing, end int) (*Inline, int) {
 				p.errorf(open, "a link to a URL needs text: write [text](%s)", target)
 				return p.literal(open, rp+1), rp + 1
 			}
-			return &Inline{T: inlineURL, Href: target, C: p.parse(open+1, closing), Pos: pos}, rp + 1
+			return &model.Inline{T: model.InlineURL, Href: target, C: p.parse(open+1, closing), Pos: pos}, rp + 1
 		}
 	}
 	if next < end && p.src[next] == '[' {
@@ -355,7 +357,7 @@ func (p *mdInlineParser) link(open, closing, end int) (*Inline, int) {
 				p.notAnID(next, id)
 				return p.literal(open, rb+1), rb + 1
 			}
-			return &Inline{T: inlineRef, ID: id, C: p.parse(open+1, closing), Pos: pos}, rb + 1
+			return &model.Inline{T: model.InlineRef, ID: id, C: p.parse(open+1, closing), Pos: pos}, rb + 1
 		}
 	}
 	id := p.src[open+1 : closing]
@@ -363,7 +365,7 @@ func (p *mdInlineParser) link(open, closing, end int) (*Inline, int) {
 		p.notAnID(open, id)
 		return p.literal(open, closing+1), closing + 1
 	}
-	return &Inline{T: inlineRef, ID: id, Pos: pos}, closing + 1
+	return &model.Inline{T: model.InlineRef, ID: id, Pos: pos}, closing + 1
 }
 
 func (p *mdInlineParser) notAnID(off int, target string) {
@@ -371,8 +373,8 @@ func (p *mdInlineParser) notAnID(off int, target string) {
 }
 
 // literal returns the text inline of src[from:to].
-func (p *mdInlineParser) literal(from, to int) *Inline {
-	return &Inline{T: inlineText, S: p.rawText(from, to), Pos: p.pos(from)}
+func (p *mdInlineParser) literal(from, to int) *model.Inline {
+	return &model.Inline{T: model.InlineText, S: p.rawText(from, to), Pos: p.pos(from)}
 }
 
 // rawText returns src[from:to] as text: the line breaks are spaces.
@@ -440,7 +442,7 @@ func (p *mdInlineParser) flanking(c byte, i, j int) (canOpen, canClose bool) {
 // emphasis turns the runs of delimiters of nodes that match into em and strong,
 // as CommonMark does, and returns the inlines. A run that matches nothing is
 // text.
-func (p *mdInlineParser) emphasis(nodes []*mdNode) []*Inline {
+func (p *mdInlineParser) emphasis(nodes []*mdNode) []*model.Inline {
 	for c := 0; c < len(nodes); {
 		closer := nodes[c]
 		if closer.In != nil || !closer.CanClose || closer.N == 0 {
@@ -465,13 +467,13 @@ func (p *mdInlineParser) emphasis(nodes []*mdNode) []*Inline {
 			continue
 		}
 		opener := nodes[o]
-		used, kind := 1, inlineEm
+		used, kind := 1, model.InlineEm
 		if opener.N >= 2 && closer.N >= 2 {
-			used, kind = 2, inlineStrong
+			used, kind = 2, model.InlineStrong
 		}
 		opener.N -= used
 		closer.N -= used
-		wrapped := &mdNode{In: &Inline{T: kind, C: p.flatten(nodes[o+1 : c]), Pos: p.pos(opener.Off)}}
+		wrapped := &mdNode{In: &model.Inline{T: kind, C: p.flatten(nodes[o+1 : c]), Pos: p.pos(opener.Off)}}
 		nodes = append(nodes[:o+1], append([]*mdNode{wrapped}, nodes[c:]...)...)
 		c = o + 2
 	}
@@ -480,24 +482,24 @@ func (p *mdInlineParser) emphasis(nodes []*mdNode) []*Inline {
 
 // flatten returns the inlines of nodes, with the runs of delimiters that are
 // left as text, and the text next to each other as one inline.
-func (p *mdInlineParser) flatten(nodes []*mdNode) []*Inline {
-	out := make([]*Inline, 0, len(nodes))
-	addText := func(s string, pos Source) {
+func (p *mdInlineParser) flatten(nodes []*mdNode) []*model.Inline {
+	out := make([]*model.Inline, 0, len(nodes))
+	addText := func(s string, pos model.Source) {
 		if s == "" {
 			return
 		}
 		last := len(out) - 1
-		if last >= 0 && out[last].T == inlineText {
+		if last >= 0 && out[last].T == model.InlineText {
 			out[last].S += s
 			return
 		}
-		out = append(out, &Inline{T: inlineText, S: s, Pos: pos})
+		out = append(out, &model.Inline{T: model.InlineText, S: s, Pos: pos})
 	}
 	for _, n := range nodes {
 		switch {
 		case n.In == nil:
 			addText(strings.Repeat(string(rune(n.Delim)), n.N), p.pos(n.Off))
-		case n.In.T == inlineText:
+		case n.In.T == model.InlineText:
 			addText(n.In.S, n.In.Pos)
 		default:
 			out = append(out, n.In)

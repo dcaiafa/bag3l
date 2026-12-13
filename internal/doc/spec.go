@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/dcaiafa/bag3l/internal/stub/ast"
 	parser "github.com/dcaiafa/bag3l/internal/stub/parser2"
 	"github.com/dcaiafa/bag3l/internal/token"
@@ -16,8 +17,8 @@ import (
 // Type of a TypeRef, a See, the Type of an ErrorDoc) are as the spec writes
 // them: resolving them is for whoever has every spec.
 type Spec struct {
-	Package  *Package
-	Entities []*Entity // In the order of the declarations; a struct is followed by its fields.
+	Package  *model.Package
+	Entities []*model.Entity // In the order of the declarations; a struct is followed by its fields.
 	Types    []*SpecType
 }
 
@@ -26,13 +27,13 @@ type SpecType struct {
 	Name   string // The stubgen name ("Duration").
 	GoPkg  string // The Go import path; "" when the Go type is the spec's own.
 	GoName string
-	Pos    Source
+	Pos    model.Source
 
 	// Entity is the KindType entity of the declaration, with its doc and its
 	// tags. It is in Spec.Entities only when GoPkg is "", that is, when this
 	// package owns the type; otherwise whoever resolves the specs decides what
 	// to do with it.
-	Entity *Entity
+	Entity *model.Entity
 }
 
 // LoadSpec parses src, the spec file of the package pkgID, and returns what it
@@ -73,7 +74,7 @@ func (l *specLogger) Diags() []Diag {
 
 func (l *specLogger) Failf(pos token.Pos, msg string, args ...interface{}) {
 	l.diags = append(l.diags, Diag{
-		Pos:      Source{File: l.file, Line: pos.Line},
+		Pos:      model.Source{File: l.file, Line: pos.Line},
 		Severity: Error,
 		Msg:      fmt.Sprintf(msg, args...),
 	})
@@ -101,8 +102,8 @@ func specNewLoader(file, pkgID string) *specLoader {
 		file:  file,
 		pkgID: pkgID,
 		spec: &Spec{
-			Package:  &Package{ID: pkgID, Doc: []*Block{}, Members: []string{}, Source: Source{File: file, Line: 1}},
-			Entities: []*Entity{},
+			Package:  &model.Package{ID: pkgID, Doc: []*model.Block{}, Members: []string{}, Source: model.Source{File: file, Line: 1}},
+			Entities: []*model.Entity{},
 			Types:    []*SpecType{},
 		},
 		funcs: make(map[string]*specFunc),
@@ -121,7 +122,7 @@ func (l *specLoader) Load(src []byte) (*Spec, []Diag) {
 
 // specFunc is a function: the overloads that have its name, in source order.
 type specFunc struct {
-	Entity *Entity
+	Entity *model.Entity
 	Decls  []*ast.FuncDecl
 }
 
@@ -129,7 +130,7 @@ type specFunc struct {
 // being applied to it.
 type specOverload struct {
 	Decl     *ast.FuncDecl
-	Overload *Overload
+	Overload *model.Overload
 	Params   []*specParam
 
 	// Own is what the note of the overload says of itself, which the doc of the
@@ -139,7 +140,7 @@ type specOverload struct {
 
 // specParam is a parameter of an overload while its doc is being applied.
 type specParam struct {
-	Param *Param
+	Param *model.Param
 	Decl  *ast.FuncParam
 
 	// Underivable is set when the parameter has a default that cannot be derived
@@ -198,8 +199,8 @@ func (l *specLoader) load(src []byte) {
 	}
 }
 
-func (l *specLoader) source(pos token.Pos) Source {
-	return Source{File: l.file, Line: pos.Line}
+func (l *specLoader) source(pos token.Pos) model.Source {
+	return model.Source{File: l.file, Line: pos.Line}
 }
 
 func (l *specLoader) errorf(line int, format string, args ...any) {
@@ -238,13 +239,13 @@ func (l *specLoader) loadPackage(u *ast.Unit) {
 // entity returns the entity of the given kind that a declaration declares, with
 // the id owner.name, and what its doc comment gives: the summary, the body, and
 // the tags that every entity can have. doc is nil when there is none.
-func (l *specLoader) entity(kind, owner, name string, pos token.Pos, doc *ast.Doc, target commentTarget) *Entity {
-	e := &Entity{
+func (l *specLoader) entity(kind, owner, name string, pos token.Pos, doc *ast.Doc, target commentTarget) *model.Entity {
+	e := &model.Entity{
 		ID:      owner + "." + name,
 		Kind:    kind,
 		Package: l.pkgID,
 		Name:    name,
-		Doc:     []*Block{},
+		Doc:     []*model.Block{},
 		Source:  l.source(pos),
 	}
 	if doc == nil {
@@ -261,7 +262,7 @@ func (l *specLoader) entity(kind, owner, name string, pos token.Pos, doc *ast.Do
 }
 
 // entityTag applies a tag that every entity can have.
-func (l *specLoader) entityTag(e *Entity, t *commentTag) {
+func (l *specLoader) entityTag(e *model.Entity, t *commentTag) {
 	switch t.Name {
 	case tagSee:
 		e.See = append(e.See, t.List...)
@@ -274,12 +275,12 @@ func (l *specLoader) entityTag(e *Entity, t *commentTag) {
 	}
 }
 
-func specTypeRef(r *ast.TypeRef) *TypeRef {
-	return &TypeRef{Type: r.ID.Str, Nullable: r.Nilable}
+func specTypeRef(r *ast.TypeRef) *model.TypeRef {
+	return &model.TypeRef{Type: r.ID.Str, Nullable: r.Nilable}
 }
 
 func (l *specLoader) loadConst(d *ast.ConstDecl) {
-	e := l.entity(KindConst, l.pkgID, d.ID.Str, d.Pos, d.Doc, commentConst)
+	e := l.entity(model.KindConst, l.pkgID, d.ID.Str, d.Pos, d.Doc, commentConst)
 	e.Type = specTypeRef(d.TypeRef)
 	l.spec.Entities = append(l.spec.Entities, e)
 }
@@ -287,7 +288,7 @@ func (l *specLoader) loadConst(d *ast.ConstDecl) {
 // loadType makes the entity of a type declaration. Every one has it, but only
 // the type that is the spec's own is an entity of this package.
 func (l *specLoader) loadType(d *ast.TypeDecl) {
-	e := l.entity(KindType, l.pkgID, d.ID.Str, d.Pos, d.Doc, commentType)
+	e := l.entity(model.KindType, l.pkgID, d.ID.Str, d.Pos, d.Doc, commentType)
 	t := &SpecType{
 		Name:   d.ID.Str,
 		GoPkg:  d.GoType.Package.Str,
@@ -302,10 +303,10 @@ func (l *specLoader) loadType(d *ast.TypeDecl) {
 }
 
 func (l *specLoader) loadStruct(d *ast.StructDecl) {
-	s := l.entity(KindStruct, l.pkgID, d.Name, d.Pos, d.Doc, commentStruct)
+	s := l.entity(model.KindStruct, l.pkgID, d.Name, d.Pos, d.Doc, commentStruct)
 	l.spec.Entities = append(l.spec.Entities, s)
 	for _, f := range d.Fields {
-		e := l.entity(KindField, s.ID, f.Name, f.Pos, f.Doc, commentField)
+		e := l.entity(model.KindField, s.ID, f.Name, f.Pos, f.Doc, commentField)
 		e.Type = specTypeRef(f.Type)
 		s.Fields = append(s.Fields, e.ID)
 		l.spec.Entities = append(l.spec.Entities, e)
@@ -318,13 +319,13 @@ func (l *specLoader) addFunc(d *ast.FuncDecl) {
 	name := d.ID.Str
 	f := l.funcs[name]
 	if f == nil {
-		f = &specFunc{Entity: &Entity{
+		f = &specFunc{Entity: &model.Entity{
 			ID:        l.pkgID + "." + name,
-			Kind:      KindFunc,
+			Kind:      model.KindFunc,
 			Package:   l.pkgID,
 			Name:      name,
-			Doc:       []*Block{},
-			Overloads: []*Overload{},
+			Doc:       []*model.Block{},
+			Overloads: []*model.Overload{},
 			Source:    l.source(d.Pos),
 		}}
 		l.funcs[name] = f
@@ -376,7 +377,7 @@ func (l *specLoader) loadFunc(f *specFunc) {
 					}
 				}
 			case tagError:
-				e.Errors = append(e.Errors, &ErrorDoc{Type: t.Arg, Doc: t.Inlines})
+				e.Errors = append(e.Errors, &model.ErrorDoc{Type: t.Arg, Doc: t.Inlines})
 			case tagDefault:
 				l.funcDefault(ovs, t)
 			default:
@@ -402,17 +403,17 @@ func (l *specLoader) loadFunc(f *specFunc) {
 func (l *specLoader) newOverload(d *ast.FuncDecl) *specOverload {
 	o := &specOverload{
 		Decl: d,
-		Overload: &Overload{
+		Overload: &model.Overload{
 			Signature:      specSignature(d),
-			Params:         []*Param{},
-			Returns:        []*TypeRef{},
+			Params:         []*model.Param{},
+			Returns:        []*model.TypeRef{},
 			VariadicReturn: d.VarRet,
 			Source:         l.source(d.Pos),
 		},
 		Own: make(map[string]bool),
 	}
 	for _, pd := range d.Params {
-		p := &Param{Name: pd.ID.Str, Type: specTypeRef(pd.Type), Variadic: pd.VarArg}
+		p := &model.Param{Name: pd.ID.Str, Type: specTypeRef(pd.Type), Variadic: pd.VarArg}
 		sp := &specParam{Param: p, Decl: pd}
 		if pd.DefaultValue != nil {
 			text, ok := specDerivedDefault(pd.DefaultValue.Expr)
@@ -593,8 +594,8 @@ func (l *specLoader) noteTag(o *specOverload, t *commentTag) {
 
 // specCloneInlines returns a copy of inlines, so that the doc of a parameter
 // that applies to several overloads is not shared by them.
-func specCloneInlines(inlines []*Inline) []*Inline {
-	out := make([]*Inline, len(inlines))
+func specCloneInlines(inlines []*model.Inline) []*model.Inline {
+	out := make([]*model.Inline, len(inlines))
 	for i, in := range inlines {
 		c := *in
 		if in.C != nil {

@@ -9,6 +9,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // This file builds the documentation of a repository (section 8.1 of
@@ -20,10 +22,10 @@ import (
 // compiles, and runs when it has an expected output (section 8.3 of
 // specs/docs.md).
 type Example struct {
-	Where  string  // The id of the entity, package or topic that the example is in.
-	Pos    Source  // The line of the opening fence of the code block.
-	Code   string  // The program.
-	Output *string // The expected output; nil: the example is only compiled.
+	Where  string       // The id of the entity, package or topic that the example is in.
+	Pos    model.Source // The line of the opening fence of the code block.
+	Code   string       // The program.
+	Output *string      // The expected output; nil: the example is only compiled.
 }
 
 // Build reads the sources of the repository whose root directory is root, and
@@ -56,20 +58,22 @@ type Example struct {
 // as complete as the sources let it be, so that one mistake does not cause others
 // (a topic whose front matter has a typo is still a topic that a link finds), but
 // it is not meant to be used: the JSON is not written then.
-func Build(root string) (*Docs, []Diag) {
+func Build(root string) (*model.Docs, []Diag) {
 	return newBuildRun(os.DirFS(root)).Run()
 }
 
-// Examples returns every b3 code block of the documentation, each with the id
+// Examples returns every b3 code block of the documentation d, each with the id
 // of what it belongs to: the ones of the doc of the packages, then the ones of
 // the doc of the entities (for a function, then the ones of the notes of its
 // overloads) and then the ones of the doc of the topics, each in the order of
-// the model.
-func (d *Docs) Examples() []Example {
+// the model. It is a function, and not a method of model.Docs, because a
+// package cannot add a method to the type of another (section 4.4 of
+// specs/doc_cli.md).
+func Examples(d *model.Docs) []Example {
 	examples := []Example{}
 	for _, p := range buildAllProse(d) {
-		buildEachBlock(p.Blocks, func(b *Block) {
-			if b.T == blockCode && b.Lang == "b3" {
+		buildEachBlock(p.Blocks, func(b *model.Block) {
+			if b.T == model.BlockCode && b.Lang == "b3" {
 				examples = append(examples, Example{Where: p.Where, Pos: b.Pos, Code: b.Text, Output: b.Output})
 			}
 		})
@@ -103,16 +107,16 @@ func newBuildRun(fsys fs.FS) *buildRun {
 }
 
 // buildError returns an error at pos.
-func buildError(pos Source, format string, args ...any) Diag {
+func buildError(pos model.Source, format string, args ...any) Diag {
 	return Diag{Pos: pos, Severity: Error, Msg: fmt.Sprintf(format, args...)}
 }
 
 // Run builds the documentation.
-func (r *buildRun) Run() (*Docs, []Diag) {
+func (r *buildRun) Run() (*model.Docs, []Diag) {
 	files := r.discover()
 	specs := r.loadSpecs(files.Specs)
 
-	d := &Docs{Schema: Schema}
+	d := &model.Docs{Schema: model.Schema}
 	for _, s := range specs {
 		d.Packages = append(d.Packages, s.Package)
 		d.Entities = append(d.Entities, s.Entities...)
@@ -145,7 +149,7 @@ func (r *buildRun) add(diags []Diag) {
 	r.diags = append(r.diags, diags...)
 }
 
-func (r *buildRun) errorf(pos Source, format string, args ...any) {
+func (r *buildRun) errorf(pos model.Source, format string, args ...any) {
 	r.diags = append(r.diags, buildError(pos, format, args...))
 }
 
@@ -154,10 +158,10 @@ func (r *buildRun) errorf(pos Source, format string, args ...any) {
 func (r *buildRun) ioError(err error) {
 	var perr *fs.PathError
 	if errors.As(err, &perr) {
-		r.errorf(Source{File: perr.Path, Line: 1}, "%v", perr.Err)
+		r.errorf(model.Source{File: perr.Path, Line: 1}, "%v", perr.Err)
 		return
 	}
-	r.errorf(Source{File: ".", Line: 1}, "%v", err)
+	r.errorf(model.Source{File: ".", Line: 1}, "%v", err)
 }
 
 // read returns the content of a file of the repository. It reports a file that
@@ -219,7 +223,7 @@ func (r *buildRun) discover() *buildFiles {
 		case len(parts) == 3 && parts[1] == "types":
 			files.Types = append(files.Types, file)
 		default:
-			r.errorf(Source{File: file, Line: 1},
+			r.errorf(model.Source{File: file, Line: 1},
 				"a Markdown file of docs/ must be in docs/topics/ (a topic) or in docs/types/ (a builtin type)")
 		}
 	})
@@ -245,8 +249,8 @@ func (r *buildRun) loadSpecs(files []buildSpecFile) []*Spec {
 // has errors, so that one mistake does not cause others: LoadTopic gives it the
 // name of its file as its id when its front matter gives none. One that has no
 // id at all could not be named by a link, and is not kept.
-func (r *buildRun) loadTopics(files []string) []*Topic {
-	var topics []*Topic
+func (r *buildRun) loadTopics(files []string) []*model.Topic {
+	var topics []*model.Topic
 	for _, file := range files {
 		src, ok := r.read(file)
 		if !ok {
@@ -265,8 +269,8 @@ func (r *buildRun) loadTopics(files []string) []*Topic {
 // the same rule as loadTopics. The name of a page has to be one of the builtin
 // value types (buildPageTypes): any other is an error, at the first line of the
 // file, and the page is kept all the same.
-func (r *buildRun) loadTypePages(files []string) []*Entity {
-	var types []*Entity
+func (r *buildRun) loadTypePages(files []string) []*model.Entity {
+	var types []*model.Entity
 	for _, file := range files {
 		src, ok := r.read(file)
 		if !ok {
@@ -289,12 +293,12 @@ func (r *buildRun) loadTypePages(files []string) []*Entity {
 // resolveTypes replaces the name of every type that a signature, a constant or
 // a field names by the id of its entity, and reports a name that no builtin
 // type, type or struct has.
-func (r *buildRun) resolveTypes(d *Docs, types *buildTypes) {
+func (r *buildRun) resolveTypes(d *model.Docs, types *buildTypes) {
 	for _, e := range d.Entities {
 		switch e.Kind {
-		case KindConst, KindField:
+		case model.KindConst, model.KindField:
 			r.resolveType(types, e.Package, e.Source, e.Type, e.ID)
-		case KindFunc:
+		case model.KindFunc:
 			for _, o := range e.Overloads {
 				for _, p := range o.Params {
 					r.resolveType(types, e.Package, o.Source, p.Type, "the parameter "+p.Name+" of "+o.Signature)
@@ -309,7 +313,7 @@ func (r *buildRun) resolveTypes(d *Docs, types *buildTypes) {
 
 // resolveType resolves ref, which is in the declaration of what, in the spec of
 // the package pkg.
-func (r *buildRun) resolveType(types *buildTypes, pkg string, pos Source, ref *TypeRef, what string) {
+func (r *buildRun) resolveType(types *buildTypes, pkg string, pos model.Source, ref *model.TypeRef, what string) {
 	if !types.Resolve(pkg, ref) {
 		r.errorf(pos, "unknown type %s in %s: it is not a builtin type, and the spec declares no type or struct of that name", ref.Type, what)
 	}
@@ -319,8 +323,8 @@ func (r *buildRun) resolveType(types *buildTypes, pkg string, pos Source, ref *T
 // one: an id is of one thing, and a link could find only one. d.Packages and
 // d.Entities are sorted by id and then by where they are declared, so that the
 // one at fault is the one that is declared later.
-func (r *buildRun) checkIDs(d *Docs) {
-	var firstPackage *Package
+func (r *buildRun) checkIDs(d *model.Docs) {
+	var firstPackage *model.Package
 	for _, p := range d.Packages {
 		if firstPackage != nil && firstPackage.ID == p.ID {
 			r.errorf(p.Source, "the package %s is also declared in %s", p.ID, firstPackage.Source.File)
@@ -328,7 +332,7 @@ func (r *buildRun) checkIDs(d *Docs) {
 			firstPackage = p
 		}
 	}
-	var firstEntity *Entity
+	var firstEntity *model.Entity
 	for _, e := range d.Entities {
 		if firstEntity != nil && firstEntity.ID == e.ID {
 			r.errorf(e.Source, "%s is also the id of the %s declared at %s:%d",
@@ -342,9 +346,9 @@ func (r *buildRun) checkIDs(d *Docs) {
 // checkTopics reports the topics that have the id of an earlier one and the
 // keywords that an earlier one claims (D12 of specs/docs.md). d.Topics is in the
 // order of the reader, so that the later topic is the one that is at fault.
-func (r *buildRun) checkTopics(d *Docs) {
-	ids := make(map[string]*Topic)
-	keywords := make(map[string]*Topic)
+func (r *buildRun) checkTopics(d *model.Docs) {
+	ids := make(map[string]*model.Topic)
+	keywords := make(map[string]*model.Topic)
 	for _, t := range d.Topics {
 		first, seen := ids[t.ID]
 		if seen {
@@ -369,14 +373,14 @@ func (r *buildRun) checkTopics(d *Docs) {
 // id, and checkIDs reports the later of those that do), and the topics in the
 // order of section, order and title (then id, so that the order is total). The
 // sections, as strings, are in the order that the design lists them in.
-func buildSortModel(d *Docs) {
-	slices.SortStableFunc(d.Packages, func(a, b *Package) int {
+func buildSortModel(d *model.Docs) {
+	slices.SortStableFunc(d.Packages, func(a, b *model.Package) int {
 		return cmp.Or(cmp.Compare(a.ID, b.ID), buildCompareSources(a.Source, b.Source))
 	})
-	slices.SortStableFunc(d.Entities, func(a, b *Entity) int {
+	slices.SortStableFunc(d.Entities, func(a, b *model.Entity) int {
 		return cmp.Or(cmp.Compare(a.ID, b.ID), buildCompareSources(a.Source, b.Source))
 	})
-	slices.SortStableFunc(d.Topics, func(a, b *Topic) int {
+	slices.SortStableFunc(d.Topics, func(a, b *model.Topic) int {
 		return cmp.Or(
 			cmp.Compare(a.Section, b.Section),
 			cmp.Compare(a.Order, b.Order),
@@ -389,9 +393,9 @@ func buildSortModel(d *Docs) {
 // buildTakenBy fills the TakenBy of the types, structs and builtin types of d:
 // the ids of the functions that have an overload whose first parameter is of
 // that type. d.Entities is sorted, so every list is too.
-func buildTakenBy(d *Docs, index *buildIndex) {
+func buildTakenBy(d *model.Docs, index *buildIndex) {
 	for _, f := range d.Entities {
-		if f.Kind != KindFunc {
+		if f.Kind != model.KindFunc {
 			continue
 		}
 		for _, o := range f.Overloads {
@@ -399,7 +403,7 @@ func buildTakenBy(d *Docs, index *buildIndex) {
 				continue
 			}
 			t := index.Entity(o.Params[0].Type.Type)
-			if t == nil || (t.Kind != KindType && t.Kind != KindStruct && t.Kind != KindBuiltinType) {
+			if t == nil || (t.Kind != model.KindType && t.Kind != model.KindStruct && t.Kind != model.KindBuiltinType) {
 				continue
 			}
 			if !slices.Contains(t.TakenBy, f.ID) {
@@ -412,10 +416,10 @@ func buildTakenBy(d *Docs, index *buildIndex) {
 // buildMembers fills the Members of the packages of d: the ids of their
 // entities but the fields, which a struct lists in its Fields. d.Entities is
 // sorted, so every list is too.
-func buildMembers(d *Docs) {
+func buildMembers(d *model.Docs) {
 	members := make(map[string][]string)
 	for _, e := range d.Entities {
-		if e.Package != "" && e.Kind != KindField {
+		if e.Package != "" && e.Kind != model.KindField {
 			members[e.Package] = append(members[e.Package], e.ID)
 		}
 	}
@@ -427,7 +431,7 @@ func buildMembers(d *Docs) {
 // buildNoNils gives an empty list to every list of d that is nil and is not
 // optional, so that it encodes as [] and not as null (section 7.2 of
 // specs/docs.md).
-func buildNoNils(d *Docs) {
+func buildNoNils(d *model.Docs) {
 	d.Packages = buildNonNil(d.Packages)
 	d.Entities = buildNonNil(d.Entities)
 	d.Topics = buildNonNil(d.Topics)
@@ -478,6 +482,6 @@ func buildSortDiags(diags []Diag) []Diag {
 }
 
 // buildCompareSources orders places by file and then by line.
-func buildCompareSources(a, b Source) int {
+func buildCompareSources(a, b model.Source) int {
 	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
 }

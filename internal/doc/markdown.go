@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // ParseMarkdown parses src, which is written in the Markdown subset of section
@@ -18,7 +20,7 @@ import (
 // with an error are well formed, but are not meant to be used. The diagnostics
 // are in the order of their lines. Links are not resolved: a ref inline holds
 // its target as written.
-func ParseMarkdown(src string, at Source, minHeading int) ([]*Block, []Diag) {
+func ParseMarkdown(src string, at model.Source, minHeading int) ([]*model.Block, []Diag) {
 	p := newMDBlockParser(at.File, minHeading)
 	blocks := p.Parse(mdSplitLines(src, at.Line))
 	return blocks, mdSortDiags(p.Diags())
@@ -28,7 +30,7 @@ func ParseMarkdown(src string, at Source, minHeading int) ([]*Block, []Diag) {
 // block construct in it (a blank line, a heading, a list, a code block or a
 // table) is an error. Like ParseMarkdown, it reports what is outside the subset,
 // and does not resolve links.
-func ParseInlines(src string, at Source) ([]*Inline, []Diag) {
+func ParseInlines(src string, at model.Source) ([]*model.Inline, []Diag) {
 	lines := mdSplitLines(src, at.Line)
 	for i := range lines {
 		// The lines of a tag's text are usually indented.
@@ -38,11 +40,11 @@ func ParseInlines(src string, at Source) ([]*Inline, []Diag) {
 	blocks := p.Parse(lines)
 	diags := p.Diags()
 	if len(blocks) == 0 {
-		return []*Inline{}, diags
+		return []*model.Inline{}, diags
 	}
-	inlines := []*Inline{}
-	var extra *Block // The first block that is not the paragraph.
-	if blocks[0].T == blockPara {
+	inlines := []*model.Inline{}
+	var extra *model.Block // The first block that is not the paragraph.
+	if blocks[0].T == model.BlockPara {
 		inlines = blocks[0].C
 		if len(blocks) > 1 {
 			extra = blocks[1]
@@ -66,28 +68,6 @@ func mdSortDiags(diags []Diag) []Diag {
 		return cmp.Compare(a.Pos.Line, b.Pos.Line)
 	})
 	return diags
-}
-
-// PlainText returns the text of inlines with all the markup dropped. A ref that
-// has no text of its own shows its id.
-func PlainText(inlines []*Inline) string {
-	var b strings.Builder
-	mdWritePlainText(&b, inlines)
-	return b.String()
-}
-
-func mdWritePlainText(b *strings.Builder, inlines []*Inline) {
-	for _, in := range inlines {
-		switch {
-		case in == nil:
-		case in.T == inlineText || in.T == inlineCode:
-			b.WriteString(in.S)
-		case in.T == inlineRef && len(in.C) == 0:
-			b.WriteString(in.ID)
-		default:
-			mdWritePlainText(b, in.C)
-		}
-	}
 }
 
 // Anchor returns the anchor of a heading: the title in lower case, with the

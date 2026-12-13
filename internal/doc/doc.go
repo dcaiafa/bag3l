@@ -1,7 +1,13 @@
-// Package doc is the documentation system of Bag3l (specs/docs.md): the model
-// that docgen writes as JSON, the parser of the Markdown subset that all prose
-// is written in, and the diagnostics that report a problem with a file and a
-// line.
+// Package doc is the documentation system of Bag3l (specs/docs.md): the build
+// of the model that docgen writes as JSON, the parser of the Markdown subset
+// that all prose is written in, and the diagnostics that report a problem with
+// a file and a line.
+//
+// The types of the model are not here but in the package internal/doc/model
+// (section 4.4 of specs/doc_cli.md): Build returns a model.Docs. That package
+// imports the standard library only, so that the binary can read the
+// documentation without carrying this package, which parses the sources (R3 of
+// specs/doc_cli.md).
 //
 // A builtin is documented where it is declared, by a doc comment in its
 // .stubgen spec under lib/, and topics and builtin value types are Markdown

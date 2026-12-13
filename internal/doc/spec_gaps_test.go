@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,7 +141,7 @@ func TestSpecGapsTagsOnKinds(t *testing.T) {
 					return
 				}
 				want := doc.Diag{
-					Pos:      doc.Source{File: specFile, Line: line},
+					Pos:      model.Source{File: specFile, Line: line},
 					Severity: doc.Error,
 					Msg:      "@" + tag.name + " cannot be used on " + kind.target,
 				}

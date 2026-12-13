@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,7 +25,7 @@ func commentSrc(text string) string {
 // commentSrc declares, as plain text.
 func commentParamDoc(t *testing.T, spec *doc.Spec) string {
 	t.Helper()
-	return doc.PlainText(specEntity(t, spec, "p.f").Overloads[0].Params[0].Doc)
+	return model.PlainText(specEntity(t, spec, "p.f").Overloads[0].Params[0].Doc)
 }
 
 // The summary is the first paragraph, in plain text; the body is the blocks
@@ -154,7 +155,7 @@ func TestCommentIndentedTag(t *testing.T) {
 			src := commentSrc("Returns x.\n@param a the a.\n  @" + name + " b the b.")
 			spec, diags := doc.LoadSpec(specFile, "p", []byte(src))
 			require.Len(t, diags, 1)
-			require.Equal(t, doc.Source{File: specFile, Line: 5}, diags[0].Pos)
+			require.Equal(t, model.Source{File: specFile, Line: 5}, diags[0].Pos)
 			require.Equal(t, doc.Error, diags[0].Severity)
 			require.Contains(t, diags[0].Msg, "the tag @"+name+" is misplaced")
 			require.Equal(t, "the a.", commentParamDoc(t, spec))
