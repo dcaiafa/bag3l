@@ -636,7 +636,7 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
     the struct's page: its target is under the `SEE ALSO` of the struct. The
     fixture has such a link, with a text of its own.
 
-- [ ] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
+- [x] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
   "the command" of section 11; D5, D8; R1, R6, R7.
   - `cmd/bag3l/doc.go`: the two flags, registered with the system flags as
     `debugger_flags.go` does (`doc-get`, `doc-search`; values `KEY` and
@@ -1063,6 +1063,29 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
   - Left as it is, since the task changes nothing else of `specs/docs.md`: its
     section 9 still describes phase 1 as "`internal/doc` (model, schema,
     subset parser, checks)".
+- **T10** is merged (`819e536`); `make test` is green after it, both passes.
+  `cmd/bag3l/doc.go` has `docFlags` (`addDocFlags(sysFlags)`, `Requested()`,
+  `Validate(sysFlags, args) error`, and `Config() docConfig`, which reads the
+  terminal and `NO_COLOR` of the process), `docConfig` as the shape, and
+  `runDoc(cfg) int`. `main` calls them after the error of the parse and before
+  the debugger's validation.
+  - The usage errors, each after `Error: ` and with status 2, checked in this
+    order: `--doc-get cannot be used with --doc-search`; `-c cannot be used
+    with --doc-get` for another system flag that is set (the first of
+    `GetFlags()`, which is in the order of the names); `--doc-search takes one
+    value: unexpected argument "file"` for an argument left over (the first).
+  - A key or a term that is empty is not a usage error: it finds nothing, and
+    the status is 1. The key and the term are printed with `%q`.
+  - Nothing to print (`Page` or `SearchList` returns no line) is the "no
+    documentation" path, with status 1. An output that cannot be written, and
+    an error of `Load` other than `ErrNoDocs`, are `Error: ...` and status 2;
+    no test covers those two.
+  - `doc_test.go` is of `package main`, unlike the other tests of the
+    directory: `runDoc` and `docConfig` are not exported.
+  - `TestDependencies` requires `internal/doc/docdata` in both runs.
+  - Not of this task: `Flags.Parse` does not take a value that starts with
+    `-` as an argument of its own, so `--doc-search -1` is an error of the
+    parse and `--doc-search=-1` works.
 
 ### Open question for the user
 
