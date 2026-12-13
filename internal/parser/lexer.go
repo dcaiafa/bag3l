@@ -142,6 +142,7 @@ func (l *lexer) ReadToken() (Token, int) {
 			INC,
 			DEC,
 			NIL,
+			FORMAT,
 			QUESTION_MARK:
 			l.eolToken = true
 
