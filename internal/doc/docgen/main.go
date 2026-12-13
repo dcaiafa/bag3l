@@ -7,7 +7,10 @@
 //	go run ./internal/doc/docgen [-root DIR] [-o FILE] [-lint] [-check]
 //
 //	-root DIR  the root directory of the repository (default ".")
-//	-o FILE    write the JSON to FILE (default: standard output)
+//	-o FILE    write the JSON to FILE (default: standard output); when FILE
+//	           ends in .gz the JSON is compact and gzipped, as the bag3l
+//	           binary embeds it (section 4.1 of specs/doc_cli.md), and
+//	           otherwise it is indented
 //	-lint      also print the warnings
 //	-check     check the documentation, but do not write the JSON
 //
@@ -24,8 +27,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/docdata"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // The exit statuses of docgen.
@@ -45,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("docgen", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	root := flags.String("root", ".", "the root directory of the repository")
-	out := flags.String("o", "", "the file to write the JSON to (default: standard output)")
+	out := flags.String("o", "", "the file to write the JSON to (default: standard output); compact and gzipped when it ends in .gz")
 	lint := flags.Bool("lint", false, "also print the warnings")
 	check := flags.Bool("check", false, "check the documentation, but do not write the JSON")
 	err := flags.Parse(args)
@@ -72,14 +78,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	}
 
-	// The JSON is whole before anything is written: a file that is emptied or
+	// The bytes are whole before anything is written: a file that is emptied or
 	// half written would pass for a good one.
-	data, err := json.MarshalIndent(d, "", "  ")
+	data, err := encode(d, strings.HasSuffix(*out, ".gz"))
 	if err != nil {
 		fmt.Fprintf(stderr, "docgen: %v\n", err)
 		return exitError
 	}
-	data = append(data, '\n')
 	if *out == "" {
 		_, err = stdout.Write(data)
 	} else {
@@ -90,4 +95,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// encode returns the bytes that docgen writes for d: with gz, the compact JSON,
+// gzipped, that the bag3l binary embeds (docdata.Encode, section 4.1 of
+// specs/doc_cli.md), and otherwise the indented JSON, which ends with a newline.
+func encode(d *model.Docs, gz bool) ([]byte, error) {
+	if gz {
+		return docdata.Encode(d)
+	}
+	data, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
 }
