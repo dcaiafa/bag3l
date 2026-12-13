@@ -5,9 +5,10 @@ doc comments in `.stubgen` specs, doc files under `docs/` for topics and the
 builtin value types, and `docgen`, the tool that collects them, checks them and
 writes one structured JSON file.
 
-The JSON is an intermediate product: nothing reads it yet. How the
-documentation is served (a `bag3l doc` command, a TUI browser, a website, and
-whether the binary embeds it) is the subject of the next design. This one fixes
+The JSON is an intermediate product. How the documentation is served is the
+subject of other designs: `specs/doc_cli.md` for the command line
+(`bag3l --doc-get`, `--doc-search`), which embeds the JSON in the binary; a
+TUI browser and a website later. This one fixes
 only what an author writes, what `docgen` checks, and what the JSON holds,
 with an eye on what those front ends will need (section 2.4).
 
@@ -108,7 +109,7 @@ The front ends to come, and what each needs from the format:
 
 | Consumer | Needs |
 | --- | --- |
-| `bag3l doc QUERY` (a `go doc` style command) | Ids, kinds, summaries; keywords, so `bag3l doc for` finds the topic about `for`; text rendering of blocks. |
+| `bag3l --doc-get KEY`, `--doc-search TERM` (`go doc` style; `specs/doc_cli.md`) | Ids, kinds, summaries; keywords, so a search for `for` finds the topic about `for`; text rendering of blocks. |
 | TUI browser | A tree (sections, packages, topics, members); the headings of a topic as a table of contents; resolved links to follow; search as you type. |
 | Website | Ids that map to URLs, headings with anchors, source locations. |
 | Debugger | Summaries for its completion; `doc NAME` in its command language. |
@@ -227,7 +228,7 @@ indented under another one) it is not part of that tag's text. `@see`,
 | `@param NAME TEXT` | function, overload | Documents parameter NAME. On the function doc it applies to every overload that has a parameter of that name; on a note, to that overload only. NAME must exist. |
 | `@return TEXT` | function, overload | What it returns, when the type alone (`Any`, `Map`, `...Any`) does not say. |
 | `@error TYPE TEXT` | function | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package. Faults are not listed: a fault is a mistake of the caller. |
-| `@default NAME TEXT` | function, overload | How to show the default of parameter NAME in Bag3l syntax, when it cannot be derived (section 4.4). On the function doc it applies to every overload whose parameter NAME has such a default; on a note, to that overload only. A `@default` for a parameter whose default is derived, or that has none, is an error. |
+| `@default NAME TEXT` | function, overload | Says in prose what the default of parameter NAME is, when it cannot be derived (section 4.4): `true on Windows, false elsewhere`. It is prose, not Bag3l syntax, since such a default is often one that no expression of a signature could say. On the function doc it applies to every overload whose parameter NAME has such a default; on a note, to that overload only. A `@default` for a parameter whose default is derived, or that has none, is an error. |
 | `@see ID, ID...` | any | Related entities or topics. |
 | `@keywords WORD, WORD...` | any | Search aliases. |
 | `@typename NAME` | type | What `type(v)` returns for a value of this type (`"time"` for `time.Time`). |
@@ -438,6 +439,12 @@ any incompatible change.
 }
 ```
 
+A parameter's default is one of two fields, never both. `default` is a derived
+default (section 4.4), in Bag3l syntax (`"-1"`, `"nil"`), which a front end can
+show in a signature (`n Int = -1`). `default_doc` is the prose of a `@default`,
+as inlines, which a signature cannot hold: a front end shows `= …` there and
+the prose with the parameter's doc.
+
 Types in signatures are ids, so a front end can link each one. Examples are
 not a field of their own: they are the `b3` code blocks of `doc`, left where
 the prose puts them.
@@ -450,7 +457,7 @@ entities except the fields, which their struct lists in `fields`.
 An optional field that is empty is omitted: `overloads`, `errors`, `type`,
 `typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
 entity (the last three of a package and `keywords` of a topic too), `return`
-and `note` of an overload, `default` and `doc` of a parameter. Every other
+and `note` of an overload, `default`, `default_doc` and `doc` of a parameter. Every other
 list is always written, as `[]` when it has no element and never as `null`.
 
 ### 7.3 Blocks and inlines
@@ -568,9 +575,9 @@ the repository.
    - the topic `docs/topics/errors.md`, with headings and links to the symbols
      above;
    - the builtin type `docs/types/Str.md`.
-2. **Serving.** The next design: how the documentation reaches readers (the
-   `bag3l doc` command, the TUI browser, the website, and whether the binary
-   embeds the JSON or the sources).
+2. **Serving.** How the documentation reaches readers. `specs/doc_cli.md`
+   designs the command line (`bag3l --doc-get` and `--doc-search`) and how the
+   binary embeds the JSON; the TUI browser and the website come later.
 3. **Content.** Documenting the rest of `lib/`, the builtin types and the
    topics of C3. `@error` tags could then replace the hand-kept table of
    `specs/errors.md` section 6.8.
