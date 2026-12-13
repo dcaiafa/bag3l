@@ -160,9 +160,11 @@ func (o *specOverload) Named(name string) []*specParam {
 	return ps
 }
 
-// Give sets the default of the parameter to text, which a @default tag says.
-func (p *specParam) Give(text string) {
-	p.Param.Default = &text
+// Give sets the default of the parameter to doc, the prose that a @default tag
+// says (D7 of specs/doc_cli.md). Default stays nil: it is for a default that is
+// derived, and a parameter that needs a @default has none.
+func (p *specParam) Give(doc []*model.Inline) {
+	p.Param.DefaultDoc = doc
 	p.Given = true
 }
 
@@ -538,7 +540,7 @@ func (l *specLoader) funcParam(ovs []*specOverload, t *commentTag) {
 
 // funcDefault applies a @default of the doc of a function to the overloads that
 // have the parameter with a default that cannot be derived, but those whose note
-// has its own.
+// has its own. Each overload gets a copy of the prose, as funcParam does.
 func (l *specLoader) funcDefault(ovs []*specOverload, t *commentTag) {
 	found := false
 	for _, o := range ovs {
@@ -548,7 +550,7 @@ func (l *specLoader) funcDefault(ovs []*specOverload, t *commentTag) {
 			}
 			found = true
 			if !o.Own["default "+t.Arg] {
-				p.Give(t.Text)
+				p.Give(specCloneInlines(t.Inlines))
 			}
 		}
 	}
@@ -585,7 +587,7 @@ func (l *specLoader) noteTag(o *specOverload, t *commentTag) {
 				l.errorf(t.Line, "@default %s: the default of %s is derived from the spec (%s): remove the tag",
 					t.Arg, t.Arg, *p.Param.Default)
 			default:
-				p.Give(t.Text)
+				p.Give(t.Inlines)
 			}
 		}
 		o.Own["default "+t.Arg] = true

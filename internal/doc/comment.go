@@ -105,7 +105,7 @@ type commentDoc struct {
 //	@param NAME TEXT        Arg, Inlines
 //	@return TEXT            Inlines
 //	@error TYPE TEXT        Arg, Inlines
-//	@default NAME TEXT      Arg, Text (as written)
+//	@default NAME TEXT      Arg, Inlines
 //	@see ID, ID...          List
 //	@keywords WORD, ...     List
 //	@typename NAME          Arg
@@ -116,7 +116,6 @@ type commentTag struct {
 
 	Arg     string
 	Inlines []*model.Inline
-	Text    string
 	List    []string
 
 	// raw is what follows the name of the tag: the rest of its line, and its
@@ -386,11 +385,7 @@ func (t *commentTag) Parse(file string) ([]Diag, bool) {
 			return malformed()
 		}
 		t.Arg = arg
-		if t.Name == tagDefault {
-			t.Text = strings.ReplaceAll(rest, "\n", " ")
-		} else {
-			t.Inlines, diags = ParseInlines(rest, model.Source{File: file, Line: restLine})
-		}
+		t.Inlines, diags = ParseInlines(rest, model.Source{File: file, Line: restLine})
 	case tagReturn, tagDeprecated:
 		if t.raw == "" {
 			return malformed()
