@@ -253,9 +253,9 @@ func TestDocFlagsAreChecked(t *testing.T) {
 		{"the first of two flags", []string{"--doc-get", "print", "-p", "cpu.prof", "--debug"},
 			"--debug cannot be used with --doc-get"},
 		{"a program", []string{"--doc-get", "print", "prog.b3"},
-			"prog.b3 cannot be used with --doc-get"},
+			`--doc-get takes one value: unexpected argument "prog.b3"`},
 		{"a term that is not quoted", []string{"--doc-search", "read", "file", "all"},
-			"file cannot be used with --doc-search"},
+			`--doc-search takes one value: unexpected argument "file"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

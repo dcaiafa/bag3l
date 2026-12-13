@@ -73,8 +73,9 @@ func (d *docFlags) Requested() bool {
 // specs/doc_cli.md): sysFlags are all the system flags, parsed, and args what is left of the
 // command line after them. The command takes one value and nothing else, so it is an error to
 // give both flags, any other system flag (the first, in the order of GetFlags, is the one that
-// the error names), or an argument, which would be a program: the first one is named. A key
-// that is empty is not an error: it names nothing, as any other that does not exist.
+// the error names), or an argument: a program, or the second word of a term that is not
+// quoted. The error names the first one, and says that the flag takes one value. A key that
+// is empty is not an error: it names nothing, as any other that does not exist.
 func (d *docFlags) Validate(sysFlags *Flags, args []string) error {
 	if d.get.Set && d.search.Set {
 		return fmt.Errorf("%s cannot be used with %s", d.get.FullName(), d.search.FullName())
@@ -89,7 +90,7 @@ func (d *docFlags) Validate(sysFlags *Flags, args []string) error {
 		}
 	}
 	if len(args) > 0 {
-		return fmt.Errorf("%s cannot be used with %s", args[0], mode.FullName())
+		return fmt.Errorf("%s takes one value: unexpected argument %q", mode.FullName(), args[0])
 	}
 	return nil
 }
