@@ -125,7 +125,7 @@ The front ends to come, and what each needs from the format:
 | D3 | Topics are `docs/topics/<id>.md` and the builtin value types `docs/types/<Name>.md`, Markdown with YAML front matter (section 5). |
 | D4 | All prose is one Markdown subset (section 6), with links written `[id]` or `[text][id]`. A bracketed name that resolves to nothing is an error. |
 | D5 | Facts that prose cannot carry are tags at the end of a doc comment (`@param`, `@return`, `@error`, `@see`, `@keywords`, `@default`, `@deprecated`, `@typename`). Everything else is prose. |
-| D6 | `docgen` is an in-tree Go program, `internal/doc/docgen`. Package `internal/doc` holds the model, the JSON schema (as Go types), the Markdown subset parser and the checks; `docgen` is a thin `main` over it. |
+| D6 | `docgen` is an in-tree Go program, `internal/doc/docgen`. Package `internal/doc` holds the Markdown subset parser and the checks, and builds the model; the Go types of the model, which are the JSON schema, are in `internal/doc/model`. `docgen` is a thin `main` over `internal/doc`. |
 | D7 | A missing doc is a warning, not an error: most builtins have none yet. Undocumented symbols are still in the JSON, with their derived facts and `"documented": false`. |
 | D8 | A returned `Map` with a known shape (`file.stat`, `time.to_map`) is described in prose for now. Letting a stubgen `struct` be a return type, which would document the shape and check it, is later work. |
 | D9 | A summary is a sentence that starts with a verb and omits the name, which every listing shows already: "Returns s with ...", not "to_upper returns ...". This holds for packages too: "Works with strings ...". |
@@ -374,8 +374,8 @@ and a builtin of that name would be `[global.list]`. Only a topic takes a
 
 ### 7.2 Shape
 
-Abridged; the Go types of `internal/doc` define it, and `schema` changes with
-any incompatible change.
+Abridged; the Go types of `internal/doc/model` define it, and `schema` changes
+with any incompatible change.
 
 ```json
 {
