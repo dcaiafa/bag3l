@@ -291,7 +291,9 @@ Keywords and source locations are never printed.
 Every kind prints its declaration, then `DEPRECATED:` and its text, bold, when
 the thing is deprecated, then its doc, then its sections. A thing that has no
 doc yet (`documented` is false) prints its declaration and the sections that
-are derived, and has an empty summary wherever it is listed.
+are derived, and has an empty summary wherever it is listed. A declaration
+that names its thing (`type`, `struct`, `const`, a field) names it by its
+shortest key (D6): `type Iterator` for `global.Iterator`.
 
 ### 7.1 Function
 
@@ -405,11 +407,13 @@ TAKEN BY
     time   format, in, local, to_map, unix, unix_nano, utc
 ```
 
-The line `type(v) is "..."` is the `typename`, when there is one. `TAKEN BY`
-groups the functions of `taken_by` by package (`builtins` for `global`), with
-their names wrapped after it: `Str` is taken by 70 functions, which one line
-each would bury. A builtin value type (`--doc-get Str`) is the same, under
-`type Str`; its level-2 headings are labels (section 6.3).
+The line `type(v) is "..."` is the `typename`, when there is one; it follows
+the declaration, before `DEPRECATED:`. `TAKEN BY` groups the functions of
+`taken_by` by package, each under its key (`encoding/json`; `builtins` for
+`global`) and in the order of the model, with their names wrapped after it:
+`Str` is taken by 70 functions, which one line each would bury. A builtin
+value type (`--doc-get Str`) is the same, under `type Str`; its level-2
+headings are labels (section 6.3).
 
 ### 7.4 Struct and field
 
@@ -429,7 +433,9 @@ USED BY
 ```
 
 `USED BY` lists the functions that have a parameter of the struct's type,
-found in the overloads when printing. A field (`--doc-get
+found in the overloads when printing. A link in the doc of a field is a link
+of the struct's page, so its target is under the struct's `SEE ALSO`; the
+`see` of a field is on the field's own page only. A field (`--doc-get
 str.LinesOptions.max_line_size`) prints its name and type as the declaration,
 `str.LinesOptions.max_line_size Int`, then its doc, then `Field of
 str.LinesOptions.`
@@ -475,11 +481,13 @@ and the body has its own introduction. `CONTENTS` gives each heading, in the
 order of the topic, with the key of its section, which `--doc-get` takes as it
 is (R6); the title of a heading of level 3 or below is indented by 2 for each
 level. `SEE ALSO` is the topic's `related`, then the targets of the links of
-section 6.4.
+section 6.4, but for the topic's own sections, whose keys `CONTENTS` has.
 
 A section (`--doc-get errors#faults`) prints `Errors, try and catch › Faults`,
 then the body from its heading to the next heading of the same or a higher
-level, without `CONTENTS` or `SEE ALSO`.
+level, without `CONTENTS` or `SEE ALSO`. The heading itself is not printed
+again: the declaration has it. A heading in an item of a list is a section
+too, and its body is what follows it in that item.
 
 ### 7.7 A key that resolves to nothing
 
@@ -618,7 +626,7 @@ given with the other, with a program, or with any other flag of `bag3l` (`-c`,
 | --- | --- |
 | 0 | `--doc-get` printed a doc; `--doc-search` found something. |
 | 1 | Nothing has that key, or nothing matches the term (sections 7.7 and 8.4). |
-| 2 | A usage error, or the binary has no documentation (`ErrNoDocs`). |
+| 2 | A usage error, the binary has no documentation (`ErrNoDocs`), or the output cannot be written. |
 
 ## 11. Tests
 
