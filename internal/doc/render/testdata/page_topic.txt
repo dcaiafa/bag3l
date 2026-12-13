@@ -1,0 +1,68 @@
+Errors, try and catch
+
+CONTENTS
+    errors#error-types      Error types
+    errors#catching-errors  Catching errors
+    errors#typed-clauses      Typed clauses
+    errors#the-last-resort    The last resort
+    errors#faults           Faults
+
+    A program can fail in two ways. It can raise an error, which it catches and
+    recovers from, or it can run into a fault, which ends it: Errors, try and
+    catch › Faults says which failures those are. The types of the errors come
+    from error.new, and error.is tests them. The examples print what they do.
+
+ERROR TYPES
+
+    An error type is a value that error.new creates. It takes a description,
+    which is a string, and optionally a parent type.
+
+        import "error"
+
+        var ParseError = error.new("failed to parse")
+
+        print(ParseError("line 3").message)
+
+    Output:
+
+        failed to parse: line 3
+
+CATCHING ERRORS
+
+    A try statement runs a block. When the block raises an error, the catch
+    clauses that follow it are tried in order.
+
+    Typed clauses
+
+    The clause catch e of T catches an error whose type is T or descends from T,
+    and the first clause that fits runs.
+
+        import "error"
+
+        try {
+          throw error.IO("disk full")
+        } catch e of error.IO {
+          print(e.message)
+        }
+
+    Output:
+
+        I/O error: disk full
+
+    The last resort
+
+    A catch with no type catches every error, so it comes after the clauses that
+    have one.
+
+FAULTS
+
+    Some failures are not errors but faults: mistakes of the program itself. No
+    clause catches a fault, and the program ends.
+
+SEE ALSO
+    error      Creates error types, and tests whether a value is an error of
+               one.
+    error.new  Creates a new error type, a child of the type that is given.
+    error.is   Reports whether a value is an error of a type, or of one that
+               descends from it.
+    print      Writes its arguments to the standard output on one line.

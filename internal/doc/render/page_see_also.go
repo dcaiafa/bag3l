@@ -2,6 +2,7 @@ package render
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/doc/lookup"
 	"github.com/dcaiafa/bag3l/internal/doc/model"
@@ -11,7 +12,8 @@ import (
 // of specs/doc_cli.md, and 6.4): the ids of see first (the see of the entity), then
 // the targets of the links of the prose that the pass has laid out, in the order of
 // the page, each once. The thing t itself is never listed, and neither is an id that
-// the index does not have, which has no key to give.
+// the index does not have, which has no key to give. The page of a topic does not list
+// its own sections either: CONTENTS has their keys (section 7.6).
 //
 // A row is the shortest key of the thing, then its summary when it is an entity or
 // a package, its title when it is a topic, and Title › Heading when it is a section,
@@ -24,7 +26,7 @@ func pageSeeAlso(p *pass, t lookup.Thing, see []string) []Line {
 	listed := map[string]bool{t.ID(): true}
 	var rows []pageRow
 	for _, id := range slices.Concat(see, p.Targets()) {
-		if listed[id] {
+		if listed[id] || pageIsOwnSection(t, id) {
 			continue
 		}
 		listed[id] = true
@@ -35,6 +37,13 @@ func pageSeeAlso(p *pass, t lookup.Thing, see []string) []Line {
 		rows = append(rows, pageRow{Name: target.Key(), Text: pageSummary(target)})
 	}
 	return pageSection("SEE ALSO", pageRows(p, rows, pageIndent, pageKeyGap))
+}
+
+// pageIsOwnSection reports whether the id is that of a section of the topic t: a
+// topic and its sections have ids that start alike, "topic:errors" and
+// "topic:errors#faults". It is false when t is not a topic.
+func pageIsOwnSection(t lookup.Thing, id string) bool {
+	return t.Kind() == lookup.KindTopic && strings.HasPrefix(id, t.ID()+"#")
 }
 
 // pageSummary returns what a list shows after the key of t: the summary of an

@@ -1,0 +1,23 @@
+builtins (no import needed)
+
+    Provides the builtins, which a program uses without importing anything.
+
+    Every other package is imported by name, as in import "str", and its
+    functions are called through it. The builtins are in scope in every program:
+    they show values (print), step through iterators (next) and wait
+    (sleep_until).
+
+TYPES
+    Iterator            Represents an iterator: a sequence of values that is
+                        produced one at a time.
+    PrintTableOptions   Holds the options of print_table.
+
+FUNCTIONS
+    next                Takes the next value of an iterator, and reports whether
+                        there was one.
+    print               Writes its arguments to the standard output on one line.
+    print_table         Prints the maps of an iterator as a table with aligned
+                        columns.
+    prompt              Asks the user a question at the terminal, and returns
+                        the answer.
+    sleep_until         Pauses the program until a time, and then goes on.
