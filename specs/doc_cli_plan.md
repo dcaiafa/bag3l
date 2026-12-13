@@ -576,7 +576,7 @@ with `newLine`.
 T9 adds files with the prefix `page_` to `internal/doc/render` and edits the
 dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
 
-- [ ] **T9 `render`: the other kinds.** Sections 7.2 to 7.6, and the
+- [x] **T9 `render`: the other kinds.** Sections 7.2 to 7.6, and the
   rendering test of section 11.
   - One file for each: `page_package.go` (7.2: `import "..."`, or `builtins
     (no import needed)` for `global`; the members by kind, then by name, in
@@ -1086,6 +1086,41 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
   - Not of this task: `Flags.Parse` does not take a value that starts with
     `-` as an argument of its own, so `--doc-search -1` is an error of the
     parse and `--doc-search=-1` works.
+- **T9** is merged (`f9e70c0`); `make test` is green after it, both passes.
+  `Page` has a page for every kind: `pagePackage` (`page_package.go`),
+  `pageTypeKind` (`page_type.go`, a type and a builtin value type),
+  `pageStruct` and `pageField` (`page_struct.go`), `pageConst`
+  (`page_const.go`), `pageTopic` and `pageTopicSection` (`page_topic.go`). A
+  kind that the switch of `Page` does not have still gets the skeleton with
+  its id. The page of a function and the golden files of T7 did not change.
+  - What changed in the helpers of T7: a `pageRow` has a `TextIndent` (the
+    titles of `CONTENTS`); `pageRows` calls `pageRowsAligned(p, rows, indent,
+    gap, names)`, whose column of names has a width that
+    `pageNamesWidth(sections...)` gives, so that the three sections of a
+    package share one; `pageBody(p, head, indent)` takes the indent, for the
+    fields under `FIELDS`; `pageSkeleton` adds no `SEE ALSO` to the page of a
+    section, and what a kind puts between the declaration and the doc (the
+    line `type(v) is`, `CONTENTS`) is part of its `declaration` argument,
+    joined with `pageJoin`; `pageSeeAlso` leaves out the own sections of a
+    topic. `pageMemberGap` is 3.
+  - What the design left open, beside the "Tech lead:" notes of the task:
+    `TAKEN BY` has the packages in the order in which `taken_by` first names
+    them; the members of a package are sorted by name, byte by byte; an id
+    that the index does not have (a member, a field, a function of
+    `taken_by`, a heading) is left out; `USED BY` has a function once,
+    whichever parameter of whichever overload has the struct's type; the
+    `see` of a field is not on the page of its struct, only the targets of
+    the links of its doc are; the body of a section is found by the anchor of
+    its heading, among the blocks of the topic.
+  - The golden files are `testdata/page_package.txt`,
+    `page_package_global.txt`, `page_type.txt`, `page_type_builtin.txt`,
+    `page_struct.txt`, `page_field.txt`, `page_const.txt`, `page_topic.txt`
+    and `page_section.txt`, of the fixture `pageKindsDocs`
+    (`page_kinds_fixture_test.go`). `TestPageRepository`
+    (`page_repo_test.go`) renders the 264 things of the repository at 80 and
+    at 40.
+  - The code spans of the sources that end in a space show on two of the new
+    pages (`Regex`, `exec`), as two spaces after the code.
 
 ### Open question for the user
 
