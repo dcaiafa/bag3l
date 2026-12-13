@@ -10,12 +10,15 @@ import (
 // specs/doc_cli.md). They need code, where the rest of the model is decoded by
 // the tags of its fields: a key that is absent means what its "t" says, and a
 // "t" that is unknown is an error. The decoder calls these methods for each
-// block and each inline that it meets, at any depth.
+// block and each inline that it meets, at any depth, but not for a null: a
+// null where a block or an inline is expected, which MarshalJSON never writes,
+// is decoded as a nil pointer.
 
 // UnmarshalJSON reads the JSON that MarshalJSON writes. It reads the keys that
 // section 7.3 of specs/docs.md gives to the "t" of the block, as MarshalJSON
-// writes them; the fields that the kind does not use are zero, whatever else
-// the JSON has.
+// writes them; the fields that the kind does not use are zero in b. A key of
+// another kind, which MarshalJSON does not write, is decoded and dropped, so
+// it is still an error when it has the wrong type.
 //
 // The "start" of a list is the number of its first item: an ordered list that
 // has no "start" starts at 1, which MarshalJSON leaves out, and a bullet list
@@ -58,8 +61,9 @@ func (b *Block) UnmarshalJSON(data []byte) error {
 
 // UnmarshalJSON reads the JSON that MarshalJSON writes. It reads the keys that
 // section 7.3 of specs/docs.md gives to the "t" of the inline, as MarshalJSON
-// writes them; the fields that the kind does not use are zero, whatever else the
-// JSON has. Pos is not in the JSON, so it is zero.
+// writes them; the fields that the kind does not use are zero in in, and a key
+// of another kind is decoded and dropped, as for a Block. Pos is not in the
+// JSON, so it is zero.
 //
 // A "t" that is none of the kinds of the section is an error that names it,
 // wherever it is in the tree: the inlines that in holds are read by their own

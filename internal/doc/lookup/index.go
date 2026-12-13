@@ -23,8 +23,8 @@ const (
 )
 
 // Index answers what a front end asks of one model.Docs. It does not change the
-// model, and is safe for concurrent use once made: everything it answers with is
-// computed by New, and nothing is computed or kept by a call.
+// model, and is safe for concurrent use once made: the things, their kinds and
+// their keys are computed by New, and no call changes the Index.
 type Index struct {
 	// things is every thing, in the order of the model.
 	things []Thing
@@ -213,6 +213,10 @@ func exactlyOne(things []Thing) (Thing, bool) {
 // Thing returns what has the canonical id (section 7.1 of specs/docs.md), as a
 // ref, a see or a taken_by of the model holds it: "global.print",
 // "topic:errors#faults". An id is not a key: "print" is not the id of anything.
+//
+// The type of a signature can be the id of no thing: a builtin value type is an
+// entity only when it has a page in docs/types, which the build does not
+// require. A front end prints such an id as it is.
 func (x *Index) Thing(id string) (Thing, bool) {
 	i, ok := x.byID[id]
 	if !ok {
