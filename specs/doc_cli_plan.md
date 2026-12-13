@@ -1,0 +1,643 @@
+# Tasks: the documentation on the command line
+
+The design is `specs/doc_cli.md`; section numbers, R-numbers and D-numbers
+below refer to it. `specs/docs.md` is the design of what it builds on (the
+sources, `docgen`, the JSON): a task names the sections of it that it needs.
+
+This is the tasks file for a `go-tech-lead` agent. It covers phases 1 to 4 of
+section 12: the model, the embedding, `--doc-get` and `--doc-search`. Phase 5
+of that section (highlighting, the debugger's `doc NAME`, the TUI browser) is
+not part of it.
+
+## Where it starts and where it ends
+
+The plan starts on the branch `doc-cli`, at the commit that adds this file
+and the reviewed design. The Go code there is that of `971f6bf`:
+
+- `go test ./...` passes on Linux.
+- `internal/doc` holds the model (`model.go`), the Markdown parser, the build
+  and the checks; `internal/doc/docgen` writes the JSON, indented. Nothing
+  else imports `internal/doc`.
+- `go run ./internal/doc/docgen -lint -o /dev/null` exits 0 with one warning
+  (a summary of 152 characters, `encoding/json.EncodeOptions.prefix`), which
+  this plan leaves alone.
+- The model has 23 packages, 235 entities (179 functions, 16 fields, 13
+  builtin types, 12 constants, 9 types, 6 structs) and one topic. Its JSON is
+  503 KB compact and 93 KB gzipped.
+- The prose of a `@default` is in `Param.Default`, as plain text (two
+  parameters, both of `io.to_crlf`). No link has a text of its own, every
+  heading is of level 2, and nothing is deprecated or undocumented: the
+  renderer's fixture has to cover those, since the repository does not.
+- There is no `.gitignore`, and the `Makefile` has only `test` and `bench`.
+
+**Acceptance of the plan**, which the tech lead checks after the last phase:
+
+1. `make test` passes (both passes).
+2. `make build` writes `./bag3l` and `internal/doc/docdata/docs.json.gz`, and
+   `git status --short` prints nothing after it (R4).
+3. With that binary, the two commands of section 1 print what the section
+   shows, up to the content of the documentation: `./bag3l --doc-search upper`
+   and `./bag3l --doc-get str.to_upper`. Piped (`| cat`), the output has no
+   escape sequence. Also try one of each kind: `str` (package), `builtins`,
+   `time.Time`, `Str`, `str.LinesOptions`, `str.LinesOptions.max_line_size`,
+   `time.HOUR`, `errors`, `errors#faults`, `encoding/json.encode` (its
+   signature starts with `json.encode(`), `time.time` (case), `nosuchthing`
+   (exit 1) and `--doc-search uper` (exit 1, a suggestion).
+4. `go build -o /tmp/b ./cmd/bag3l && /tmp/b --doc-get print` prints the
+   message of `ErrNoDocs` and exits 2 (R5).
+5. `go list -deps -tags bag3ldocs ./cmd/bag3l` names neither
+   `github.com/dcaiafa/bag3l/internal/doc` nor `.../internal/stub/parser2`
+   (R3).
+6. `go.mod` and `go.sum` are unchanged: no new dependency.
+
+## How to run this
+
+- Eleven tasks in five phases. The tasks of a phase run in parallel; a phase
+  starts when the one before it is merged and `make test` is green. The
+  phases of this file are not those of section 12: they are cut so that the
+  tasks of one phase do not depend on each other.
+
+  | Phase | Tasks | Needs |
+  | --- | --- | --- |
+  | 1 | T1 | nothing |
+  | 2 | T2, T3 | T1 |
+  | 3 | T4, T5, T6 | T2 (T4, T5), T3 (T5, T6) |
+  | 4 | T7, T8 | T5, T6 |
+  | 5 | T9, T10, T11 | T7 (T9, T10), T8 and T4 (T10) |
+
+- **Who owns what.** A task creates or edits only the files it lists. Where
+  two tasks of a phase add to one package, each has a prefix for its new files
+  (given in the task), and neither edits a file the other creates.
+- **The APIs below are shapes, not contracts.** Each task that defines a
+  package gives the exported API it is expected to have, so that the tasks fit
+  together. A junior may rename or reshape it for a reason, and says so in its
+  report; the tech lead then writes what changed under "Status and handoff",
+  where the later tasks read it. A later task always works from the code that
+  was merged, not from the shape in this file.
+- Prompt for a junior: the worktree, the task id and this file's path (the
+  task is the specification), "Rules for every task", the sections of
+  `specs/doc_cli.md` that the task names, and the notes of "Status and
+  handoff" that concern it.
+- Review of a task: the diff against the sections the task names; the
+  examples of the design are the first test of a renderer or of the search.
+  Read every golden file that a task adds, as a reader at a terminal would.
+- After merging each task: `go build ./... && go test ./internal/doc/...
+  ./cmd/bag3l/`. At the end of each phase: `make test`.
+- **Tech lead notes.** A bullet that starts with "Tech lead:" under a task is
+  a decision taken while running the plan. It is part of the task's
+  specification, and wins over the text above it.
+- **Stop and ask the user** when a decision of section 3 or a requirement of
+  section 2 cannot be kept (the import rule R3 above all), when a task needs a
+  new dependency, or when the design says two things that cannot both hold.
+  Do not settle those in a tech lead note.
+
+## Rules for every task
+
+1. **Scope.** Create and edit only the files the task lists. Do not change
+   `go.mod`, the documentation sources (`lib/**/*.stubgen`, `docs/`), or
+   generated files. If the task cannot be done within its files, stop and
+   report why.
+2. **The design decides.** Read the sections of `specs/doc_cli.md` that the
+   task names before writing code. When this file and the design disagree, a
+   "Tech lead:" note wins, then the design; report the disagreement. When the
+   design is silent, choose the simplest thing that fits its examples, and say
+   in the report what you chose.
+3. **Imports (R3).** Outside of `_test.go` files:
+   - `internal/doc/model` imports the standard library only;
+   - `internal/doc/docdata` and `internal/doc/lookup` import `model` and the
+     standard library;
+   - `internal/doc/render` imports `model`, `lookup`,
+     `github.com/charmbracelet/x/ansi` (for display widths) and the standard
+     library;
+   - none of them, and nothing in `cmd/bag3l`, imports `internal/doc` or
+     `internal/stub/parser2`.
+   A test may import `internal/doc` to build the repository's model
+   (`doc.Build` with the path of the repository root).
+4. **Go.** Follow the `go-language` skill: `gofmt -w` on every file you
+   touch; file names in snake case; never the simple-statement form of `if`
+   (`err := f()` on its own line, then `if err != nil`); a type that has
+   invariants has unexported fields, a constructor and accessors; a
+   constructor with more than a couple of inputs takes a `Config` struct that
+   it does not keep.
+5. **Comments.** As the rest of `internal/doc`: every type, function and
+   method has a doc comment that says what it is for, and names the section of
+   the design that it implements where there is one.
+6. **Tests.** Black box (`package x_test`), through the exported API only,
+   with `testify/require`, table-driven where the cases are alike. Write the
+   tests the task lists; do not add sweeps or matrices beyond them. A golden
+   file is rewritten with `-update` (the flag of the package's tests), never by
+   hand, and is read before it is committed.
+7. **Verify**, from the root of the worktree: `gofmt -l .` prints nothing;
+   `go build ./...` and `go vet ./...` pass; `go test` and `go test -tags
+   bag3ldebug` pass for the packages of the task and for `./internal/doc/...`
+   and `./cmd/bag3l/`. Test output is noisy by design: judge a run by its
+   `ok` and `FAIL` lines.
+8. **Report**, in 40 lines at most: what was done, the exported API as it
+   ended up (when it differs from the shape of the task), what you chose where
+   the design was silent, and anything in the design that looked wrong. Commit
+   with the `git-commit` skill; do not push.
+
+## Tasks
+
+### Phase 1: the model moves
+
+- [ ] **T1 The package `internal/doc/model`.** Sections 4.4 and 9; D3. A move
+  with no change of behavior: the JSON that `docgen` writes is the same, byte
+  for byte.
+  - Before anything else: `go run ./internal/doc/docgen -o /tmp/before.json`.
+  - `git mv internal/doc/model.go internal/doc/model/model.go`, as `package
+    model`, with a package comment: the Go types of the JSON of
+    `specs/docs.md` section 7, which `internal/doc` builds and the binary
+    reads.
+  - Export the values of `t`: `BlockPara`, `BlockHeading`, `BlockCode`,
+    `BlockList`, `BlockTable`, `InlineText`, `InlineCode`, `InlineEm`,
+    `InlineStrong`, `InlineRef`, `InlineURL`.
+  - Move `PlainText` (and its helper) from `internal/doc/markdown.go` to
+    `internal/doc/model/plain_text.go`, and its tests with it.
+  - `(*Docs).Examples` in `internal/doc/build.go` becomes the function
+    `doc.Examples(d *model.Docs) []Example`.
+  - Every other file of `internal/doc` (tests included) and
+    `internal/doc/docgen` names the types as `model.Docs`, `model.Block`, ...:
+    no type alias, no dot import. Update the package comment of
+    `internal/doc/doc.go`.
+  - Files: `internal/doc/**`. Nothing else in the repository imports
+    `internal/doc`.
+  - Tests: none new. `go test ./internal/doc/...` passes, and `go run
+    ./internal/doc/docgen -o /tmp/after.json && cmp /tmp/before.json
+    /tmp/after.json` prints nothing.
+
+### Phase 2: decoding, and keys
+
+T2 edits `internal/doc/model` and `internal/doc`; T3 only adds
+`internal/doc/lookup`.
+
+- [ ] **T2 Decoding, and `default_doc`.** Section 4.4; D7; `specs/docs.md`
+  sections 4.3 (`@default`), 7.2 (the two default fields) and 7.3 (blocks and
+  inlines).
+  - `UnmarshalJSON` for `*model.Block` and `*model.Inline`
+    (`internal/doc/model/unmarshal.go`). It reads the keys that
+    `MarshalJSON` writes for the `t`; a `t` that section 7.3 does not have is
+    an error that names it; an ordered list with no `start` has `Start` 1, and
+    a bullet list `Start` 0; a `code` block with no `output` has a nil
+    `Output`. Decode into a local type without the method, or the decoder
+    calls `UnmarshalJSON` forever.
+  - `DefaultDoc []*Inline` in `model.Param` (`json:"default_doc,omitempty"`),
+    after `Default`. `Default` is then only a derived default.
+  - In `internal/doc`: a `@default` is parsed like a `@param` (`comment.go`:
+    `Arg` and `Inlines`, no `Text`), `specParam.Give` (`spec.go`) sets
+    `DefaultDoc` and leaves `Default` nil, and `buildAllProse`
+    (`build_resolve.go`) walks `DefaultDoc`, so that its links are resolved
+    and checked like the others. The error for a `@default` on a derived
+    default still prints the derived text.
+  - `model.Schema` stays 1.
+  - Files: `internal/doc/model/*`, and in `internal/doc`: `comment.go`,
+    `spec.go`, `build_resolve.go` and the tests that read `Param.Default`
+    (`spec_test.go`, and any other that fails).
+  - Tests, in `internal/doc/model`: for one value of each kind of block and
+    of inline, nested ones included (a list in a list item, `em` in
+    `strong`, a table), marshal, unmarshal and marshal again give the same
+    bytes; an ordered list written without `start` decodes with `Start` 1; an
+    unknown `t` is an error for a block, for an inline, and for one nested in
+    a list item. In `internal/doc`: a `@default` gives `DefaultDoc` and no
+    `Default`; a link in a `@default` is resolved, and one that resolves to
+    nothing is an error.
+  - Check: in the output of `docgen`, the two `convert` parameters of
+    `io.to_crlf` have `default_doc` and no `default`, and the other 32
+    defaults are as before (`jq '[.entities[].overloads[]?.params[] |
+    select(.default != null)] | length'` is 32).
+
+- [ ] **T3 `lookup`: the index and the keys.** Section 5; D4, D6; R6;
+  `specs/docs.md` section 7.1 (ids). New package `internal/doc/lookup`;
+  files `index.go`, `thing.go`, `index_test.go`.
+  - Shape:
+
+    ```go
+    // Index answers what a front end asks of one model.Docs. It does not
+    // change the model, and is safe for concurrent use once made.
+    type Index struct{ /* unexported */ }
+
+    func New(d *model.Docs) *Index
+
+    // Resolve returns what key names (section 5), the fallback on case
+    // included.
+    func (x *Index) Resolve(key string) (Thing, bool)
+
+    // Thing returns what has the canonical id, as a ref, a see or a
+    // taken_by of the model holds it: "global.print", "topic:errors#faults".
+    func (x *Index) Thing(id string) (Thing, bool)
+
+    // Things returns every thing, in the order of the model: the packages,
+    // the entities, then each topic followed by its sections.
+    func (x *Index) Things() []Thing
+
+    type Kind int // KindPackage, KindFunc, KindConst, KindType,
+                  // KindBuiltinType, KindStruct, KindField, KindTopic,
+                  // KindSection
+
+    // Thing is a package, an entity, a topic or a section of a topic.
+    type Thing struct{ /* unexported */ }
+
+    func (t Thing) Kind() Kind
+    func (t Thing) ID() string               // Canonical.
+    func (t Thing) Key() string              // The shortest key (D6).
+    func (t Thing) Package() *model.Package  // nil unless a package.
+    func (t Thing) Entity() *model.Entity    // nil unless an entity.
+    func (t Thing) Topic() *model.Topic      // A topic, or the topic of a section.
+    func (t Thing) Heading() *model.Heading  // nil unless a section.
+    ```
+
+  - The steps of section 5 in order, then the same four with case ignored,
+    taken only when they find exactly one thing. An anchor is accepted only
+    after a topic, and has to be one of its headings. `builtins` is the
+    package `global`, whose own shortest key stays `global`.
+  - The shortest key of a thing is computed when the index is made, and is
+    the first of its candidates that `Resolve` takes back to the same thing
+    (`global.list` keeps its `global.` when a package is called `list`).
+  - Tests, on a small model built in the test (packages `str`, `list`,
+    `global`, `encoding/json`; entities `Str`, `Map`, `global.print`,
+    `global.map`, `global.list`, `time.Time`, `str.LinesOptions` and a field;
+    a topic `errors` with two headings): each step of section 5; `builtins`;
+    an anchor on a topic, with and without `topic:`, a wrong anchor, and an
+    anchor on an entity; case: `time.time`, `Print`, `STR` and `MAP` (two
+    things: not found), `str` against `Str` as written; the shortest key of
+    each thing, and that it resolves back. One test on the repository's
+    model (`doc.Build("../../..")`): every thing's `Key` resolves to that
+    thing, and every id that the model holds (`members`, `fields`, `see`,
+    `related`, `taken_by`, the types of the signatures, the `id` of every
+    `ref`) is found by `Thing`. That is what keeps `lookup` and the resolver
+    of `internal/doc` (`build_resolve.go`) in step (D4).
+
+### Phase 3: the file, the prose, the search
+
+T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
+`Makefile` and two new tests. T5 adds `internal/doc/render`. T6 adds to
+`internal/doc/lookup` in files of its own (prefix `search`), and does not edit
+`index.go` or `thing.go` beyond adding a field that `New` fills.
+
+- [ ] **T4 The embedded file.** Sections 4.1 to 4.3 and 11 (round trip,
+  dependencies); D1, D2; R1 to R5.
+  - `internal/doc/docdata`: `docdata.go` (`ErrNoDocs`, `Load`, `Decode`,
+    `Encode`, as section 4.2 gives them), `embed_docs.go` (`//go:build
+    bag3ldocs`, the `go:embed`) and `embed_nodocs.go` (`//go:build
+    !bag3ldocs`). `Encode` is `json.Marshal` and gzip at its best
+    compression, with nothing set in the header. `Decode` rejects a `schema`
+    other than `model.Schema`, with both numbers in the error. `Load` decodes
+    once (`sync.OnceValues`) and returns `ErrNoDocs` when nothing is
+    embedded.
+  - `docgen`: `-o FILE` writes `docdata.Encode` of the model when FILE ends in
+    `.gz`, and the indented JSON otherwise, as now. The bytes are whole
+    before the file is written, as now. Update the usage in its package
+    comment.
+  - `Makefile`: the `build` and `install` targets of section 4.3, in
+    `.PHONY`, each with a comment. A new `.gitignore` with
+    `internal/doc/docdata/docs.json.gz` and `/bag3l`.
+  - Tests:
+    - `internal/doc/docdata`: `Decode(Encode(d))` on a small model; `Encode`
+      twice gives the same bytes; `Decode` of bytes that are not gzip, of
+      gzip that is not JSON, and of another `schema`; in a file with
+      `//go:build !bag3ldocs`, `Load` returns an error that `errors.Is`
+      `ErrNoDocs`.
+    - `internal/doc/round_trip_test.go`: the round trip of section 11, on
+      the repository's model (encode, decode, encode: the same bytes).
+    - `internal/doc/docgen`: `-o x.json.gz` writes a file that
+      `docdata.Decode` reads, and two runs write the same bytes.
+    - `cmd/bag3l/deps_test.go`: the dependency test of section 11. It runs
+      `go list -e -deps .` and again with `-tags bag3ldocs`, requires that
+      the list has `github.com/dcaiafa/bag3l/cmd/bag3l` (so that an empty
+      list does not pass) and has neither
+      `github.com/dcaiafa/bag3l/internal/doc` nor
+      `github.com/dcaiafa/bag3l/internal/stub/parser2`. It passes today,
+      before `cmd/bag3l` imports `docdata`, and guards T10.
+  - Check by hand: `make build`; the file is about 93 KB; `git status
+    --short` shows only the files of the task; `go build ./cmd/bag3l` and
+    `go vet ./...` still pass; `go test -tags bag3ldocs
+    ./internal/doc/docdata` passes once the file is there.
+
+- [ ] **T5 `render`: lines, prose and writers.** Sections 6.1 to 6.4, and
+  section 9 (what `render` is); R7. New package `internal/doc/render`; this
+  task owns its foundation, which T7, T8 and T9 build on.
+  - Shape:
+
+    ```go
+    // Style is a set of the ways a span is shown (section 6.2).
+    type Style uint8 // Bold, Italic, Underline, Dim, Code: bits, combined.
+
+    type Span struct {
+        Text  string
+        Style Style
+    }
+
+    // Line is one line of output. Prose is true for a line that was wrapped
+    // to the width; a signature, a line of code and a row of a list are not.
+    type Line struct {
+        Spans []Span
+        Prose bool
+    }
+
+    // Config is the input of New.
+    type Config struct {
+        Index *lookup.Index
+        Width int // What prose wraps at, in display cells.
+    }
+
+    type Renderer struct{ /* unexported */ }
+
+    func New(cfg Config) *Renderer
+
+    // Blocks renders blocks at indent. It also returns the ids of the
+    // targets of the links that are not shown as their key (section 6.4),
+    // in order and each once.
+    func (r *Renderer) Blocks(blocks []*model.Block, indent int) ([]Line, []string)
+
+    // Inlines is Blocks for the inlines of a parameter, a return or an
+    // error: one paragraph, whose first line starts after first cells and
+    // whose other lines are indented by indent.
+    func (r *Renderer) Inlines(inlines []*model.Inline, first, indent int) ([]Line, []string)
+
+    func WritePlain(w io.Writer, lines []Line) error
+
+    // WriteANSI writes the lines with SGR sequences. Without color, the
+    // attributes stay and the color of Code goes (NO_COLOR).
+    func WriteANSI(w io.Writer, lines []Line, color bool) error
+    ```
+
+  - Blocks as the table of section 6.3: paragraphs wrapped at the width, a
+    blank line between blocks; a heading of level 2 in upper case at column
+    0, bold, and one of level 3 or below as written at the indent, bold;
+    code at the indent plus 4, never wrapped, with `Output:` and the output
+    when there is one; lists with a hanging indent, nested by 2 more,
+    numbered from `start`; tables with aligned columns, a line of `-` under
+    the head, and the widest column wrapped when the table is too wide.
+  - Inlines as section 6.4. A `ref` with no text shows the shortest key of an
+    entity or a package, the title of a topic, `Title › Heading` for a
+    section, all found through the index; a `url` shows ` (href)` after its
+    text when the two differ. Styles: `code` is `Code`, `em` `Italic`,
+    `strong` `Bold`, a `ref` and a `url` `Underline`; they combine when
+    nested.
+  - Widths are display cells (`ansi.StringWidth`), so `héllo` is 5 wide and a
+    wide character 2. A word longer than the width is not broken.
+  - `WriteANSI`: bold 1, dim 2, italic 3, underline 4, and cyan (36) for
+    `Code`; reset at the end of each styled span; no sequence for a span with
+    no style, and none at all from `WritePlain`.
+  - Files: `render.go` (the types and `New`), `wrap.go`, `blocks.go`,
+    `inlines.go`, `write.go`, and for the tests `golden_test.go` (the
+    `-update` flag and the comparison, as
+    `internal/debugger/linemode/harness_test.go` does it), `fixture_test.go`
+    (a model built in Go, with an index) and `testdata/`.
+  - Tests: one golden file of the fixture's prose, plain at width 80
+    (`testdata/prose.txt`), holding every block (a nested and a numbered
+    list from a `start`, a table that fits and one that wraps, code with and
+    without output, headings of levels 2, 3 and 4) and every inline (a `ref`
+    to an entity, a topic and a section, with and without a text; a `url`
+    whose text is its href and one whose is not); the same styled
+    (`testdata/prose.ansi`); the same plain at width 40; that the links not
+    shown as their key come back, in order and once; that no `Prose` line of
+    the plain output is wider than the width; and that text with wide
+    characters wraps by cells.
+
+- [ ] **T6 `lookup`: the search.** Section 8.1, 8.2, 8.4 and 8.5, and the
+  part of 7.7 about suggestions. Files: `search.go`, `search_text.go`,
+  `search_suggest.go`, `search_test.go` in `internal/doc/lookup`.
+  - Shape:
+
+    ```go
+    // Match is a thing that a search found, with the tier it matched at
+    // (section 8.2): 0 is the best, and 6 is a match in the text only.
+    type Match struct{ /* unexported */ }
+
+    func (m Match) Thing() Thing
+    func (m Match) Tier() int
+
+    // TierText is the tier of a match that is in the body only.
+    const TierText = 6
+
+    // Search returns what matches term, the best first (section 8.2).
+    func (x *Index) Search(term string) []Match
+
+    // Suggest returns the things that term may be a misspelling of, at most
+    // three, the closest first (section 8.4).
+    func (x *Index) Suggest(term string) []Thing
+    ```
+
+  - The words of a term, of a key and of a text are cut the same way
+    (section 8.1). Keys, keywords and titles match by prefix, summaries and
+    bodies by whole word. The text of every thing is computed once, at the
+    first search (`model.PlainText`; no code blocks), not when the index is
+    made: `--doc-get` of a key that resolves needs none of it.
+  - The order within a tier as section 8.2 ends: the shorter key (the
+    shortest key of the thing, in bytes), then alphabetical; in tier 6, the
+    number of times the words occur in the body first.
+  - `Suggest`: the distance counts a letter added, removed or replaced, and
+    two neighbors swapped, as one edit each; one edit is allowed, two for a
+    word of five letters or more; sections are left out.
+  - Tests, on a model built in the test, small enough to read: one case for
+    each tier of the table of section 8.2, with a thing that must not match
+    at that tier; a term of two words that match different fields; `in`
+    against `into` in a summary (no match) and `len` against a keyword
+    `length` (a match); a term with no word; the order within tiers 0 to 5
+    and within tier 6, ties included; a section matches by its heading and
+    not by the text under it; `Suggest` for one edit, a swap, two edits on a
+    long word, two edits on a short one (nothing), and more than three
+    candidates. On the repository's model, only these: `upper` puts
+    `str.to_upper` first, `try` finds the topic `errors` at tier 0, `json`
+    finds `encoding/json` at tier 1, and `Suggest("uper")` gives
+    `str.to_upper`.
+
+### Phase 4: pages and lists
+
+Both tasks add to `internal/doc/render` and build on what T5 merged. T7's
+files have the prefix `page`, T8's the prefix `list`; each has a fixture and
+golden files of its own, and neither edits the other's files or
+`fixture_test.go` (a task that needs more in the shared fixture adds a
+fixture file of its own).
+
+- [ ] **T7 `render`: the page of a function.** Sections 6.5, 7 (its first
+  paragraph) and 7.1.
+  - `func (r *Renderer) Page(t lookup.Thing) []Line` (`page.go`): the
+    skeleton that every kind shares (the declaration, bold; `DEPRECATED:` and
+    its text; the summary and the doc at an indent of 4; the sections, each
+    under its label and left out when empty; `SEE ALSO`), and the function
+    kind. For the kinds of T9 it prints the skeleton with the id as the
+    declaration, so that the command of T10 works on every key meanwhile.
+  - Signatures (`page_signature.go`) from `params` and `returns`, by the
+    rules of section 6.5: the name of the package as a program writes it
+    (`json.encode`), nothing for a builtin; a type of the function's own
+    package unqualified, any other as its shortest key; `?` after a nullable
+    type, `...` before a variadic one and before a variadic return; `= -1`
+    for a derived default and `= …` for one that has a `default_doc`. A
+    signature is never wrapped.
+  - The function page (`page_func.go`), in the order of section 7.1. Where
+    the design shows a layout and does not state it, follow its examples:
+    - the names of `PARAMETERS` are padded to the longest plus 3, the types of
+      `ERRORS` and the keys of `SEE ALSO` to the longest plus 2, and the text
+      wraps under itself;
+    - `Default: ` and the `default_doc` follow the parameter's doc in the
+      same paragraph;
+    - two docs are "the same" when they encode to the same JSON, since the
+      `Pos` of an inline differs between two tags that say the same thing;
+    - an overload in `OVERLOADS` is its signature at 4, then at 8 its note,
+      its own parameter docs laid out as in `PARAMETERS`, and its own return
+      doc after `Returns: `.
+  - `SEE ALSO` (`page_see_also.go`) as step 8 of section 7.1: the `see`, then
+    the targets that `Blocks` and `Inlines` returned for the doc and the
+    notes; each once, never the thing itself; the shortest key, then the
+    summary of an entity or a package, or the title of a topic or section.
+  - Tests (`page_test.go`, `page_fixture_test.go`, golden files
+    `testdata/page_*.txt`): a function with one overload and an example with
+    output; one with three overloads, a note with an example, a parameter
+    that a note overrides, a derived and a prose default, `@return`, two
+    `@error`, `see`, and a link to a topic in its body; a deprecated one; one
+    with no doc; a builtin of `global`; a function of `encoding/json` that
+    takes a struct of its own package and a type of another. Each plain at
+    width 80, and the second one styled too. The signatures also as a table
+    test, without golden files.
+
+- [ ] **T8 `render`: the list of a search.** Section 8.3, and section 6.2
+  for the dim kind.
+  - Shape (`list.go`):
+
+    ```go
+    // ListConfig is how SearchList lays its list out.
+    type ListConfig struct {
+        Terminal bool // Cut the summaries at Width, and stop at 20 things.
+        Width    int  // The width of the terminal, in cells.
+    }
+
+    func (r *Renderer) SearchList(matches []lookup.Match, cfg ListConfig) []Line
+    ```
+
+  - One line for each thing: its kind (`package`, `func`, `const`, `type` for
+    a type and a builtin type, `struct`, `field`, `topic`, `section`) padded
+    to 7 plus 2 and dim, its shortest key padded to the longest of the list
+    plus 2, then its summary: the title for a topic, `Title › Heading` for a
+    section.
+  - The matches of `lookup.TierText` follow a blank line and the label
+    `MENTIONED IN`, bold; with no other match the label is the first line.
+  - At a terminal a summary that passes the width is cut and ends in `…`, by
+    display cells, and after 20 things the list ends with `… and N more`; the
+    20 count both groups. Otherwise the summaries are whole and the list
+    complete.
+  - Tests (`list_test.go`, `list_fixture_test.go`, golden files
+    `testdata/list_*.txt`): a list with both groups, piped; the same at a
+    terminal of 60 columns, plain and styled; 25 matches at a terminal and
+    piped; only matches in the text; a topic and a section; a thing with an
+    empty summary; a summary with wide characters cut by cells.
+
+### Phase 5: the other kinds, the command, the documents
+
+T9 adds files with the prefix `page_` to `internal/doc/render` and edits the
+dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
+
+- [ ] **T9 `render`: the other kinds.** Sections 7.2 to 7.6, and the
+  rendering test of section 11.
+  - One file for each: `page_package.go` (7.2: `import "..."`, or `builtins
+    (no import needed)` for `global`; the members by kind, then by name, in
+    one column of names padded to the longest plus 3 across the kinds, the
+    summary wrapped under itself), `page_type.go` (7.3: `type ID`; the line
+    `type(v) is "..."`; `TAKEN BY`, grouped by package in the order of the
+    model, `builtins` for `global`, the names wrapped; a builtin value type
+    is the same under `type Str`), `page_struct.go` (7.4: the struct with
+    `FIELDS` and `USED BY`, one key on each line, found by scanning the
+    overloads for a parameter of the struct's type; and the page of a
+    field), `page_const.go` (7.5), `page_topic.go` (7.6: the topic with
+    `CONTENTS`, each line the key of the section and the title, the title
+    indented by 2 for each level below 2; and the page of a section, from its
+    heading to the next one of the same or a higher level).
+  - The type of a constant and of a field is printed as section 6.5 says of a
+    signature. `SEE ALSO` everywhere as T7 made it; a topic's starts with its
+    `related`, a builtin type's with its `see`.
+  - Tests (`page_kinds_test.go`, `page_kinds_fixture_test.go`, golden files
+    `testdata/page_*.txt`): one thing of each kind, plain at width 80; the
+    package `global`; a type with a `typename` and `TAKEN BY` over two
+    packages, long enough to wrap; a builtin type whose doc has headings of
+    level 2; a topic with headings of levels 2 and 3 and `related`; one of its
+    sections that holds a deeper heading. And `page_repo_test.go`: every thing
+    of the repository's model is rendered plain at width 80 and at 40, no
+    `Prose` line is wider than the width, and no page is empty.
+
+- [ ] **T10 The command.** Sections 1, 7.7, 8.3, 8.4 and 10, and the tests
+  "the command" of section 11; D5, D8; R1, R6, R7.
+  - `cmd/bag3l/doc.go`: the two flags, registered with the system flags as
+    `debugger_flags.go` does (`doc-get`, `doc-search`; values `KEY` and
+    `TERM` in their descriptions), their validation, and the command:
+
+    ```go
+    // docConfig is the input of runDoc.
+    type docConfig struct {
+        Get      string // The key of --doc-get, when IsGet.
+        Search   string // The term of --doc-search, otherwise.
+        IsGet    bool
+        Load     func() (*model.Docs, error) // docdata.Load, or a test's.
+        Stdout   io.Writer
+        Stderr   io.Writer
+        Terminal bool // Standard output is a terminal.
+        Width    int  // Its width, when Terminal.
+        NoColor  bool // NO_COLOR is set and not empty.
+    }
+
+    // runDoc runs --doc-get or --doc-search, and returns the exit status.
+    func runDoc(cfg docConfig) int
+    ```
+
+  - `main.go`: after the flags are parsed and `-h` is handled, and before the
+    debugger's validation: when either flag is set, validate and
+    `os.Exit(runDoc(...))`. A usage error goes through `fatal`, which exits 2
+    (`Error: --doc-get cannot be used with --doc-search`): the two flags
+    together, a program or any argument left over, or any other system flag
+    that is set (`sysFlags.GetFlags()` gives them; name the first one in the
+    error). Add the two lines of section 10 to `USAGE` in `printSysUsage`.
+  - `runDoc`: `Load`; on `ErrNoDocs`, its message alone on standard error
+    and status 2 (any other error of `Load`: `Error: ...` and 2). Prose wraps
+    at the width of the terminal held between 40 and 80, and at 80 when
+    standard output is not a terminal; the list of a search takes the
+    terminal's own width. The lines are written with `render.WriteANSI` at a
+    terminal (with color unless `NoColor`) and with `render.WritePlain`
+    otherwise.
+    - `--doc-get`: `Resolve`, `Page`, status 0. When the key resolves to
+      nothing: `no documentation for "KEY"` on standard error, then on a line
+      of its own `did you mean: a, b, c?` with the shortest keys of the first
+      three matches of `Search(KEY)` below `lookup.TierText`, or else of
+      `Suggest(KEY)`, or no second line; status 1.
+    - `--doc-search`: `Search`, `SearchList`, status 0. With no match: `no
+      documentation matches "TERM"`, the line of `Suggest` when it has
+      something, status 1.
+  - The terminal: `term.IsTerminal` and `term.GetSize` on standard output
+    (`golang.org/x/term`, as `line_session.go` uses it), and `NO_COLOR` as
+    `internal/debugger/tui/theme.go` reads it (do not import the `tui`
+    package for it).
+  - Files: `cmd/bag3l/doc.go`, `cmd/bag3l/doc_test.go`, `cmd/bag3l/main.go`.
+  - Tests, through `runDoc` with a small model that the test builds and
+    writers that it reads, and through the validation: a key that is found
+    (status 0, the page on standard output, nothing on standard error, no
+    escape sequence when not a terminal); styled at a terminal, and with
+    `NoColor` (attributes and no color); a key that is not found, with
+    matches (status 1, the two lines) and with only a misspelling; a search
+    with results, one with none; `Load` returning `ErrNoDocs` (status 2, the
+    message of section 1); each usage error. Run the dependency test of T4
+    again: it now guards real imports.
+
+- [ ] **T11 The documents.** No code.
+  - `CLAUDE.md`: under "Common commands", `make build` and `make install`
+    (the binary with the documentation; a plain `go build` has none),
+    `bag3l --doc-get KEY` and `bag3l --doc-search TERM`, and that `docgen -o
+    FILE.gz` writes what the binary embeds. Under "Architecture", after the
+    paragraph on `internal/doc`: the packages of section 9 in one short
+    paragraph (`model`, `docdata`, `lookup`, `render`, and `cmd/bag3l/doc.go`),
+    the rule that none of them and nothing in `cmd/bag3l` imports
+    `internal/doc` or `internal/stub/parser2`, with the test that checks it,
+    and how the golden files of `internal/doc/render` are rewritten. Point to
+    `specs/doc_cli.md`.
+  - `specs/docs.md`: D6 and the first sentence of section 7.2 say that the Go
+    types of the model are in `internal/doc/model`; nothing else changes.
+  - `README.md` has no install instructions: leave it.
+  - Files: `CLAUDE.md`, `specs/docs.md`.
+
+## Status and handoff
+
+The tech lead keeps this section: for each merged task, what it decided that
+later tasks need (above all the exported API of `lookup` and of `render`
+where it differs from the shapes above, and the layout choices of T5 and T7
+that T8 and T9 must follow), and at the end of each phase the result of
+`make test`.
+
+Nothing is done yet.

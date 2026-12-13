@@ -52,7 +52,7 @@ bag3l was built without documentation; build it with "make build"
 | R3 | The binary carries the built documentation, never its sources: no Markdown, no `.stubgen`, and none of the code that parses them (`internal/doc`, `internal/stub/parser2`). |
 | R4 | Nothing generated is committed: a documentation edit changes no generated file in the repository, and two branches that edit documentation do not conflict on one. |
 | R5 | `go build` and `go install` keep working, without documentation. |
-| R6 | Every key that `--doc-get` or `--doc-search` prints can be given to `--doc-get` as it is. |
+| R6 | Every key that `--doc-get` or `--doc-search` prints can be given to `--doc-get` as it is. A name listed under its package (the members of a package, `TAKEN BY`) is not a key: the package it is under completes it. |
 | R7 | The output reads well at a terminal and stays plain text when piped. |
 
 ## 3. Decisions
@@ -66,7 +66,7 @@ bag3l was built without documentation; build it with "make build"
 | D5 | `--doc-search` always lists, also when one thing matches, and `--doc-get` always shows: each does one thing, the same way every time. |
 | D6 | Keys are printed in their shortest form that resolves back to the same thing (`print`, `errors`), so that R6 holds and the output stays short. |
 | D7 | A default that `@default` gives is prose (`specs/docs.md` section 4.3), stored as `default_doc`: a signature shows `= …` for it, and the parameter's doc shows the prose. |
-| D8 | No pager, as with `go doc`: `bag3l --doc-get errors \| less -R` pages. |
+| D8 | No pager, as with `go doc`: `bag3l --doc-get errors \| less` pages. |
 
 Alternatives considered:
 
@@ -137,15 +137,25 @@ func Load() (*model.Docs, error)
 
 // Decode decodes the gzipped JSON that docgen writes.
 func Decode(gz []byte) (*model.Docs, error)
+
+// Encode is the inverse of Decode: the compact JSON of d, gzipped. The same
+// d gives the same bytes.
+func Encode(d *model.Docs) ([]byte, error)
 ```
 
-`Decode` rejects a `schema` other than `model.Schema`. A tag, rather than an
-embedded directory with a committed placeholder, keeps a plain `go build` from
-embedding a stale `docs.json.gz` that an earlier `make build` left behind.
+`Decode` rejects a `schema` other than `model.Schema`. `Encode` is what
+`docgen` writes a `.gz` file with, so that one package owns the format of the
+file, and the round-trip test (section 11) needs no `docgen`.
+
+A tag, rather than an embedded directory with a committed placeholder, keeps a
+plain `go build` from embedding a stale `docs.json.gz` that an earlier `make
+build` left behind.
 
 ### 4.3 Make
 
 ```make
+.PHONY: build install
+
 build:
 	go run ./internal/doc/docgen -o internal/doc/docdata/docs.json.gz
 	go build -tags bag3ldocs -o bag3l ./cmd/bag3l
@@ -165,12 +175,22 @@ instructions, when it has some, say `make install`.
 `internal/doc/model` holds what `internal/doc/model.go` holds today, plus:
 
 - `UnmarshalJSON` for `Block` and `Inline`, which today only marshal: the
-  tagged unions of `specs/docs.md` section 7.3.
-- `DefaultDoc []Inline` in `Param` (`default_doc`, D7). `Default` keeps only a
-  derived default, in Bag3l syntax.
+  tagged unions of `specs/docs.md` section 7.3. A `t` that the section does
+  not have is an error, and an ordered list with no `start` starts at 1.
+- `DefaultDoc []*Inline` in `Param` (`default_doc`, D7). `Default` keeps only
+  a derived default, in Bag3l syntax. The prose of a `@default` is parsed as
+  inlines, like that of a `@param`, and its links are resolved.
+- The values of `t` as exported constants (`model.BlockPara`,
+  `model.InlineRef`, ...), which `render` needs, and `PlainText`, which the
+  search needs (section 8.5) and `internal/doc` has today.
 
-`internal/doc` builds a `model.Docs`; `docgen` and the tests are unchanged
-otherwise.
+`schema` stays 1: `specs/docs.md` section 7.2 describes `default_doc` already,
+and nothing reads the JSON yet. The `Pos` of a `Block` and of an `Inline`
+stays out of the JSON, so a decoded model has none.
+
+`internal/doc` builds a `model.Docs`. `Examples`, a method of `Docs` today,
+becomes a function of `internal/doc`, since a package cannot add a method to
+the type of another. `docgen` and the tests are unchanged otherwise.
 
 ## 5. Keys
 
@@ -186,10 +206,12 @@ resolved like a doc link (`specs/docs.md` section 7.1), in this order:
 A topic, and only a topic, takes an anchor: `errors#faults` or
 `topic:errors#faults`.
 
-When none of these finds the key, and the key matches exactly one id when case
-is ignored, that one is taken: `time.time` is `time.Time`. Where case alone
-tells two things apart (`str` and `Str`), the key as written finds one of them
-in step 1.
+When none of these finds the key, the four steps are tried again with case
+ignored, the anchor included, and when all of them together find exactly one
+thing, that one is taken: `time.time` is `time.Time`, and `Print` is `print`.
+When they find two (`STR` is `str` and `Str`; `MAP` is `Map` and `map`), the
+key resolves to nothing. Where case alone tells two things apart, the key as
+written finds one of them before case is ignored.
 
 The **shortest key** of a thing is the first of these that resolves back to
 it: its id without `global.` or `topic:`, then its id. Every key that the
@@ -207,17 +229,18 @@ These rules hold for every kind; section 7 says what each kind prints.
 - A section label (`PARAMETERS`, `ERRORS`, ...) is upper case at column 0, its
   content indented by 4, like the labels of `bag3l`'s usage (`USAGE`,
   `FLAGS`). A section with nothing in it is left out.
-- Prose wraps at the width of the terminal, at most 80 columns, and at 80 when
-  the output is not a terminal. Widths count display cells, not bytes.
-  Signatures and code never wrap.
+- Prose wraps at the width of the terminal, at most 80 columns and at least
+  40, and at 80 when the output is not a terminal. Widths count display cells,
+  not bytes. Signatures and code never wrap.
 
 ### 6.2 Style
 
 At a terminal, declarations and headings are bold, inline code has a color,
 `em` is italic, `strong` is bold, a link is underlined, and a kind in a list
-is dim. When the output is not a terminal, or `NO_COLOR` is set, there is no
-style, and the markup is dropped: inline code is printed without backticks,
-emphasis without asterisks.
+is dim. `NO_COLOR`, when it is set and not empty, takes the color away and
+leaves the rest, as in the debugger. When the output is not a terminal there
+is no style at all. The markup is never printed: inline code is without
+backticks, emphasis without asterisks.
 
 ### 6.3 Blocks
 
@@ -236,8 +259,9 @@ emphasis without asterisks.
 - `code`, `em`, `strong`: their text, styled (section 6.2).
 - `ref`: its text, or, when it has none, the display name of its target: the
   shortest key of an entity (`print`, `str.to_lower`), the title of a topic,
-  `Title › Heading` for a section. A title is not a key, so every topic and
-  section that the body links to is added to `SEE ALSO`, where its key is.
+  `Title › Heading` for a section. A title is not a key, and neither is the
+  text that a link gives itself, so the target of every link that is not
+  shown as its key is added to `SEE ALSO`, where its key is.
 - `url`: its text, then ` (href)` when the two differ.
 
 ### 6.5 Signatures
@@ -245,17 +269,29 @@ emphasis without asterisks.
 A signature is printed from the `params` and `returns` of its overload, not
 from the `signature` string of the JSON, which has no defaults:
 
-- A function of a package is printed with its package (`str.replace(...)`), so
-  the line pastes into a program; a builtin without one (`print(args ...Any)`).
+- A function of a package is printed with the name that a program gives the
+  package, the last element of its id (`str.replace(...)`, and
+  `json.encode(...)` for `encoding/json.encode`), so the line pastes into a
+  program; a builtin without one (`print(args ...Any)`). The line is a
+  declaration, not a key.
 - A type of the function's own package is unqualified (`File` in
-  `file.read_all`), a type of another package qualified (`time.Duration`), a
-  builtin value type bare (`Str`).
+  `file.read_all`); any other is its shortest key: qualified for a type of
+  another package (`time.Duration`), bare for a builtin value type (`Str`)
+  and for a type of `global` (`Iterator`).
 - `?` and `...` as in the specs: `Iter?`, `args ...Any`.
 - A derived default as `n Int = -1`, a prose one as `convert Bool = …` (D7).
+
+The type of a constant and of a field is printed by the same rule
+(`const time.HOUR Duration`).
 
 Keywords and source locations are never printed.
 
 ## 7. `--doc-get`
+
+Every kind prints its declaration, then `DEPRECATED:` and its text, bold, when
+the thing is deprecated, then its doc, then its sections. A thing that has no
+doc yet (`documented` is false) prints its declaration and the sections that
+are derived, and has an empty summary wherever it is listed.
 
 ### 7.1 Function
 
@@ -304,9 +340,9 @@ In order:
 2. `DEPRECATED:` and its text, bold, when the function is deprecated.
 3. The summary, then the body.
 4. `PARAMETERS`: each name once, with its doc, and then `Default: ` and the
-   `default_doc` when there is one. A parameter whose doc (or default) is not
-   the same in every overload that has it, because a note overrides it, is
-   left to `OVERLOADS`.
+   `default_doc` when there is one. A parameter that has neither is not
+   listed. A parameter whose doc (or default) is not the same in every
+   overload that has it, because a note overrides it, is left to `OVERLOADS`.
 5. `RETURNS`: the `return` of the overloads, when every overload that has one
    has the same; otherwise each is left to `OVERLOADS`.
 6. `ERRORS`: each error type, then when it is raised:
@@ -321,9 +357,10 @@ In order:
 7. `OVERLOADS`: each overload that has a note, or a parameter or return doc
    that step 4 or 5 left to it: its signature, then, indented, its note and
    those docs. `range(end Int)`, with none, is not repeated there.
-8. `SEE ALSO`: the `see` of the entity, then the topics and sections that the
-   body links to; each as its shortest key, then its summary (an entity) or
-   its title (a topic or section).
+8. `SEE ALSO`: the `see` of the entity, then the targets of the links of
+   section 6.4, in the order of the doc and then of the notes; each once, as
+   its shortest key, then its summary (an entity or a package) or its title
+   (a topic or section). The thing itself is not listed.
 
 The short reference sections come before the overloads, whose notes can be
 long and have examples.
@@ -400,7 +437,7 @@ str.LinesOptions.`
 ### 7.5 Constant
 
 ```
-const time.HOUR time.Duration
+const time.HOUR Duration
 
     Is the duration of one hour, 60 minutes.
 
@@ -420,11 +457,11 @@ The value is not printed: `docgen` does not know it (`specs/docs.md` section
 Errors, try and catch
 
 CONTENTS
-    #error-types                   Error types
-    #creating-and-throwing-errors  Creating and throwing errors
-    #catching-errors               Catching errors
-    #library-errors                Library errors
-    #faults                        Faults
+    errors#error-types                   Error types
+    errors#creating-and-throwing-errors  Creating and throwing errors
+    errors#catching-errors               Catching errors
+    errors#library-errors                Library errors
+    errors#faults                        Faults
 
     An error type is a value that error.new creates…
 
@@ -434,9 +471,11 @@ ERROR TYPES
 ```
 
 The declaration is the title. The summary is not printed: it is for listings,
-and the body has its own introduction. `CONTENTS` gives each heading with its
-anchor, which `--doc-get errors#faults` takes. `SEE ALSO` is the topic's
-`related`, then the topics and sections the body links to.
+and the body has its own introduction. `CONTENTS` gives each heading, in the
+order of the topic, with the key of its section, which `--doc-get` takes as it
+is (R6); the title of a heading of level 3 or below is indented by 2 for each
+level. `SEE ALSO` is the topic's `related`, then the targets of the links of
+section 6.4.
 
 A section (`--doc-get errors#faults`) prints `Errors, try and catch › Faults`,
 then the body from its heading to the next heading of the same or a higher
@@ -446,8 +485,9 @@ level, without `CONTENTS` or `SEE ALSO`.
 
 `--doc-get` prints `no documentation for "KEY"` to standard error and exits 1.
 When `--doc-search` would find something for KEY (tiers 0 to 5 of section
-8.2), it adds the first three: `did you mean: str.to_upper, str.to_title?`;
-otherwise, the names of section 8.4.
+8.2), it adds the first three, on a line of their own: `--doc-get trim` adds
+`did you mean: str.trim, str.trim_left, str.trim_right?`. Otherwise it adds
+the names of section 8.4, if there are any.
 
 ## 8. `--doc-search`
 
@@ -456,7 +496,7 @@ otherwise, the names of section 8.4.
 The term is split into words at every character that is not a letter or a
 digit (`utf-8` is `utf` and `8`, `read_all` is `read` and `all`); case is
 ignored, except where section 8.2 says. A thing matches when every word of the
-term matches it.
+term matches it, and a term that has no word matches nothing.
 
 The things are the packages, the entities (fields included), the topics and
 their sections. Each has these fields, from the strongest to the weakest:
@@ -464,9 +504,10 @@ their sections. Each has these fields, from the strongest to the weakest:
 | Field | Of an entity or package | Of a topic | Of a section |
 | --- | --- | --- | --- |
 | key | its id | its id | its anchor |
+| name | its `name`; the last element of a package's id | its id without `topic:` | its anchor |
 | keywords and titles | `keywords`, the headings of its doc | `keywords`, title, headings | its heading |
 | summary | `summary` | `summary` | none |
-| body | the text of `doc` and of the notes | the text of `doc` | none |
+| body | the text of `doc`, of the notes, and of the docs of the parameters, returns and errors | the text of `doc` | none |
 
 The text of a doc is its prose, lists and tables as plain text, without code
 blocks: an example would make `print` match nearly everything. A section has
@@ -480,7 +521,7 @@ matched:
 
 | Tier | Matches when | Example |
 | --- | --- | --- |
-| 0 | The term is the thing's key, as written, or a keyword of a topic (each is claimed by one topic, `specs/docs.md` section 5.2). | `try` finds `errors` |
+| 0 | The term, as written, is a key that resolves to the thing by steps 1 to 4 of section 5, or it is a keyword of a topic (each is claimed by one topic, `specs/docs.md` section 5.2). | `print` finds `print`; `try`, `errors` |
 | 1 | The term is the thing's name. | `json` finds `encoding/json` |
 | 2 | The term is one of its keywords or titles. | `length` finds `len`, `count`, `buf.len`, `file.stat` |
 | 3 | Each word starts a word of the key. | `upper` finds `str.to_upper`; `read file`, `file.read_all` |
@@ -494,7 +535,7 @@ other sentence.
 
 Within tiers 0 to 5 the shorter key comes first, then the alphabetical order:
 `len` before `buf.len`. Within tier 6, the thing in whose text the words occur
-most often comes first.
+most often comes first, and two that tie are in the order of the other tiers.
 
 ### 8.3 Output
 
@@ -527,9 +568,13 @@ summaries are whole and the list is complete, for `grep` and `head`.
 ### 8.4 No match
 
 `--doc-search` prints `no documentation matches "TERM"` to standard error and
-exits 1. It adds `did you mean: ...?` with the names (as shortest keys) that
-are one edit from a word of the term, or two for a word of five letters or
-more: `uper` gives `did you mean: str.to_upper?`. Sections are not suggested.
+exits 1. It adds `did you mean: ...?`, on a line of its own, with the things
+(as shortest keys) that have a word of their name one edit from a word of the
+term, or two for a word of five letters or more: `uper` gives `did you mean:
+str.to_upper?`. An edit is a letter added, removed or replaced, or two
+neighbors swapped. The three closest are given, in the order of tiers 0 to 5
+among equals; when there is none, the line is left out. Sections are not
+suggested.
 
 ### 8.5 Cost
 
@@ -561,8 +606,8 @@ bag3l --doc-search TERM
 ```
 
 Each takes one value: a term of several words is quoted. Either one cannot be
-given with the other, with a program or `-c`, or with `-p` or a debugger
-flag: that is a usage error.
+given with the other, with a program, or with any other flag of `bag3l` (`-c`,
+`-p`, the flags of the debugger and of a debuggee): that is a usage error.
 
 | Exit status | When |
 | --- | --- |
@@ -575,11 +620,14 @@ flag: that is a usage error.
 All of them run in `make test`, which needs neither `make build` nor the tag:
 
 - **Round trip.** A test of `internal/doc` builds the repository's model,
-  writes it as `docgen` does, decodes it with `docdata.Decode`, and compares
-  the two.
-- **Dependencies.** A test of `cmd/bag3l` runs `go list -deps` on it, also with
-  `-tags bag3ldocs`, and fails if `internal/doc` or `internal/stub/parser2` is
-  among them (R3).
+  writes it as `docgen` does, decodes it with `docdata.Decode`, encodes what
+  it decoded, and compares the bytes: the two models differ by the `Pos` that
+  the JSON leaves out, and by nothing that it holds.
+- **Dependencies.** A test of `cmd/bag3l` runs `go list -e -deps` on it, also
+  with `-tags bag3ldocs`, and fails if `internal/doc` or
+  `internal/stub/parser2` is among them (R3). The `-e` is for the tag: without
+  it `go list` fails where `make build` has not written `docs.json.gz`, which
+  the tag embeds.
 - **Rendering.** `internal/doc/render` renders a small model of its own (one
   thing of each kind, every block and inline, overloads with notes, prose and
   derived defaults), plain at width 80 and styled, against golden files
