@@ -1127,6 +1127,34 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     at 40.
   - The code spans of the sources that end in a space show on two of the new
     pages (`Regex`, `exec`), as two spaces after the code.
+- **Independent review** of the command (T10), by a fresh agent at `ae3aeaf`:
+  no defect of behavior. It ran the binary of `make build` and one of a plain
+  `go build`: 196 command lines for the usage errors of section 10, 1,321
+  pages and 400 lists on terminals of 18 widths, 6,400 odd keys and terms,
+  `NO_COLOR`, an output that cannot be written, and R6 over 25,684 rows of
+  lists and 9,705 keys of `did you mean`. What it found was in the tests: of
+  36 small changes to `doc.go` and `main.go`, 19 passed them.
+  - Fixed (`b8df1ed`): `doc_main_test.go` runs the binary that `TestMain`
+    builds, which has no documentation, for the usage errors, `ErrNoDocs` and
+    the usage (`TestDocExitStatus`, `TestDocUsage`); `doc_test.go` tests
+    `Config()`, the width of a page and of a list through `runDoc`, the
+    fallback of section 7.7 on `Suggest` for a key that only a text mentions,
+    and the two error paths (`Load`, the output). The 31 changes that the
+    junior then tried each fail a test.
+  - Left as they are, and for the user where it says so:
+    - Only the terminal of the process (`term.IsTerminal`, `term.GetSize` in
+      `Config`) has no test: it was checked by hand, on a pty.
+    - A flag given twice takes its last value (`--doc-get a --doc-get b`
+      prints `b`), as every flag of `bag3l` does.
+    - `bag3l --doc-search e | true` ends by `SIGPIPE`, with no message, as a
+      filter does; `> /dev/full` is `Error: ...` and status 2.
+    - `--doc-get KEY -h` prints the usage, with status 1: `-h` comes first.
+    - For the user: on Windows, at a console, `WriteANSI` writes the escape
+      sequences as they are, while the usage of `bag3l` goes through
+      `fatih/color`, which translates them for a console that does not take
+      them. Nobody ran it on Windows.
+    - For the user: tier 5 is any word of a summary, so `--doc-get the`
+      prints `did you mean: Any, Writer, co?`. Section 7.7 says tiers 0 to 5.
 
 ### Open question for the user
 
