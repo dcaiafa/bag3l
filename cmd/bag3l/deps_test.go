@@ -14,11 +14,15 @@ import (
 // binary carries the built documentation and never its sources (R3), so neither
 // internal/doc, which builds the documentation, nor internal/stub/parser2, which
 // parses the specs, is among the packages that cmd/bag3l depends on. It holds
-// with the tag bag3ldocs, which embeds the documentation, and without it.
+// with the tag bag3ldocs, which embeds the documentation, and without it. In
+// both, internal/doc/docdata is among the packages too: the command of --doc-get
+// and --doc-search imports it, so the test shows that it looked at a build that
+// carries the loader, and that its check of the other two is of real imports.
 func TestDependencies(t *testing.T) {
 	t.Parallel()
 
 	const self = "github.com/dcaiafa/bag3l/cmd/bag3l"
+	const loader = "github.com/dcaiafa/bag3l/internal/doc/docdata"
 	forbidden := []string{
 		"github.com/dcaiafa/bag3l/internal/doc",
 		"github.com/dcaiafa/bag3l/internal/stub/parser2",
@@ -34,6 +38,9 @@ func TestDependencies(t *testing.T) {
 			// package that it did not find, which is what a wrong directory
 			// gives) the checks below would pass with nothing checked.
 			require.Contains(t, deps, self, "go list did not list the package of the command")
+			// As for the forbidden ones below, a failure does not print the whole list.
+			require.True(t, slices.Contains(deps, loader),
+				"cmd/bag3l does not depend on %s: the command of --doc-get and --doc-search is not in this build", loader)
 			for _, pkg := range forbidden {
 				// Not NotContains, which prints the whole list.
 				require.False(t, slices.Contains(deps, pkg),
