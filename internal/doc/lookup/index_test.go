@@ -314,6 +314,7 @@ func heldIDs(d *model.Docs) []heldID {
 			for _, p := range o.Params {
 				add(e.ID, p.Type.Type)
 				add(e.ID, inlineRefs(p.Doc)...)
+				add(e.ID, inlineRefs(p.DefaultDoc)...)
 			}
 			for _, r := range o.Returns {
 				add(e.ID, r.Type)
