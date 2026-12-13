@@ -316,7 +316,7 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
     `go vet ./...` still pass; `go test -tags bag3ldocs
     ./internal/doc/docdata` passes once the file is there.
 
-- [ ] **T5 `render`: lines, prose and writers.** Sections 6.1 to 6.4, and
+- [x] **T5 `render`: lines, prose and writers.** Sections 6.1 to 6.4, and
   section 9 (what `render` is); R7. New package `internal/doc/render`; this
   task owns its foundation, which T7, T8 and T9 build on.
   - Shape:
@@ -407,7 +407,7 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
     `Prose` is true for such a line: the test of T9 on the repository's model
     at width 40 depends on the answer.
 
-- [ ] **T6 `lookup`: the search.** Section 8.1, 8.2, 8.4 and 8.5, and the
+- [x] **T6 `lookup`: the search.** Section 8.1, 8.2, 8.4 and 8.5, and the
   part of 7.7 about suggestions. Files: `search.go`, `search_text.go`,
   `search_suggest.go`, `search_test.go` in `internal/doc/lookup`.
   - Shape:
@@ -468,6 +468,16 @@ golden files of its own, and neither edits the other's files or
 `fixture_test.go` (a task that needs more in the shared fixture adds a
 fixture file of its own).
 
+Tech lead: the two tasks add to one package, and to one test package, at the
+same time. Every package-level name that T7 adds starts with `page` (`Page`
+itself, `pageSignature`, `TestPageFunc`, `pageFixtureDocs`, ...) and every one
+that T8 adds with `list` (`ListConfig`, `listKind`, `TestListPiped`, ...),
+whatever the file, so that the two merge without a clash; `SearchList` is the
+one exception. Neither edits a file that is in the package already: a helper
+of T5 that needs a change is reported, not changed. Both use the helpers and
+the test helpers of T5 that "Status and handoff" lists, and make every line
+with `newLine`.
+
 - [ ] **T7 `render`: the page of a function.** Sections 6.5, 7 (its first
   paragraph) and 7.1.
   - `func (r *Renderer) Page(t lookup.Thing) []Line` (`page.go`): the
@@ -508,6 +518,23 @@ fixture file of its own).
     takes a struct of its own package and a type of another. Each plain at
     width 80, and the second one styled too. The signatures also as a table
     test, without golden files.
+  - Tech lead: only what section 6.2 names has a style. A declaration, a
+    section label (`PARAMETERS`, `SEE ALSO`, ...) and `DEPRECATED:` with its
+    text are bold. A name, a type or a key that a section lists is plain: a
+    key under `SEE ALSO` is not underlined. The lines of a section that hold
+    wrapped text are `Prose`; a declaration and a label are not.
+  - Tech lead: a page renders several pieces of prose (the doc, the docs of
+    the parameters, the notes). Use one `pass` for all of them
+    (`r.newPass()`), in the order of step 8 of section 7.1, so that the
+    targets come back in order and each once.
+  - Tech lead: for what the design does not show of a signature (several
+    returns, a variadic return), follow the form of the `signature` string of
+    the model (`docgen` writes them; `lib/**/*.stubgen` has the sources), with
+    the types by the rule of section 6.5. A type that the index does not have
+    is printed as its id.
+  - Tech lead: the examples of section 7.1 are wrapped by hand, short of the
+    width. Prose wraps at the width, so a golden file differs from them in
+    its line breaks, and only there.
 
 - [ ] **T8 `render`: the list of a search.** Section 8.3, and section 6.2
   for the dim kind.
@@ -539,6 +566,10 @@ fixture file of its own).
     terminal of 60 columns, plain and styled; 25 matches at a terminal and
     piped; only matches in the text; a topic and a section; a thing with an
     empty summary; a summary with wide characters cut by cells.
+  - Tech lead: in the example of section 8.3, the line that holds only `…`
+    stands for lines that the example leaves out. The command prints no such
+    line: the last thing listed is followed by `… and N more`.
+  - Tech lead: the rows of the list are not `Prose`, and neither is a label.
 
 ### Phase 5: the other kinds, the command, the documents
 
@@ -733,7 +764,7 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
   - Three comments were corrected (`6411154`); no code changed.
 - `make test` at the end of phase 2: green, both passes.
 
-### Phase 3
+### Phase 3: done
 
 - **T4** is merged (`1513f04`). `internal/doc/docdata` has `ErrNoDocs`,
   `Load() (*model.Docs, error)`, `Decode(gz []byte) (*model.Docs, error)` and
@@ -751,3 +782,125 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     packages; T10 adds to it that the list has
     `github.com/dcaiafa/bag3l/internal/doc/docdata`, so that the test shows
     that it looked at the build that carries the documentation.
+- **T6** is merged (`d3dfa00`). `lookup` has the API of the shape: `Match`
+  with `Thing()` and `Tier()`, `TierText` (6), `(*Index).Search(term)
+  []Match` (nil with no match) and `(*Index).Suggest(term) []Thing` (three at
+  most, nil with none). What the design left open:
+  - Words are in lower case, cut at every character that is not a letter or
+    a digit. Tier 0: the term as written resolves by `resolveExact`, or its
+    words are those of a keyword of a topic. Tiers 1 and 2: the words of the
+    term are those of the name, or of one keyword or one title, all and in
+    order. From tier 3 each word counts at the first field that has it (the
+    key by prefix: 3; a keyword or a title by prefix: 4; the summary by whole
+    word: 5; the body: 6), and the tier is the last one of its words.
+  - The key that the search reads is the id (`global.print`, `topic:errors`),
+    so `global` finds every builtin at tier 3 and `topic` every topic. The
+    titles of an entity are the headings of its doc.
+  - The body is the doc without its code blocks, the notes, the docs of the
+    parameters with their `default_doc`, of the returns and of the errors;
+    not `deprecated`.
+  - `Suggest`, as the review left it (`b2acde2`; section 8.4 of the design
+    says the same now): a word of the term that is a word of some key was
+    typed right, and is not looked for. A thing is suggested when a word of
+    its name is one edit from a misspelled word of the term, or two for a
+    word of five letters or more (the word of the term decides). The closest
+    has the most misspelled words close to its name, then the most words
+    typed right in its key, then the fewest edits, then the order of tiers 0
+    to 5. So `error.NotFuond` gives `error.NotFound`, `file.reed` gives
+    `file.read_all, file.OpenOptions.read, read`, `str.to_uper` gives
+    `str.to_upper`, and a term whose words are all typed right gives nothing.
+  - On the repository's model: `upper` gives `str.to_upper` (3) and
+    `str.to_title` (6), as section 1 shows; `read file` gives 23 things, the
+    first five those of section 8.3; `utf-8` gives `buf.read_rune` (2, a
+    keyword), then `Str` (5).
+- **T5** is merged (`b8705f2`). `internal/doc/render` has the API of the
+  shape: `Style` (`Bold`, `Italic`, `Underline`, `Dim`, `Code`), `Span`,
+  `Line`, `Config{Index, Width}`, `New`, `(*Renderer).Blocks(blocks, indent)
+  ([]Line, []string)`, `(*Renderer).Inlines(inlines, first, indent) ([]Line,
+  []string)`, `WritePlain(w, lines) error`, `WriteANSI(w, lines, color bool)
+  error`. T7, T8 and T9 build on these, and on what follows.
+  - A `Config` with a nil `Index` has an empty one, and a `Width` of 0 is 80.
+    A `Renderer` does not change after `New`.
+  - `Blocks` returns no blank line at either end, and one between two blocks:
+    the caller puts the blank lines around what it returns.
+  - `Inlines`: the first line holds the text only, with no indent; the caller
+    puts its label before it with `prefixLine` and gives the width of the
+    label, its indent included, as `first`. The other lines start with
+    `indent` spaces. No text, no line.
+  - The targets that both return are canonical ids: of every `ref` that has a
+    text of its own, and of every `ref` to a topic or a section. A `ref` whose
+    id the index does not have shows the id and is no target.
+  - `Line.Prose` is true for a line of wrapped text. It is false for a line
+    that holds one word wider than the room, for the lines of a table that
+    cannot fit the width, and for headings, code, `Output:` and blank lines.
+    So "no `Prose` line is wider than the width" holds at any width.
+  - Layout: a heading of level 2 is upper case at column 0, bold, and one of
+    level 3 or below bold at the indent; code at the indent plus 4
+    (`codeIndent`), then a blank line, `Output:` at the indent, a blank line
+    and the output; the markers of a list are padded so that the texts of its
+    items start at one column, and a nested list is at that column; two
+    spaces between the columns of a table. A table that is too wide is laid
+    out with its widest column wrapped, and again with its widest columns
+    narrowed together, and the shorter of the two is taken (`e54ec59`). A
+    table whose head cells are empty has no head line and no rule, and a row
+    of empty cells is left out.
+  - A link in a heading of level 2 is always a target, since the label is in
+    upper case. An inline code that is only spaces is white space. A blank
+    line is the zero `Line`, never `Prose`.
+  - Unexported helpers for the other files of the package, each with a doc
+    comment: `cells(text) int` (display width), `lineCells(Line) int`,
+    `spaces(n) string`, `padTo(text, w) string` (pads on the right, never
+    cuts), `newSpan(text, style) Span`, `newLine(prose bool, spans ...Span)
+    Line` (make every line with it: it drops empty spans, joins neighbors of
+    one style and trims the spaces at the end; a blank line is `Line{}`),
+    `prefixLine(l Line, spans ...Span) Line`, `splitWords([]Span) []word`,
+    `wrap(words, first, indent, width) []Line`, `displayName(lookup.Thing)
+    (name string, isKey bool)`, and `(r *Renderer).newPass() *pass`, the
+    state of one call, with `Blocks(blocks, indent) []Line`,
+    `Inlines(inlines, first, indent) []Line`, `Targets() []string`,
+    `addTarget(id)`, `addLinkTargets(inlines)` and `flatten(inlines, style,
+    out) []Span`. A page that renders several pieces
+    of prose and wants the targets of all of them, in order and each once,
+    uses one `pass` for all.
+  - Test helpers of `package render_test`: the flag `-update` and
+    `requireGolden(t, name, got string)` (the file `testdata/NAME`) in
+    `golden_test.go`, with `plainText(t, lines) string` and `ansiText(t,
+    lines, color) string`; in `fixture_test.go` the builders `textInline`,
+    `codeInline`, `emInline`, `strongInline`, `refInline(id, text...)`,
+    `urlInline(href, text...)`, `paraBlock`, `textBlock(s)`,
+    `headingBlock(level, title)`, `codeBlock(lang, text)`, `outputBlock(text,
+    output)`, `itemBlocks`, `bulletList`, `numberedList(start, items...)`,
+    `cellInlines`, `plainCells`, `tableBlock(head, rows...)`, and
+    `fixtureDocs`, `fixtureIndex`, `newTestRenderer(width)`, `fixtureProse`,
+    `requireNoEscape(t, text)`; `cellsOfLine(t, line) int` in
+    `render_test.go`. The golden files are `testdata/prose.txt`, `prose.ansi`
+    and `prose_40.txt`.
+- **Independent reviews**, by two fresh agents at `b8705f2`, of `render` (T5)
+  and of the search with `docdata` (T6, T4). They ran the code against
+  oracles of their own (50,000 random sets of inlines, 40,000 lists, 40,000
+  tables; every word of the repository's model through `Search`) and found no
+  bug in the wrapping, the lists, the targets, the writers, `Search`, `Encode`
+  or the build tags. What they found is fixed:
+  - `render` (`e54ec59`): the table without a head, the links of a label, the
+    code of spaces and the narrowing of wide tables, as the notes of T5 say.
+  - `Suggest` (`b2acde2`): it took a word typed right for the closest
+    misspelling. See the note of T6.
+  - `docdata` (`71eaff1`): `Decode` gives the error of the schema, with both
+    numbers, also for a file of another schema that does not decode. The
+    round trip test requires a model that has no error and is not empty, and
+    `load_docs_test.go` (tag `bag3ldocs`) tests `Load` with the file.
+  - The design records what changed: sections 6.3 and 8.4 (`93c4041`).
+  - Left as they are: a tab in a code block is written as it is; the edit
+    distance does not count a letter added between two swapped ones
+    (`lfxet` is not close to `left`); `Decode` does not check for a `null`
+    where an object should be.
+  - For T7: `Inlines` takes no base style. For the text of `DEPRECATED:`,
+    which is bold, render the inlines inside a `strong` made for the purpose
+    (`&model.Inline{T: model.InlineStrong, C: deprecated}`): the bold then
+    goes through the wrapped lines, and the model is not changed.
+  - Not a defect of the code, for the user: five code spans of the sources
+    end in a space (`` `` e`echo hi` `` `` is padded on one side only), in
+    `docs/types/Reader.md:46`, `docs/types/Regex.md:16`,
+    `lib/exec/exec.stubgen:4` and `:101`, and `lib/global/global.stubgen:1457`,
+    so four pages print a space before the comma that follows the code.
+- `make test` at the end of phase 3: green, both passes.
