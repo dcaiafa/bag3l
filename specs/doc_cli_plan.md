@@ -713,7 +713,7 @@ dispatch of `page.go`; T10 works in `cmd/bag3l`; T11 edits documents only.
     but a function. The tests ask for the page of a function, and require
     some of its lines, not its whole text.
 
-- [ ] **T11 The documents.** No code.
+- [x] **T11 The documents.** No code.
   - `CLAUDE.md`: under "Common commands", `make build` and `make install`
     (the binary with the documentation; a plain `go build` has none),
     `bag3l --doc-get KEY` and `bag3l --doc-search TERM`, and that `docgen -o
@@ -1051,6 +1051,18 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     `io.to_crlf` (`lib/io/io.stubgen:195`) has no period, so its row ends
     "Default: true on Windows, false elsewhere".
 - `make test` at the end of phase 4: green, both passes.
+
+### Phase 5
+
+- **T11** is merged (`0f34682`). `CLAUDE.md` has, under "Common commands",
+  `docgen -o FILE.gz`, `make build` and `make install`, and the two flags; and
+  under "Architecture", after the paragraph on `internal/doc`, the packages of
+  section 9, the import rule with `TestDependencies`, and how the golden files
+  of `internal/doc/render` are rewritten. `specs/docs.md` names
+  `internal/doc/model` in D6 and in the first sentence of section 7.2.
+  - Left as it is, since the task changes nothing else of `specs/docs.md`: its
+    section 9 still describes phase 1 as "`internal/doc` (model, schema,
+    subset parser, checks)".
 
 ### Open question for the user
 
