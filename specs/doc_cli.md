@@ -578,9 +578,9 @@ suggested.
 
 ### 8.5 Cost
 
-The plain text of every doc, which the search needs, is computed once, when
-the documentation is loaded. A search scans every thing once: some 300 today,
-well under a millisecond.
+The plain text of every doc, which the search needs, is computed once, at the
+first search: `--doc-get` of a key that resolves needs none of it. A search
+scans every thing once: some 300 today, well under a millisecond.
 
 ## 9. Code
 
