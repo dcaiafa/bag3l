@@ -80,6 +80,9 @@ func (c wordCounts) AddInlines(inlines []*model.Inline) {
 // of specs/doc_cli.md).
 func (c wordCounts) AddBlocks(blocks []*model.Block) {
 	for _, b := range blocks {
+		if b == nil {
+			continue // Only JSON that docgen did not write has one.
+		}
 		switch b.T {
 		case model.BlockPara, model.BlockHeading:
 			c.AddInlines(b.C)
@@ -239,32 +242,49 @@ func newSectionText(h *model.Heading) thingText {
 func headingTitles(blocks []*model.Block) [][]string {
 	var titles [][]string
 	for _, b := range blocks {
-		if b.T == model.BlockHeading {
+		if b != nil && b.T == model.BlockHeading {
 			titles = append(titles, splitWords(model.PlainText(b.C)))
 		}
 	}
 	return titles
 }
 
-// searchTexts is the text of every thing of an Index, in the order of its things.
-// The first search makes it and New does not, since a front end that only resolves
-// keys, as --doc-get does, needs none of it (section 8.5 of specs/doc_cli.md). The
-// zero value is ready to use, and Get is safe for concurrent use.
+// searchTexts is the text of every thing of an Index, in the order of its things,
+// and the words of all their keys. The first search makes it and New does not,
+// since a front end that only resolves keys, as --doc-get does, needs none of it
+// (section 8.5 of specs/doc_cli.md). The zero value is ready to use, and its
+// methods are safe for concurrent use. They take the things of the Index that
+// holds s, the same at every call: the first call of either makes the text, the
+// calls that run at the same time wait for that one, and the later ones return
+// what it made.
 type searchTexts struct {
-	once  sync.Once
-	texts []thingText
+	once     sync.Once
+	texts    []thingText
+	keyWords map[string]struct{}
 }
 
-// Get returns the text of each of things, in order. The first call makes it, and
-// the calls that run at the same time wait for that one; the later ones return
-// what it made, so things must be the same at every call: those of the Index that
-// holds s.
+// Get returns the text of each of things, in order.
 func (s *searchTexts) Get(things []Thing) []thingText {
-	s.once.Do(func() {
-		s.texts = make([]thingText, len(things))
-		for i, t := range things {
-			s.texts[i] = newThingText(t)
-		}
-	})
+	s.once.Do(func() { s.fill(things) })
 	return s.texts
+}
+
+// KeyWords returns the words of the keys of things, of all of them together:
+// the words that a term can hold and be typed right (section 8.4 of
+// specs/doc_cli.md).
+func (s *searchTexts) KeyWords(things []Thing) map[string]struct{} {
+	s.once.Do(func() { s.fill(things) })
+	return s.keyWords
+}
+
+// fill makes the text of things. Only the sync.Once of s calls it.
+func (s *searchTexts) fill(things []Thing) {
+	s.texts = make([]thingText, len(things))
+	s.keyWords = make(map[string]struct{})
+	for i, t := range things {
+		s.texts[i] = newThingText(t)
+		for _, w := range s.texts[i].Key {
+			s.keyWords[w] = struct{}{}
+		}
+	}
 }

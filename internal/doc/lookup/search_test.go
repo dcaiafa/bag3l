@@ -372,7 +372,8 @@ func suggestDocs(ids ...string) *model.Docs {
 // TestSuggest checks the suggestions of section 8.4 of specs/doc_cli.md: an edit
 // is a letter added, removed or replaced, or two neighbors swapped; one edit is
 // allowed, and two for a word of five letters or more; at most three, the closest
-// first; and no section.
+// first; no section; and nothing for a word that some key has, which was typed
+// right.
 func TestSuggest(t *testing.T) {
 	// A topic whose section has a word two edits from "erors", and whose own name
 	// is one edit from it.
@@ -401,9 +402,21 @@ func TestSuggest(t *testing.T) {
 			"sortt", []string{"sort", "sorts", "port"}},
 		{"as close: the shorter key, then alphabetical", suggestDocs("global.trip", "global.tris", "global.trim", "global.trie", "global.trio"),
 			"tri", []string{"trie", "trim", "trio"}},
-		{"several words: more of them close, then fewer edits", suggestDocs("str.to_lower", "str.to_upper"),
-			"to_uper", []string{"str.to_upper", "str.to_lower"}},
 		{"a section is not suggested", withSection, "erors", []string{"errors"}},
+
+		// A word of the term that is a word of some key was typed right.
+		{"a word typed right is not looked for", suggestDocs("str.to_lower", "str.to_upper"),
+			"to_uper", []string{"str.to_upper"}},
+		{"nothing is suggested for being close to a word typed right", suggestDocs("error.new", "global.errors", "error.NotFound"),
+			"error.NotFuond", []string{"error.NotFound"}},
+		{"all the words typed right: nothing", suggestDocs("str.to_upper", "global.read"), "read upper", nil},
+		{"more misspelled words close: closer", suggestDocs("global.read", "global.read_file"),
+			"raed fiel", []string{"read_file", "read"}},
+		{"then the key that has the words typed right, whatever its length",
+			suggestDocs("encoding/csv.encode", "encoding/json.encode", "a.encode"),
+			"json.encdoe", []string{"encoding/json.encode", "a.encode", "encoding/csv.encode"}},
+		{"and only then the fewer edits", suggestDocs("a.encode", "encoding/json.encodes"),
+			"json.encod", []string{"encoding/json.encodes", "a.encode"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -3,7 +3,6 @@ package lookup
 import (
 	"cmp"
 	"slices"
-	"unicode/utf8"
 )
 
 // maxSuggestions is how many things Suggest returns at most.
@@ -20,30 +19,45 @@ const longWord = 5
 // replaced, or two neighbors swapped. A section is never suggested, and a term
 // that has no word has no suggestion.
 //
-// How close a thing is: the more words of the term have a word of its name within
-// reach, the closer ("to_uper" is closer to "to_upper", which is within reach of
-// both its words, than to "to_lower", which is of one); then the fewer the edits
-// of those words, added, and a word that the name has as it is costs none. For a
-// term of one word, that is the fewest edits between it and a word of the name.
-// Among things that are as close, the one with the shortest key (Thing.Key, in
-// bytes) comes first, and then the alphabetical order of the keys, as within the
-// tiers 0 to 5 of Search.
+// A word of the term that is a word of some key was typed right: it is not looked
+// for, so that "error.NotFuond" suggests nothing that is close to "error", and a
+// term whose words are all typed right has no suggestion. It still counts for the
+// things whose key has it.
+//
+// How close a thing is: the more misspelled words of the term are close to a word
+// of its name, the closer; then the more of the words typed right its key has
+// ("error.NotFuond" is closer to "error.NotFound" than to a NotFound of another
+// package); then the fewer the edits of the misspelled words, added. Among things
+// that are as close, the one with the shortest key (Thing.Key, in bytes) comes
+// first, and then the alphabetical order of the keys, as within the tiers 0 to 5
+// of Search.
 //
 // Like Search, it reads the text of the things, which the first call of either
 // makes (section 8.5).
 func (x *Index) Suggest(term string) []Thing {
-	words := splitWords(term)
-	if len(words) == 0 {
+	texts := x.text.Get(x.things)
+	known := x.text.KeyWords(x.things)
+
+	var typed []string        // The words of the term that some key has.
+	var misspelled []termWord // The others.
+	for _, w := range splitWords(term) {
+		_, isKnown := known[w]
+		if isKnown {
+			typed = append(typed, w)
+			continue
+		}
+		misspelled = append(misspelled, newTermWord(w))
+	}
+	if len(misspelled) == 0 {
 		return nil
 	}
 
-	texts := x.text.Get(x.things)
 	var found []suggestion
 	for i, t := range x.things {
 		if t.Kind() == KindSection {
 			continue
 		}
-		s, ok := newSuggestion(t, texts[i].Name, words)
+		s, ok := newSuggestion(t, &texts[i], misspelled, typed)
 		if ok {
 			found = append(found, s)
 		}
@@ -57,57 +71,86 @@ func (x *Index) Suggest(term string) []Thing {
 	return things
 }
 
+// termWord is a word of a term that may be misspelled: its letters, and how many
+// edits it may be from the word that it stands for.
+type termWord struct {
+	Letters []rune
+	Limit   int
+}
+
+// newTermWord returns the termWord of word: it may be one edit from the word that
+// it misspells, or two when it has five letters or more (section 8.4 of
+// specs/doc_cli.md). The length of the word of the term decides, since that is
+// the one that was typed, and may have mistakes in proportion to its length.
+func newTermWord(word string) termWord {
+	w := termWord{Letters: []rune(word), Limit: 1}
+	if len(w.Letters) >= longWord {
+		w.Limit = 2
+	}
+	return w
+}
+
 // suggestion is a thing that a term may be a misspelling of, and how close.
 type suggestion struct {
 	Thing Thing
-	// Words is how many words of the term are within reach of a word of the name of
-	// the Thing (editLimit), and Edits the fewest edits to one, for each of them,
-	// added.
-	Words int
+	// Close is how many misspelled words of the term are within their limit of
+	// edits of a word of the name of the Thing: at least one. Edits is the fewest
+	// edits to one, for each of them, added.
+	Close int
 	Edits int
+	// Typed is how many of the words of the term that were typed right the key of
+	// the Thing has.
+	Typed int
 }
 
-// newSuggestion returns the suggestion of the thing t, whose name has the words
-// name, for a term that has words, and false when no word of the term is within
-// reach of a word of the name.
-func newSuggestion(t Thing, name, words []string) (suggestion, bool) {
+// newSuggestion returns the suggestion of the thing t, whose text is text, for a
+// term that has the words misspelled and the words typed, which were typed right.
+// It returns false when no misspelled word is close to a word of the name of t.
+func newSuggestion(t Thing, text *thingText, misspelled []termWord, typed []string) (suggestion, bool) {
 	s := suggestion{Thing: t}
-	for _, w := range words {
-		limit := editLimit(w)
+	for _, w := range misspelled {
 		fewest, reached := 0, false
-		for _, n := range name {
-			edits := editDistance(w, n)
-			if edits <= limit && (!reached || edits < fewest) {
+		for _, name := range text.Name {
+			edits, within := editsWithin(w.Letters, []rune(name), w.Limit)
+			if within && (!reached || edits < fewest) {
 				fewest, reached = edits, true
 			}
 		}
 		if reached {
-			s.Words++
+			s.Close++
 			s.Edits += fewest
 		}
 	}
-	return s, s.Words > 0
+	if s.Close == 0 {
+		return suggestion{}, false
+	}
+	for _, w := range typed {
+		if slices.Contains(text.Key, w) {
+			s.Typed++
+		}
+	}
+	return s, true
 }
 
 // compareSuggestions orders the suggestions of Suggest: the closest first.
 func compareSuggestions(a, b suggestion) int {
 	return cmp.Or(
-		cmp.Compare(b.Words, a.Words),
+		cmp.Compare(b.Close, a.Close),
+		cmp.Compare(b.Typed, a.Typed),
 		cmp.Compare(a.Edits, b.Edits),
 		compareKeys(a.Thing, b.Thing),
 	)
 }
 
-// editLimit returns how many edits a word of a term may be from a word of a name
-// to be a misspelling of it: one, or two for a word of five letters or more
-// (section 8.4 of specs/doc_cli.md). The length of the word of the term decides,
-// since that is the one that was typed, and may have mistakes in proportion to
-// its length.
-func editLimit(word string) int {
-	if utf8.RuneCountInString(word) >= longWord {
-		return 2
+// editsWithin returns the number of edits that turn a into b, and whether it is
+// limit at most. Two words whose lengths differ by more than limit are not
+// compared at all: each letter of the difference is an edit.
+func editsWithin(a, b []rune, limit int) (int, bool) {
+	if len(a)-len(b) > limit || len(b)-len(a) > limit {
+		return 0, false
 	}
-	return 1
+	edits := editDistance(a, b)
+	return edits, edits <= limit
 }
 
 // editDistance returns the number of edits that turn a into b, where an edit is a
@@ -115,21 +158,20 @@ func editLimit(word string) int {
 // specs/doc_cli.md): the optimal string alignment distance, in which no part of a
 // word is edited twice. It is the least number of edits, except for a word that
 // needs a letter added or removed between two letters that it swaps.
-func editDistance(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	cols := len(rb) + 1
+func editDistance(a, b []rune) int {
+	cols := len(b) + 1
 	// d[i*cols+j] is the distance of the first i letters of a from the first j of b.
-	d := make([]int, (len(ra)+1)*cols)
-	for i := range len(ra) + 1 {
+	d := make([]int, (len(a)+1)*cols)
+	for i := range len(a) + 1 {
 		d[i*cols] = i
 	}
 	for j := range cols {
 		d[j] = j
 	}
-	for i := 1; i <= len(ra); i++ {
-		for j := 1; j <= len(rb); j++ {
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
 			replace := 1
-			if ra[i-1] == rb[j-1] {
+			if a[i-1] == b[j-1] {
 				replace = 0
 			}
 			edits := min(
@@ -137,11 +179,11 @@ func editDistance(a, b string) int {
 				d[i*cols+j-1]+1,           // A letter of b added.
 				d[(i-1)*cols+j-1]+replace, // A letter replaced, or none.
 			)
-			if i > 1 && j > 1 && ra[i-1] == rb[j-2] && ra[i-2] == rb[j-1] {
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
 				edits = min(edits, d[(i-2)*cols+j-2]+1) // Two neighbors swapped.
 			}
 			d[i*cols+j] = edits
 		}
 	}
-	return d[len(ra)*cols+len(rb)]
+	return d[len(a)*cols+len(b)]
 }
