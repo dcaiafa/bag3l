@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -65,7 +66,7 @@ func docfileRequireError(t *testing.T, tc docfileCase, file string, diags []doc.
 	t.Helper()
 	require.True(t, doc.HasErrors(diags))
 	require.Len(t, diags, 1)
-	require.Equal(t, doc.Source{File: file, Line: tc.line}, diags[0].Pos)
+	require.Equal(t, model.Source{File: file, Line: tc.line}, diags[0].Pos)
 	require.Contains(t, diags[0].Msg, tc.msg)
 }
 
@@ -83,13 +84,13 @@ func TestLoadTopic(t *testing.T) {
 			require.Equal(t, "How a program raises errors.", topic.Summary)
 			require.Equal(t, []string{"try", "catch"}, topic.Keywords)
 			require.Equal(t, []string{"error", "error.new"}, topic.Related)
-			require.Equal(t, doc.Source{File: file, Line: 1}, topic.Source)
-			require.Equal(t, []*doc.Heading{{Anchor: "faults", Level: 2, Title: "Faults"}}, topic.Headings)
+			require.Equal(t, model.Source{File: file, Line: 1}, topic.Source)
+			require.Equal(t, []*model.Heading{{Anchor: "faults", Level: 2, Title: "Faults"}}, topic.Headings)
 
 			// The body: the lines of the blocks are the lines of the file,
 			// and a link is as written.
 			require.Len(t, topic.Doc, 3)
-			require.Equal(t, doc.Source{File: file, Line: 11}, topic.Doc[0].Pos)
+			require.Equal(t, model.Source{File: file, Line: 11}, topic.Doc[0].Pos)
 			require.Equal(t, "ref", topic.Doc[0].C[1].T)
 			require.Equal(t, "error.new", topic.Doc[0].C[1].ID)
 			require.Equal(t, 13, topic.Doc[1].Pos.Line)
@@ -161,16 +162,16 @@ func TestLoadTopicHeadings(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
-		want []*doc.Heading
+		want []*model.Heading
 	}{
-		{"none", "Text.\n", []*doc.Heading{}},
+		{"none", "Text.\n", []*model.Heading{}},
 		{"levels_and_anchors", "## Faults and defers\n\nText.\n\n### The `try` statement\n",
-			[]*doc.Heading{
+			[]*model.Heading{
 				{Anchor: "faults-and-defers", Level: 2, Title: "Faults and defers"},
 				{Anchor: "the-try-statement", Level: 3, Title: "The try statement"},
 			}},
 		{"in_a_list_item", "## One\n\n- item\n\n  ### Two\n\n## Three\n",
-			[]*doc.Heading{
+			[]*model.Heading{
 				{Anchor: "one", Level: 2, Title: "One"},
 				{Anchor: "two", Level: 3, Title: "Two"},
 				{Anchor: "three", Level: 2, Title: "Three"},
@@ -191,16 +192,16 @@ func TestLoadType(t *testing.T) {
 	typ, diags := doc.LoadType(file, []byte(docfileType))
 	require.Empty(t, diags)
 	require.Equal(t, "Str", typ.ID)
-	require.Equal(t, doc.KindBuiltinType, typ.Kind)
+	require.Equal(t, model.KindBuiltinType, typ.Kind)
 	require.Equal(t, "", typ.Package)
 	require.Equal(t, "Str", typ.Name)
 	require.True(t, typ.Documented)
 	require.Equal(t, "Holds an immutable sequence of bytes.", typ.Summary)
 	require.Equal(t, []string{"string", "text"}, typ.Keywords)
 	require.Equal(t, []string{"str", "str.to_upper"}, typ.See)
-	require.Equal(t, doc.Source{File: file, Line: 1}, typ.Source)
+	require.Equal(t, model.Source{File: file, Line: 1}, typ.Source)
 	require.Len(t, typ.Doc, 3)
-	require.Equal(t, doc.Source{File: file, Line: 8}, typ.Doc[0].Pos)
+	require.Equal(t, model.Source{File: file, Line: 8}, typ.Doc[0].Pos)
 	require.Equal(t, "str", typ.Doc[0].C[1].ID)
 	require.Equal(t, 10, typ.Doc[1].Pos.Line)
 

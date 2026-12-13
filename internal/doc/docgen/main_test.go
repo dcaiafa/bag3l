@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,10 +78,10 @@ func TestDocgenWritesJSON(t *testing.T) {
 	require.True(t, strings.HasSuffix(stdout, "}\n"))
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	dec.DisallowUnknownFields()
-	var got doc.Docs
+	var got model.Docs
 	require.NoError(t, dec.Decode(&got))
 	want, _ := doc.Build(okRepo)
-	require.Equal(t, doc.Schema, got.Schema)
+	require.Equal(t, model.Schema, got.Schema)
 	require.NotEmpty(t, got.Packages)
 	require.Len(t, got.Packages, len(want.Packages))
 	require.Len(t, got.Entities, len(want.Entities))

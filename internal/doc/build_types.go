@@ -4,6 +4,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // This file derives the types of the signatures (section 4.4 of specs/docs.md,
@@ -53,7 +55,7 @@ type buildDeclaration struct {
 //     when several do, to the one that is not global, and the others refer to it.
 type buildTypes struct {
 	ids   map[string]map[string]string // By package id, then by name in its spec: the id of the entity.
-	owned []*Entity
+	owned []*model.Entity
 	diags []Diag
 }
 
@@ -85,13 +87,13 @@ func (t *buildTypes) Diags() []Diag {
 // Owned returns the entities of the types whose Go type is outside lib, which
 // the package that owns each declares: LoadSpec does not put them in the
 // entities of its spec.
-func (t *buildTypes) Owned() []*Entity {
+func (t *buildTypes) Owned() []*model.Entity {
 	return t.owned
 }
 
 // Resolve replaces the name that ref has, as a spec writes it, by the id of its
 // entity. A builtin type stays as it is. It says whether the name is known.
-func (t *buildTypes) Resolve(pkg string, ref *TypeRef) bool {
+func (t *buildTypes) Resolve(pkg string, ref *model.TypeRef) bool {
 	id, declared := t.ids[pkg][ref.Type]
 	if declared {
 		ref.Type = id
@@ -111,7 +113,7 @@ func (t *buildTypes) names(pkg string) map[string]string {
 	return m
 }
 
-func (t *buildTypes) errorf(pos Source, format string, args ...any) {
+func (t *buildTypes) errorf(pos model.Source, format string, args ...any) {
 	t.diags = append(t.diags, buildError(pos, format, args...))
 }
 
@@ -127,7 +129,7 @@ func (t *buildTypes) documentedElsewhere(st *SpecType, owner string) {
 func (t *buildTypes) addOwn(s *Spec) {
 	names := t.names(s.Package.ID)
 	for _, e := range s.Entities {
-		if e.Kind == KindStruct {
+		if e.Kind == model.KindStruct {
 			names[e.Name] = e.ID
 		}
 	}

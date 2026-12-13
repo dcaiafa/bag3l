@@ -1,6 +1,10 @@
 package doc
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
+)
 
 // Severity says how bad a Diag is.
 type Severity int
@@ -14,7 +18,7 @@ const (
 
 // Diag is a problem found in a source file.
 type Diag struct {
-	Pos      Source
+	Pos      model.Source
 	Severity Severity
 	Msg      string
 }
