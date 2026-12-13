@@ -28,6 +28,11 @@ const (
 
 	// pageDeprecatedLabel is what the text of a deprecated thing follows.
 	pageDeprecatedLabel = "DEPRECATED: "
+
+	// pageMinText is the least room, in cells, that the text of a row has beside
+	// its name. Where the names of a section leave less, on a narrow terminal, the
+	// text of each row goes under its name.
+	pageMinText = 20
 )
 
 // Page returns the page of t: the lines that --doc-get prints for it (section 7 of
@@ -42,7 +47,8 @@ const (
 //     in it is left out;
 //   - SEE ALSO: the see of the entity, then the targets of the links of what the
 //     page printed (section 6.4), each once and never t itself, as the shortest
-//     key and the summary of the thing, or its title for a topic or a section.
+//     key and the summary of the thing: the title of a topic, and Title › Heading
+//     for a section.
 //
 // A blank line separates two parts, and there is none at either end. Only what
 // section 6.2 names has a style: the declaration, the labels and DEPRECATED: with
@@ -150,9 +156,10 @@ func pageBody(p *pass, head pageHead) []Line {
 	return p.Blocks(blocks, pageIndent)
 }
 
-// pageSection returns a section of a page: its label, in upper case, bold, at
-// column 0, and then its lines, which are at pageIndent or further in (section 6.1
-// of specs/doc_cli.md). A section with no line is left out: it returns nil.
+// pageSection returns a section of a page: its label, bold, at column 0, and then
+// its lines, which are at pageIndent or further in (section 6.1 of
+// specs/doc_cli.md). The label is printed as it is given: the caller writes it in
+// upper case. A section with no line is left out: it returns nil.
 func pageSection(label string, lines []Line) []Line {
 	if len(lines) == 0 {
 		return nil
@@ -188,15 +195,25 @@ type pageRow struct {
 
 // pageRows lays out rows at indent, in one column of names padded to the longest
 // of them plus gap, the text of each wrapped under itself (sections 7.1 and 7.2 of
-// specs/doc_cli.md). The names are plain. The lines that hold text are Prose; a
-// row with no text is its name alone, and is not. The text is laid out in the
-// order of the rows, so that its targets are met in that order.
+// specs/doc_cli.md). The names are plain. A row with no text is its name alone.
+// The text is laid out in the order of the rows, so that its targets are met in
+// that order.
+//
+// Where the names leave the text less than pageMinText cells of the width, which
+// a long key does on a narrow terminal, the text is not beside the names: every
+// row is its name on a line, and its text under it, pageIndent further in.
+//
+// The lines that hold text are Prose, as Inlines makes them: but the one that
+// holds a word wider than the room. A line that holds a name alone is not.
 func pageRows(p *pass, rows []pageRow, indent, gap int) []Line {
 	width := 0
 	for _, row := range rows {
 		width = max(width, cells(row.Name))
 	}
 	text := indent + width + gap // Where the text starts, on every line of it.
+	if p.width-text < pageMinText {
+		return pageStackedRows(p, rows, indent)
+	}
 
 	var out []Line
 	for _, row := range rows {
@@ -208,6 +225,23 @@ func pageRows(p *pass, rows []pageRow, indent, gap int) []Line {
 		}
 		lines[0] = prefixLine(lines[0], name)
 		out = append(out, lines...)
+	}
+	return out
+}
+
+// pageStackedRows is pageRows for names that leave no room beside them: each row
+// is its name at indent, and its text on the lines after it, at indent plus
+// pageIndent.
+func pageStackedRows(p *pass, rows []pageRow, indent int) []Line {
+	text := indent + pageIndent
+	var out []Line
+	for _, row := range rows {
+		out = append(out, newLine(false, newSpan(spaces(indent)+row.Name, 0)))
+		lines := p.Inlines(row.Text, text, text)
+		if len(lines) > 0 {
+			lines[0] = prefixLine(lines[0], newSpan(spaces(text), 0))
+			out = append(out, lines...)
+		}
 	}
 	return out
 }
