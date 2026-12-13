@@ -71,7 +71,9 @@ func isBreak(b byte) bool {
 // specs/doc_cli.md: a paragraph is wrapped, and single line breaks are not
 // significant). White space between words is one break, however long it is, and
 // white space at the ends is dropped. The text of a piece that is Code is kept as
-// it is: it is never broken, and it keeps its spaces.
+// it is: it is never broken, and it keeps its spaces. A Code piece that is only
+// spaces shows nothing, so it is white space like any other, and never a word:
+// a word always has something to show, and a line of words is never blank.
 func splitWords(pieces []Span) []word {
 	var words []word
 	inWord := false // The last word takes more text: no space has come after it.
@@ -90,10 +92,24 @@ func splitWords(pieces []Span) []word {
 		last := &words[len(words)-1]
 		last.Spans = append(last.Spans, s)
 	}
+	// space is white space in style: the end of the word before it, when there
+	// is one.
+	space := func(style Style) {
+		switch {
+		case inWord:
+			inWord, inGap, gap = false, true, style
+		case inGap:
+			gap &= style
+		}
+	}
 
 	for _, piece := range pieces {
 		if piece.Style&Code != 0 {
-			if piece.Text != "" {
+			switch {
+			case piece.Text == "":
+			case strings.TrimSpace(piece.Text) == "":
+				space(piece.Style &^ Code)
+			default:
 				add(piece)
 			}
 			continue
@@ -112,12 +128,7 @@ func splitWords(pieces []Span) []word {
 				add(Span{Text: run, Style: piece.Style})
 				continue
 			}
-			switch {
-			case inWord:
-				inWord, inGap, gap = false, true, piece.Style
-			case inGap:
-				gap &= piece.Style
-			}
+			space(piece.Style)
 		}
 	}
 	return words

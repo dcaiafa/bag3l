@@ -37,6 +37,24 @@ func (p *pass) addTarget(id string) {
 	p.targets = append(p.targets, id)
 }
 
+// addLinkTargets adds the target of every link of inlines that the index finds,
+// in the order of the text, whatever the link shows: it is for a text that does
+// not show a link as its key, as a label in upper case does not.
+func (p *pass) addLinkTargets(inlines []*model.Inline) {
+	for _, in := range inlines {
+		if in == nil {
+			continue
+		}
+		if in.T == model.InlineRef {
+			target, found := p.index.Thing(in.ID)
+			if found {
+				p.addTarget(target.ID())
+			}
+		}
+		p.addLinkTargets(in.C)
+	}
+}
+
 // Inlines is Blocks for the inlines of a parameter, a return or an error: one
 // paragraph, for a caller that prints a label before it, such as the name of a
 // parameter or the type of an error. It returns the lines of the paragraph and

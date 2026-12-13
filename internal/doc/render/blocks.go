@@ -44,8 +44,10 @@ const (
 //     starts, which is 2 more for a bullet. A list whose items have blocks of
 //     their own that need a blank line between them has one between its items too.
 //   - A table has its columns aligned, two spaces apart, and a line of "-" under
-//     the head. When it is wider than the width, the widest column is wrapped,
-//     and then the next one as long as it is not enough, never inside a word.
+//     the head, when it has one. When it is wider than the width, the widest
+//     column is wrapped, and then the next one as long as that is not enough,
+//     never inside a word; when wrapping the widest columns together makes the
+//     table shorter, they are. A row of empty cells is left out.
 //
 // A block of a type that the model does not have is left out.
 func (r *Renderer) Blocks(blocks []*model.Block, indent int) ([]Line, []string) {
@@ -113,10 +115,16 @@ func (p *pass) paragraph(b *model.Block, indent int) []Line {
 
 // heading lays out a heading, which is bold and is never wrapped: a heading of
 // level 2 is a label, in upper case at column 0, and one of level 3 or below is
-// as written, at indent (section 6.3 of specs/doc_cli.md).
+// as written, at indent (section 6.3 of specs/doc_cli.md). In upper case no link
+// is shown as its key (STR.TO_UPPER is not one), so every link of a label is a
+// target (section 6.4).
 func (p *pass) heading(b *model.Block, indent int) []Line {
+	label := b.Level <= 2
+	if label {
+		p.addLinkTargets(b.C)
+	}
 	pieces := p.flatten(b.C, Bold, nil)
-	if b.Level <= 2 {
+	if label {
 		indent = 0
 		for i := range pieces {
 			pieces[i].Text = strings.ToUpper(pieces[i].Text)
@@ -232,9 +240,10 @@ func replaceIndent(l Line, n int, with string) Line {
 
 // table lays out a table at indent (section 6.3 of specs/doc_cli.md): each column
 // is as wide as its widest cell, the head has a line of "-" under it, and the
-// columns that make the table wider than the width are wrapped (fitColumns). The
-// last column has no padding, so no line ends in a space. Every line is Prose when
-// the table fits the width, and none is when it does not.
+// columns that make the table wider than the width are wrapped: the widest one
+// (fitWidest), or the widest ones together when that makes the table shorter
+// (fitEvenly). Every line is Prose when the table fits the width, and none is
+// when it does not.
 func (p *pass) table(b *model.Block, indent int) []Line {
 	cols := len(b.Head)
 	for _, row := range b.Rows {
@@ -245,14 +254,24 @@ func (p *pass) table(b *model.Block, indent int) []Line {
 	}
 
 	// rows[0] is the head, when there is one. The cells are laid out in the order of
-	// the text, so that the targets of their links are.
-	hasHead := len(b.Head) > 0
+	// the text, so that the targets of their links are. A row whose cells are all
+	// empty is left out: it would be a blank line, which separates two blocks. A
+	// head of empty cells (a table written without one) is no head, and has no
+	// line under it.
+	head := p.cellWords(b.Head, cols)
+	hasHead := rowHasWords(head)
 	var rows [][][]word
 	if hasHead {
-		rows = append(rows, p.cellWords(b.Head, cols))
+		rows = append(rows, head)
 	}
 	for _, row := range b.Rows {
-		rows = append(rows, p.cellWords(row, cols))
+		words := p.cellWords(row, cols)
+		if rowHasWords(words) {
+			rows = append(rows, words)
+		}
+	}
+	if len(rows) == 0 {
+		return nil
 	}
 
 	natural := make([]int, cols) // The width of a column when no cell wraps.
@@ -265,45 +284,116 @@ func (p *pass) table(b *model.Block, indent int) []Line {
 			}
 		}
 	}
-	wrapAt := fitColumns(natural, longest, p.width-indent)
-
-	// What a column is as wide as is its widest line, once its cells are wrapped.
-	cellLines := make([][][]Line, len(rows))
-	colWidth := make([]int, cols)
-	for r, row := range rows {
-		cellLines[r] = make([][]Line, cols)
-		for j, words := range row {
-			lines := wrap(words, 0, 0, wrapAt[j])
-			cellLines[r][j] = lines
-			for _, l := range lines {
-				colWidth[j] = max(colWidth[j], lineCells(l))
-			}
+	room := p.width - indent
+	layout := newTableLayout(rows, natural, fitWidest(natural, longest, room), room)
+	if sumInts(natural)+tableGap*(cols-1) > room {
+		// Narrowing the widest column alone can leave it a word or two wide beside
+		// a wide one, and narrowing the columns together can wrap cells that had no
+		// need to. The table is laid out both ways, and the shorter one is taken.
+		even := newTableLayout(rows, natural, fitEvenly(natural, longest, room), room)
+		if even.Height() < layout.Height() {
+			layout = even
 		}
 	}
-	prose := indent+sumInts(colWidth)+tableGap*(cols-1) <= p.width
+	return layout.Lines(indent, hasHead, indent+layout.Width() <= p.width)
+}
 
-	var out []Line
+// tableLayout is the cells of a table, wrapped: one way of narrowing its columns
+// to the width.
+type tableLayout struct {
+	cells    [][][]Line // The lines of each cell, by row and by column.
+	colWidth []int      // The width of each column: that of its widest line.
+}
+
+// newTableLayout wraps the cells of rows, those of column j at wrapAt[j] cells.
+// natural is the width of each column when no cell is wrapped. A wrapped column
+// is seldom as wide as what it was wrapped at, since its lines end at a word: the
+// cells that this leaves of room go to the columns that are wrapped, the widest
+// of natural first, which may then take one more word on a line.
+func newTableLayout(rows [][][]word, natural, wrapAt []int, room int) *tableLayout {
+	cols := len(natural)
+	l := &tableLayout{cells: make([][][]Line, len(rows)), colWidth: make([]int, cols)}
 	for r := range rows {
-		height := 1
-		for _, lines := range cellLines[r] {
-			height = max(height, len(lines))
+		l.cells[r] = make([][]Line, cols)
+	}
+	for j := range cols {
+		l.wrapColumn(rows, j, wrapAt[j])
+	}
+
+	slack := room - l.Width()
+	for _, j := range widestFirst(natural) {
+		if slack <= 0 {
+			break
 		}
-		for i := range height {
+		if l.colWidth[j] == natural[j] {
+			continue // No cell of the column is wrapped.
+		}
+		before := l.colWidth[j]
+		l.wrapColumn(rows, j, before+slack)
+		slack -= l.colWidth[j] - before
+	}
+	return l
+}
+
+// wrapColumn wraps the cells of column j of rows at at cells, and makes the
+// column as wide as its widest line.
+func (l *tableLayout) wrapColumn(rows [][][]word, j, at int) {
+	l.colWidth[j] = 0
+	for r, row := range rows {
+		lines := wrap(row[j], 0, 0, at)
+		l.cells[r][j] = lines
+		for _, line := range lines {
+			l.colWidth[j] = max(l.colWidth[j], lineCells(line))
+		}
+	}
+}
+
+// Width returns the width of the table: its columns, and the spaces between them.
+func (l *tableLayout) Width() int {
+	return sumInts(l.colWidth) + tableGap*(len(l.colWidth)-1)
+}
+
+// Height returns the number of lines of the rows of the table.
+func (l *tableLayout) Height() int {
+	n := 0
+	for r := range l.cells {
+		n += l.rowHeight(r)
+	}
+	return n
+}
+
+// rowHeight returns the number of lines of row r: that of its tallest cell.
+func (l *tableLayout) rowHeight(r int) int {
+	height := 1
+	for _, lines := range l.cells[r] {
+		height = max(height, len(lines))
+	}
+	return height
+}
+
+// Lines returns the lines of the table at indent: its rows and, when the first
+// one is the head, a line of "-" under it. The last column has no padding, so no
+// line ends in a space. Every line is Prose when prose is true.
+func (l *tableLayout) Lines(indent int, hasHead, prose bool) []Line {
+	cols := len(l.colWidth)
+	var out []Line
+	for r := range l.cells {
+		for i := range l.rowHeight(r) {
 			spans := []Span{newSpan(spaces(indent), 0)}
 			for j := range cols {
-				var l Line
-				if i < len(cellLines[r][j]) {
-					l = cellLines[r][j][i]
+				var line Line
+				if i < len(l.cells[r][j]) {
+					line = l.cells[r][j][i]
 				}
-				spans = append(spans, l.Spans...)
+				spans = append(spans, line.Spans...)
 				if j < cols-1 {
-					spans = append(spans, newSpan(spaces(colWidth[j]-lineCells(l)+tableGap), 0))
+					spans = append(spans, newSpan(spaces(l.colWidth[j]-lineCells(line)+tableGap), 0))
 				}
 			}
 			out = append(out, newLine(prose, spans...))
 		}
 		if hasHead && r == 0 {
-			out = append(out, rule(colWidth, indent, prose))
+			out = append(out, rule(l.colWidth, indent, prose))
 		}
 	}
 	return out
@@ -319,31 +409,66 @@ func (p *pass) cellWords(row [][]*model.Inline, cols int) [][]word {
 	return out
 }
 
-// fitColumns returns the width that each column of a table is wrapped at, so that
+// rowHasWords reports whether a cell of the row of a table has something to
+// show.
+func rowHasWords(row [][]word) bool {
+	return slices.ContainsFunc(row, func(words []word) bool { return len(words) > 0 })
+}
+
+// widestFirst returns the columns of a table, as their positions, from the one
+// with the largest of widths to the one with the smallest; two that are as wide
+// are in the order of the table.
+func widestFirst(widths []int) []int {
+	cols := make([]int, len(widths))
+	for j := range cols {
+		cols[j] = j
+	}
+	slices.SortStableFunc(cols, func(a, b int) int { return widths[b] - widths[a] })
+	return cols
+}
+
+// fitWidest returns the width that each column of a table is wrapped at, so that
 // the table is room cells wide, two spaces between its columns: natural is the
 // width of each column when none is wrapped, and longest the width of its longest
 // word, below which a column is not narrowed, since a word is not broken. The
-// widest column gives as many cells as the table is too wide by; when its longest
-// word stops it, the next widest gives what is left, and so on. A table that is
-// not too wide is returned as it is, and one that cannot fit is as narrow as the
-// words allow.
-func fitColumns(natural, longest []int, room int) []int {
+// widest column gives as many cells as the table is too wide by (section 6.3 of
+// specs/doc_cli.md); when its longest word stops it, the next widest gives what
+// is left, and so on. A table that is not too wide is returned as it is, and one
+// that cannot fit is as narrow as the words allow.
+func fitWidest(natural, longest []int, room int) []int {
 	widths := slices.Clone(natural)
 	over := sumInts(natural) + tableGap*(len(natural)-1) - room
-
-	widest := make([]int, len(natural))
-	for i := range widest {
-		widest[i] = i
-	}
-	slices.SortStableFunc(widest, func(a, b int) int { return natural[b] - natural[a] })
-
-	for _, j := range widest {
+	for _, j := range widestFirst(natural) {
 		if over <= 0 {
 			break
 		}
 		cut := min(over, widths[j]-longest[j])
 		widths[j] -= cut
 		over -= cut
+	}
+	return widths
+}
+
+// fitEvenly is fitWidest for a table whose widest column would be left too
+// narrow: the table gives the cells that it is too wide by one at a time, each
+// from the column that is the widest then (the first of them, when several are).
+// So the widest column narrows until it is as wide as the next widest, and then
+// the two narrow together. A column that is down to its longest word gives no
+// more.
+func fitEvenly(natural, longest []int, room int) []int {
+	widths := slices.Clone(natural)
+	over := sumInts(natural) + tableGap*(len(natural)-1) - room
+	for ; over > 0; over-- {
+		widest := -1
+		for j, w := range widths {
+			if w > longest[j] && (widest < 0 || w > widths[widest]) {
+				widest = j
+			}
+		}
+		if widest < 0 {
+			break // Every column is down to its longest word.
+		}
+		widths[widest]--
 	}
 	return widths
 }

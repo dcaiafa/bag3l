@@ -107,8 +107,9 @@ func newSpan(text string, style Style) Span {
 // left out, neighbors of one Style are joined, and the spaces at the end of the
 // line are dropped, which is how the padding of a column that has nothing after
 // it, or of a label that has no text, goes. With no span left it is a blank line,
-// which has no Spans at all. The files of this package make every line with it, so
-// that WriteANSI writes the fewest sequences and a test can compare lines.
+// the zero Line: it has no Spans at all, and is not Prose whatever prose is. The
+// files of this package make every line with it, so that WriteANSI writes the
+// fewest sequences and a test can compare lines.
 func newLine(prose bool, spans ...Span) Line {
 	var out []Span
 	for _, s := range spans {
@@ -131,7 +132,7 @@ func newLine(prose bool, spans ...Span) Line {
 		out = out[:len(out)-1]
 	}
 	if len(out) == 0 {
-		out = nil
+		return Line{}
 	}
 	return Line{Spans: out, Prose: prose}
 }

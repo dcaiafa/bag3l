@@ -159,8 +159,8 @@ func TestDesignExample(t *testing.T) {
 
 // TestWrongWidths checks what Line says about the lines that pass the width: a word
 // that is wider than the room is not broken, its line is not Prose, and neither is
-// a table that cannot be narrowed enough; a table that can be is narrowed, the
-// widest column first and then the next one.
+// a table that cannot be narrowed enough; a table that can be is narrowed, and
+// still as wide as the width lets it be.
 func TestWrongWidths(t *testing.T) {
 	word := "encoding/json.EncodeOptions.some_name_that_is_wider_than_forty_cells"
 	lines, _ := render.New(render.Config{Width: 40}).Blocks([]*model.Block{textBlock("See " + word + " for more.")}, 4)
@@ -168,18 +168,19 @@ func TestWrongWidths(t *testing.T) {
 	require.Len(t, lines, 3)
 	require.Equal(t, []bool{true, false, true}, []bool{lines[0].Prose, lines[1].Prose, lines[2].Prose})
 
-	// Narrowed: the widest column, B, gives what it can, and then A.
+	// Narrowed, the two columns together, which is a line shorter than B alone:
+	// both are wrapped at 9, which leaves A 7 cells wide and B 5, and B, the widest
+	// as written, takes the 6 cells that this leaves.
 	r := render.New(render.Config{Width: 20})
 	lines, _ = r.Blocks([]*model.Block{tableBlock(
 		plainCells("A", "B"),
 		plainCells("one two three four", "alpha beta gamma delta"),
 	)}, 0)
-	want := `A              B
--------------  -----
-one two three  alpha
-four           beta
-               gamma
-               delta
+	want := `A        B
+-------  -----------
+one two  alpha beta
+three    gamma delta
+four
 `
 	require.Equal(t, want, plainText(t, lines))
 	for _, l := range lines {
@@ -246,4 +247,93 @@ func TestWritersReturnTheError(t *testing.T) {
 	lines := []render.Line{{Spans: []render.Span{{Text: "x"}}}}
 	require.EqualError(t, render.WritePlain(failingWriter{}, lines), "disk full")
 	require.EqualError(t, render.WriteANSI(failingWriter{}, lines, true), "disk full")
+}
+
+// TestTableWithoutHead checks a table whose head cells are empty, as one that is
+// written without a head is: it has no head line and no rule under it, and neither
+// it nor a row of empty cells gives a blank line, which would pass for the end of
+// the block.
+func TestTableWithoutHead(t *testing.T) {
+	table := tableBlock(
+		plainCells("", ""),
+		plainCells("a", "b"),
+		plainCells("", ""),
+		plainCells("ccc", "d"),
+	)
+	lines, _ := newTestRenderer(80).Blocks([]*model.Block{textBlock("Before."), table, textBlock("After.")}, 4)
+	require.Equal(t, "    Before.\n\n    a    b\n    ccc  d\n\n    After.\n", plainText(t, lines))
+	for _, l := range lines {
+		require.Equal(t, len(l.Spans) > 0, l.Prose, "only a blank line is not Prose here: %q", plainText(t, []render.Line{l}))
+	}
+
+	// A table that has only empty cells is no block at all.
+	lines, _ = newTestRenderer(80).Blocks([]*model.Block{tableBlock(plainCells("", ""), plainCells("", ""))}, 4)
+	require.Empty(t, lines)
+}
+
+// TestTableTakesTheShorterLayout checks how a table that is too wide is narrowed
+// (section 6.3 of specs/doc_cli.md): its widest column wraps and the others are as
+// written, unless that leaves the column so narrow that wrapping the widest
+// columns together makes the table shorter.
+func TestTableTakesTheShorterLayout(t *testing.T) {
+	a := "aa aa aa aa aa aa aa aa aa aa" // 29 cells.
+
+	// The widest column alone: it is still 14 wide, and the table would be as long
+	// with both wrapped.
+	lines, _ := render.New(render.Config{Width: 40}).Blocks([]*model.Block{tableBlock(
+		plainCells("A", "B"),
+		plainCells(a, "bb bb bb bb bb bb bb bb"),
+	)}, 0)
+	want := "A" + strings.Repeat(" ", 15) + "B\n" +
+		strings.Repeat("-", 14) + "  " + strings.Repeat("-", 23) + "\n" +
+		"aa aa aa aa aa  bb bb bb bb bb bb bb bb\n" +
+		"aa aa aa aa aa\n"
+	require.Equal(t, want, plainText(t, lines))
+
+	// Together: alone, the widest column would be 8 wide beside one of 20, and the
+	// table two lines longer.
+	lines, _ = render.New(render.Config{Width: 30}).Blocks([]*model.Block{tableBlock(
+		plainCells("A", "B"),
+		plainCells(a, "cccccc cccccc cccccc cccccc"),
+	)}, 0)
+	want = "A" + strings.Repeat(" ", 15) + "B\n" +
+		strings.Repeat("-", 14) + "  " + strings.Repeat("-", 13) + "\n" +
+		"aa aa aa aa aa  cccccc cccccc\n" +
+		"aa aa aa aa aa  cccccc cccccc\n"
+	require.Equal(t, want, plainText(t, lines))
+}
+
+// TestLabelLinksAreTargets checks that a link in a heading of level 2, which is
+// printed in upper case, is a target though it has no text of its own:
+// STR.TO_UPPER is not a key (section 6.4 of specs/doc_cli.md). In a heading of
+// level 3 the same link shows its key, and is no target.
+func TestLabelLinksAreTargets(t *testing.T) {
+	heading := func(level int) *model.Block {
+		return &model.Block{T: model.BlockHeading, Level: level, Anchor: "using", C: []*model.Inline{
+			textInline("Using "), refInline("topic:errors"), textInline(" and "), refInline("str.to_upper"),
+		}}
+	}
+	lines, targets := newTestRenderer(80).Blocks([]*model.Block{heading(2)}, 4)
+	require.Equal(t, "USING ERRORS, TRY AND CATCH AND STR.TO_UPPER\n", plainText(t, lines))
+	require.Equal(t, []string{"topic:errors", "str.to_upper"}, targets)
+
+	lines, targets = newTestRenderer(80).Blocks([]*model.Block{heading(3)}, 4)
+	require.Equal(t, "    Using Errors, try and catch and str.to_upper\n", plainText(t, lines))
+	require.Equal(t, []string{"topic:errors"}, targets)
+}
+
+// TestCodeOfSpaces checks that an inline code that is only spaces, which shows
+// nothing, is white space and no word: alone it gives no line, where a blank one
+// would double the blank line between two blocks, and between two words it is the
+// space between them.
+func TestCodeOfSpaces(t *testing.T) {
+	r := newTestRenderer(80)
+	lines, _ := r.Blocks([]*model.Block{textBlock("Before."), paraBlock(codeInline(" ")), textBlock("After.")}, 4)
+	require.Equal(t, "    Before.\n\n    After.\n", plainText(t, lines))
+
+	lines, _ = r.Inlines([]*model.Inline{codeInline("  ")}, 4, 4)
+	require.Empty(t, lines)
+
+	lines, _ = r.Inlines([]*model.Inline{textInline("a"), codeInline(" "), textInline("b")}, 0, 0)
+	require.Equal(t, "a b\n", plainText(t, lines))
 }
