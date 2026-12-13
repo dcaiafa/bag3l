@@ -23,7 +23,9 @@ func pageKindsPage(t *testing.T, width int, id string) []render.Line {
 // global), a type with a typename and a TAKEN BY of two packages that wraps, a
 // builtin value type whose doc has headings of level 2, a struct, a field, a
 // constant, a topic with headings of levels 2 and 3, and one of its sections that
-// holds two of level 3.
+// holds two of level 3. Of the topic whose headings are in the items of a list, the
+// section that holds the list, which prints it whole, and one whose item holds a
+// list of its own.
 func TestPageKindsGolden(t *testing.T) {
 	tests := []struct{ id, golden string }{
 		{"time", "page_package.txt"},
@@ -35,12 +37,38 @@ func TestPageKindsGolden(t *testing.T) {
 		{"time.HOUR", "page_const.txt"},
 		{"topic:errors", "page_topic.txt"},
 		{"topic:errors#catching-errors", "page_section.txt"},
+		{"topic:installing#steps", "page_section_with_list.txt"},
+		{"topic:installing#on-linux", "page_section_in_item.txt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.id, func(t *testing.T) {
 			got := plainText(t, pageKindsPage(t, 80, tc.id))
 			requireNoEscape(t, got)
 			requireGolden(t, tc.golden, got)
+		})
+	}
+}
+
+// TestPageKindsSectionsInItems checks the pages of the sections whose heading is in
+// an item of a list (section 7.6 of specs/doc_cli.md, and docfile.go: such a heading
+// is in headings, so it has a key): what is under the heading in its item, up to the
+// next heading of the same or a higher level in the item, or to the end of the item,
+// and nothing of what follows the item or the list.
+func TestPageKindsSectionsInItems(t *testing.T) {
+	tests := []struct{ id, want string }{
+		// Two levels down: an item of a list that is in an item.
+		{"topic:installing#from-a-package", "Installing bag3l › From a package\n\n" +
+			"    Run the package manager of your distribution.\n"},
+		{"topic:installing#from-the-source", "Installing bag3l › From the source\n\n" +
+			"    Build the program with the Go tool.\n\n        go build ./cmd/bag3l\n"},
+		// The last heading of its item: neither the second item nor the paragraph that
+		// follows the list is under it.
+		{"topic:installing#on-windows", "Installing bag3l › On Windows\n\n" +
+			"    Download the installer, and run it.\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			require.Equal(t, tc.want, plainText(t, pageKindsPage(t, 80, tc.id)))
 		})
 	}
 }

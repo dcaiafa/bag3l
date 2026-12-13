@@ -76,7 +76,10 @@ func pageKindsHeading(level int, anchor, title string) *model.Block {
 //     with a text of its own; the field global.PrintTableOptions.padding of a struct
 //     of global; the constant time.HOUR;
 //   - the topic errors, which has headings of levels 2 and 3 and a related, and its
-//     section Catching errors, which holds two of level 3.
+//     section Catching errors, which holds two of level 3;
+//   - the topic installing, whose headings are also in the items of a list, at two
+//     depths: its section Steps, which holds the list, and its section On Linux, whose
+//     item holds a list of its own.
 func pageKindsDocs() *model.Docs {
 	str := pageEntity("Str", model.KindBuiltinType, "", "Str", "Holds text as an immutable sequence of bytes, usually UTF-8.")
 	str.See = []string{"str"}
@@ -225,7 +228,7 @@ func pageKindsDocs() *model.Docs {
 			timePackage,
 		},
 		Entities: entities,
-		Topics:   []*model.Topic{pageKindsErrors()},
+		Topics:   []*model.Topic{pageKindsErrors(), pageKindsInstalling()},
 	}
 	pageKindsMembers(docs)
 	return docs
@@ -278,6 +281,68 @@ func pageKindsErrors() *model.Topic {
 			textBlock("A catch with no type catches every error, so it comes after the clauses that have one."),
 			pageKindsHeading(2, "faults", "Faults"),
 			textBlock("Some failures are not errors but faults: mistakes of the program itself. No clause catches a fault, and the program ends."),
+		},
+	}
+}
+
+// pageKindsInstalling returns the topic installing: a numbered list under its first
+// heading, whose first item has headings of its own. They are sections of the topic as
+// much as the heading of the list is (docfile.go puts them in headings), and what is
+// under each is in its item:
+//
+//   - On Linux and On Windows are in the item, and the next heading of the same level
+//     in it ends On Linux; On Windows ends with the item, and has nothing of the
+//     second item;
+//   - From a package and From the source are in the items of a list that is in the
+//     item: two levels down, and of the level of On Linux, which they do not end, as
+//     they are not in its sequence;
+//   - Steps holds the list, and what follows it.
+//
+// The second item has a link with a text of its own, which no section page lists.
+func pageKindsInstalling() *model.Topic {
+	return &model.Topic{
+		ID: "topic:installing", Title: "Installing bag3l", Section: "tools", Order: 40,
+		Summary: "How to get bag3l onto a machine, and check that it runs.",
+		Headings: []*model.Heading{
+			{Anchor: "steps", Level: 2, Title: "Steps"},
+			{Anchor: "on-linux", Level: 3, Title: "On Linux"},
+			{Anchor: "from-a-package", Level: 3, Title: "From a package"},
+			{Anchor: "from-the-source", Level: 3, Title: "From the source"},
+			{Anchor: "on-windows", Level: 3, Title: "On Windows"},
+		},
+		Doc: []*model.Block{
+			textBlock("Installing bag3l is getting one program onto the machine, and checking that it runs."),
+			pageKindsHeading(2, "steps", "Steps"),
+			numberedList(1,
+				itemBlocks(
+					textBlock("Get the program."),
+					pageKindsHeading(3, "on-linux", "On Linux"),
+					textBlock("Use the package of your distribution, or build the source."),
+					bulletList(
+						itemBlocks(
+							textBlock("A package comes with the system."),
+							pageKindsHeading(3, "from-a-package", "From a package"),
+							textBlock("Run the package manager of your distribution."),
+						),
+						itemBlocks(
+							textBlock("The source comes with the repository."),
+							pageKindsHeading(3, "from-the-source", "From the source"),
+							textBlock("Build the program with the Go tool."),
+							codeBlock("sh", "go build ./cmd/bag3l"),
+						),
+					),
+					pageKindsHeading(3, "on-windows", "On Windows"),
+					textBlock("Download the installer, and run it."),
+				),
+				itemBlocks(
+					textBlock("Check that it runs."),
+					paraBlock(
+						textInline("Run a program that calls "), refInline("global.print", textInline("print")),
+						textInline(", and see what it writes."),
+					),
+				),
+			),
+			textBlock("Nothing else is needed: the program has no other file."),
 		},
 	}
 }

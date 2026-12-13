@@ -55,26 +55,48 @@ func pageTopicSection(p *pass, t lookup.Thing) []Line {
 	return pageSkeleton(p, t, pageDeclaration(name), head, nil)
 }
 
-// pageSectionBlocks returns the blocks of the doc of the topic that are under the
-// heading h: from the block after the heading to the next heading of the same or a
-// higher level (a number that is not more), or to the end of the doc. The heading
-// itself is not among them. They are the topic's own blocks, and are not changed. A
-// heading that the doc has no block for, which only a model that is not valid has,
-// has none.
+// pageSectionBlocks returns the blocks of the topic that are under the heading h: the
+// blocks that follow the heading in the sequence of blocks that holds it, up to the
+// next heading of that sequence of the same or a higher level (a number that is not
+// more), or to its end. The sequence is the doc, or an item of a list of the doc, at
+// any depth: a heading in an item is a section all the same (docfile.go lists it in
+// headings), and what is under it is in the item, so a heading of the doc or of
+// another item does not end it. The heading itself is not among the blocks. They are
+// the topic's own blocks, and are not changed. A heading that no block of the doc is,
+// which only a model that is not valid has, has none.
 func pageSectionBlocks(topic *model.Topic, h *model.Heading) []*model.Block {
-	start := slices.IndexFunc(topic.Doc, func(b *model.Block) bool {
-		return b != nil && b.T == model.BlockHeading && b.Anchor == h.Anchor
-	})
-	if start < 0 {
-		return nil
+	body, _ := pageBlocksUnder(topic.Doc, h.Anchor)
+	return body
+}
+
+// pageBlocksUnder returns the blocks that follow the heading with the anchor in the
+// sequence of blocks that holds it, as pageSectionBlocks says, and whether the heading
+// was found: in blocks, or in the items of its lists at any depth. It looks in the
+// order of the text, so the first heading with the anchor is the one.
+func pageBlocksUnder(blocks []*model.Block, anchor string) ([]*model.Block, bool) {
+	for i, b := range blocks {
+		if b == nil {
+			continue
+		}
+		if b.T == model.BlockHeading && b.Anchor == anchor {
+			body := blocks[i+1:]
+			end := slices.IndexFunc(body, func(next *model.Block) bool {
+				return next != nil && next.T == model.BlockHeading && next.Level <= b.Level
+			})
+			if end < 0 {
+				return body, true
+			}
+			return body[:end], true
+		}
+		if b.T != model.BlockList {
+			continue
+		}
+		for _, item := range b.Items {
+			body, found := pageBlocksUnder(item, anchor)
+			if found {
+				return body, true
+			}
+		}
 	}
-	level := topic.Doc[start].Level
-	body := topic.Doc[start+1:]
-	end := slices.IndexFunc(body, func(b *model.Block) bool {
-		return b != nil && b.T == model.BlockHeading && b.Level <= level
-	})
-	if end < 0 {
-		return body
-	}
-	return body[:end]
+	return nil, false
 }
