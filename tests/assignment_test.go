@@ -56,4 +56,43 @@ func TestAssignment(t *testing.T) {
 1
 <nil>
 `)
+
+	RunSubO(t, "pipe_multi", `
+		func f(x) {
+			return x, x+1
+		}
+		var a, b
+		a, b = 1 | f
+		print(a, b)
+	`, `1 2`)
+
+	RunSubO(t, "pipe_multi_var", `
+		func f(x) {
+			return x, x+1
+		}
+		var a, b = 1 | f
+		print(a, b)
+	`, `1 2`)
+
+	RunSubO(t, "pipe_multi_index", `
+		func f(x) {
+			return x, x+1
+		}
+		var m = {}
+		var l = [0]
+		m.k, l[0] = 1 | f
+		print(m.k, l[0])
+	`, `1 2`)
+
+	RunSubO(t, "pipe_chain_multi", `
+		func f(x) {
+			return x, x+1
+		}
+		func g(x) {
+			return x
+		}
+		var a, b
+		a, b = 1 | g | f
+		print(a, b)
+	`, `1 2`)
 }

@@ -3,8 +3,7 @@ package ast
 // Call is an expression that calls a function: a FuncCallExpr, or an
 // expression that the Rewrite pass turns into one, such as ExecExpr. The
 // statements and expressions that need a call, rather than any expression, take
-// a Call: `defer`, the right side of a pipe and the right side of an assignment
-// of several values.
+// a Call: `defer`, and the right side of a pipe.
 type Call interface {
 	Expr
 	MultiValueExpr
