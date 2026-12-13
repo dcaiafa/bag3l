@@ -90,13 +90,16 @@ type Overload struct {
 	Source         Source     `json:"source"`
 }
 
-// Param is a parameter of an overload.
+// Param is a parameter of an overload. Its default is in Default or in
+// DefaultDoc, never in both (section 7.2 of specs/docs.md, D7 of
+// specs/doc_cli.md).
 type Param struct {
-	Name     string    `json:"name"`
-	Type     *TypeRef  `json:"type"`
-	Variadic bool      `json:"variadic"`
-	Default  *string   `json:"default,omitempty"` // nil: no default; otherwise Bag3l text.
-	Doc      []*Inline `json:"doc,omitempty"`     // @param.
+	Name       string    `json:"name"`
+	Type       *TypeRef  `json:"type"`
+	Variadic   bool      `json:"variadic"`
+	Default    *string   `json:"default,omitempty"`     // A derived default, in Bag3l text; nil: none, or DefaultDoc.
+	DefaultDoc []*Inline `json:"default_doc,omitempty"` // @default: the default said in prose, which a signature cannot hold.
+	Doc        []*Inline `json:"doc,omitempty"`         // @param.
 }
 
 // TypeRef is a use of a type in a signature.
@@ -164,7 +167,8 @@ const (
 //
 // Pos is where the block starts. It is not part of the JSON.
 //
-// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only:
+// UnmarshalJSON (unmarshal.go) reads it by them.
 type Block struct {
 	T       string        `json:"t"`
 	Level   int           `json:"level,omitempty"`
@@ -250,7 +254,8 @@ func (b Block) MarshalJSON() ([]byte, error) {
 //
 // Pos is where the inline starts. It is not part of the JSON.
 //
-// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only:
+// UnmarshalJSON (unmarshal.go) reads it by them.
 type Inline struct {
 	T    string    `json:"t"`
 	S    string    `json:"s,omitempty"`

@@ -178,8 +178,8 @@ type buildProse struct {
 }
 
 // buildAllProse returns every piece of prose of d, in the order of the model:
-// the packages, then the entities (a function's overloads follow its doc), then
-// the topics.
+// the packages, then the entities (a function's overloads follow its doc, and a
+// parameter's default follows its doc), then the topics.
 func buildAllProse(d *model.Docs) []buildProse {
 	var all []buildProse
 	blocks := func(where string, bs []*model.Block) {
@@ -200,6 +200,7 @@ func buildAllProse(d *model.Docs) []buildProse {
 			inlines(e.ID, o.Return)
 			for _, p := range o.Params {
 				inlines(e.ID, p.Doc)
+				inlines(e.ID, p.DefaultDoc)
 			}
 		}
 		for _, x := range e.Errors {

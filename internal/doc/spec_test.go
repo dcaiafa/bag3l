@@ -310,12 +310,18 @@ func TestLoadSpecDefaults(t *testing.T) {
 
 	// A @default of the function applies to every overload with a default that
 	// cannot be derived, but not to one with a derived default or one whose note
-	// has its own.
+	// has its own. It is prose (DefaultDoc) and the parameter has no Default,
+	// which is for the derived ones (the last overload).
 	spec := specLoad(t, specDefaultTagSrc)
+	overloads := specEntity(t, spec, "p.conv").Overloads
 	var got [][]string
-	for _, o := range specEntity(t, spec, "p.conv").Overloads {
+	for _, o := range overloads {
 		var defaults []string
 		for _, p := range o.Params {
+			if p.DefaultDoc != nil {
+				require.Nil(t, p.Default, p.Name)
+				defaults = append(defaults, p.Name+": "+model.PlainText(p.DefaultDoc))
+			}
 			if p.Default != nil {
 				defaults = append(defaults, p.Name+"="+*p.Default)
 			}
@@ -323,11 +329,71 @@ func TestLoadSpecDefaults(t *testing.T) {
 		got = append(got, defaults)
 	}
 	require.Equal(t, [][]string{
-		{"convert=os dependent", "n=many"},
-		{"convert=os dependent"},
-		{"convert=always true"},
+		{"convert: os dependent", "n: many"},
+		{"convert: os dependent"},
+		{"convert: always true"},
 		{"convert=true"},
 	}, got)
+
+	// The prose of the function's @default is each overload's own.
+	require.NotSame(t, overloads[0].Params[1].DefaultDoc[0], overloads[1].Params[1].DefaultDoc[0])
+}
+
+// The text of a @default is parsed as that of a @param: its markup is inlines,
+// and a link is a ref that Build resolves, like every other link of the model.
+func TestLoadSpecDefaultDoc(t *testing.T) {
+	spec := specLoad(t, "package \"p\"\n\n// Doc.\n//\n// @default a `true` on Windows,\n//   see [print].\nfunc f(a Bool = `#goruntime.GOOS == \"windows\"`)\n")
+	p := specEntity(t, spec, "p.f").Overloads[0].Params[0]
+	require.Nil(t, p.Default)
+	require.Len(t, p.DefaultDoc, 4)
+	require.Equal(t, model.InlineCode, p.DefaultDoc[0].T)
+	require.Equal(t, "true", p.DefaultDoc[0].S)
+	require.Equal(t, model.InlineRef, p.DefaultDoc[2].T)
+	require.Equal(t, "print", p.DefaultDoc[2].ID)
+	require.Equal(t, "true on Windows, see print.", model.PlainText(p.DefaultDoc))
+}
+
+// specBuild builds a repository with the package global (which has print) and
+// the package p, whose spec is src.
+func specBuild(t *testing.T, src string) (*model.Docs, []doc.Diag) {
+	t.Helper()
+	root := t.TempDir()
+	buildWrite(t, root, "lib/global/global.stubgen", "package \"global\"\n\nfunc print(args ...Any)\n")
+	buildWrite(t, root, "lib/p/p.stubgen", src)
+	return doc.Build(root)
+}
+
+// A link in a @default is resolved to its canonical id (print is global.print)
+// in every overload that the @default applies to, and one that resolves to
+// nothing is an error at its line, told once though two overloads have the
+// prose.
+func TestBuildResolvesTheLinksOfADefault(t *testing.T) {
+	const src = `package "p"
+
+// Converts s.
+//
+// @default convert on Windows, see [%s].
+func conv(s Str, convert Bool = ` + "`#goruntime.GOOS == \"windows\"`" + `) Str
+func conv(r Reader, convert Bool = ` + "`#goruntime.GOOS == \"windows\"`" + `) Reader
+`
+
+	t.Run("resolves", func(t *testing.T) {
+		d, diags := specBuild(t, fmt.Sprintf(src, "print"))
+		require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
+		for i, o := range buildEntity(t, d, "p.conv").Overloads {
+			convert := o.Params[1]
+			require.Nil(t, convert.Default, i)
+			require.Equal(t, "on Windows, see global.print.", model.PlainText(convert.DefaultDoc), i)
+			require.Equal(t, "global.print", convert.DefaultDoc[1].ID, i)
+		}
+	})
+
+	t.Run("resolves_to_nothing", func(t *testing.T) {
+		_, diags := specBuild(t, fmt.Sprintf(src, "nosuch"))
+		require.Equal(t, []string{
+			"lib/p/p.stubgen:5: error: the link [nosuch] does not resolve: " + buildNoSuch,
+		}, buildDiagStrings(buildErrorsOf(diags)))
+	})
 }
 
 func TestLoadSpecDeclarations(t *testing.T) {
