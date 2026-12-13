@@ -1,0 +1,13 @@
+func     file.read_all
+const    file.READ_ONLY
+field    file.OpenOptions.read
+type     Reader
+func     file.open
+func     path/filepath.ls
+package  file
+type     file.File
+struct   file.OpenOptions
+
+MENTIONED IN
+type     Str
+func     read

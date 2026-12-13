@@ -1,0 +1,13 @@
+func     file.read_all          Returns the whole content of a file, as a Str.
+const    file.READ_ONLY         The read-only mode.
+field    file.OpenOptions.read  Allows reading from the file.
+type     Reader                 Represents a source of bytes that is read in order.
+func     file.open              Opens an existing file for reading, or a file for writing.
+func     path/filepath.ls       Returns an iterator over the files and directories of a path.
+package  file                   Provides functions to open, read and write files.
+type     file.File              A handle to an open file, which can be read from and written to.
+struct   file.OpenOptions       The options of file.open: what to read or write, and whether to create the file.
+
+MENTIONED IN
+type     Str                    Holds text as an immutable sequence of bytes, usually UTF-8.
+func     read                   Reads from a reader and returns what it read, as a Str.

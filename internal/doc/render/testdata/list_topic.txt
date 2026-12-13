@@ -1,0 +1,5 @@
+section  errors#faults  Errors, try and catch › Faults
+topic    errors         Errors, try and catch
+
+MENTIONED IN
+topic    programs       Programs
