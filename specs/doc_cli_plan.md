@@ -277,7 +277,7 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
 `internal/doc/lookup` in files of its own (prefix `search`), and does not edit
 `index.go` or `thing.go` beyond adding a field that `New` fills.
 
-- [ ] **T4 The embedded file.** Sections 4.1 to 4.3 and 11 (round trip,
+- [x] **T4 The embedded file.** Sections 4.1 to 4.3 and 11 (round trip,
   dependencies); D1, D2; R1 to R5.
   - `internal/doc/docdata`: `docdata.go` (`ErrNoDocs`, `Load`, `Decode`,
     `Encode`, as section 4.2 gives them), `embed_docs.go` (`//go:build
@@ -732,3 +732,22 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     `Encode`, so nothing checks for it.
   - Three comments were corrected (`6411154`); no code changed.
 - `make test` at the end of phase 2: green, both passes.
+
+### Phase 3
+
+- **T4** is merged (`1513f04`). `internal/doc/docdata` has `ErrNoDocs`,
+  `Load() (*model.Docs, error)`, `Decode(gz []byte) (*model.Docs, error)` and
+  `Encode(d *model.Docs) ([]byte, error)`, as section 4.2 gives them.
+  - `Load` returns `ErrNoDocs` itself (compare with `errors.Is`), and the same
+    model at every call, which its callers must not change.
+  - The errors of `Decode` start with `docdata: `, and that of another schema
+    is `docdata: the documentation has schema 7, and this binary reads schema
+    1`.
+  - `make build` writes a `docs.json.gz` of 92,485 bytes, the same at every
+    run, and `git status --short` prints nothing after it.
+  - For T10: `cmd/bag3l/deps_test.go` (`TestDependencies`, `package
+    main_test`) runs `go list -e -deps` with and without `-tags bag3ldocs`.
+    Until `cmd/bag3l` imports `docdata` the tagged run lists the same
+    packages; T10 adds to it that the list has
+    `github.com/dcaiafa/bag3l/internal/doc/docdata`, so that the test shows
+    that it looked at the build that carries the documentation.
