@@ -397,6 +397,15 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
     shown as their key come back, in order and once; that no `Prose` line of
     the plain output is wider than the width; and that text with wide
     characters wraps by cells.
+  - Tech lead: T7, T8 and T9 add files to this package, two of them at the
+    same time. Give a doc comment to the unexported helpers that they will
+    share (the display width of a text, padding to a width, making a span and
+    a line), and make the golden comparison of `golden_test.go` a function
+    that any test file of the package can call. List both in the report.
+  - Tech lead: a word wider than the room is not broken, so the line that
+    holds it passes the width. Say in the doc comment of `Line` whether
+    `Prose` is true for such a line: the test of T9 on the repository's model
+    at width 40 depends on the answer.
 
 - [ ] **T6 `lookup`: the search.** Section 8.1, 8.2, 8.4 and 8.5, and the
   part of 7.7 about suggestions. Files: `search.go`, `search_text.go`,
@@ -447,6 +456,9 @@ T4 touches `internal/doc/docgen`, a new `internal/doc/docdata`, the
     `str.to_upper`.
   - Tech lead: the body of a function (section 8.1) includes the text of the
     `default_doc` of its parameters, which a page prints with their docs.
+  - Tech lead: the text is computed under a `sync.Once`, so that an `Index`
+    stays safe for concurrent use. Section 8.5 of the design now says "at the
+    first search" too.
 
 ### Phase 4: pages and lists
 
