@@ -34,6 +34,8 @@ func printSysUsage(flags *Flags) {
 	p("  bag3l --debug [debugger-flags] program.b3 <prog-flags>")
 	p("  bag3l --debug [debugger-flags] -c <command>")
 	p("  bag3l --debug-attach=ADDR [debugger-flags]")
+	p("  bag3l --doc-get KEY")
+	p("  bag3l --doc-search TERM")
 	p("")
 
 	bold.Fprintln(os.Stderr, "FLAGS")
@@ -91,6 +93,7 @@ func main() {
 	flagP := sysFlags.AddFlag(&Flag{Name: "p", Desc: "Create CPU profile", Value: new(string)})
 	dbgFlags := addDebugFlags(sysFlags)
 	debuggerFlags := addDebuggerFlags(sysFlags)
+	docFlags := addDocFlags(sysFlags)
 
 	args := os.Args[1:]
 	if len(args) == 0 {
@@ -105,6 +108,14 @@ func main() {
 
 	if err != nil {
 		fatal(err)
+	}
+
+	if docFlags.Requested() {
+		err = docFlags.Validate(sysFlags, args)
+		if err != nil {
+			fatal(err)
+		}
+		os.Exit(runDoc(docFlags.Config()))
 	}
 
 	err = debuggerFlags.Validate(dbgFlags, flagP)
