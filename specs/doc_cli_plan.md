@@ -206,7 +206,7 @@ T2 edits `internal/doc/model` and `internal/doc`; T3 only adds
     defaults are as before (`jq '[.entities[].overloads[]?.params[] |
     select(.default != null)] | length'` is 32).
 
-- [ ] **T3 `lookup`: the index and the keys.** Section 5; D4, D6; R6;
+- [x] **T3 `lookup`: the index and the keys.** Section 5; D4, D6; R6;
   `specs/docs.md` section 7.1 (ids). New package `internal/doc/lookup`;
   files `index.go`, `thing.go`, `index_test.go`.
   - Shape:
@@ -664,7 +664,7 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     tests of `UnmarshalJSON` build their values in Go, as
     `internal/doc/model/plain_text_test.go` does.
 
-### Phase 2
+### Phase 2: done
 
 - **T2** is merged (`d60eb03`). `(*model.Block).UnmarshalJSON` and
   `(*model.Inline).UnmarshalJSON` are in `internal/doc/model/unmarshal.go`;
@@ -680,3 +680,43 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     inlines.
   - Decoding the repository's model takes about 8 ms (the design measured
     6 ms before the methods).
+- **T3** is merged (`60bd264`, and `1e9ffcf` for the links of `default_doc` in
+  its repository test). `internal/doc/lookup` has the API of the shape:
+  `New(d *model.Docs) *Index`, `(*Index).Resolve(key) (Thing, bool)`,
+  `(*Index).Thing(id) (Thing, bool)`, `(*Index).Things() []Thing`, and on
+  `Thing` (a small comparable value): `Kind()`, `ID()`, `Key()`, `Package()`,
+  `Entity()`, `Topic()`, `Heading()`. What the shape did not say:
+  - `Kind` starts at 1 (`KindPackage`), so the zero `Thing` has no kind; it is
+    what the lookups return with `false`.
+  - `Thing.Topic()` is the topic of a topic and of a section; `Heading()` is
+    not nil only for a section, whose id is `topic:NAME#ANCHOR`.
+  - `Things()` returns a copy at each call. Inside the package (T6) use the
+    unexported `x.things []Thing` and `x.byID map[string]int`, which `New`
+    fills, and `x.resolveExact(key)`: steps 1 to 4 of section 5 as written,
+    without the fallback on case, which is what tier 0 of section 8.2 needs.
+  - The fallback on case: the name (before `#`) must find exactly one thing
+    with case ignored, and only then is the anchor looked for among its
+    headings, case ignored. It also runs when only the anchor has the wrong
+    case (`errors#Faults`).
+  - The key of the package `global` is `global`; `builtins` resolves to it.
+  - An entity whose `Kind` is not one of the model's six is not a thing.
+  - The tests of the package are `package lookup_test`; `index_test.go`
+    declares `testDocs`, `heldID`, `heldIDs`, `blockRefs` and `inlineRefs`,
+    so T6 names its own helpers otherwise.
+  - On the repository's model: 264 things (23 packages, 235 entities, 1
+    topic, 5 sections).
+- **Independent review** of `lookup` (T3), of the decoder and of the
+  `default_doc` change (T2), by a fresh agent at `1e9ffcf`: no bug. It compared
+  `Resolve` with the resolver of `internal/doc` on 20,000 random models, and
+  encoded, decoded and encoded 30,000 random trees of blocks. What it found,
+  for the later tasks:
+  - For `render` (T5, T7, T9): the type of a signature, of a constant or of a
+    field can be the id of no thing, because a builtin value type is an entity
+    only when it has a page in `docs/types`, which the build does not require.
+    `Index.Thing` returns false for it; print the id as it is.
+  - A `null` where the JSON should have an object decodes to a nil pointer,
+    and `lookup.New` panics on a nil package. `MarshalJSON` never writes one,
+    and the binary only decodes the file that `make build` made with
+    `Encode`, so nothing checks for it.
+  - Three comments were corrected (`6411154`); no code changed.
+- `make test` at the end of phase 2: green, both passes.
