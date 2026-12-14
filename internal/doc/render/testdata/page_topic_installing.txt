@@ -1,0 +1,64 @@
+Installing bag3l
+
+CONTENTS
+    installing#steps            Steps
+    installing#on-linux           On Linux
+    installing#from-a-package     From a package
+    installing#from-the-source    From the source
+    installing#on-windows         On Windows
+    installing#troubleshooting  Troubleshooting
+    installing#slow-starts        Slow starts
+    installing#imports              Imports
+    installing#getting-help     Getting help
+
+    Installing bag3l is getting one program onto the machine, and checking that
+    it runs.
+
+STEPS
+
+    1. Get the program.
+
+       On Linux
+
+       Use the package of your distribution, or build the source.
+       - A package comes with the system.
+
+         From a package
+
+         Run the package manager of your distribution.
+
+       - The source comes with the repository.
+
+         From the source
+
+         Build the program with the Go tool.
+
+             go build ./cmd/bag3l
+
+       On Windows
+
+       Download the installer, and run it.
+
+    2. Check that it runs.
+
+       Run a program that calls print, and see what it writes.
+
+    Nothing else is needed: the program has no other file.
+
+TROUBLESHOOTING
+
+    Slow starts
+
+    A slow start is a lot to compile. Time it with the time package.
+
+    Imports
+
+    Each import is compiled, even one that is not used.
+
+GETTING HELP
+
+    Ask where you got the program.
+
+SEE ALSO
+    print  Writes its arguments to the standard output on one line.
+    time   Works with points in time, lengths of time and time zones.

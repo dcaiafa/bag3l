@@ -1,0 +1,5 @@
+const encoding/xml.HEADER Str
+
+    DEPRECATED: Leave it out: encode writes none.
+
+    Is the declaration that starts an XML document.

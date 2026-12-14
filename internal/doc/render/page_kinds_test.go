@@ -1,6 +1,7 @@
 package render_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,9 +24,10 @@ func pageKindsPage(t *testing.T, width int, id string) []render.Line {
 // global), a type with a typename and a TAKEN BY of two packages that wraps, a
 // builtin value type whose doc has headings of level 2, a struct, a field, a
 // constant, a topic with headings of levels 2 and 3, and one of its sections that
-// holds two of level 3. Of the topic whose headings are in the items of a list, the
-// section that holds the list, which prints it whole, and one whose item holds a
-// list of its own.
+// holds two of level 3. Of the topic installing, whose headings are in the items of a
+// list as well and go down to level 4: the topic, with its contents at three levels;
+// the section that holds the list, which prints it whole; and a section whose item
+// holds a list of its own.
 func TestPageKindsGolden(t *testing.T) {
 	tests := []struct{ id, golden string }{
 		{"time", "page_package.txt"},
@@ -37,6 +39,7 @@ func TestPageKindsGolden(t *testing.T) {
 		{"time.HOUR", "page_const.txt"},
 		{"topic:errors", "page_topic.txt"},
 		{"topic:errors#catching-errors", "page_section.txt"},
+		{"topic:installing", "page_topic_installing.txt"},
 		{"topic:installing#steps", "page_section_with_list.txt"},
 		{"topic:installing#on-linux", "page_section_in_item.txt"},
 	}
@@ -80,6 +83,7 @@ func TestPageKindsSectionsInItems(t *testing.T) {
 func TestPageKindsDeclarations(t *testing.T) {
 	tests := []struct{ id, want string }{
 		{"time", `import "time"`},
+		{"encoding/xml", `import "encoding/xml"`}, // The import has the whole id, not "xml".
 		{"global", "builtins (no import needed)"},
 		{"time.Time", "type time.Time"},
 		{"global.Iterator", "type Iterator"},
@@ -198,4 +202,137 @@ func TestPageKindsEmptySection(t *testing.T) {
 	}}}
 	require.Equal(t, "T › A\n", plainText(t, pageLines(t, docs, 80, "topic:t#a")))
 	require.Equal(t, "T › B\n\n    Text of B.\n", plainText(t, pageLines(t, docs, 80, "topic:t#b")))
+}
+
+// TestPageKindsSectionEnds checks where the body of a section ends at the top level of
+// the doc (section 7.6 of specs/doc_cli.md): at the next heading of a higher level as
+// well as at one of the same level. Slow starts, of level 3, holds Imports, of level
+// 4, and the heading of level 2 that follows ends both of them.
+func TestPageKindsSectionEnds(t *testing.T) {
+	tests := []struct{ id, want string }{
+		{"topic:installing#slow-starts", "Installing bag3l › Slow starts\n\n" +
+			"    A slow start is a lot to compile. Time it with the time package.\n\n" +
+			"    Imports\n\n" +
+			"    Each import is compiled, even one that is not used.\n"},
+		{"topic:installing#imports", "Installing bag3l › Imports\n\n" +
+			"    Each import is compiled, even one that is not used.\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			require.Equal(t, tc.want, plainText(t, pageKindsPage(t, 80, tc.id)))
+		})
+	}
+}
+
+// TestPageKindsSectionHasNoSeeAlso checks that the page of a section has no SEE ALSO
+// (section 7.6 of specs/doc_cli.md), though what is under its heading has a link with
+// a text of its own: the link is in the text, and its target is not listed.
+func TestPageKindsSectionHasNoSeeAlso(t *testing.T) {
+	tests := []struct{ id, link string }{
+		{"topic:installing#steps", "Run a program that calls print, and see"},
+		{"topic:installing#slow-starts", "Time it with the time package."},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			text := plainText(t, pageKindsPage(t, 80, tc.id))
+			require.Contains(t, pageKindsFlat(text), tc.link)
+			require.NotContains(t, text, "SEE ALSO")
+		})
+	}
+}
+
+// TestPageKindsDeprecated checks the pages of the things of encoding/xml, which are
+// deprecated, against their golden files, plain at the width of 80. DEPRECATED: and its
+// text come after the declaration of a package, a type, a struct, a constant and a field,
+// and in the entry of a field under FIELDS; in a type, after the line type(v) is
+// (section 7 of specs/doc_cli.md). The pages show as well, for encoding/xml:
+//
+//   - a function with two overloads is one row of its package, and the import has the
+//     whole id (section 7.2);
+//   - TAKEN BY names the package by its key (section 7.3);
+//   - USED BY has a function whose second overload alone takes the struct (section
+//     7.4);
+//   - Field of KEY. is before SEE ALSO (section 7.4).
+func TestPageKindsDeprecated(t *testing.T) {
+	tests := []struct{ id, golden string }{
+		{"encoding/xml", "page_package_deprecated.txt"},
+		{"encoding/xml.Node", "page_type_deprecated.txt"},
+		{"encoding/xml.DecodeOptions", "page_struct_deprecated.txt"},
+		{"encoding/xml.HEADER", "page_const_deprecated.txt"},
+		{"encoding/xml.DecodeOptions.strict", "page_field_deprecated.txt"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			got := plainText(t, pageKindsPage(t, 80, tc.id))
+			requireNoEscape(t, got)
+			require.Contains(t, got, "DEPRECATED: ", "a golden file made with -update has to have it")
+			requireGolden(t, tc.golden, got)
+		})
+	}
+}
+
+// TestPageKindsUsedBy checks that USED BY lists the shortest key of each function
+// (D6, section 7.4 of specs/doc_cli.md): print_table, for a struct of global, and not
+// global.print_table.
+func TestPageKindsUsedBy(t *testing.T) {
+	text := plainText(t, pageKindsPage(t, 80, "global.PrintTableOptions"))
+	_, usedBy, found := strings.Cut(text, "\nUSED BY\n")
+	require.True(t, found, text)
+	require.Equal(t, []string{"print_table"}, pageKindsKeysOf(usedBy))
+}
+
+// TestPageKindsMembersAreSorted checks that CONSTANTS, TYPES and FUNCTIONS list the
+// members of a package by name, whatever the order of the model (section 7.2 of
+// specs/doc_cli.md): with the members of time reversed, its page is what it was.
+func TestPageKindsMembersAreSorted(t *testing.T) {
+	docs := pageKindsDocs()
+	for _, pkg := range docs.Packages {
+		if pkg.ID == "time" {
+			slices.Reverse(pkg.Members)
+		}
+	}
+	require.Equal(t, plainText(t, pageKindsPage(t, 80, "time")), plainText(t, pageLines(t, docs, 80, "time")))
+}
+
+// TestPageKindsLeavesOutWhatTheIndexLacks checks that an id that the index does not
+// have is left out of the members of a package, the fields of a struct and the taken_by
+// of a type (sections 7.2, 7.3 and 7.4 of specs/doc_cli.md): with one in each, the
+// pages are what they were.
+func TestPageKindsLeavesOutWhatTheIndexLacks(t *testing.T) {
+	docs := pageKindsDocs()
+	for _, pkg := range docs.Packages {
+		if pkg.ID == "time" {
+			pkg.Members = slices.Insert(pkg.Members, 1, "time.gone")
+		}
+	}
+	for _, e := range docs.Entities {
+		switch e.ID {
+		case "str.LinesOptions":
+			e.Fields = slices.Insert(e.Fields, 1, "str.LinesOptions.gone")
+		case "time.Time":
+			e.TakenBy = slices.Insert(e.TakenBy, 1, "time.gone")
+		}
+	}
+	for _, id := range []string{"time", "str.LinesOptions", "time.Time"} {
+		t.Run(id, func(t *testing.T) {
+			require.Equal(t, plainText(t, pageKindsPage(t, 80, id)), plainText(t, pageLines(t, docs, 80, id)))
+		})
+	}
+}
+
+// TestPageKindsANSI checks the page of a field and the page of a topic styled, with
+// color, against their golden files, which are the pages of page_field.txt and
+// page_topic.txt (section 6.2 of specs/doc_cli.md): the declaration and the labels are
+// bold, the prose has the styles of its inlines, and what a page lists or says of its
+// own, such as Field of KEY. and the keys of CONTENTS and SEE ALSO, is plain.
+func TestPageKindsANSI(t *testing.T) {
+	tests := []struct{ id, golden string }{
+		{"global.PrintTableOptions.padding", "page_field.ansi"},
+		{"topic:errors", "page_topic.ansi"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			requireGolden(t, tc.golden, ansiText(t, pageKindsPage(t, 80, tc.id), true))
+		})
+	}
 }
