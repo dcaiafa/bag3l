@@ -190,6 +190,181 @@ func TestPageSignatures(t *testing.T) {
 	}
 }
 
+// TestPageSharedDocs checks where the page of a function lists the doc of a
+// parameter and of a return that its overloads do not all say alike (steps 4, 5 and
+// 7 of section 7.1 of specs/doc_cli.md): the doc that more overloads give than give
+// any other is listed once, under PARAMETERS or RETURNS, and only an overload that
+// says something else has its own under OVERLOADS. Each case is what the page has
+// after its summary.
+func TestPageSharedDocs(t *testing.T) {
+	// The docs of two tags that say the same thing differ by their Pos.
+	doc := func(line int, text string) []*model.Inline {
+		if text == "" {
+			return nil
+		}
+		return pageAt(line, textInline(text))
+	}
+	// An overload that takes s and rep, with the docs of rep and of its return.
+	overload := func(line int, typ, rep, ret string) *model.Overload {
+		o := pageOverload("Str",
+			pageParam("s", "Str", doc(line, "the text to search.")...),
+			pageParam("rep", typ, doc(line, rep)...))
+		o.Return = doc(line, ret)
+		return o
+	}
+	noted := func(o *model.Overload) *model.Overload {
+		o.Note = []*model.Block{textBlock("The callable is called once for each match.")}
+		return o
+	}
+	withDefault := func(o *model.Overload, text string) *model.Overload {
+		pageProse(o.Params[1], textInline(text))
+		return o
+	}
+	const (
+		general  = "what to put in place of each occurrence."
+		callable = "the callable that gives it."
+		search   = "    s     the text to search.\n" // Beside rep.
+		alone    = "    s   the text to search.\n"   // When rep is not listed.
+	)
+
+	tests := []struct {
+		name      string
+		overloads []*model.Overload
+		want      string
+	}{
+		{"the doc that two of three overloads give is shared, and the third has its own",
+			[]*model.Overload{
+				overload(1, "Str", general, ""),
+				overload(2, "Regex", general, ""),
+				noted(overload(3, "Callable", callable, "")),
+			},
+			"PARAMETERS\n" + search +
+				"    rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        The callable is called once for each match.\n" +
+				"\n" +
+				"        rep   the callable that gives it.\n"},
+		{"two overloads that say two things share none",
+			[]*model.Overload{
+				overload(1, "Str", general, ""),
+				overload(2, "Callable", callable, ""),
+			},
+			"PARAMETERS\n" + alone +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Str) Str\n" +
+				"\n" +
+				"        rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        rep   the callable that gives it.\n"},
+		{"neither do four that are two and two",
+			[]*model.Overload{
+				overload(1, "Str", general, ""),
+				overload(2, "Callable", callable, ""),
+				overload(3, "Regex", general, ""),
+				overload(4, "Iter", callable, ""),
+			},
+			"PARAMETERS\n" + alone +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Str) Str\n" +
+				"\n" +
+				"        rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        rep   the callable that gives it.\n" +
+				"\n" +
+				"    str.shared(s Str, rep Regex) Str\n" +
+				"\n" +
+				"        rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"    str.shared(s Str, rep Iter) Str\n" +
+				"\n" +
+				"        rep   the callable that gives it.\n"},
+		{"a doc that one overload alone gives stays with it",
+			[]*model.Overload{
+				overload(1, "Str", "", ""),
+				overload(2, "Regex", "", ""),
+				overload(3, "Callable", callable, ""),
+			},
+			"PARAMETERS\n" + alone +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        rep   the callable that gives it.\n"},
+		{"a default in prose that one overload alone has stays with it",
+			[]*model.Overload{
+				overload(1, "Str", general, ""),
+				overload(2, "Regex", general, ""),
+				withDefault(overload(3, "Callable", general, ""), "the match itself"),
+			},
+			"PARAMETERS\n" + search +
+				"    rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Callable = …) Str\n" +
+				"\n" +
+				"        rep   what to put in place of each occurrence. Default: the match itself\n"},
+		{"the return that two of three overloads give is shared, and the third has its own",
+			[]*model.Overload{
+				overload(1, "Str", general, "the new text."),
+				overload(2, "Regex", general, "the new text."),
+				overload(3, "Callable", general, "what the callable made."),
+			},
+			"PARAMETERS\n" + search +
+				"    rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"RETURNS\n" +
+				"    the new text.\n" +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        Returns: what the callable made.\n"},
+		{"a return that one overload alone gives stays with it",
+			[]*model.Overload{
+				overload(1, "Str", general, ""),
+				overload(2, "Regex", general, ""),
+				overload(3, "Callable", general, "what the callable made."),
+			},
+			"PARAMETERS\n" + search +
+				"    rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"OVERLOADS\n" +
+				"    str.shared(s Str, rep Callable) Str\n" +
+				"\n" +
+				"        Returns: what the callable made.\n"},
+		{"what every overload says alike is listed once, and no overload is repeated",
+			[]*model.Overload{
+				overload(1, "Str", general, "the new text."),
+				overload(2, "Regex", general, "the new text."),
+			},
+			"PARAMETERS\n" + search +
+				"    rep   what to put in place of each occurrence.\n" +
+				"\n" +
+				"RETURNS\n" +
+				"    the new text.\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			const summary = "    Does it.\n\n"
+			docs := pageFixtureDocs()
+			docs.Entities = append(docs.Entities, pageFuncEntity("str", "shared", "Does it.", tc.overloads...))
+			got := plainText(t, pageLines(t, docs, 80, "str.shared"))
+			_, sections, found := strings.Cut(got, summary)
+			require.True(t, found, "the page has no summary:\n%s", got)
+			require.Equal(t, tc.want, sections)
+		})
+	}
+}
+
 // TestPageShape checks what every page has, whatever it is of, for every thing of
 // the fixture at the widest and at the narrowest width: it starts with a
 // declaration, which is bold, at column 0 and not Prose; it has no blank line at

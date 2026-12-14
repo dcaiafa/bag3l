@@ -19,7 +19,7 @@ const pageReturnsLabel = "Returns: "
 // and SEE ALSO:
 //
 //   - PARAMETERS: each parameter once, as pageSplitDocs says;
-//   - RETURNS: the return doc, when the overloads that have one agree;
+//   - RETURNS: the return doc that the overloads share, as pageSplitDocs says;
 //   - ERRORS: each error type, then when it is raised;
 //   - OVERLOADS: each overload that has something of its own to say, as
 //     pageOverloads says.
@@ -82,9 +82,9 @@ func (d pageParamDoc) Key() string {
 }
 
 // pageOwnDocs is what steps 4 and 5 of section 7.1 of specs/doc_cli.md left to one
-// overload: the docs of the parameters that the overloads do not say alike, in the
-// order of the parameters of the overload, and its return doc when the overloads
-// do not say it alike.
+// overload: the docs of its parameters that are not the ones that PARAMETERS
+// lists, in the order of the parameters of the overload, and its return doc when
+// it is not the one that RETURNS lists.
 type pageOwnDocs struct {
 	Params []pageParamDoc
 	Return []*model.Inline
@@ -94,13 +94,12 @@ type pageOwnDocs struct {
 // of a function are listed (steps 4, 5 and 7 of section 7.1 of specs/doc_cli.md).
 type pageDocs struct {
 	// Params are the parameters listed under PARAMETERS, each once and in the order
-	// in which they first appear: those that have a doc or a default in prose, and
-	// that every overload that has them says alike.
+	// in which they first appear: those whose shared doc (pageSplitDocs) has a doc
+	// or a default in prose.
 	Params []pageParamDoc
 
-	// Return is listed under RETURNS: the return doc that every overload that has
-	// one has, when they are the same. None when no overload has one, and when they
-	// differ.
+	// Return is listed under RETURNS: the shared return doc of the overloads. None
+	// when they have no shared one, and when the shared one is no doc.
 	Return []*model.Inline
 
 	// Own has an element for each overload, in order: what is left to it under
@@ -108,29 +107,28 @@ type pageDocs struct {
 	Own []pageOwnDocs
 }
 
-// pageSplitDocs decides where the docs of overloads go. Two docs are the same when
-// they encode to the same JSON, and an overload that has no such parameter, or no
-// return doc, does not count:
+// pageSplitDocs decides where the docs of overloads go. The model does not say
+// which doc is the function's and which one a note gave in its place, so the
+// shared doc of a parameter is the one that more overloads give than give any
+// other, among the overloads that have the parameter; of a return, among all the
+// overloads. Two docs are the same when they encode to the same JSON, and no doc
+// is a doc like another, so that what one note alone says is not shared. When no
+// doc is given by more overloads than every other, none is shared.
 //
-//   - A parameter that has a doc or a default in prose is listed once, in Params,
-//     when it is the same in every overload that has the parameter. Otherwise it
-//     is left to the overloads: each has its own, in Own, and none is listed
-//     under PARAMETERS. A parameter that has neither anywhere is not listed.
-//   - A return doc is listed once, in Return, when every overload that has one has
-//     the same. Otherwise each overload has its own, in Own.
+//   - A parameter is listed once, in Params, with its shared doc, when that one
+//     has a doc or a default in prose. An overload that says something else of
+//     the parameter has its own, in Own; an overload that says the shared doc is
+//     not repeated.
+//   - A return doc is listed once, in Return, when it is the shared one. An
+//     overload that has another has its own, in Own.
 //
 // The docs that the result holds are the model's, and are not changed.
 func pageSplitDocs(overloads []*model.Overload) pageDocs {
 	docs := pageDocs{Own: make([]pageOwnDocs, len(overloads))}
 
-	// What each parameter says in the first overload that has it, and whether the
-	// others say the same.
-	type seen struct {
-		first pageParamDoc
-		key   string // first.Key().
-		same  bool
-	}
-	byName := make(map[string]*seen)
+	// What each parameter says in each overload that has it, in the order of the
+	// overloads.
+	said := make(map[string][]pageParamDoc)
 	var names []string
 	for _, o := range overloads {
 		if o == nil {
@@ -140,20 +138,28 @@ func pageSplitDocs(overloads []*model.Overload) pageDocs {
 			if param == nil {
 				continue
 			}
-			d := pageParamDoc{Name: param.Name, Doc: param.Doc, DefaultDoc: param.DefaultDoc}
-			s, ok := byName[d.Name]
+			_, ok := said[param.Name]
 			if !ok {
-				byName[d.Name] = &seen{first: d, key: d.Key(), same: true}
-				names = append(names, d.Name)
-				continue
+				names = append(names, param.Name)
 			}
-			s.same = s.same && s.key == d.Key()
+			said[param.Name] = append(said[param.Name], pageParamDocOf(param))
 		}
 	}
+
+	// The key of the shared doc of each parameter that has one.
+	shared := make(map[string]string, len(names))
 	for _, name := range names {
-		s := byName[name]
-		if s.same && !s.first.Empty() {
-			docs.Params = append(docs.Params, s.first)
+		keys := make([]string, 0, len(said[name]))
+		for _, d := range said[name] {
+			keys = append(keys, d.Key())
+		}
+		i, ok := pageMostSaid(keys)
+		if !ok {
+			continue
+		}
+		shared[name] = keys[i]
+		if !said[name][i].Empty() {
+			docs.Params = append(docs.Params, said[name][i])
 		}
 	}
 	for i, o := range overloads {
@@ -161,39 +167,66 @@ func pageSplitDocs(overloads []*model.Overload) pageDocs {
 			continue
 		}
 		for _, param := range o.Params {
-			if param == nil || byName[param.Name].same {
+			if param == nil {
 				continue
 			}
-			d := pageParamDoc{Name: param.Name, Doc: param.Doc, DefaultDoc: param.DefaultDoc}
-			if !d.Empty() {
-				docs.Own[i].Params = append(docs.Own[i].Params, d)
+			d := pageParamDocOf(param)
+			key, ok := shared[d.Name]
+			if d.Empty() || (ok && key == d.Key()) {
+				continue
 			}
+			docs.Own[i].Params = append(docs.Own[i].Params, d)
 		}
 	}
 
-	var first []*model.Inline
-	var firstKey string
-	same := true
+	var returns []*model.Overload // The overloads, without the nil ones.
+	var keys []string
 	for _, o := range overloads {
-		if o == nil || len(o.Return) == 0 {
-			continue
+		if o != nil {
+			returns = append(returns, o)
+			keys = append(keys, pageKey(o.Return))
 		}
-		if first == nil {
-			first, firstKey = o.Return, pageKey(o.Return)
-			continue
-		}
-		same = same && firstKey == pageKey(o.Return)
 	}
-	if same {
-		docs.Return = first
-		return docs
+	common, ok := pageMostSaid(keys)
+	if ok {
+		docs.Return = returns[common].Return
 	}
 	for i, o := range overloads {
-		if o != nil {
-			docs.Own[i].Return = o.Return
+		if o == nil || (ok && pageKey(o.Return) == keys[common]) {
+			continue
 		}
+		docs.Own[i].Return = o.Return
 	}
 	return docs
+}
+
+// pageParamDocOf returns what the model says of a parameter of an overload.
+func pageParamDocOf(param *model.Param) pageParamDoc {
+	return pageParamDoc{Name: param.Name, Doc: param.Doc, DefaultDoc: param.DefaultDoc}
+}
+
+// pageMostSaid returns the index of the first of keys that is equal to more of
+// them than any other key is, and false when there is none: when the keys that
+// are the most tie, or there is no key.
+func pageMostSaid(keys []string) (int, bool) {
+	count := make(map[string]int, len(keys))
+	for _, k := range keys {
+		count[k]++
+	}
+	best := -1
+	tie := false
+	for i, k := range keys {
+		switch {
+		case best < 0 || count[k] > count[keys[best]]:
+			best, tie = i, false
+		case k != keys[best] && count[k] == count[keys[best]]:
+			tie = true
+		}
+	}
+	if best < 0 || tie {
+		return 0, false
+	}
+	return best, true
 }
 
 // pageKey returns the JSON of inlines, which is what two docs are the same by

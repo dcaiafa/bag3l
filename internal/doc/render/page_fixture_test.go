@@ -192,7 +192,8 @@ func pageToUpper() *model.Entity {
 //   - encoding is in the first and the third, with the same doc and the same prose
 //     for its default, from two tags (their Pos differs): it is listed once;
 //   - max is in the second and the third, and the note of the third says it
-//     otherwise: it is left to OVERLOADS, as the overload of each says it;
+//     otherwise: of two docs neither is shared, so each overload has its own under
+//     OVERLOADS;
 //   - every overload has the same return doc, from three tags: RETURNS.
 //
 // Its links are to a topic, in the doc, to a function in the doc of a parameter and

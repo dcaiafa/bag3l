@@ -343,10 +343,18 @@ In order:
 3. The summary, then the body.
 4. `PARAMETERS`: each name once, with its doc, and then `Default: ` and the
    `default_doc` when there is one. A parameter that has neither is not
-   listed. A parameter whose doc (or default) is not the same in every
-   overload that has it, because a note overrides it, is left to `OVERLOADS`.
-5. `RETURNS`: the `return` of the overloads, when every overload that has one
-   has the same; otherwise each is left to `OVERLOADS`.
+   listed. When a note overrides the doc (or the default) of a parameter, the
+   overloads that have the parameter do not all say the same of it: the doc
+   that is listed is the shared one, which more of them give than give any
+   other, and an overload that says something else has its own under
+   `OVERLOADS`. The model does not say which doc is the function's and which
+   a note's, so no doc counts like a doc: what one note alone says of a
+   parameter is not shared, and stays with its overload. When no doc is given
+   by more overloads than every other (two overloads that say two things),
+   none is shared, and each overload has its own.
+5. `RETURNS`: the `return` that the overloads share, by the same rule over
+   all the overloads; an overload that has another has its own under
+   `OVERLOADS`.
 6. `ERRORS`: each error type, then when it is raised:
 
    ```
@@ -357,8 +365,10 @@ In order:
    ```
 
 7. `OVERLOADS`: each overload that has a note, or a parameter or return doc
-   that step 4 or 5 left to it: its signature, then, indented, its note and
-   those docs. `range(end Int)`, with none, is not repeated there.
+   of its own by step 4 or 5: its signature, then, indented, its note and
+   those docs. `range(end Int)`, with none, is not repeated there, and neither
+   are the first two overloads of `str.replace`, which say the shared doc of
+   `rep`.
 8. `SEE ALSO`: the `see` of the entity, then the targets of the links of
    section 6.4, in the order of the doc and then of the notes; each once, as
    its shortest key, then its summary (an entity or a package) or its title
@@ -803,32 +813,7 @@ an accident: changing one changes this section too.
 
 The code follows one reading of each, and says here which.
 
-**1. A parameter that a note overrides (section 7.1).** The section says two
-things that cannot both hold for `str.replace`, where the note of the third
-overload has its own `@param rep`:
-
-- Step 4 leaves such a parameter to `OVERLOADS`. The page then has no `rep`
-  under `PARAMETERS`, and all three overloads under `OVERLOADS`, the first two
-  with the same doc of `rep`.
-- The example lists `rep` under `PARAMETERS`, with the doc that the first two
-  overloads share, and only the third overload under `OVERLOADS`.
-
-The code follows step 4. The example's reading can be had from the model,
-which does not say which doc is the function's and which a note's: the doc
-that the most overloads have (the first one, when they tie) goes under
-`PARAMETERS`, and only the overloads that differ from it list their own. It is
-a change of `pageSplitDocs` (`internal/doc/render/page_func.go`) and of the
-golden file `page_func_overloads.txt`.
-
-Two more cases follow the letter of steps 4 and 5 and read oddly, and the
-answer settles them too. No function has either today. A `@return` that one
-note alone gives is printed under `RETURNS`, as if it held for every overload,
-while a `@param` that one note alone gives stays under its overload. And a
-parameter whose doc is the same everywhere, with a prose default in some
-overloads only, leaves `PARAMETERS`, so every overload that has it is repeated
-under `OVERLOADS` though no note overrides anything.
-
-**2. The links of a section (sections 6.4 and 7.6).** Section 6.4 puts the
+**1. The links of a section (sections 6.4 and 7.6).** Section 6.4 puts the
 target of every link that is not shown as its key under `SEE ALSO`, and
 section 7.6 gives the page of a section no `SEE ALSO`. The code follows 7.6:
 such a link on the page of a section shows its text and no key (the page of
@@ -838,12 +823,12 @@ gives the page of a section a `SEE ALSO` with the targets of its own links,
 without the `related` of the topic. It is a change of `pageSkeleton`
 (`internal/doc/render/page.go`) and of `TestPageKindsSectionHasNoSeeAlso`.
 
-**3. Nothing lists what there is to read.** No key and no term gives the
+**2. Nothing lists what there is to read.** No key and no term gives the
 packages, the topics or the builtin value types. The builtin value types
 (`Str`, `List`, ...) are members of no package, so no page lists them either:
 a reader finds `Str` only by knowing its name, or through a search.
 
-**4. Two calls of the review of this document**, which nobody else has
+**3. Two calls of the review of this document**, which nobody else has
 confirmed. `NO_COLOR` takes the color away and keeps bold, dim, italic and
 underline (section 6.2), as the debugger does; the other reading is no style
 at all. And the type of a constant and of a field follows the rule of a
