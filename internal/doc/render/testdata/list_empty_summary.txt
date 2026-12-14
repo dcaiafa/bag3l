@@ -1,0 +1,3 @@
+func     buf.flush       Writes the buffered data to its writer.
+func     file.flush
+func     file.flush_all  Writes the buffered data of every open file.

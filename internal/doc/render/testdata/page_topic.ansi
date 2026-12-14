@@ -1,0 +1,68 @@
+[1mErrors, try and catch[0m
+
+[1mCONTENTS[0m
+    errors#error-types      Error types
+    errors#catching-errors  Catching errors
+    errors#typed-clauses      Typed clauses
+    errors#the-last-resort    The last resort
+    errors#faults           Faults
+
+    A program can fail in two ways. It can raise an error, which it catches and
+    recovers from, or it can run into a fault, which ends it: [4mErrors, try and[0m
+    [4mcatch › Faults[0m says which failures those are. The types of the errors come
+    from [4merror.new[0m, and [4merror.is[0m tests them. The examples [4mprint[0m what they do.
+
+[1mERROR TYPES[0m
+
+    An error type is a value that error.new creates. It takes a description,
+    which is a string, and optionally a parent type.
+
+        import "error"
+
+        var ParseError = error.new("failed to parse")
+
+        print(ParseError("line 3").message)
+
+    Output:
+
+        failed to parse: line 3
+
+[1mCATCHING ERRORS[0m
+
+    A try statement runs a block. When the block raises an error, the catch
+    clauses that follow it are tried in order.
+
+    [1mTyped clauses[0m
+
+    The clause catch e of T catches an error whose type is T or descends from T,
+    and the first clause that fits runs.
+
+        import "error"
+
+        try {
+          throw error.IO("disk full")
+        } catch e of error.IO {
+          print(e.message)
+        }
+
+    Output:
+
+        I/O error: disk full
+
+    [1mThe last resort[0m
+
+    A catch with no type catches every error, so it comes after the clauses that
+    have one.
+
+[1mFAULTS[0m
+
+    Some failures are not errors but faults: mistakes of the program itself. No
+    clause catches a fault, and the program ends.
+
+[1mSEE ALSO[0m
+    error      Creates error types, and tests whether a value is an error of
+               one.
+    error.new  Creates a new error type, a child of the type that is given.
+    error.is   Reports whether a value is an error of a type, or of one that
+               descends from it.
+    print      Writes its arguments to the standard output on one line.

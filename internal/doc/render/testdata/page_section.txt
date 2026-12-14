@@ -1,0 +1,26 @@
+Errors, try and catch › Catching errors
+
+    A try statement runs a block. When the block raises an error, the catch
+    clauses that follow it are tried in order.
+
+    Typed clauses
+
+    The clause catch e of T catches an error whose type is T or descends from T,
+    and the first clause that fits runs.
+
+        import "error"
+
+        try {
+          throw error.IO("disk full")
+        } catch e of error.IO {
+          print(e.message)
+        }
+
+    Output:
+
+        I/O error: disk full
+
+    The last resort
+
+    A catch with no type catches every error, so it comes after the clauses that
+    have one.

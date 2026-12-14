@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/docdata"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,10 +79,10 @@ func TestDocgenWritesJSON(t *testing.T) {
 	require.True(t, strings.HasSuffix(stdout, "}\n"))
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	dec.DisallowUnknownFields()
-	var got doc.Docs
+	var got model.Docs
 	require.NoError(t, dec.Decode(&got))
 	want, _ := doc.Build(okRepo)
-	require.Equal(t, doc.Schema, got.Schema)
+	require.Equal(t, model.Schema, got.Schema)
 	require.NotEmpty(t, got.Packages)
 	require.Len(t, got.Packages, len(want.Packages))
 	require.Len(t, got.Entities, len(want.Entities))
@@ -100,6 +102,33 @@ func TestDocgenOutputFile(t *testing.T) {
 	got, err := os.ReadFile(file)
 	require.NoError(t, err)
 	require.Equal(t, want, string(got))
+}
+
+func TestDocgenGzipOutput(t *testing.T) {
+	// A name that ends in .gz is the file that the bag3l binary embeds (section
+	// 4.1 of specs/doc_cli.md): two runs write the same bytes.
+	dir := t.TempDir()
+	var files [2][]byte
+	for i := range files {
+		file := filepath.Join(dir, fmt.Sprintf("docs%d.json.gz", i))
+		stdout, stderr, status := runDocgen(t, "", "-root", okRepo, "-o", file)
+		require.Equal(t, 0, status)
+		require.Empty(t, stdout)
+		require.Empty(t, stderr)
+		data, err := os.ReadFile(file)
+		require.NoError(t, err)
+		files[i] = data
+	}
+	require.Equal(t, files[0], files[1])
+
+	// It is a file that docdata.Decode reads, and it is what docdata.Encode
+	// writes for the model of the repository.
+	_, err := docdata.Decode(files[0])
+	require.NoError(t, err)
+	want, _ := doc.Build(okRepo)
+	wantGz, err := docdata.Encode(want)
+	require.NoError(t, err)
+	require.Equal(t, wantGz, files[0])
 }
 
 func TestDocgenLintAndCheck(t *testing.T) {

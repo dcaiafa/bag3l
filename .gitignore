@@ -1,0 +1,6 @@
+# Generated, never committed (section 4.3 of specs/doc_cli.md): the
+# documentation that "make build" and "make install" embed in the binary, and
+# the binary that "make build" writes at the root. The slash is for that file:
+# cmd/bag3l is a directory of the repository.
+internal/doc/docdata/docs.json.gz
+/bag3l

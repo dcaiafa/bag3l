@@ -1,0 +1,34 @@
+type Str
+
+    Holds text as an immutable sequence of bytes, usually UTF-8.
+
+    A Str is a string, such as "héllo". What a program does with strings is in
+    the str package: this page is about the strings themselves.
+
+BYTES, NOT CHARACTERS
+
+    The length of a string, and every index into it, count bytes. "héllo" has
+    five characters and six bytes, because é takes two bytes in UTF-8.
+
+        var s = "héllo"
+
+        print(len(s))
+        print(s[1])
+
+    Output:
+
+        6
+        195
+
+SLICES
+
+    s[begin:end] is the part of a string from begin up to, but not including,
+    end.
+
+TAKEN BY
+    error      new
+    builtins   prompt
+    str        contains, count_lines, lines, to_upper
+
+SEE ALSO
+    str  Works with strings: case, search, replacement, splitting and trimming.

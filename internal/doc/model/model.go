@@ -1,4 +1,9 @@
-package doc
+// Package model holds the Go types of the JSON of section 7 of specs/docs.md:
+// the documentation that internal/doc builds, docgen writes and the bag3l
+// binary reads (section 4.4 of specs/doc_cli.md). It imports the standard
+// library only, so that the binary can carry the model without the code that
+// builds it (R3 of specs/doc_cli.md).
+package model
 
 import (
 	"encoding/json"
@@ -12,7 +17,7 @@ const Schema = 1
 // The model is what docgen writes as JSON (section 7.2 of specs/docs.md). The
 // keys of the JSON are the names of the fields in snake case. A field that is
 // optional is omitted when it is empty; the fields that are not optional are
-// always written, so a list that has no element is [] and never null (Build
+// always written, so a list that has no element is [] and never null (doc.Build
 // takes care that no list is nil).
 
 // Docs is the whole documentation.
@@ -85,13 +90,16 @@ type Overload struct {
 	Source         Source     `json:"source"`
 }
 
-// Param is a parameter of an overload.
+// Param is a parameter of an overload. Its default is in Default or in
+// DefaultDoc, never in both (section 7.2 of specs/docs.md, D7 of
+// specs/doc_cli.md).
 type Param struct {
-	Name     string    `json:"name"`
-	Type     *TypeRef  `json:"type"`
-	Variadic bool      `json:"variadic"`
-	Default  *string   `json:"default,omitempty"` // nil: no default; otherwise Bag3l text.
-	Doc      []*Inline `json:"doc,omitempty"`     // @param.
+	Name       string    `json:"name"`
+	Type       *TypeRef  `json:"type"`
+	Variadic   bool      `json:"variadic"`
+	Default    *string   `json:"default,omitempty"`     // A derived default, in Bag3l text; nil: none, or DefaultDoc.
+	DefaultDoc []*Inline `json:"default_doc,omitempty"` // @default: the default said in prose, which a signature cannot hold.
+	Doc        []*Inline `json:"doc,omitempty"`         // @param.
 }
 
 // TypeRef is a use of a type in a signature.
@@ -130,21 +138,21 @@ type Heading struct {
 
 // The values of Block.T, the "t" of a block (section 7.3 of specs/docs.md).
 const (
-	blockPara    = "p"
-	blockHeading = "h"
-	blockCode    = "code"
-	blockList    = "list"
-	blockTable   = "table"
+	BlockPara    = "p"
+	BlockHeading = "h"
+	BlockCode    = "code"
+	BlockList    = "list"
+	BlockTable   = "table"
 )
 
 // The values of Inline.T, the "t" of an inline.
 const (
-	inlineText   = "text"
-	inlineCode   = "code"
-	inlineEm     = "em"
-	inlineStrong = "strong"
-	inlineRef    = "ref"
-	inlineURL    = "url"
+	InlineText   = "text"
+	InlineCode   = "code"
+	InlineEm     = "em"
+	InlineStrong = "strong"
+	InlineRef    = "ref"
+	InlineURL    = "url"
 )
 
 // Block is a block of prose: the tree of section 7.3 of specs/docs.md. T is the
@@ -159,7 +167,8 @@ const (
 //
 // Pos is where the block starts. It is not part of the JSON.
 //
-// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only:
+// UnmarshalJSON (unmarshal.go) reads it by them.
 type Block struct {
 	T       string        `json:"t"`
 	Level   int           `json:"level,omitempty"`
@@ -188,26 +197,26 @@ type Block struct {
 // changed: a nil list is replaced in a copy.
 func (b Block) MarshalJSON() ([]byte, error) {
 	switch b.T {
-	case blockPara:
+	case BlockPara:
 		return json.Marshal(struct {
 			T string    `json:"t"`
 			C []*Inline `json:"c"`
 		}{b.T, jsonList(b.C)})
-	case blockHeading:
+	case BlockHeading:
 		return json.Marshal(struct {
 			T      string    `json:"t"`
 			Level  int       `json:"level"`
 			Anchor string    `json:"anchor"`
 			C      []*Inline `json:"c"`
 		}{b.T, b.Level, b.Anchor, jsonList(b.C)})
-	case blockCode:
+	case BlockCode:
 		return json.Marshal(struct {
 			T      string  `json:"t"`
 			Lang   string  `json:"lang"`
 			Text   string  `json:"text"`
 			Output *string `json:"output,omitempty"`
 		}{b.T, b.Lang, b.Text, b.Output})
-	case blockList:
+	case BlockList:
 		var start *int
 		if b.Ordered && b.Start != 1 {
 			start = &b.Start // b is a copy.
@@ -218,7 +227,7 @@ func (b Block) MarshalJSON() ([]byte, error) {
 			Start   *int       `json:"start,omitempty"`
 			Items   [][]*Block `json:"items"`
 		}{b.T, b.Ordered, start, jsonLists(b.Items)})
-	case blockTable:
+	case BlockTable:
 		rows := make([][][]*Inline, len(b.Rows))
 		for i, row := range b.Rows {
 			rows[i] = jsonLists(row)
@@ -245,7 +254,8 @@ func (b Block) MarshalJSON() ([]byte, error) {
 //
 // Pos is where the inline starts. It is not part of the JSON.
 //
-// MarshalJSON writes the JSON, so the tags of the fields are for decoding only.
+// MarshalJSON writes the JSON, so the tags of the fields are for decoding only:
+// UnmarshalJSON (unmarshal.go) reads it by them.
 type Inline struct {
 	T    string    `json:"t"`
 	S    string    `json:"s,omitempty"`
@@ -263,23 +273,23 @@ type Inline struct {
 // The receiver is a value, so that an Inline and an *Inline encode alike.
 func (in Inline) MarshalJSON() ([]byte, error) {
 	switch in.T {
-	case inlineText, inlineCode:
+	case InlineText, InlineCode:
 		return json.Marshal(struct {
 			T string `json:"t"`
 			S string `json:"s"`
 		}{in.T, in.S})
-	case inlineEm, inlineStrong:
+	case InlineEm, InlineStrong:
 		return json.Marshal(struct {
 			T string    `json:"t"`
 			C []*Inline `json:"c"`
 		}{in.T, jsonList(in.C)})
-	case inlineRef:
+	case InlineRef:
 		return json.Marshal(struct {
 			T  string    `json:"t"`
 			ID string    `json:"id"`
 			C  []*Inline `json:"c"`
 		}{in.T, in.ID, jsonList(in.C)})
-	case inlineURL:
+	case InlineURL:
 		return json.Marshal(struct {
 			T    string    `json:"t"`
 			Href string    `json:"href"`

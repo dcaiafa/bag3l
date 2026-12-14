@@ -1,0 +1,13 @@
+encoding/xml.DecodeOptions.strict Bool
+
+    DEPRECATED: Every document is read strictly now, so this has no effect.
+
+    Makes decode raise an error for a document that is not well formed.
+
+    An element that is not closed is an error, and so is an attribute that has
+    no value.
+
+    Field of encoding/xml.DecodeOptions.
+
+SEE ALSO
+    encoding/xml.decode  Parses XML text into a Node.

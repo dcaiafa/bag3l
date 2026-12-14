@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // This file checks the style of the documentation: the warnings of section 8.2
@@ -19,7 +21,7 @@ const lintMaxSummary = 100
 
 // lintRun is one run of the checks over a model that Build has resolved.
 type lintRun struct {
-	docs  *Docs
+	docs  *model.Docs
 	diags []Diag
 
 	// withExample holds the ids of what has a b3 example. The id of a function
@@ -27,9 +29,9 @@ type lintRun struct {
 	withExample map[string]bool
 }
 
-func newLintRun(d *Docs) *lintRun {
+func newLintRun(d *model.Docs) *lintRun {
 	l := &lintRun{docs: d, withExample: make(map[string]bool)}
-	for _, ex := range d.Examples() {
+	for _, ex := range Examples(d) {
 		l.withExample[ex.Where] = true
 	}
 	return l
@@ -53,11 +55,11 @@ func (l *lintRun) Run() []Diag {
 }
 
 // warnf reports a warning at pos.
-func (l *lintRun) warnf(pos Source, format string, args ...any) {
+func (l *lintRun) warnf(pos model.Source, format string, args ...any) {
 	l.diags = append(l.diags, Diag{Pos: pos, Severity: Warning, Msg: fmt.Sprintf(format, args...)})
 }
 
-func (l *lintRun) checkPackage(p *Package) {
+func (l *lintRun) checkPackage(p *model.Package) {
 	what := "package " + p.ID
 	if !p.Documented {
 		l.warnf(p.Source, "%s has no doc comment", what)
@@ -66,14 +68,14 @@ func (l *lintRun) checkPackage(p *Package) {
 	l.checkSummary(p.Source, what, p.Summary)
 }
 
-func (l *lintRun) checkEntity(e *Entity) {
+func (l *lintRun) checkEntity(e *model.Entity) {
 	what := lintKindName(e.Kind) + " " + e.ID
 	if !e.Documented {
 		l.warnf(e.Source, "%s has no doc comment", what)
 		return
 	}
 	l.checkSummary(e.Source, what, e.Summary)
-	if e.Kind != KindFunc {
+	if e.Kind != model.KindFunc {
 		return
 	}
 	l.checkParams(e, what)
@@ -84,7 +86,7 @@ func (l *lintRun) checkEntity(e *Entity) {
 
 // checkSummary warns of a summary that is longer than lintMaxSummary characters
 // (not bytes). what is what the summary is of.
-func (l *lintRun) checkSummary(pos Source, what, summary string) {
+func (l *lintRun) checkSummary(pos model.Source, what, summary string) {
 	n := utf8.RuneCountInString(summary)
 	if n > lintMaxSummary {
 		l.warnf(pos, "the summary of %s is %d characters long: keep it to %d or fewer", what, n, lintMaxSummary)
@@ -94,7 +96,7 @@ func (l *lintRun) checkSummary(pos Source, what, summary string) {
 // checkParams warns of a function that has several parameters and no @param for
 // some of them. The parameters are counted by name over all the overloads of
 // the function, and one has a @param when the doc of any overload has it.
-func (l *lintRun) checkParams(e *Entity, what string) {
+func (l *lintRun) checkParams(e *model.Entity, what string) {
 	var names []string // The distinct names, in the order that they are first met.
 	documented := make(map[string]bool)
 	for _, o := range e.Overloads {
@@ -143,8 +145,8 @@ func (l *lintRun) linkedTopics() map[string]bool {
 		}
 	}
 	for _, p := range buildAllProse(l.docs) {
-		link := func(in *Inline) {
-			if in.T == inlineRef {
+		link := func(in *model.Inline) {
+			if in.T == model.InlineRef {
 				point(p.Where, in.ID)
 			}
 		}
@@ -172,11 +174,11 @@ func (l *lintRun) linkedTopics() map[string]bool {
 // lintKindName returns what a message calls an entity of the kind.
 func lintKindName(kind string) string {
 	switch kind {
-	case KindFunc:
+	case model.KindFunc:
 		return "function"
-	case KindConst:
+	case model.KindConst:
 		return "constant"
-	case KindBuiltinType:
+	case model.KindBuiltinType:
 		return "builtin type"
 	}
 	return kind // type, struct and field read as they are.

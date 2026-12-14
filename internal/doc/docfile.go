@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -54,10 +55,10 @@ var docfileSections = []string{"language", "library", "programs", "tools"}
 // file. The Topic is returned also when there are errors, filled with what
 // could be read; like what ParseMarkdown returns, it is not meant to be used
 // then.
-func LoadTopic(file string, src []byte) (*Topic, []Diag) {
+func LoadTopic(file string, src []byte) (*model.Topic, []Diag) {
 	r := newDocfileReport(file)
 	name := docfileName(file)
-	t := &Topic{Headings: []*Heading{}, Doc: []*Block{}, Source: Source{File: file, Line: 1}}
+	t := &model.Topic{Headings: []*model.Heading{}, Doc: []*model.Block{}, Source: model.Source{File: file, Line: 1}}
 	if name != "" {
 		// Until the front matter gives an id, it is the name of the file.
 		t.ID = "topic:" + name
@@ -82,7 +83,7 @@ func LoadTopic(file string, src []byte) (*Topic, []Diag) {
 		fm.Check(r, name, t.Summary)
 	}
 
-	blocks, diags := ParseMarkdown(parts.Body, Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
+	blocks, diags := ParseMarkdown(parts.Body, model.Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
 	r.Add(diags)
 	t.Doc = blocks
 	t.Headings = docfileHeadings(r, blocks)
@@ -103,10 +104,10 @@ func LoadTopic(file string, src []byte) (*Topic, []Diag) {
 // anything, so its headings start at level 2 as the ones of a topic do.
 //
 // The diagnostics and the Entity that comes with errors are as in LoadTopic.
-func LoadType(file string, src []byte) (*Entity, []Diag) {
+func LoadType(file string, src []byte) (*model.Entity, []Diag) {
 	r := newDocfileReport(file)
 	name := docfileName(file)
-	e := &Entity{ID: name, Name: name, Kind: KindBuiltinType, Documented: true, Doc: []*Block{}, Source: Source{File: file, Line: 1}}
+	e := &model.Entity{ID: name, Name: name, Kind: model.KindBuiltinType, Documented: true, Doc: []*model.Block{}, Source: model.Source{File: file, Line: 1}}
 	parts := docfileSplit(r, src)
 	if parts == nil {
 		return e, r.Diags()
@@ -125,7 +126,7 @@ func LoadType(file string, src []byte) (*Entity, []Diag) {
 		fm.Check(r, name, e.Summary)
 	}
 
-	blocks, diags := ParseMarkdown(parts.Body, Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
+	blocks, diags := ParseMarkdown(parts.Body, model.Source{File: file, Line: parts.BodyLine}, docfileMinHeading)
 	r.Add(diags)
 	e.Doc = blocks
 	return e, r.Diags()
@@ -150,7 +151,7 @@ func newDocfileReport(file string) *docfileReport {
 // Errorf adds an error at a line of the file.
 func (r *docfileReport) Errorf(line int, format string, args ...any) {
 	r.diags = append(r.diags, Diag{
-		Pos:      Source{File: r.file, Line: line},
+		Pos:      model.Source{File: r.file, Line: line},
 		Severity: Error,
 		Msg:      fmt.Sprintf(format, args...),
 	})
@@ -180,9 +181,9 @@ func (r *docfileReport) Require(key string, v *frontMatterValue) bool {
 // every summary of the model, and returns its plain text. What is outside the
 // subset is reported at the line of the key.
 func (r *docfileReport) Summary(v *frontMatterValue) string {
-	inlines, diags := ParseInlines(v.Text, Source{File: r.file, Line: v.At()})
+	inlines, diags := ParseInlines(v.Text, model.Source{File: r.file, Line: v.At()})
 	r.Add(diags)
-	return PlainText(inlines)
+	return model.PlainText(inlines)
 }
 
 // RequireSummary checks the summary key: it is required, and its text is a
@@ -249,13 +250,13 @@ func docfileJoin(lines []mdLine) string {
 // docfileHeadings returns the headings of blocks, and reports the ones that no
 // link could target: a heading whose anchor is empty (its title has no letter
 // or digit), and one whose anchor an earlier heading has.
-func docfileHeadings(r *docfileReport, blocks []*Block) []*Heading {
-	headings := []*Heading{}
+func docfileHeadings(r *docfileReport, blocks []*model.Block) []*model.Heading {
+	headings := []*model.Heading{}
 	// The line of the first heading that has each anchor.
 	lines := map[string]int{}
 	for _, b := range docfileHeadingBlocks(blocks) {
-		title := PlainText(b.C)
-		headings = append(headings, &Heading{Anchor: b.Anchor, Level: b.Level, Title: title})
+		title := model.PlainText(b.C)
+		headings = append(headings, &model.Heading{Anchor: b.Anchor, Level: b.Level, Title: title})
 		if b.Anchor == "" {
 			r.Errorf(b.Pos.Line, "the heading %q has no anchor: its title needs a letter or a digit, or no link could target it", title)
 			continue
@@ -272,13 +273,13 @@ func docfileHeadings(r *docfileReport, blocks []*Block) []*Heading {
 
 // docfileHeadingBlocks returns the heading blocks of blocks in the order of the
 // text. A list item holds blocks, which can be headings too.
-func docfileHeadingBlocks(blocks []*Block) []*Block {
-	var out []*Block
+func docfileHeadingBlocks(blocks []*model.Block) []*model.Block {
+	var out []*model.Block
 	for _, b := range blocks {
 		switch b.T {
-		case blockHeading:
+		case model.BlockHeading:
 			out = append(out, b)
-		case blockList:
+		case model.BlockList:
 			for _, item := range b.Items {
 				out = append(out, docfileHeadingBlocks(item)...)
 			}

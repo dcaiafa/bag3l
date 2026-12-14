@@ -3,6 +3,8 @@ package doc
 import (
 	"fmt"
 	"strings"
+
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
 
 // mdBlockParser parses lines of Markdown into blocks.
@@ -45,7 +47,7 @@ func newMDShapeParser() *mdBlockParser {
 }
 
 // Parse returns the blocks of lines. The diagnostics are in Diags.
-func (p *mdBlockParser) Parse(lines []mdLine) []*Block {
+func (p *mdBlockParser) Parse(lines []mdLine) []*model.Block {
 	return p.blocks(lines)
 }
 
@@ -62,8 +64,8 @@ func (p *mdBlockParser) CodeLines() [][2]int {
 	return p.code
 }
 
-func (p *mdBlockParser) pos(line int) Source {
-	return Source{File: p.file, Line: line}
+func (p *mdBlockParser) pos(line int) model.Source {
+	return model.Source{File: p.file, Line: line}
 }
 
 func (p *mdBlockParser) errorf(line int, format string, args ...any) {
@@ -72,7 +74,7 @@ func (p *mdBlockParser) errorf(line int, format string, args ...any) {
 
 // inlines parses text, which is on the given line (or starts on it), into
 // inlines.
-func (p *mdBlockParser) inlines(text string, line int) []*Inline {
+func (p *mdBlockParser) inlines(text string, line int) []*model.Inline {
 	if p.shape {
 		return nil
 	}
@@ -84,14 +86,14 @@ func (p *mdBlockParser) inlines(text string, line int) []*Inline {
 
 // blocks parses lines, which are the lines of the whole text or of the content
 // of a list item.
-func (p *mdBlockParser) blocks(lines []mdLine) []*Block {
-	out := []*Block{}
+func (p *mdBlockParser) blocks(lines []mdLine) []*model.Block {
+	out := []*model.Block{}
 	for i := 0; i < len(lines); {
 		if mdBlank(lines[i].Text) {
 			i++
 			continue
 		}
-		var b *Block
+		var b *model.Block
 		b, i = p.block(lines, i)
 		if b != nil {
 			out = p.addBlock(out, b)
@@ -103,7 +105,7 @@ func (p *mdBlockParser) blocks(lines []mdLine) []*Block {
 // block returns the block that starts at lines[i], which is not blank, and the
 // index of the first line after it. An indented code block is reported and
 // skipped: there is no block (nil).
-func (p *mdBlockParser) block(lines []mdLine, i int) (*Block, int) {
+func (p *mdBlockParser) block(lines []mdLine, i int) (*model.Block, int) {
 	line := lines[i]
 	cols, _ := mdIndent(line.Text)
 	if cols >= 4 {
@@ -142,12 +144,12 @@ func mdKnownLanguage(lang string) bool {
 // addBlock appends b to out, except for an output block that follows a b3
 // block: it becomes the Output of that block. An output block anywhere else is
 // an error.
-func (p *mdBlockParser) addBlock(out []*Block, b *Block) []*Block {
-	if b.T != blockCode || b.Lang != "output" {
+func (p *mdBlockParser) addBlock(out []*model.Block, b *model.Block) []*model.Block {
+	if b.T != model.BlockCode || b.Lang != "output" {
 		return append(out, b)
 	}
 	n := len(out)
-	if n == 0 || out[n-1].T != blockCode || out[n-1].Lang != "b3" || out[n-1].Output != nil {
+	if n == 0 || out[n-1].T != model.BlockCode || out[n-1].Lang != "b3" || out[n-1].Output != nil {
 		p.errorf(b.Pos.Line, "an output block must follow the b3 block that it is the output of")
 		return append(out, b)
 	}
@@ -188,20 +190,20 @@ func mdTableAt(lines []mdLine, i int) bool {
 }
 
 // heading returns the heading that line is, of the given level and text.
-func (p *mdBlockParser) heading(line mdLine, level int, title string) *Block {
+func (p *mdBlockParser) heading(line mdLine, level int, title string) *model.Block {
 	if level < p.minHeading {
 		p.errorf(line.Num, "a level %d heading is not allowed here: the headings start at level %d", level, p.minHeading)
 	}
 	c := p.inlines(title, line.Num)
-	return &Block{T: blockHeading, Level: level, Anchor: Anchor(PlainText(c)), C: c, Pos: p.pos(line.Num)}
+	return &model.Block{T: model.BlockHeading, Level: level, Anchor: Anchor(model.PlainText(c)), C: c, Pos: p.pos(line.Num)}
 }
 
 // fence returns the fenced code block that starts at lines[i], and the index of
 // the first line after it.
-func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
+func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*model.Block, int) {
 	// The language is the whole info string, so that a word that follows it is
 	// reported and not dropped.
-	b := &Block{T: blockCode, Lang: f.Info, Pos: p.pos(lines[i].Num)}
+	b := &model.Block{T: model.BlockCode, Lang: f.Info, Pos: p.pos(lines[i].Num)}
 	switch {
 	case b.Lang == "":
 		p.errorf(lines[i].Num, "a code block needs a language: write it after the opening fence (b3, output, sh or text)")
@@ -235,9 +237,9 @@ func (p *mdBlockParser) fence(lines []mdLine, i int, f mdFence) (*Block, int) {
 // numbered list keeps the number it starts at, even if it is 1 or 0: its Start.
 // Lists nest up to mdMaxListDepth levels: the items of a list that is deeper
 // are not parsed, and that is an error.
-func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
+func (p *mdBlockParser) list(lines []mdLine, i int) (*model.Block, int) {
 	first, _ := mdListItemStart(lines[i].Text)
-	b := &Block{T: blockList, Ordered: first.Ordered, Items: [][]*Block{}, Pos: p.pos(lines[i].Num)}
+	b := &model.Block{T: model.BlockList, Ordered: first.Ordered, Items: [][]*model.Block{}, Pos: p.pos(lines[i].Num)}
 	if first.Ordered {
 		b.Start = first.Number
 	}
@@ -252,7 +254,7 @@ func (p *mdBlockParser) list(lines []mdLine, i int) (*Block, int) {
 		item, i = p.itemLines(lines, i, it)
 		if tooDeep {
 			// The items are not parsed: the recursion stops here.
-			b.Items = append(b.Items, []*Block{})
+			b.Items = append(b.Items, []*model.Block{})
 		} else {
 			b.Items = append(b.Items, p.blocks(item))
 		}
@@ -335,15 +337,15 @@ func (p *mdBlockParser) endsInParagraph(item []mdLine) bool {
 	return mdEndsInParagraph(newMDShapeParser().blocks(item))
 }
 
-func mdEndsInParagraph(blocks []*Block) bool {
+func mdEndsInParagraph(blocks []*model.Block) bool {
 	if len(blocks) == 0 {
 		return false
 	}
 	last := blocks[len(blocks)-1]
 	switch last.T {
-	case blockPara:
+	case model.BlockPara:
 		return true
-	case blockList:
+	case model.BlockList:
 		return len(last.Items) > 0 && mdEndsInParagraph(last.Items[len(last.Items)-1])
 	}
 	return false
@@ -352,9 +354,9 @@ func mdEndsInParagraph(blocks []*Block) bool {
 // table returns the table that starts at lines[i], and the index of the first
 // line after it. A row that has more cells than the header is an error: a | in
 // a cell (a pipeline in code, say) has to be written \|.
-func (p *mdBlockParser) table(lines []mdLine, i int) (*Block, int) {
+func (p *mdBlockParser) table(lines []mdLine, i int) (*model.Block, int) {
 	head := mdSplitRow(lines[i].Text)
-	b := &Block{T: blockTable, Pos: p.pos(lines[i].Num)}
+	b := &model.Block{T: model.BlockTable, Pos: p.pos(lines[i].Num)}
 	b.Head = p.row(head, len(head), lines[i].Num)
 	j := i + 2
 	for j < len(lines) && mdContinuesTable(lines[j].Text) {
@@ -370,8 +372,8 @@ func (p *mdBlockParser) table(lines []mdLine, i int) (*Block, int) {
 
 // row returns the cells of a row of a table, parsed into inlines. A row has as
 // many cells as the header: it is completed with empty cells, or cut.
-func (p *mdBlockParser) row(cells []string, n int, line int) [][]*Inline {
-	row := make([][]*Inline, n)
+func (p *mdBlockParser) row(cells []string, n int, line int) [][]*model.Inline {
+	row := make([][]*model.Inline, n)
 	for c := range row {
 		text := ""
 		if c < len(cells) {
@@ -385,7 +387,7 @@ func (p *mdBlockParser) row(cells []string, n int, line int) [][]*Inline {
 // paragraph returns the paragraph that starts at lines[i], and the index of the
 // first line after it. A paragraph ends at a blank line, or at a line that
 // starts another block.
-func (p *mdBlockParser) paragraph(lines []mdLine, i int) (*Block, int) {
+func (p *mdBlockParser) paragraph(lines []mdLine, i int) (*model.Block, int) {
 	texts := []string{strings.Trim(lines[i].Text, " \t")}
 	j := i + 1
 	for j < len(lines) {
@@ -402,5 +404,5 @@ func (p *mdBlockParser) paragraph(lines []mdLine, i int) (*Block, int) {
 		j++
 	}
 	c := p.inlines(strings.Join(texts, "\n"), lines[i].Num)
-	return &Block{T: blockPara, C: c, Pos: p.pos(lines[i].Num)}, j
+	return &model.Block{T: model.BlockPara, C: c, Pos: p.pos(lines[i].Num)}, j
 }

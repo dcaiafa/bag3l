@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
+	"github.com/dcaiafa/bag3l/internal/doc/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ func specLoad(t *testing.T, src string) *doc.Spec {
 }
 
 // specEntity returns the entity of spec that has the id.
-func specEntity(t *testing.T, spec *doc.Spec, id string) *doc.Entity {
+func specEntity(t *testing.T, spec *doc.Spec, id string) *model.Entity {
 	t.Helper()
 	for _, e := range spec.Entities {
 		if e.ID == id {
@@ -39,13 +40,13 @@ func specRequireDiag(t *testing.T, src string, line int, msg string) {
 	spec, diags := doc.LoadSpec(specFile, "p", []byte(src))
 	require.NotNil(t, spec)
 	require.Len(t, diags, 1)
-	require.Equal(t, doc.Source{File: specFile, Line: line}, diags[0].Pos)
+	require.Equal(t, model.Source{File: specFile, Line: line}, diags[0].Pos)
 	require.Equal(t, doc.Error, diags[0].Severity)
 	require.Contains(t, diags[0].Msg, msg)
 }
 
 // specSignatures returns the signatures of the overloads of e.
-func specSignatures(e *doc.Entity) []string {
+func specSignatures(e *model.Entity) []string {
 	var sigs []string
 	for _, o := range e.Overloads {
 		sigs = append(sigs, o.Signature)
@@ -151,8 +152,8 @@ func TestLoadSpecPackage(t *testing.T) {
 	require.True(t, p.Documented)
 	require.Equal(t, "Works with things.", p.Summary)
 	require.Len(t, p.Doc, 1)
-	require.Equal(t, "More, with p.Time.", doc.PlainText(p.Doc[0].C))
-	require.Equal(t, doc.Source{File: specFile, Line: 4}, p.Source)
+	require.Equal(t, "More, with p.Time.", model.PlainText(p.Doc[0].C))
+	require.Equal(t, model.Source{File: specFile, Line: 4}, p.Source)
 	require.Empty(t, p.Members)
 
 	// Without a doc, and a nested package: the ids are those of the package.
@@ -162,7 +163,7 @@ func TestLoadSpecPackage(t *testing.T) {
 	require.False(t, spec.Package.Documented)
 	require.Empty(t, spec.Package.Summary)
 	require.Empty(t, spec.Package.Doc)
-	require.Equal(t, doc.Source{File: "lib/encoding/json/json.stubgen", Line: 1}, spec.Package.Source)
+	require.Equal(t, model.Source{File: "lib/encoding/json/json.stubgen", Line: 1}, spec.Package.Source)
 	require.Equal(t, "encoding/json.encode", spec.Entities[0].ID)
 	require.Equal(t, "encoding/json", spec.Entities[0].Package)
 	requireJSON(t, `{"id":"encoding/json","documented":false,"summary":"","doc":[],"members":[],`+
@@ -172,7 +173,7 @@ func TestLoadSpecPackage(t *testing.T) {
 	spec = specLoad(t, "// Works.\n//\n// @see str, topic:errors\n// @keywords things, stuff\n// @deprecated use [str] instead.\npackage \"p\"\n")
 	require.Equal(t, []string{"str", "topic:errors"}, spec.Package.See)
 	require.Equal(t, []string{"things", "stuff"}, spec.Package.Keywords)
-	require.Equal(t, "use str instead.", doc.PlainText(spec.Package.Deprecated))
+	require.Equal(t, "use str instead.", model.PlainText(spec.Package.Deprecated))
 	requireJSON(t, `{"id":"p","documented":true,"summary":"Works.","doc":[],"members":[],`+
 		`"see":["str","topic:errors"],"keywords":["things","stuff"],`+
 		`"deprecated":[{"t":"text","s":"use "},{"t":"ref","id":"str","c":[]},{"t":"text","s":" instead."}],`+
@@ -187,7 +188,7 @@ func TestLoadSpecFunctions(t *testing.T) {
 	var ids []string
 	for _, e := range spec.Entities {
 		ids = append(ids, e.ID)
-		require.Equal(t, doc.KindFunc, e.Kind)
+		require.Equal(t, model.KindFunc, e.Kind)
 		require.Equal(t, "p", e.Package)
 	}
 	require.Equal(t, []string{"p.avg", "p.cut", "p.first", "p.print"}, ids)
@@ -197,24 +198,24 @@ func TestLoadSpecFunctions(t *testing.T) {
 	require.True(t, avg.Documented)
 	require.Equal(t, "Returns the mean of iter, or of the arguments.", avg.Summary)
 	require.Len(t, avg.Doc, 1)
-	require.Equal(t, "An empty iter yields nil.", doc.PlainText(avg.Doc[0].C))
+	require.Equal(t, "An empty iter yields nil.", model.PlainText(avg.Doc[0].C))
 	require.Equal(t, []string{"average", "mean"}, avg.Keywords)
-	require.Equal(t, doc.Source{File: specFile, Line: 3}, avg.Source)
+	require.Equal(t, model.Source{File: specFile, Line: 3}, avg.Source)
 	require.Equal(t, []string{
 		"avg(acc Accum) Accum",
 		"avg(iter Iter?) Any",
 		"avg(n Int, rest ...Any) Any",
 		"avg(n Float, rest ...Any) Any",
 	}, specSignatures(avg))
-	require.Equal(t, doc.Source{File: specFile, Line: 11}, avg.Overloads[1].Source)
+	require.Equal(t, model.Source{File: specFile, Line: 11}, avg.Overloads[1].Source)
 	require.Empty(t, avg.Overloads[0].Params[0].Doc)
 	iter := avg.Overloads[1].Params[0]
 	require.Equal(t, "iter", iter.Name)
-	require.Equal(t, &doc.TypeRef{Type: "Iter", Nullable: true}, iter.Type)
-	require.Equal(t, "the numbers; nil is an empty sequence.", doc.PlainText(iter.Doc))
+	require.Equal(t, &model.TypeRef{Type: "Iter", Nullable: true}, iter.Type)
+	require.Equal(t, "the numbers; nil is an empty sequence.", model.PlainText(iter.Doc))
 	rest := avg.Overloads[2].Params[1]
 	require.True(t, rest.Variadic)
-	require.Equal(t, &doc.TypeRef{Type: "Any"}, rest.Type)
+	require.Equal(t, &model.TypeRef{Type: "Any"}, rest.Type)
 
 	cut := specEntity(t, spec, "p.cut")
 	require.False(t, cut.Documented)
@@ -226,7 +227,7 @@ func TestLoadSpecFunctions(t *testing.T) {
 	first := specEntity(t, spec, "p.first").Overloads[0]
 	require.Equal(t, "first(iter Iter?) ...Any", first.Signature)
 	require.True(t, first.VariadicReturn)
-	require.Equal(t, []*doc.TypeRef{{Type: "Any"}}, first.Returns)
+	require.Equal(t, []*model.TypeRef{{Type: "Any"}}, first.Returns)
 
 	print := specEntity(t, spec, "p.print").Overloads[0]
 	require.Equal(t, "print(args ...Any)", print.Signature)
@@ -244,7 +245,7 @@ func TestLoadSpecNotes(t *testing.T) {
 	require.Empty(t, e.Overloads[2].Note)
 	note := e.Overloads[1].Note
 	require.Len(t, note, 2)
-	require.Equal(t, "The callable is called for each match", doc.PlainText(note[0].C))
+	require.Equal(t, "The callable is called for each match", model.PlainText(note[0].C))
 	require.Equal(t, "list", note[1].T)
 }
 
@@ -256,7 +257,7 @@ func TestLoadSpecParamAndReturn(t *testing.T) {
 	var got [][]string // For each overload: the docs of s, old and rep, and its return.
 	for _, o := range e.Overloads {
 		got = append(got, []string{
-			doc.PlainText(o.Params[0].Doc), doc.PlainText(o.Params[1].Doc), doc.PlainText(o.Params[2].Doc), doc.PlainText(o.Return),
+			model.PlainText(o.Params[0].Doc), model.PlainText(o.Params[1].Doc), model.PlainText(o.Params[2].Doc), model.PlainText(o.Return),
 		})
 	}
 	require.Equal(t, [][]string{
@@ -309,12 +310,18 @@ func TestLoadSpecDefaults(t *testing.T) {
 
 	// A @default of the function applies to every overload with a default that
 	// cannot be derived, but not to one with a derived default or one whose note
-	// has its own.
+	// has its own. It is prose (DefaultDoc) and the parameter has no Default,
+	// which is for the derived ones (the last overload).
 	spec := specLoad(t, specDefaultTagSrc)
+	overloads := specEntity(t, spec, "p.conv").Overloads
 	var got [][]string
-	for _, o := range specEntity(t, spec, "p.conv").Overloads {
+	for _, o := range overloads {
 		var defaults []string
 		for _, p := range o.Params {
+			if p.DefaultDoc != nil {
+				require.Nil(t, p.Default, p.Name)
+				defaults = append(defaults, p.Name+": "+model.PlainText(p.DefaultDoc))
+			}
 			if p.Default != nil {
 				defaults = append(defaults, p.Name+"="+*p.Default)
 			}
@@ -322,11 +329,71 @@ func TestLoadSpecDefaults(t *testing.T) {
 		got = append(got, defaults)
 	}
 	require.Equal(t, [][]string{
-		{"convert=os dependent", "n=many"},
-		{"convert=os dependent"},
-		{"convert=always true"},
+		{"convert: os dependent", "n: many"},
+		{"convert: os dependent"},
+		{"convert: always true"},
 		{"convert=true"},
 	}, got)
+
+	// The prose of the function's @default is each overload's own.
+	require.NotSame(t, overloads[0].Params[1].DefaultDoc[0], overloads[1].Params[1].DefaultDoc[0])
+}
+
+// The text of a @default is parsed as that of a @param: its markup is inlines,
+// and a link is a ref that Build resolves, like every other link of the model.
+func TestLoadSpecDefaultDoc(t *testing.T) {
+	spec := specLoad(t, "package \"p\"\n\n// Doc.\n//\n// @default a `true` on Windows,\n//   see [print].\nfunc f(a Bool = `#goruntime.GOOS == \"windows\"`)\n")
+	p := specEntity(t, spec, "p.f").Overloads[0].Params[0]
+	require.Nil(t, p.Default)
+	require.Len(t, p.DefaultDoc, 4)
+	require.Equal(t, model.InlineCode, p.DefaultDoc[0].T)
+	require.Equal(t, "true", p.DefaultDoc[0].S)
+	require.Equal(t, model.InlineRef, p.DefaultDoc[2].T)
+	require.Equal(t, "print", p.DefaultDoc[2].ID)
+	require.Equal(t, "true on Windows, see print.", model.PlainText(p.DefaultDoc))
+}
+
+// specBuild builds a repository with the package global (which has print) and
+// the package p, whose spec is src.
+func specBuild(t *testing.T, src string) (*model.Docs, []doc.Diag) {
+	t.Helper()
+	root := t.TempDir()
+	buildWrite(t, root, "lib/global/global.stubgen", "package \"global\"\n\nfunc print(args ...Any)\n")
+	buildWrite(t, root, "lib/p/p.stubgen", src)
+	return doc.Build(root)
+}
+
+// A link in a @default is resolved to its canonical id (print is global.print)
+// in every overload that the @default applies to, and one that resolves to
+// nothing is an error at its line, told once though two overloads have the
+// prose.
+func TestBuildResolvesTheLinksOfADefault(t *testing.T) {
+	const src = `package "p"
+
+// Converts s.
+//
+// @default convert on Windows, see [%s].
+func conv(s Str, convert Bool = ` + "`#goruntime.GOOS == \"windows\"`" + `) Str
+func conv(r Reader, convert Bool = ` + "`#goruntime.GOOS == \"windows\"`" + `) Reader
+`
+
+	t.Run("resolves", func(t *testing.T) {
+		d, diags := specBuild(t, fmt.Sprintf(src, "print"))
+		require.Empty(t, buildDiagStrings(buildErrorsOf(diags)))
+		for i, o := range buildEntity(t, d, "p.conv").Overloads {
+			convert := o.Params[1]
+			require.Nil(t, convert.Default, i)
+			require.Equal(t, "on Windows, see global.print.", model.PlainText(convert.DefaultDoc), i)
+			require.Equal(t, "global.print", convert.DefaultDoc[1].ID, i)
+		}
+	})
+
+	t.Run("resolves_to_nothing", func(t *testing.T) {
+		_, diags := specBuild(t, fmt.Sprintf(src, "nosuch"))
+		require.Equal(t, []string{
+			"lib/p/p.stubgen:5: error: the link [nosuch] does not resolve: " + buildNoSuch,
+		}, buildDiagStrings(buildErrorsOf(diags)))
+	})
 }
 
 func TestLoadSpecDeclarations(t *testing.T) {
@@ -339,32 +406,32 @@ func TestLoadSpecDeclarations(t *testing.T) {
 	require.Equal(t, []string{"p.Time", "p.HOUR", "p.Options", "p.Options.read", "p.Options.write", "p.Options.name"}, ids)
 
 	time := specEntity(t, spec, "p.Time")
-	require.Equal(t, doc.KindType, time.Kind)
+	require.Equal(t, model.KindType, time.Kind)
 	require.Equal(t, "Time", time.Name)
 	require.Equal(t, "time", time.TypeName)
 	require.Equal(t, "Is a point in time.", time.Summary)
-	require.Equal(t, doc.Source{File: specFile, Line: 11}, time.Source)
+	require.Equal(t, model.Source{File: specFile, Line: 11}, time.Source)
 
 	hour := specEntity(t, spec, "p.HOUR")
-	require.Equal(t, doc.KindConst, hour.Kind)
-	require.Equal(t, &doc.TypeRef{Type: "Time"}, hour.Type)
+	require.Equal(t, model.KindConst, hour.Kind)
+	require.Equal(t, &model.TypeRef{Type: "Time"}, hour.Type)
 	require.Equal(t, "Is one hour.", hour.Summary)
 	require.Equal(t, []string{"p.Time"}, hour.See)
 	require.Equal(t, []string{"hour"}, hour.Keywords)
-	require.Equal(t, "use something else.", doc.PlainText(hour.Deprecated))
+	require.Equal(t, "use something else.", model.PlainText(hour.Deprecated))
 
 	opts := specEntity(t, spec, "p.Options")
-	require.Equal(t, doc.KindStruct, opts.Kind)
+	require.Equal(t, model.KindStruct, opts.Kind)
 	require.Equal(t, []string{"flags"}, opts.Keywords)
 	require.Equal(t, []string{"p.Options.read", "p.Options.write", "p.Options.name"}, opts.Fields)
 	read := specEntity(t, spec, "p.Options.read")
-	require.Equal(t, doc.KindField, read.Kind)
+	require.Equal(t, model.KindField, read.Kind)
 	require.Equal(t, "read", read.Name)
-	require.Equal(t, &doc.TypeRef{Type: "Bool"}, read.Type)
+	require.Equal(t, &model.TypeRef{Type: "Bool"}, read.Type)
 	require.Equal(t, "Whether to read.", read.Summary)
 	require.Equal(t, []string{"p.Time"}, read.See)
 	require.False(t, specEntity(t, spec, "p.Options.write").Documented)
-	require.Equal(t, &doc.TypeRef{Type: "Str", Nullable: true}, specEntity(t, spec, "p.Options.name").Type)
+	require.Equal(t, &model.TypeRef{Type: "Str", Nullable: true}, specEntity(t, spec, "p.Options.name").Type)
 
 	// Every type declaration is a SpecType, with its entity, which is one of the
 	// package only if the Go type is its own.
@@ -373,9 +440,9 @@ func TestLoadSpecDeclarations(t *testing.T) {
 	require.Equal(t, "Accum", accum.Name)
 	require.Equal(t, "github.com/dcaiafa/bag3l/lib/accum", accum.GoPkg)
 	require.Equal(t, "Accum", accum.GoName)
-	require.Equal(t, doc.Source{File: specFile, Line: 14}, accum.Pos)
+	require.Equal(t, model.Source{File: specFile, Line: 14}, accum.Pos)
 	require.Equal(t, "p.Accum", accum.Entity.ID)
-	require.Equal(t, doc.KindType, accum.Entity.Kind)
+	require.Equal(t, model.KindType, accum.Entity.Kind)
 	require.True(t, accum.Entity.Documented)
 	require.Equal(t, "Refers to the type of another package.", accum.Entity.Summary)
 	require.Equal(t, "github.com/dcaiafa/bag3l/internal/vm", spec.Types[2].GoPkg)
@@ -399,12 +466,12 @@ func read_all(name Str) Str
 	e := specEntity(t, spec, "p.read_all")
 	require.Len(t, e.Errors, 2)
 	require.Equal(t, "error.NotFound", e.Errors[0].Type)
-	require.Equal(t, "when the file does not exist.", doc.PlainText(e.Errors[0].Doc))
+	require.Equal(t, "when the file does not exist.", model.PlainText(e.Errors[0].Doc))
 	require.Equal(t, "error.IO", e.Errors[1].Type)
-	require.Equal(t, &doc.Inline{T: "ref", ID: "p.g", Pos: doc.Source{File: specFile, Line: 6}}, e.Errors[1].Doc[1])
+	require.Equal(t, &model.Inline{T: "ref", ID: "p.g", Pos: model.Source{File: specFile, Line: 6}}, e.Errors[1].Doc[1])
 	require.Equal(t, []string{"p.g", "topic:errors#faults"}, e.See)
 	require.Equal(t, []string{"load", "slurp"}, e.Keywords)
-	require.Equal(t, "use p.g instead.", doc.PlainText(e.Deprecated))
+	require.Equal(t, "use p.g instead.", model.PlainText(e.Deprecated))
 }
 
 func TestLoadSpecErrors(t *testing.T) {

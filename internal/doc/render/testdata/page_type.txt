@@ -1,0 +1,30 @@
+type time.Time
+
+    type(v) is "time"
+
+    Holds a point in time, with nanosecond precision.
+
+    A time comes from time.now or time.from_unix, and is shown in a time zone,
+    which time.in changes without changing the instant. Subtracting one time
+    from another gives a length of time.
+
+        import "time"
+
+        var start = time.from_unix(1700000000)
+        var end = start + 90 * time.MINUTE
+
+        print(end - start)
+        print(start < end)
+
+    Output:
+
+        1h30m0s
+        true
+
+TAKEN BY
+    builtins   sleep_until
+    time       add, after, before, format, in, local, to_map, unix, unix_nano,
+               utc
+
+SEE ALSO
+    time.Duration  Represents a length of time, with nanosecond precision.

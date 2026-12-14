@@ -1,0 +1,21 @@
+import "encoding/xml"
+
+    DEPRECATED: Use encoding/json instead.
+
+    Reads and writes XML.
+
+    A document is read into a tree of encoding/xml.Node values by
+    encoding/xml.decode, and written by encoding/xml.encode.
+
+CONSTANTS
+    HEADER          Is the declaration that starts an XML document.
+
+TYPES
+    DecodeOptions   Holds the options of encoding/xml.decode.
+    Node            Holds an element of an XML document, with its attributes and
+                    its children.
+
+FUNCTIONS
+    children        Returns the elements that are inside n, in a List.
+    decode          Parses XML text into a Node.
+    encode          Returns the XML text of n.

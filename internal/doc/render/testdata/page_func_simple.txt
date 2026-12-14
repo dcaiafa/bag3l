@@ -1,0 +1,15 @@
+str.to_upper(s Str) Str
+
+    Returns s with every letter mapped to its upper case.
+
+        import "str"
+
+        print(str.to_upper("héllo"))
+
+    Output:
+
+        HÉLLO
+
+SEE ALSO
+    str.to_lower  Returns s with every letter mapped to its lower case.
+    str.to_title  Returns s with every letter mapped to its title case.

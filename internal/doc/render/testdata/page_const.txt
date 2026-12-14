@@ -1,0 +1,17 @@
+const time.HOUR Duration
+
+    Is the duration of one hour, 60 minutes.
+
+        import "time"
+
+        print(time.HOUR)
+        print(36 * time.HOUR)
+
+    Output:
+
+        1h0m0s
+        36h0m0s
+
+SEE ALSO
+    time.MINUTE    Is the duration of one minute, 60 seconds.
+    time.Duration  Represents a length of time, with nanosecond precision.

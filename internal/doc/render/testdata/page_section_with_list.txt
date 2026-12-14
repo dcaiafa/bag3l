@@ -1,0 +1,30 @@
+Installing bag3l › Steps
+
+    1. Get the program.
+
+       On Linux
+
+       Use the package of your distribution, or build the source.
+       - A package comes with the system.
+
+         From a package
+
+         Run the package manager of your distribution.
+
+       - The source comes with the repository.
+
+         From the source
+
+         Build the program with the Go tool.
+
+             go build ./cmd/bag3l
+
+       On Windows
+
+       Download the installer, and run it.
+
+    2. Check that it runs.
+
+       Run a program that calls print, and see what it writes.
+
+    Nothing else is needed: the program has no other file.
