@@ -743,14 +743,14 @@ where it differs from the shapes above, and the layout choices of T5 and T7
 that T8 and T9 must follow), and at the end of each phase the result of
 `make test`.
 
-**Where the plan stands.** Phases 1 to 4 are done: T1 to T8 are merged on
-`doc-cli`, and `make test` is green at `00faf3c`. Phase 5 is next: T9, T10 and
-T11, which run in parallel, and then "Acceptance of the plan". Nothing of
-phase 5 is started, and no worktree or task branch is left. The foundations
-(`lookup`, the decoder, `docdata`, `render`, the search, the pages and the
-list) were each reviewed by a fresh agent after they were merged, and what the
-reviews found is fixed or listed below. One question is open for the user, at
-the end of this section: it does not block phase 5.
+**Where the plan stands.** The plan is done: T1 to T11 are merged on
+`doc-cli`, `make test` is green at `fe2515c`, and the six checks of
+"Acceptance of the plan" pass there (see "Acceptance: done" below). No
+worktree or task branch is left. Every component was reviewed by a fresh agent
+after it was merged (`lookup`, the decoder, `docdata`, `render`, the search,
+the pages, the list and the command), and what the reviews found is fixed or
+listed below. Two questions are open for the user, at the end of this section,
+with what else the reviews saw that is for the user to judge.
 
 ### Phase 1: done
 
@@ -1049,8 +1049,9 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
   - For T10: prose wraps at the width that `render.New` is given, so on a
     terminal of 80 columns a line of a page can fill the last column, which
     the list of a search keeps free. The design says to wrap at the width of
-    the terminal (section 6.1), and T10 does that; whether a page should keep
-    the last column free too is for the user.
+    the terminal (section 6.1), and T10 does that. Decided before phase 5: a
+    page follows the design as written, and does not keep the last column
+    free.
   - Not defects of the code, for the user: the page of `encoding/json.encode`
     says "it also writes <, > and & as <, > and &", because the escapes are
     missing from `lib/encoding/json/json.stubgen:150`; and the `@default` of
@@ -1058,7 +1059,7 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     "Default: true on Windows, false elsewhere".
 - `make test` at the end of phase 4: green, both passes.
 
-### Phase 5
+### Phase 5: done
 
 - **T11** is merged (`0f34682`). `CLAUDE.md` has, under "Common commands",
   `docgen -o FILE.gz`, `make build` and `make install`, and the two flags; and
@@ -1117,7 +1118,8 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
     whichever parameter of whichever overload has the struct's type; the
     `see` of a field is not on the page of its struct, only the targets of
     the links of its doc are; the body of a section is found by the anchor of
-    its heading, among the blocks of the topic.
+    its heading, among the blocks of the topic and of the items of its lists
+    (`pageBlocksUnder`).
   - The golden files are `testdata/page_package.txt`,
     `page_package_global.txt`, `page_type.txt`, `page_type_builtin.txt`,
     `page_struct.txt`, `page_field.txt`, `page_const.txt`, `page_topic.txt`
@@ -1155,10 +1157,76 @@ T1 is merged (`6cb676b`). `make test` is green, both passes. The JSON that
       them. Nobody ran it on Windows.
     - For the user: tier 5 is any word of a summary, so `--doc-get the`
       prints `did you mean: Any, Writer, co?`. Section 7.7 says tiers 0 to 5.
+- **Independent review** of the pages of the other kinds (T9), by a fresh
+  agent at `da5a351`. It compared 2,021,589 pages of 6,000 random models, at
+  17 widths, with an oracle written from sections 7.2 to 7.6, ran the binary
+  on the 264 things of the repository at ptys of five widths, and checked R6
+  on every key and name that those pages print. The page of a function did not
+  change. What it found:
+  - Fixed (`fe2515c`): the page of a section whose heading is in an item of a
+    list was its declaration alone, since the heading was looked for among the
+    top-level blocks of the topic. The last "Tech lead:" note of T9 says what
+    the body is, and section 7.6 of the design says it too now. No topic of
+    the repository has such a heading.
+  - Fixed (`fe2515c`): of 46 small changes to the code, 21 passed the tests.
+    The fixture has a deprecated package (`encoding/xml`) and the topic
+    `installing`, with headings in list items and one of level 4; the new
+    golden files are `page_*_deprecated.txt` (a package, a type, a struct, a
+    constant, a field), `page_topic_installing.txt`,
+    `page_section_with_list.txt`, `page_section_in_item.txt`, and the styled
+    `page_field.ansi` and `page_topic.ansi`. The 23 changes that the junior
+    then tried each fail a test.
+  - Left as they are:
+    - A declaration is never wrapped, a title included: on a terminal of 40
+      columns, `Errors, try and catch › Creating and throwing errors` (52
+      cells) passes the width. It is the only declaration of the repository,
+      but for signatures, that is wider than 40 cells.
+    - `TAKEN BY` has `builtins` where `global` sorts, between `float` and
+      `int` on the page of `Str`: the order is that of the model.
+    - A heading of level 2 in an item of a list is printed as a label, in
+      upper case at column 0, outside the list (`blocks.go`, of T5).
+    - Nothing tests an id of `members`, `fields` or `taken_by` that is a
+      thing and not an entity (a package, say): the code leaves it out.
+  - For the user, see "For the user to judge" below: the links of a section
+    (an open question), the names under `builtins`, the code of a field under
+    `FIELDS`, and the `@see` of five packages.
+- `make test` at the end of phase 5, at `fe2515c`: green, both passes (59
+  packages with tests in each pass, no `FAIL`).
 
-### Open question for the user
+### Acceptance: done
 
-Section 7.1 of the design says two things about a parameter whose doc a note
+The six checks of "Acceptance of the plan", at `fe2515c`:
+
+1. `make test`: exit 0, both passes.
+2. `make build`: exit 0; it writes `./bag3l` (20.9 MB) and
+   `internal/doc/docdata/docs.json.gz` (92,485 bytes), and `git status
+   --short` prints nothing after it.
+3. `./bag3l --doc-search upper` and `./bag3l --doc-get str.to_upper` print the
+   text of section 1 of the design, byte for byte, with status 0. Piped, no
+   output has an escape sequence; at a pty the declaration and the labels are
+   bold, the kinds of a list dim, and inline code cyan unless `NO_COLOR` is
+   set and not empty. Status 0 and the page of its kind for `str` (`import
+   "str"`), `builtins` (`builtins (no import needed)`), `time.Time`, `Str`,
+   `str.LinesOptions`, `str.LinesOptions.max_line_size`, `time.HOUR`,
+   `errors`, `errors#faults`, `encoding/json.encode` (`json.encode(v Any, opts
+   EncodeOptions = nil) Str`) and `time.time` (the page of `time.Time`).
+   `--doc-get nosuchthing`: `no documentation for "nosuchthing"`, status 1.
+   `--doc-search uper`: `no documentation matches "uper"` and `did you mean:
+   str.to_upper?`, status 1.
+4. A binary of a plain `go build`, with `--doc-get print`: the message of
+   `ErrNoDocs` alone on standard error, status 2. It still runs programs.
+5. `go list -deps -tags bag3ldocs ./cmd/bag3l`: 259 packages, with
+   `internal/doc/model`, `docdata`, `lookup` and `render`, and neither
+   `internal/doc` nor `internal/stub/parser2` (258 without the tag).
+6. `git diff 543393d -- go.mod go.sum` prints nothing.
+
+### Open questions for the user
+
+Neither blocks anything: the code follows the letter of one of the two
+readings, and says which.
+
+**1. The parameters that a note overrides (section 7.1).** Section 7.1 of the
+design says two things about a parameter whose doc a note
 overrides, and they cannot both hold for `str.replace` as it is documented
 (`lib/str/str.stubgen`: the note of the third overload has its own `@param
 rep`):
@@ -1186,3 +1254,54 @@ under its overload. And a parameter whose doc is the same everywhere, with a
 prose default in some overloads only, leaves `PARAMETERS`: every overload that
 has it is then repeated under `OVERLOADS`, though no note overrides anything.
 The answer to the question above settles these as well.
+
+**2. The links of a section (sections 6.4 and 7.6).** Section 6.4 says that
+the target of every link that is not shown as its key is added to `SEE ALSO`,
+"where its key is". Section 7.6 says that the page of a section has no `SEE
+ALSO`. For a section whose text has a link with a text of its own, or a link
+to a topic or to a section, both cannot hold: T9 follows 7.6, so the page of
+that section shows the text of the link and no key for it (the page of the
+whole topic has the key, under its `SEE ALSO`). No section of the repository
+has such a link today: the 12 links of `docs/topics/errors.md` are all shown
+as their keys. The other reading gives the page of a section a `SEE ALSO` with
+the targets of its own links, and without the `related` of the topic. It is a
+change of `pageSkeleton` (`internal/doc/render/page.go`), which leaves `SEE
+ALSO` out for a section, and of `TestPageKindsSectionHasNoSeeAlso`.
+
+### For the user to judge
+
+What the tasks and the reviews of phase 5 saw that is not a defect of the
+code, or that the design decides as it is:
+
+- **Decided, not open:** a page wraps at the width of the terminal (section
+  6.1), so on a terminal of 80 columns or less its prose can fill the last
+  column, which the list of a search keeps free.
+- **The names under `builtins` (R6).** A name under a package is completed to
+  a key by the package (`str` and `trim` make `str.trim`), but `builtins.env`
+  is no key: a builtin's name is its key by itself. All 54 resolve alone
+  today. A builtin with the name of a package or of a builtin value type
+  would be listed under `builtins` by a name that resolves to the other
+  thing, its own key being `global.NAME`, and nothing on the page says so.
+- **The code of a field under `FIELDS`** is at column 12, 4 further in than
+  on the page of the field. One line of the repository passes 80 columns for
+  it: 81 cells on the page of `PrintTableOptions` (field `alignright`).
+- **Windows.** At a console, `--doc-get` writes its escape sequences as they
+  are; the usage of `bag3l` goes through `fatih/color`, which translates
+  them for a console that does not take them. Nobody ran it on Windows.
+- **`did you mean` for a common word.** Tier 5 is any word of a summary, so
+  `--doc-get the` adds `did you mean: Any, Writer, co?` (section 7.7: tiers 0
+  to 5).
+- **The documentation sources**, which no task changes:
+  - the `@see` of five packages names members of the package itself
+    (`encoding/csv`, `encoding/json`, `error`, `list`, `time`), so their page
+    lists those twice, under `FUNCTIONS` or `TYPES` and under `SEE ALSO`;
+  - `str.trim_suffix` calls its second parameter `prefix`
+    (`lib/str/str.stubgen:335`), and its summary follows: "Returns s without
+    the suffix that prefix gives";
+  - the ones of the earlier phases: five code spans that end in a space (two
+    spaces after the code on the pages of `Regex` and `exec`, among others),
+    the escapes missing at `lib/encoding/json/json.stubgen:150`, and the
+    period missing at `lib/io/io.stubgen:195`.
+- `specs/docs.md` section 9 still describes its phase 1 as "`internal/doc`
+  (model, schema, subset parser, checks)"; T11 changes only D6 and section
+  7.2 of that file.
