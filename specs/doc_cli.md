@@ -656,6 +656,10 @@ All of them run in `make test`, which needs neither `make build` nor the tag:
 
 ## 12. Phases
 
+Phases 1 to 4 are implemented, with the tests of section 11. Each package was
+read against this document by a reviewer who had not written it; what those
+reviews found is fixed, or is in sections 14 to 16.
+
 1. **The model.** `internal/doc/model`, with `UnmarshalJSON` and `default_doc`
    (section 4.4), and `docgen`'s gzipped output; the round-trip test.
 2. **Embedding.** `docdata`, the `Makefile` targets, `.gitignore`, `ErrNoDocs`;
@@ -666,6 +670,264 @@ All of them run in `make test`, which needs neither `make build` nor the tag:
 5. **Later.** Highlighting `b3` examples with the lexer of `internal/parser`;
    the debugger's `doc NAME` and the TUI browser on `lookup` and `render`.
 
-## 13. Open questions
+## 13. Details that the implementation settled
 
-None.
+What the sections above leave open, as the code has it. Each is a choice, not
+an accident: changing one changes this section too.
+
+### 13.1 The file, the model and the keys
+
+- `docdata.Load` returns `ErrNoDocs` itself (compare with `errors.Is`), and
+  the same model at every call, which its callers must not change.
+- The errors of `docdata.Decode` start with `docdata: `. For a file of another
+  schema the error is `docdata: the documentation has schema 7, and this
+  binary reads schema 1`, also when the rest of the file does not decode.
+- A decoded model has an empty list, not a nil one, where the JSON has `[]`.
+  An unknown `t` is the error `unknown block type "x"` or `unknown inline type
+  "x"`.
+- With case ignored (section 5), the name before the `#` must find exactly one
+  thing, and only then is the anchor looked for among its headings, with case
+  ignored too. It also serves a key whose anchor alone has the wrong case:
+  `errors#Faults`.
+- The shortest key of the package `global` is `global`, which a list prints.
+  `builtins` resolves to it, and is the name that its own page and `TAKEN BY`
+  give it.
+- A type of a signature, of a constant or of a field can be the id of no
+  thing: a builtin value type is an entity only when it has a page in
+  `docs/types`. It is printed as its id.
+- Measured after the work: `docs.json.gz` is 92,485 bytes, decoding takes
+  about 8 ms with the `UnmarshalJSON` methods, and `make build` gives a binary
+  of 20.9 MB.
+
+### 13.2 Prose
+
+- `render` takes a width of 0 as 80.
+- A heading of level 2 is bold as well as upper case. A link in it is always
+  a target for `SEE ALSO`: in upper case its text is not its key.
+- The markers of a list are padded so that the texts of its items start at one
+  column (`9.` and `10.`).
+- A table has two spaces between its columns. One whose head cells are all
+  empty has no head line and no rule, and a row of empty cells is left out.
+- A word that is wider than the room is not broken: its line passes the width.
+- An inline code that holds only spaces is white space.
+- A `ref` whose id the model does not have shows the id, and is no target.
+- At a terminal the styles are the SGR attributes bold (1), dim (2), italic
+  (3) and underline (4), and inline code is cyan (36).
+
+### 13.3 Pages
+
+- `DEPRECATED:` and its text are one bold paragraph at column 4, before the
+  summary.
+- `PARAMETERS` has the names in the order in which they first appear in the
+  overloads, padded to the longest plus 3; the keys of `ERRORS` and of `SEE
+  ALSO` are padded to the longest plus 2. The text wraps under itself. Where
+  the names leave the text less than 20 cells, every row is its name on one
+  line and its text under it, 4 further in.
+- Two docs of a parameter are the same when the doc and the `default_doc`
+  encode to the same JSON.
+- Under `OVERLOADS` a signature is plain, at column 4. Under it, at column 8
+  and a blank line apart: the note, the rows of the overload's own parameters,
+  and `Returns: ` with its own return doc.
+- The members of a package are sorted by name, byte by byte. `CONSTANTS`,
+  `TYPES` and `FUNCTIONS` share one column of names, padded to the longest
+  plus 3.
+- `type(v) is "..."` is a line of its own at column 4.
+- `TAKEN BY` has one row for each package, in the order in which `taken_by`
+  first names them: the key of the package padded to the longest plus 3, then
+  the names of its functions with `, ` between them, wrapped under themselves.
+- Under `FIELDS` a field is `name Type` at column 4, then at column 8 what the
+  page of the field has between its declaration and `Field of`; a blank line
+  separates two fields. `USED BY` has the shortest keys at column 4, in the
+  order of the model, and a function once, whichever of its parameters has
+  the struct's type.
+- On the page of a field, `Field of KEY.` is a paragraph at column 4 after the
+  doc, before `SEE ALSO`.
+- A section with nothing under its heading is its declaration alone.
+- An id that the model does not have (a member, a field, a function of
+  `taken_by`, a `see`) is left out.
+
+### 13.4 Search
+
+- Tier 0: the term as written resolves by steps 1 to 4 of section 5, or its
+  words are those of a keyword of a topic. Tiers 1 and 2: the words of the
+  term are those of the name, or of one keyword or one title, all of them and
+  in order. From tier 3 on, each word counts at the first field that has it
+  (the key by prefix: 3; a keyword or a title by prefix: 4; the summary by
+  whole word: 5; the body: 6), and the tier of the thing is the weakest of its
+  words.
+- The key that the search reads is the id, with `global.` and `topic:`.
+- The body has the `default_doc` of the parameters, and not `deprecated`.
+- In a list the kind is padded to 9 columns, and the key to the longest key
+  that is shown plus 2. `… and N more` is the last line, and N counts the
+  things of both groups that are not shown. `MENTIONED IN` is left out when
+  none of the things shown is of tier 6. A thing with no summary is its kind
+  and its key. A kind and a key are never cut, so on a very narrow terminal a
+  line can pass the width.
+
+### 13.5 The command
+
+- The usage errors are checked in this order, and each is `Error: ...` with
+  status 2: `--doc-get cannot be used with --doc-search`; `-c cannot be used
+  with --doc-get`, for the first other flag that is set; `--doc-search takes
+  one value: unexpected argument "file"`, for the first argument left over.
+- An empty key or term is not a usage error: it finds nothing, with status 1.
+  The key and the term are printed quoted, as `%q` does.
+- The output goes through one buffered writer. When it cannot be written (`>
+  /dev/full`), the command prints `Error: ...` and exits 2. A pipe that its
+  reader closed ends the command by `SIGPIPE`, with no message, as it ends a
+  filter.
+- A terminal whose size cannot be read is 80 columns wide.
+- What the flags of `bag3l` do, they do for these two as well: `-h` wins
+  (`--doc-get KEY -h` prints the usage, status 1), and a flag given twice
+  takes its last value.
+
+### 13.6 Tests
+
+- The golden files of `internal/doc/render` are in its `testdata`, plain and
+  styled (`.ansi`), and `go test ./internal/doc/render -update` rewrites them.
+  `TestPageRepository` renders every thing of the repository at widths 80 and
+  40.
+- `internal/doc/docdata/load_docs_test.go` tests `Load` with the embedded
+  file; it has the tag `bag3ldocs`, so `make test` does not run it.
+- `cmd/bag3l/doc_test.go` is of `package main`, unlike the other tests of the
+  directory, because `runDoc` is not exported. `doc_main_test.go` runs the
+  binary that the tests build, which has no documentation, for the usage
+  errors, `ErrNoDocs` and the usage text.
+- `TestDependencies` also requires `internal/doc/docdata` among the
+  dependencies, so that it cannot pass by looking at a build without the
+  command.
+- Only the detection of the terminal (`term.IsTerminal`, `term.GetSize`) has
+  no test. It was checked by hand, on a pty.
+
+## 14. Open questions
+
+The code follows one reading of each, and says here which.
+
+**1. A parameter that a note overrides (section 7.1).** The section says two
+things that cannot both hold for `str.replace`, where the note of the third
+overload has its own `@param rep`:
+
+- Step 4 leaves such a parameter to `OVERLOADS`. The page then has no `rep`
+  under `PARAMETERS`, and all three overloads under `OVERLOADS`, the first two
+  with the same doc of `rep`.
+- The example lists `rep` under `PARAMETERS`, with the doc that the first two
+  overloads share, and only the third overload under `OVERLOADS`.
+
+The code follows step 4. The example's reading can be had from the model,
+which does not say which doc is the function's and which a note's: the doc
+that the most overloads have (the first one, when they tie) goes under
+`PARAMETERS`, and only the overloads that differ from it list their own. It is
+a change of `pageSplitDocs` (`internal/doc/render/page_func.go`) and of the
+golden file `page_func_overloads.txt`.
+
+Two more cases follow the letter of steps 4 and 5 and read oddly, and the
+answer settles them too. No function has either today. A `@return` that one
+note alone gives is printed under `RETURNS`, as if it held for every overload,
+while a `@param` that one note alone gives stays under its overload. And a
+parameter whose doc is the same everywhere, with a prose default in some
+overloads only, leaves `PARAMETERS`, so every overload that has it is repeated
+under `OVERLOADS` though no note overrides anything.
+
+**2. The links of a section (sections 6.4 and 7.6).** Section 6.4 puts the
+target of every link that is not shown as its key under `SEE ALSO`, and
+section 7.6 gives the page of a section no `SEE ALSO`. The code follows 7.6:
+such a link on the page of a section shows its text and no key (the page of
+the whole topic has the key). No section has such a link today: the 12 links
+of `docs/topics/errors.md` are all shown as their keys. The other reading
+gives the page of a section a `SEE ALSO` with the targets of its own links,
+without the `related` of the topic. It is a change of `pageSkeleton`
+(`internal/doc/render/page.go`) and of `TestPageKindsSectionHasNoSeeAlso`.
+
+**3. Nothing lists what there is to read.** No key and no term gives the
+packages, the topics or the builtin value types. The builtin value types
+(`Str`, `List`, ...) are members of no package, so no page lists them either:
+a reader finds `Str` only by knowing its name, or through a search.
+
+**4. Two calls of the review of this document**, which nobody else has
+confirmed. `NO_COLOR` takes the color away and keeps bold, dim, italic and
+underline (section 6.2), as the debugger does; the other reading is no style
+at all. And the type of a constant and of a field follows the rule of a
+signature, so a type of the thing's own package is unqualified: `const
+time.HOUR Duration` (sections 6.5 and 7.5), where the first draft had `const
+time.HOUR time.Duration`.
+
+## 15. Known limitations
+
+What the code does that a reader may not expect. None is a defect against the
+sections above.
+
+Layout:
+
+- A declaration is never wrapped, a title included. On a terminal of 40
+  columns `Errors, try and catch › Creating and throwing errors` (52 cells)
+  passes the width; it is the only declaration, signatures aside, that is
+  wider than 40.
+- Under `FIELDS` the code of a field is at column 12, 4 further in than on
+  the page of the field. One line passes 80 columns for it: 81 cells on the
+  page of `PrintTableOptions` (field `alignright`).
+- A page wraps at the width of the terminal (section 6.1), so on a terminal
+  of 80 columns or less its prose can fill the last column, which the list of
+  a search keeps free (section 8.3).
+- A tab in a code block is written as it is.
+- A heading of level 2 in an item of a list is printed as a label, in upper
+  case at column 0, outside its list.
+- `TAKEN BY` is in the order of the model, so `builtins` is where `global`
+  sorts: between `float` and `int` on the page of `Str`.
+
+Keys:
+
+- A name under a package is completed to a key by the package (`str` and
+  `trim` make `str.trim`), but under `builtins` the name is the key by itself:
+  `builtins.env` is no key. All 54 names resolve alone today. A builtin with
+  the name of a package or of a builtin value type would be listed by a name
+  that resolves to the other thing, and nothing on the page would say so.
+
+Search and suggestions:
+
+- A name in camel case is one word: `not found` does not find
+  `error.NotFound`, and `notfound` does.
+- `--doc-search global` lists every builtin, and `--doc-search topic` every
+  topic, because the key that is searched is the id.
+- Suggestions read names only: `lenght` suggests nothing, though `length` is a
+  keyword of `len`.
+- Tier 5 is any word of a summary, so `--doc-get the` adds `did you mean: Any,
+  Writer, co?` (section 7.7 takes tiers 0 to 5).
+- The edit distance does not count a letter added between two swapped ones:
+  `lfxet` is not close to `left`.
+
+The command:
+
+- `--doc-search -1` is an error of the flag parser, which does not take a
+  value that starts with `-`; `--doc-search=-1` works. It is so for every flag
+  of `bag3l`.
+- On Windows, at a console, the escape sequences are written as they are,
+  while the usage of `bag3l` goes through `fatih/color`, which translates them
+  for a console that does not take them. Nobody ran the command on Windows.
+- `docdata.Decode` does not reject a `null` where the JSON should have an
+  object, and `lookup.New` panics on the nil it gives. `Encode` never writes
+  one, and the binary only reads the file that `make build` wrote.
+
+## 16. Defects of the sources that the pages show
+
+The work changed no documentation source. These show on the pages, and are
+for whoever edits the sources next (the lines are those of December 2026):
+
+- Five code spans end in a space, which is printed: the page has two spaces
+  after the code, or a space before a comma. `docs/types/Reader.md:46`,
+  `docs/types/Regex.md:16`, `lib/exec/exec.stubgen:4` and `:101`,
+  `lib/global/global.stubgen:1457`. Each is a literal with backticks
+  (``` ``e`echo hi` `` ```), padded on one side only.
+- `lib/encoding/json/json.stubgen:150` lost its escapes: the page of
+  `encoding/json.encode` says "it also writes <, > and & as <, > and &".
+- The `@default` of `io.to_crlf` (`lib/io/io.stubgen:195`) has no period, so
+  its row ends "Default: true on Windows, false elsewhere".
+- `str.trim_suffix` calls its second parameter `prefix`
+  (`lib/str/str.stubgen:335`), and its summary follows: "Returns s without the
+  suffix that prefix gives".
+- The `@see` of five packages names members of the package itself
+  (`encoding/csv`, `encoding/json`, `error`, `list`, `time`), so their page
+  lists those twice: under `TYPES` or `FUNCTIONS`, and under `SEE ALSO`.
+
+And one of a document: section 9 of `specs/docs.md` still gives its phase 1 as
+"`internal/doc` (model, schema, subset parser, checks)", though the model is
+in `internal/doc/model` now, as its D6 and section 7.2 say.
