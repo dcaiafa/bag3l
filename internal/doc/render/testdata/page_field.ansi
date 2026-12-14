@@ -1,0 +1,19 @@
+[1mPrintTableOptions.padding Int[0m
+
+    Sets how much padding is added to the longest text of a column.
+
+    The width of a column is the length of its longest text plus the padding. It
+    is 1 when the option is omitted or is 0.
+
+        var rows = [{name: "a"}, {name: "bcd"}]
+
+        print_table(rows, {padding: 3})
+
+    Output:
+
+        name
+        ----
+        a
+        bcd
+
+    Field of PrintTableOptions.

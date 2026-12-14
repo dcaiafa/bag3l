@@ -1,0 +1,10 @@
+type encoding/xml.Node
+
+    type(v) is "node"
+
+    DEPRECATED: Use a Map, which encoding/json.decode returns, instead.
+
+    Holds an element of an XML document, with its attributes and its children.
+
+TAKEN BY
+    encoding/xml   children, encode

@@ -76,7 +76,13 @@ func pageKindsHeading(level int, anchor, title string) *model.Block {
 //     with a text of its own; the field global.PrintTableOptions.padding of a struct
 //     of global; the constant time.HOUR;
 //   - the topic errors, which has headings of levels 2 and 3 and a related, and its
-//     section Catching errors, which holds two of level 3.
+//     section Catching errors, which holds two of level 3;
+//   - the topic installing, whose headings are also in the items of a list, at two
+//     depths: its section Steps, which holds the list, and its section On Linux, whose
+//     item holds a list of its own;
+//   - the package encoding/xml, whose id has a "/", and what is in it, all
+//     deprecated: a constant, a type, a struct, a field of it, and functions (see
+//     pageKindsXML).
 func pageKindsDocs() *model.Docs {
 	str := pageEntity("Str", model.KindBuiltinType, "", "Str", "Holds text as an immutable sequence of bytes, usually UTF-8.")
 	str.See = []string{"str"}
@@ -216,19 +222,77 @@ func pageKindsDocs() *model.Docs {
 		)},
 	}
 
+	xmlPackage, xmlEntities := pageKindsXML()
 	docs := &model.Docs{
 		Schema: model.Schema,
 		Packages: []*model.Package{
+			xmlPackage,
 			{ID: "error", Documented: true, Summary: "Creates error types, and tests whether a value is an error of one."},
 			globalPackage,
 			{ID: "str", Documented: true, Summary: "Works with strings: case, search, replacement, splitting and trimming."},
 			timePackage,
 		},
-		Entities: entities,
-		Topics:   []*model.Topic{pageKindsErrors()},
+		Entities: append(entities, xmlEntities...),
+		Topics:   []*model.Topic{pageKindsErrors(), pageKindsInstalling()},
 	}
 	pageKindsMembers(docs)
 	return docs
+}
+
+// pageKindsXML returns the package encoding/xml, whose id has a "/", and its entities.
+// The package, and the constant, the type, the struct and the field of it that have a
+// page of their own, are deprecated, each with a text of its own, so that a page that
+// has none, or the text of another, is seen:
+//
+//   - HEADER is a constant;
+//   - Node is a type with a typename, taken by children and encode: its TAKEN BY has
+//     one row, the package, whose key has the "/";
+//   - DecodeOptions is a struct with a field that is deprecated, strict, and one that
+//     is not; strict has a doc and a see, so that its page has a SEE ALSO;
+//   - decode has two overloads, and only the second takes DecodeOptions: it is one row
+//     of its package, and USED BY lists it.
+//
+// The entities are in the order of their ids, as docgen has them.
+func pageKindsXML() (*model.Package, []*model.Entity) {
+	deprecated := func(text string) []*model.Inline {
+		return []*model.Inline{textInline(text)}
+	}
+
+	options := pageKindsStruct("encoding/xml", "DecodeOptions", "Holds the options of encoding/xml.decode.", "strict", "trim")
+	options.Deprecated = deprecated("Use encoding/json, which takes no options, instead.")
+
+	strict := pageKindsField("encoding/xml", "DecodeOptions", "strict", "Bool", "Makes decode raise an error for a document that is not well formed.")
+	strict.Deprecated = deprecated("Every document is read strictly now, so this has no effect.")
+	strict.Doc = []*model.Block{textBlock("An element that is not closed is an error, and so is an attribute that has no value.")}
+	strict.See = []string{"encoding/xml.decode"}
+
+	header := pageKindsConst("encoding/xml", "HEADER", "Str", "Is the declaration that starts an XML document.")
+	header.Deprecated = deprecated("Leave it out: encode writes none.")
+
+	node := pageKindsType("encoding/xml", "Node", "node", "Holds an element of an XML document, with its attributes and its children.",
+		"encoding/xml.children", "encoding/xml.encode")
+	node.Deprecated = deprecated("Use a Map, which encoding/json.decode returns, instead.")
+
+	pkg := &model.Package{
+		ID: "encoding/xml", Documented: true, Summary: "Reads and writes XML.",
+		Deprecated: deprecated("Use encoding/json instead."),
+		Doc: []*model.Block{paraBlock(
+			textInline("A document is read into a tree of "), refInline("encoding/xml.Node"), textInline(" values by "),
+			refInline("encoding/xml.decode"), textInline(", and written by "), refInline("encoding/xml.encode"), textInline("."),
+		)},
+	}
+	return pkg, []*model.Entity{
+		options,
+		strict,
+		pageKindsField("encoding/xml", "DecodeOptions", "trim", "Bool", "Removes the white space around the text of an element."),
+		header,
+		node,
+		pageKindsFunc("encoding/xml", "children", "Returns the elements that are inside n, in a List.", "encoding/xml.Node"),
+		pageFuncEntity("encoding/xml", "decode", "Parses XML text into a Node.",
+			pageOverload("encoding/xml.Node", pageParam("s", "Str")),
+			pageOverload("encoding/xml.Node", pageParam("r", "Reader"), pageDerived(pageParam("opts", "encoding/xml.DecodeOptions"), "nil"))),
+		pageKindsFunc("encoding/xml", "encode", "Returns the XML text of n.", "encoding/xml.Node"),
+	}
 }
 
 // pageKindsMembers fills the members of the packages of docs as docgen does: the ids
@@ -278,6 +342,84 @@ func pageKindsErrors() *model.Topic {
 			textBlock("A catch with no type catches every error, so it comes after the clauses that have one."),
 			pageKindsHeading(2, "faults", "Faults"),
 			textBlock("Some failures are not errors but faults: mistakes of the program itself. No clause catches a fault, and the program ends."),
+		},
+	}
+}
+
+// pageKindsInstalling returns the topic installing: a numbered list under its first
+// heading, whose first item has headings of its own. They are sections of the topic as
+// much as the heading of the list is (docfile.go puts them in headings), and what is
+// under each is in its item:
+//
+//   - On Linux and On Windows are in the item, and the next heading of the same level
+//     in it ends On Linux; On Windows ends with the item, and has nothing of the
+//     second item;
+//   - From a package and From the source are in the items of a list that is in the
+//     item: two levels down, and of the level of On Linux, which they do not end, as
+//     they are not in its sequence;
+//   - Steps holds the list, and what follows it.
+//
+// Troubleshooting has headings of levels 3 and 4, which are not in a list: Slow starts
+// holds Imports, and a heading of level 2 ends both. The second item of the list, and
+// Slow starts, have a link with a text of its own, which no section page lists.
+func pageKindsInstalling() *model.Topic {
+	return &model.Topic{
+		ID: "topic:installing", Title: "Installing bag3l", Section: "tools", Order: 40,
+		Summary: "How to get bag3l onto a machine, and check that it runs.",
+		Headings: []*model.Heading{
+			{Anchor: "steps", Level: 2, Title: "Steps"},
+			{Anchor: "on-linux", Level: 3, Title: "On Linux"},
+			{Anchor: "from-a-package", Level: 3, Title: "From a package"},
+			{Anchor: "from-the-source", Level: 3, Title: "From the source"},
+			{Anchor: "on-windows", Level: 3, Title: "On Windows"},
+			{Anchor: "troubleshooting", Level: 2, Title: "Troubleshooting"},
+			{Anchor: "slow-starts", Level: 3, Title: "Slow starts"},
+			{Anchor: "imports", Level: 4, Title: "Imports"},
+			{Anchor: "getting-help", Level: 2, Title: "Getting help"},
+		},
+		Doc: []*model.Block{
+			textBlock("Installing bag3l is getting one program onto the machine, and checking that it runs."),
+			pageKindsHeading(2, "steps", "Steps"),
+			numberedList(1,
+				itemBlocks(
+					textBlock("Get the program."),
+					pageKindsHeading(3, "on-linux", "On Linux"),
+					textBlock("Use the package of your distribution, or build the source."),
+					bulletList(
+						itemBlocks(
+							textBlock("A package comes with the system."),
+							pageKindsHeading(3, "from-a-package", "From a package"),
+							textBlock("Run the package manager of your distribution."),
+						),
+						itemBlocks(
+							textBlock("The source comes with the repository."),
+							pageKindsHeading(3, "from-the-source", "From the source"),
+							textBlock("Build the program with the Go tool."),
+							codeBlock("sh", "go build ./cmd/bag3l"),
+						),
+					),
+					pageKindsHeading(3, "on-windows", "On Windows"),
+					textBlock("Download the installer, and run it."),
+				),
+				itemBlocks(
+					textBlock("Check that it runs."),
+					paraBlock(
+						textInline("Run a program that calls "), refInline("global.print", textInline("print")),
+						textInline(", and see what it writes."),
+					),
+				),
+			),
+			textBlock("Nothing else is needed: the program has no other file."),
+			pageKindsHeading(2, "troubleshooting", "Troubleshooting"),
+			pageKindsHeading(3, "slow-starts", "Slow starts"),
+			paraBlock(
+				textInline("A slow start is a lot to compile. Time it with "),
+				refInline("time", textInline("the time package")), textInline("."),
+			),
+			pageKindsHeading(4, "imports", "Imports"),
+			textBlock("Each import is compiled, even one that is not used."),
+			pageKindsHeading(2, "getting-help", "Getting help"),
+			textBlock("Ask where you got the program."),
 		},
 	}
 }

@@ -1,0 +1,20 @@
+struct encoding/xml.DecodeOptions
+
+    DEPRECATED: Use encoding/json, which takes no options, instead.
+
+    Holds the options of encoding/xml.decode.
+
+FIELDS
+    strict Bool
+        DEPRECATED: Every document is read strictly now, so this has no effect.
+
+        Makes decode raise an error for a document that is not well formed.
+
+        An element that is not closed is an error, and so is an attribute that
+        has no value.
+
+    trim Bool
+        Removes the white space around the text of an element.
+
+USED BY
+    encoding/xml.decode
