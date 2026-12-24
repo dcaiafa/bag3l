@@ -550,6 +550,9 @@ error is not complete, and what it lacks would be told a second time.
 `go test ./internal/doc` builds the model from the repository in memory:
 
 - `TestDocsCheck`: no errors.
+- `TestEveryBuiltinHasAnExample`: every function and constant has an example
+  that names it. With `TestDocExamples`, it finds a builtin that is declared
+  and not registered.
 - `TestDocExamples`: compiles every `b3` example and runs, through
   `internal/btesting`, each one that has an `output` block, comparing its
   output. An example without an `output` block (one that writes files, say) is

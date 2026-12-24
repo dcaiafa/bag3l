@@ -108,9 +108,9 @@ struct OpenOptions {
 }
 ```
 
-Field names are snake_case in the definition and converted to PascalCase in
-generated Go. Declaring a struct also registers it as a type, so it can be used
-as a function parameter.
+Field names are snake_case in the definition and only their first letter is
+capitalized in generated Go: `page_size` is the field `Page_size`. Declaring a
+struct also registers it as a type, so it can be used as a function parameter.
 
 ### Constant declarations
 

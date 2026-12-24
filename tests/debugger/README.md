@@ -57,6 +57,8 @@ command failed.
   it: it does not make a good golden. A program that imports a package of its
   own has it as a directory next to the program, `import "//util"` for
   `util/util.b3`.
+- An instruction address has the index of its package, which changes with the
+  packages of the standard library. Only `$global` has a fixed one, 0.
 
 ## Cases that depend on time
 

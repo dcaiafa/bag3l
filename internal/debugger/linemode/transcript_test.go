@@ -128,7 +128,8 @@ var transcript = []string{
 // The transcript of a session that uses every command: what line mode writes, as a
 // terminal shows it, compared to a golden file. It is made with -update; read it when it
 // changes. What differs from one run to another is replaced: the directory that the
-// program is in, and the one that holds the script.
+// program is in, and the one that holds the script. So is the list of the builtin
+// packages, which changes with the library.
 func TestTranscript(t *testing.T) {
 	dir := t.TempDir()
 	scriptFile := filepath.Join(dir, "setup.cmds")
@@ -151,6 +152,7 @@ func TestTranscript(t *testing.T) {
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 	text = strings.NewReplacer(cwd, "<cwd>", dir, "<tmp>").Replace(text)
+	text = regexp.MustCompile(`(?m)^(Builtin packages: ).+$`).ReplaceAllString(text, "${1}<packages>")
 	requireGolden(t, "transcript.golden", text)
 }
 
