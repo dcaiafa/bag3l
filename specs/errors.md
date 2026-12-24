@@ -559,7 +559,7 @@ faults.
 | Type | Raised by |
 | --- | --- |
 | `error.NotFound` | any `error.IO` below whose Go error is `fs.ErrNotExist` |
-| `error.IO` | `file.create`, `open`, `create_temp`, `stat`, `seek` (the seek itself), `read_all`, `write_to`, `remove`; `filepath.abs`, `eval_symlinks`, `is_dir`, `exists`, `rename`, `ls`, `remove`, `remove_all`, `mkdir`, `mkdir_all`, `mkdir_temp`; `os.home_dir`, `get_workdir`, `set_workdir`, `$home`; `prompt` when the terminal fails (no terminal, end of input); a failed read or write of a stream (below) |
+| `error.IO` | `file.create`, `open`, `create_temp`, `stat`, `seek` (the seek itself), `read_all`, `write_to`, `remove`; `filepath.abs`, `eval_symlinks`, `is_dir`, `exists`, `rename`, `ls`, `remove`, `remove_all`, `mkdir`, `mkdir_all`, `mkdir_temp`; `os.home_dir`, `get_workdir`, `set_workdir`, `$home`; the functions of `prompt` when the terminal fails (no terminal, end of input); a failed read or write of a stream (below) |
 | `error.Parse` | `int.parse`, `float.parse`, `int.into` of a string, `json.decode`, `base64.decode` (corrupt input, from a string or a reader), `csv.decode` (malformed input, a record without a requested column), `time.parse`, `str.lines` (a line longer than `max_line_size`) |
 | `error.Exec` | a `Process` (`exec.exec`, `$exec`) that cannot start, exits with a non-zero status while it is read, or is killed by a signal it did not send itself; `exec.read_all` for a start failure or a kill (a non-zero exit is its result, not an error, as before) |
 | `error.Timeout` | `sleep` and a read of a `Process` when the deadline of `co.run_with_timeout` passes |
@@ -630,7 +630,7 @@ the terminal is in raw mode and SIGINT is not raised) is a fault as well.
 
 ### 6.10 Errors through native code
 
-D11 rules out three behaviors of the current natives:
+D11 rules out two behaviors of the current natives:
 
 - **`exec` overwrites the first error.** When a `Process` fails (its stdin
   reader fails, the deadline passes, the writer of its standard error fails)
@@ -645,10 +645,6 @@ D11 rules out three behaviors of the current natives:
   early (a `break`, an error in the loop that reads the `Process`, `close(p)`)
   gets it and applies the rule itself; the status of the command is still
   dropped then (section 9).
-- **`prompt` swallows its validator's errors.** An error with a type that the
-  validator throws becomes the validation message, and the prompt asks again,
-  as now. A fault, or an injected error, ends the prompt and propagates
-  unchanged.
 - **Close errors are dropped.** A generator that throws from a `defer` when it
   is closed, or a `stream()` whose iterator does, raises an error at close.
   Every native that closes an iterator or a reader returns that error when
@@ -852,8 +848,8 @@ directions (1 makes every native error a fault, 3 makes the errors of section
    of <type>` and checks that the message is unchanged. Per former catchable
    error of 8.2: a case that `catch e` does not catch. The interrupt test
    (defers run, no clause catches), the host test (a plain error is a fault,
-   `WrapError` is caught and `errors.Is` sees through it), the `exec` and
-   `prompt` hazards, and a generator that throws from a `defer` under each
+   `WrapError` is caught and `errors.Is` sees through it), the `exec`
+   hazard, and a generator that throws from a `defer` under each
    native of 6.10.
 6. **Docs.** `specs/vm.md` ("Try / catch / throw": the pending audit is done),
    `specs/debugger.md` (the `runtime` filter), `CLAUDE.md` (the conventions

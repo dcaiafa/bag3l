@@ -306,8 +306,8 @@ The launch path uses exactly the attach primitives; it only adds process
 management and output capture.
 
 Limitation: the launched debuggee has no terminal. Scripts that need one
-(e.g. `prompt`) should be debugged with two terminals: `--debug-listen` in
-one, `bag3l --debug-attach` in the other.
+(e.g. those that use the `prompt` package) should be debugged with two
+terminals: `--debug-listen` in one, `bag3l --debug-attach` in the other.
 
 Implementation details (`internal/debugger/launch`, `cmd/bag3l`, whose
 documentation is the reference):

@@ -36,7 +36,6 @@ $global print_iter func
 $global print_table func
 $global probe func
 $global probe_iter func
-$global prompt func
 $global range func
 $global read func
 $global reduce func
@@ -147,6 +146,10 @@ path/filepath rename func
 path/filepath split_list func
 path/filepath to_slash func
 path/filepath volume_name func
+prompt ask func
+prompt confirm func
+prompt multi_select func
+prompt select func
 runtime script_dir func
 str contains func
 str contains_any func
