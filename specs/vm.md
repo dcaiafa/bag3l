@@ -323,11 +323,11 @@ separate `EvalOp(OpNE, …)` entry point.
 variable a stable storage location independent of the operand stack. A function
 argument or local is "lifted" — boxed in a `ValueRef` stored in its slot — when
 an inner closure or iterator captures it (so the closure and the outer frame
-share one cell). The box is created by `OpInitLiftedLocal` (locals) or
-`OpLiftArg` (args); lifted slots are read with `OpLoad*Deref`, written with
-`OpStore*Deref`, and shared into a closure's `caps` via `OpLoadCaptureBox`.
-Non-lifted variables live directly in their stack slot and are read/written
-without boxing.
+share one cell). The box is created by `OpInitLiftedLocal` (locals; a captured
+`for` variable gets a new one in each iteration) or `OpLiftArg` (args); lifted
+slots are read with `OpLoad*Deref`, written with `OpStore*Deref`, and shared
+into a closure's `caps` via `OpLoadCaptureBox`. Non-lifted variables live
+directly in their stack slot and are read/written without boxing.
 
 Assignment statements never push a pointer into the stack. The right-hand side
 is fully evaluated first (leaving `v1..vN` on the stack); the lvalues are then
@@ -874,6 +874,13 @@ and statements start with nothing above the locals; nothing enforces it.
 of the typed clauses are temporaries too, until the begin instructions pop them. An
 error that one of the expressions raises is caught by a `try` outside this one, never
 by this one, whose entries are not pushed yet.
+
+**The variables of a `for` are new in each iteration.** The rewrite declares them once,
+before the loop, and assigns to them from `next` in the continue block. That assignment
+puts a new box (`OpInitLiftedLocal`) in the slot of each variable that a closure captures,
+after `next` returns and before the store, so a closure keeps the variable of the iteration
+that created it (`SimpleRefLValue.Renew`). The last `next`, which ends the loop, stores nil
+in a box that no closure has. Nothing is emitted for a variable that is not captured.
 
 **The `for` statement has a try block of its own.** `internal/ast/for_stmt.go`
 rewrites `for x in e { ... }` into a loop inside

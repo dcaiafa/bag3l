@@ -51,6 +51,9 @@ func (s *ForStmt) rewrite(ctx *Context) {
 		   	}
 		   }
 
+		   The assignment at cont renews the variables: each iteration has its own,
+		   so a closure that captures one keeps the value of its iteration.
+
 	*/
 
 	forVars := []Ident{}
@@ -61,7 +64,8 @@ func (s *ForStmt) rewrite(ctx *Context) {
 	forRefs := make([]LValue, len(forVars))
 	for i, v := range forVars {
 		forRefs[i] = &SimpleRefLValue{
-			ID: v,
+			ID:    v,
+			Renew: true,
 		}
 	}
 

@@ -1055,7 +1055,8 @@ header comment in `data_bp.go` is the reference):
   unverified.
 - A change made by the debugger (an evaluation, a set) is not reported.
 - A watchpoint on a lifted local follows the box it was set on: when the
-  declaration runs again (the next loop iteration or call) the variable
+  declaration runs again (the next loop iteration or call), or the `for`
+  loop whose variable it is goes on to its next iteration, the variable
   has a new box, and the watchpoint stays on the old one.
 - While the program is being terminated watchpoints report nothing and do
   not hold the trap.
