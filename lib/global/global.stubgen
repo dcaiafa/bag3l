@@ -2,9 +2,9 @@
 //
 // Every other package is imported by name, as in `import "str"`, and its
 // functions are called through it (`str.trim`). The builtins are in scope in
-// every program. They show values and talk to the terminal ([print],
-// [prompt]), look at values ([len], [type]), work on iterators ([map],
-// [filter], [reduce]) and reach the program's surroundings ([env], [sleep]).
+// every program. They show values ([print]), look at values ([len], [type]),
+// work on iterators ([map], [filter], [reduce]) and reach the program's
+// surroundings ([env], [sleep]).
 //
 // @keywords builtins, prelude, global
 package "global"
@@ -1261,77 +1261,6 @@ func probe(v Any?, labels ...Any) Any
 // @see probe, print_iter
 // @keywords debug, trace, tap, inspect
 func probe_iter(iter Iter?, labels ...Any) Iter
-
-// Asks the user a question at the terminal, and returns the answer.
-//
-// With a `Str`, it shows the message and reads a line of text, which it returns
-// as a `Str`. With a `Map`, the question is described by its keys, all of them
-// optional except where said:
-//
-// - `type`: the kind of question. It is `"input"` for a line of text, the
-//   default; `"select"` for choosing one of `options`; and `"multi-select"` for
-//   choosing any number of them.
-// - `message`: the question to show.
-// - `default`: for `"input"`, the text that is returned when the user types
-//   nothing; for `"select"`, the option that is chosen at first, which is the
-//   first when there is no `default`. It has no effect on `"multi-select"`.
-// - `help`: a text that the user can ask to see.
-// - `options`: a list of strings, to choose from. It is required for `"select"`
-//   and `"multi-select"`.
-// - `pagesize`: how many options are shown at a time.
-// - `vimmode`: lets the user move in the options with `j` and `k`, as well as
-//   with the arrows.
-// - `validate`: a function for `"input"`, which is called with the text that
-//   the user typed. It rejects the text by throwing an error, and the message
-//   of the error is shown before the question is asked again. An error that
-//   has no type, a fault, ends the prompt and is raised by it.
-//
-// The answer of `"input"` is a `Str`. The answer of `"select"` is the index of
-// the option that was chosen, an `Int` that starts at 0, and the one of
-// `"multi-select"` is the list of the indexes of the options that were chosen.
-// An unknown key, a wrong `type`, and `"select"` or `"multi-select"` without
-// options are faults. So is an interrupt: the user who types Ctrl-C at the
-// question ends the program.
-//
-// The prompt needs a terminal, so the examples are only compiled.
-//
-// ```b3
-// var name = prompt("What is your name?")
-// print("Hello,", name)
-// ```
-//
-// A question that has a few answers, and a text that is checked:
-//
-// ```b3
-// var colors = ["red", "green", "blue"]
-//
-// var i = prompt({
-//   type: "select"
-//   message: "Pick a color"
-//   options: colors
-//   default: "green"
-// })
-// print("You picked", colors[i])
-//
-// var age = prompt({
-//   message: "How old are you?"
-//   validate: func(text) {
-//     if len(text) == 0 {
-//       throw "an age is required"
-//     }
-//   }
-// })
-// print(age)
-// ```
-//
-// @param message the question to show.
-// @param opts the description of the question.
-// @return a `Str`, an `Int` or a list of `Int` values, as the type of the
-//   question says.
-// @error error.IO there is no terminal, or its input ends.
-// @keywords ask, input, question, read, interactive, choose, menu, stdin
-func prompt(message Str) Any
-func prompt(opts Map) Any
 
 // Returns an iterator over the integers from start to end, not including end.
 //

@@ -26,6 +26,7 @@ import (
 	libmath "github.com/dcaiafa/bag3l/lib/math"
 	ospkg "github.com/dcaiafa/bag3l/lib/os"
 	"github.com/dcaiafa/bag3l/lib/path/filepath"
+	"github.com/dcaiafa/bag3l/lib/prompt"
 	libruntime "github.com/dcaiafa/bag3l/lib/runtime"
 	"github.com/dcaiafa/bag3l/lib/str"
 	libtime "github.com/dcaiafa/bag3l/lib/time"
@@ -73,6 +74,7 @@ func RegisterAll(registry BuiltinRegistry) {
 	registry.RegisterBuiltins("math", libmath.Exports)
 	registry.RegisterBuiltins("os", ospkg.Exports)
 	registry.RegisterBuiltins("path/filepath", filepath.Exports)
+	registry.RegisterBuiltins("prompt", prompt.Exports)
 	registry.RegisterBuiltins("runtime", libruntime.Exports)
 	registry.RegisterBuiltins("str", str.Exports)
 	registry.RegisterBuiltins("time", libtime.Exports)

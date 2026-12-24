@@ -113,10 +113,10 @@ the diff before committing.
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
 `accum`, `bool`, `buf`, `co`, `encoding/base64`, `encoding/csv`,
 `encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
-`list`, `maps`, `math`, `os`, `path/filepath`, `runtime`, `str` and `time`. The
-symbols of `lib/global` (registered as `$global`) need no import. `lib/core`
-(Go code that several builtins share) and `lib/testexec` (a program that the
-tests of `lib/exec` run) are not bag3l packages.
+`list`, `maps`, `math`, `os`, `path/filepath`, `prompt`, `runtime`, `str` and
+`time`. The symbols of `lib/global` (registered as `$global`) need no import.
+`lib/core` (Go code that several builtins share) and `lib/testexec` (a program
+that the tests of `lib/exec` run) are not bag3l packages.
 
 Every builtin is written with **stubgen**: each package has a `<pkg>.stubgen`
 file declaring the bag3l-visible function signatures, overloads, and types, and
