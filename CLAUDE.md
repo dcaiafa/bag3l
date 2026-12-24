@@ -25,8 +25,7 @@ reserved for the user documentation, whose system `specs/docs.md` designs.
   (see "Debugger" below).
 - All tests: `make test` (runs `go test ./...` normally and again with
   `-tags bag3ldebug`, which enables per-instruction VM assertions)
-- Tests for one package: `go test ./tests` or `go test ./lib/global` (`./lib`
-  holds only `TestExportsGolden`, see "Tests")
+- Tests for one package: `go test ./tests` or `go test ./lib/global`
 - Single test: `go test ./tests -run TestForLoop`
 - Regenerate stub code: `go generate ./lib/<pkg>/` for one package (`./...`
   does all of them)
@@ -134,13 +133,14 @@ an alias of `exec.Exec`.
 To add a builtin to `lib/<pkg>`:
 
 1. Declare it in `<pkg>.stubgen`.
-2. Give it a doc comment there, with a summary and an example (see
-   "Documentation" below).
+2. Give it a doc comment there, with a summary and an example that uses it
+   (see "Documentation" below).
 3. Implement it as `name0` (`name1`, ... for more overloads) in `lib/<pkg>`.
 4. Run `go generate ./lib/<pkg>/` and commit `<pkg>.stubgen.go`; never edit it.
 5. Test it in `lib/<pkg>/<name>_test.go` with snippets run by
    `internal/btesting`: a case per overload and per error it returns.
-6. Update `lib/testdata/exports.golden` (see "Tests") and check its diff.
+
+A new package is also registered in `RegisterAll` (`lib/lib.go`).
 
 `internal/stub/stubgen/README.md` has the details. A function that cannot be
 written as typed overloads is declared loosely
@@ -194,11 +194,14 @@ says how to add a case.
 - `lib/**/*_test.go` covers individual builtin functions with bag3l snippets
   run by `internal/btesting` (`RunSubO`, `RunSubErr`); only the `lib/exec`
   tests use `lib/testexec`, as the external command they run.
-- `go test ./lib` runs only `TestExportsGolden`: it compares the name and kind
-  of every export that `lib.RegisterAll` registers with
-  `lib/testdata/exports.golden`, so a builtin dropped or renamed by accident
-  fails. The golden changes only when a builtin is added, removed or renamed
-  (`go test ./lib -run TestExportsGolden -update`; read the diff).
+- No test lists the builtins. `TestEveryBuiltinHasAnExample` (`internal/doc`)
+  requires a doc example that uses each function and constant of a spec, and
+  `TestDocExamples` compiles them all, so a builtin that is declared and not
+  registered fails there.
+- A test that is not about a builtin must not depend on which builtins or
+  packages exist, how many there are, or their order (the package index in an
+  instruction address, the output of `info packages`): adding or removing one
+  must not break it.
 - Test output is noisy by design: a test that expects a runtime error still
   prints the error and its stack trace to stderr, so a passing run contains
   lines like "divide by zero". Judge a run by `FAIL` / `ok` lines, not by

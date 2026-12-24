@@ -81,7 +81,7 @@ struct OpenOptions {
 }
 ```
 
-This generates a Go struct with a `FromMap` method that parses a `*vm.Map` into the struct. Field names in bag3l use snake_case while the generated Go struct uses PascalCase.
+This generates a Go struct with a `FromMap` method that parses a `*vm.Map` into the struct. Field names in bag3l use snake_case, and the generated Go struct capitalizes only the first letter: `page_size` is the field `Page_size`.
 
 ### Constant Declarations
 
