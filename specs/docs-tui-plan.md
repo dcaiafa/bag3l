@@ -301,7 +301,7 @@ package pass unedited.
 
 #### T4 — Make links of what the pages and lists name
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 8d98f77`
 - **Depends on:** T3
 - **Files:** `internal/doc/render/page.go`, `page_signature.go`, `page_func.go`,
   `page_const.go`, `page_struct.go`, `page_type.go`, `page_package.go`,
@@ -1438,3 +1438,16 @@ The design and this plan are changed to match (a72363a).
 - The baseline comparison after the merge: identical, byte for byte. The junior
   also compared the 293 pages at 120, 80, 60 and 40 columns, plain and ANSI with
   and without color: identical.
+
+### T4 (8d98f77)
+
+As written, with three small helpers (`pageRowText`, `pageJoinSpans` and
+`pageFieldOwner`) and a fix of the comment of `padTo`.
+
+- A link that a page makes itself has no style; a link of the prose has
+  `Underline`. Both have a `Link`.
+- The rows of `SearchList` and `ThingList` have `Link{ID: thing.ID()}` on the key
+  only. The label `MENTIONED IN` and the blank line have no link.
+- `ThingList` has no limit, so `ListConfig.All` changes nothing in it.
+- The baseline comparison after the merge: identical, byte for byte. The junior
+  also compared every page and some lists at 80, 60, 40 and 24 columns.
