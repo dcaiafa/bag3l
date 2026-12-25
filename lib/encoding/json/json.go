@@ -307,6 +307,13 @@ func (m *jsonMarshaler) marshal(v vm.Value) error {
 				m.buf.WriteByte(',')
 			}
 			i++
+			// The names of a JSON object are strings, and marshal writes a key of
+			// another type as it writes a value, which may not be one.
+			_, ok := k.(vm.String)
+			if !ok {
+				err = fmt.Errorf("json: map key must be Str, got %v", vm.TypeName(k))
+				return false
+			}
 			err = m.marshal(k)
 			if err != nil {
 				err = fmt.Errorf("while marshaling key: %w", err)

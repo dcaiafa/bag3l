@@ -77,6 +77,86 @@ func TestJsonEncodeSharedValue(t *testing.T) {
 `)
 }
 
+// The names of a JSON object are strings, so a map with a key that is not a Str
+// has no JSON form: encode and pretty used to write the key without quotes, which
+// is not JSON (issue #86). The error is a fault, which a try does not catch.
+func TestJsonEncodeKeyNotStr(t *testing.T) {
+	const (
+		object = "while marshaling object: "
+		array  = "while marshaling array: "
+		reject = "json: map key must be Str, got "
+	)
+
+	values := []struct {
+		name string
+		// decl declares v, the value to encode.
+		decl    string
+		wantMsg string
+	}{
+		{"int", `
+			var v = {}
+			v[1] = 2
+		`, object + reject + "Int"},
+		{"float", `
+			var v = {}
+			v[1.5] = 2
+		`, object + reject + "float"},
+		{"bool", `
+			var v = {}
+			v[true] = 2
+		`, object + reject + "Bool"},
+		{"nil", `
+			var v = {}
+			v[nil] = 2
+		`, object + reject + "nil"},
+		{"list", `
+			var v = {}
+			v[[1]] = 2
+		`, object + reject + "list"},
+		{"after_str_key", `
+			var v = { a: 1 }
+			v[1] = 2
+		`, object + reject + "Int"},
+		{"in_list", `
+			var m = {}
+			m[1] = 2
+			var v = [m]
+		`, array + object + reject + "Int"},
+		{"in_map", `
+			var m = {}
+			m[1] = 2
+			var v = { a: m }
+		`, object + `while marshaling value for key "a": ` + object + reject + "Int"},
+	}
+
+	for _, fn := range []string{"encode", "pretty"} {
+		for _, c := range values {
+			btesting.RunSubFault(t, fn+"_"+c.name, c.decl+`
+				try {
+					json.`+fn+`(v)
+				} catch e {
+					print("caught")
+				}
+			`, c.wantMsg)
+		}
+	}
+}
+
+// A Str key is written with the escapes that JSON needs.
+func TestJsonEncodeEscapedKey(t *testing.T) {
+	btesting.RunSubO(t, "escaped_key", `
+		var m = {}
+		m["say \"hi\"\n\\"] = 1
+		print(json.encode(m))
+		print(json.pretty(m))
+	`, `
+{"say \"hi\"\n\\":1}
+{
+  "say \"hi\"\n\\": 1
+}
+`)
+}
+
 // Input that is not JSON is an error.Parse, from a string and from a reader. Its
 // message is "couldn't parse JSON: " and the text of the decoder. That text
 // depends on the version of Go, so only the empty input, which is always EOF, is

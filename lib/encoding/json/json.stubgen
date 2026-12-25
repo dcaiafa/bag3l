@@ -17,9 +17,9 @@
 // | `Map` | an object, with the keys in the order that they were added |
 // | any other value | a string with the text that [print] shows for it |
 //
-// A `Float` that is infinite or not a number, and a list or a map that
-// contains itself, have no JSON form: encoding one is a fault. The keys of a
-// map that is encoded should be strings.
+// A `Float` that is infinite or not a number, a map with a key that is not a
+// `Str`, and a list or a map that contains itself, have no JSON form: encoding
+// one is a fault.
 //
 // And JSON is decoded as follows.
 //
@@ -149,7 +149,7 @@ struct EncodeOptions {
 // The text is compact, or indented when the options give an indent; the
 // text of a `Str` has the escapes that JSON needs, and it also writes `<`, `>`
 // and `&` as `<`, `>` and `&`. A value that has no JSON form,
-// such as a `Float` that is infinite, is a fault.
+// such as a `Float` that is infinite or a map with an `Int` key, is a fault.
 //
 // ```b3
 // import "encoding/json"
