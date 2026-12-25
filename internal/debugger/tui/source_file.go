@@ -208,23 +208,17 @@ func (f *sourceFile) gap(segs []sourceSeg, line string, a, b int) []sourceSeg {
 	return segs
 }
 
-// paintOf returns the paint of a token of the lexer: keywords, numbers, strings of every kind, and the
-// shebang line, which is a comment. The other tokens, names and punctuation, have none.
+// paintOf returns the paint of a token of the lexer, which is that of its class (parser.ClassOf). A
+// token of no class has none.
 func (f *sourceFile) paintOf(typ int) Paint {
-	switch typ {
-	case parser.AND, parser.BREAK, parser.CATCH, parser.CONTINUE, parser.DEFER, parser.ELSE, parser.FALSE,
-		parser.FOR, parser.FUNC, parser.IF, parser.IMPORT, parser.NIL, parser.NOT, parser.OR, parser.RETURN,
-		parser.THROW, parser.TRUE, parser.TRY, parser.VAR, parser.WHILE, parser.YIELD,
-		parser.INFO, parser.PARAM, parser.FLAG:
+	switch parser.ClassOf(typ) {
+	case parser.ClassKeyword:
 		return f.theme.Keyword
-	case parser.NUMBER:
+	case parser.ClassNumber:
 		return f.theme.Number
-	case parser.STRING, parser.RAW_STRING, parser.CHAR, parser.REGEX,
-		parser.FSTR_OPEN, parser.FBSTR_LITERAL, parser.FBSTR_ESC_LITERAL, parser.FSTR_CLOSE,
-		parser.EXEC_OPEN, parser.EXEC_HOME, parser.EXEC_LITERAL, parser.EXEC_CLOSE,
-		parser.EXEC_DQUOTE_LITERAL, parser.EXEC_SQUOTE_LITERAL:
+	case parser.ClassString:
 		return f.theme.String
-	case parser.SHEBANG:
+	case parser.ClassComment:
 		return f.theme.Comment
 	}
 	return Paint{}
