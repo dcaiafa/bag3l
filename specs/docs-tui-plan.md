@@ -788,7 +788,7 @@ match, the zero query, and the words.
 
 #### T12 — The header and the status line
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 59b553d`
 - **Depends on:** T4, T9
 - **Files:** `internal/doc/viewer/chrome.go`, `chrome_test.go` (new)
 - **Design refs:** 4.1, 4.2
@@ -1566,3 +1566,21 @@ the cells that are alike.
 - `theme` keeps its paints in a map, and is not safe for concurrent use.
 - Lip Gloss writes the underline twice (`4;94;4`). The tests have these bytes, so
   a new version of it can change them with nothing to see.
+
+### T12 (59b553d)
+
+As written.
+
+- Every zone covers its text and no more: an arrow is one cell. What is left out of
+  a path, the `…` and the last crumb have none.
+- Crumbs are dropped one at a time. The last label is cut only when there is
+  nothing more to drop, and keeps one character before its `…`.
+- What the task left open for a narrow header: when the path does not fit beside `?
+  help` even with its last label cut, `? help` is left out and the path has the
+  whole width. At 20 columns only the home page has it.
+- The status line is plain text. When its right part does not fit, `Left` is left out
+  and the row is cut at its end.
+- `linkText` names the package `global` by its key, `global`, which `--docs` takes.
+  Only the path and the lists of the pages call it `builtins`.
+- `chromeCut(text, room)` cuts a text with `…`, and `chromeWidth` counts its cells
+  as `glyphs` does, for the files that come after.
