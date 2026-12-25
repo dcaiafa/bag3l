@@ -163,7 +163,7 @@ and green.
 
 #### T1 — Give the parser the classes of its tokens
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 2084cb1`
 - **Depends on:** nothing
 - **Files:** `internal/parser/class.go` (new), `internal/parser/class_test.go`
   (new), `internal/debugger/tui/source_file.go`
@@ -1410,3 +1410,9 @@ with ThreadPoolExecutor(6) as pool, open(out, "wb") as f:
 
 The lead adds, for each merged task: the commit, what differs from the task and
 why, and what a later task has to know.
+
+### T1 (2084cb1)
+
+As written. `parser.Class`, its five constants and `parser.ClassOf(typ int)` are
+in `internal/parser/class.go`, and the Source pane of the debugger uses them. No
+golden file changed. `EXEC_WS` and `FORMAT` have no class, as before.
