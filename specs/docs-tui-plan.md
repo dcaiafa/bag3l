@@ -582,7 +582,7 @@ the input.
 
 #### T8 — The home page, and the documentation of the changes to `render`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 6a6084f`
 - **Depends on:** T4, T5
 - **Files:** `internal/doc/render/home.go` (new), `home_test.go` (new),
   `internal/doc/render/testdata/home*.txt` (new), `specs/doc_cli.md`
@@ -1542,3 +1542,13 @@ As written.
   of the glyph. The screen has at least 20 columns, so it cannot be seen.
 - Design 9.1 has `window` in `view.go`, with the drawing. It is in `window.go`, and
   the drawing in `draw.go` (T9). T21 corrects the table.
+
+### T8 (6a6084f)
+
+As written.
+
+- The golden files are `home.txt` and `home_40.txt`.
+- The orders are total: topics by order, title and id; types by key with case
+  ignored, and then as they are; packages byte by byte.
+- `specs/doc_cli.md` section 9 also said that `render` imports `model` only. It now
+  names `lookup` and `internal/parser`.
