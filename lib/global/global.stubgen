@@ -1606,9 +1606,7 @@ func sleep(secs Int)
 // other iterable, an iterator or a `Map` (its keys), is read to its end and
 // closed, and the sorted values are a new list. `nil` gives an empty list.
 //
-// The sort is not stable: values that compare equal can come out in any order,
-// so a program that cares about the order of ties gives a second path, below,
-// to break them.
+// The sort is stable: values that compare equal keep their order.
 //
 // With only `v`, the values go in ascending order, as `<` compares them:
 // numbers, an `Int` and a `Float` together, by value, and strings byte by byte.
