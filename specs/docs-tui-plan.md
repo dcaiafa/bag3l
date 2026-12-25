@@ -913,7 +913,7 @@ The box at 80 and at 20 cells has rows of exactly that width.
 
 #### T14 — The viewer: pages, links, history
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 3fe0fd7`
 - **Depends on:** T7, T8, T10, T11, T12, T13
 - **Files:** `internal/doc/viewer/viewer.go`, `mouse.go`, `help.go`,
   `find_prompt.go`, `search.go`, `outline.go`, `copy.go`, `harness_test.go`,
@@ -1604,3 +1604,28 @@ As written.
 - For T16: `lineInput.Draw` pads to its width, so an input as wide as the screen
   would always make `DrawStatus` cut the prompt. It has to be narrower by what is at
   the right.
+
+### T14 (3fe0fd7)
+
+- The drawing is in `frame.go` (`View`, `header`, `drawWindow`, `drawStatus`,
+  `screenCursor`, `tooSmall`, `layerWidth`, `layerRows`), and the rest in `viewer.go`.
+  Methods of `Viewer` that later tasks use: `open(id)`, `jump(line)`, `followLink`,
+  `here() entry`, `restore(e)` (neither changes the history), `goBack`, `goForward`,
+  `say`, `copyText`, `setQuery`, `stepMatch`, `jumpToMatch(from) bool`, `setLayer`,
+  `currentLink`, `header() (string, []zone)`.
+- Opened at a section (`--docs errors#faults`), `New` can lay the page out only for a
+  screen of 80 by 24. So the heading goes to the top of the window again at the first
+  size that is not too small (the field `opening`).
+- While the screen is too small (under 20 columns or 5 rows) only the keys that quit do
+  anything, also with an overlay open, and the message of the status line stays. The
+  text is cut under 9 columns.
+- An overlay closes when its `Key` or `Click` returns false, unless the call opened
+  another one. A click of the left button outside its rows is `Cancel`, and nothing
+  more. Other buttons do nothing. On a screen of more than 80 columns the page goes on
+  beside the overlay.
+- The rows of a layer must be `min(w, 80)` cells wide: the frame does not fill them.
+- The harness (`harness_test.go`) has also `Send`, `Paste`, `Row`, `Status`, `Viewer` and
+  `TB`, and checks the size of the frame after each step. It fails on a command that
+  returns a message that it does not know, `tea.Batch` included.
+- The comment of `fixtureDocs` (`fixture_test.go`) lists the things, the anchors and the
+  words that tests can count on.
