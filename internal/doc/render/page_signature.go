@@ -12,7 +12,8 @@ const pageGlobalID = "global"
 
 // pageSignature returns the signature of the overload o of the function f, the
 // line that a page prints as a declaration and that OVERLOADS lists (section 6.5 of
-// specs/doc_cli.md). It is made from the params and the returns of o, not from its
+// specs/doc_cli.md), in spans of style, in which each type that is a thing is a
+// link (pageType). It is made from the params and the returns of o, not from its
 // Signature, which has no defaults, so that the line pastes into a program:
 //
 //   - The function has the name that a program gives its package, the last
@@ -27,72 +28,76 @@ const pageGlobalID = "global"
 //     is, several in brackets (Str, Str, Bool), and a variadic return after "...".
 //
 // A signature is never wrapped.
-func pageSignature(p *pass, f *model.Entity, o *model.Overload) string {
-	var b strings.Builder
+func pageSignature(p *pass, f *model.Entity, o *model.Overload, style Style) []Span {
+	name := f.Name
 	prefix := pageProgramName(f.Package)
 	if prefix != "" {
-		b.WriteString(prefix)
-		b.WriteByte('.')
+		name = prefix + "." + name
 	}
-	b.WriteString(f.Name)
 
-	params := make([]string, 0, len(o.Params))
+	params := make([][]Span, 0, len(o.Params))
 	for _, param := range o.Params {
 		if param != nil {
-			params = append(params, pageSigParam(p, f.Package, param))
+			params = append(params, pageSigParam(p, f.Package, param, style))
 		}
 	}
-	b.WriteByte('(')
-	b.WriteString(strings.Join(params, ", "))
-	b.WriteByte(')')
+	comma := newSpan(", ", style)
+	spans := []Span{newSpan(name+"(", style)}
+	spans = append(spans, pageJoinSpans(comma, params)...)
+	spans = append(spans, newSpan(")", style))
 
-	returns := pageSigReturns(p, f.Package, o.Returns)
+	returns := pageSigReturns(p, f.Package, o.Returns, style)
 	switch {
 	case len(returns) == 0:
 	case o.VariadicReturn:
-		b.WriteString(" ..." + returns[0])
+		spans = append(spans, newSpan(" ...", style))
+		spans = append(spans, returns[0]...)
 	case len(returns) == 1:
-		b.WriteString(" " + returns[0])
+		spans = append(spans, newSpan(" ", style))
+		spans = append(spans, returns[0]...)
 	default:
-		b.WriteString(" (" + strings.Join(returns, ", ") + ")")
+		spans = append(spans, newSpan(" (", style))
+		spans = append(spans, pageJoinSpans(comma, returns)...)
+		spans = append(spans, newSpan(")", style))
 	}
-	return b.String()
+	return spans
 }
 
 // pageSigParam returns a parameter as a signature has it (section 6.5 of
-// specs/doc_cli.md): its name, its type, and its default. own is the id of the
-// package of the function.
-func pageSigParam(p *pass, own string, param *model.Param) string {
-	text := param.Name + " "
+// specs/doc_cli.md), in spans of style: its name, its type, which is a link as
+// pageType says, and its default. own is the id of the package of the function.
+func pageSigParam(p *pass, own string, param *model.Param, style Style) []Span {
+	name := param.Name + " "
 	if param.Variadic {
-		text += "..."
+		name += "..."
 	}
-	text += pageType(p, own, param.Type)
+	spans := []Span{newSpan(name, style)}
+	spans = append(spans, pageType(p, own, param.Type, style)...)
 	switch {
 	case param.Default != nil:
-		text += " = " + *param.Default
+		spans = append(spans, newSpan(" = "+*param.Default, style))
 	case len(param.DefaultDoc) > 0:
-		text += " = …"
+		spans = append(spans, newSpan(" = …", style))
 	}
-	return text
+	return spans
 }
 
 // pageSigReturns returns the types of the returns of an overload as a signature
-// has them (section 6.5 of specs/doc_cli.md). own is the id of the package of the
-// function.
-func pageSigReturns(p *pass, own string, returns []*model.TypeRef) []string {
-	var out []string
+// has them (section 6.5 of specs/doc_cli.md), the spans of each in style, as
+// pageType makes them. own is the id of the package of the function.
+func pageSigReturns(p *pass, own string, returns []*model.TypeRef, style Style) [][]Span {
+	var out [][]Span
 	for _, ref := range returns {
 		if ref != nil {
-			out = append(out, pageType(p, own, ref))
+			out = append(out, pageType(p, own, ref, style))
 		}
 	}
 	return out
 }
 
 // pageType returns the type ref as a signature writes it (section 6.5 of
-// specs/doc_cli.md), and the same for the type of a constant or of a field. own is
-// the id of the package of the thing that has the type:
+// specs/doc_cli.md), and the same for the type of a constant or of a field, in
+// spans of style. own is the id of the package of the thing that has the type:
 //
 //   - A type of that package is unqualified (File in file.read_all).
 //   - Any other is its shortest key: qualified for a type of another package
@@ -102,10 +107,11 @@ func pageSigReturns(p *pass, own string, returns []*model.TypeRef) []string {
 //     is an entity only when it has a page in docs/types, which the build does not
 //     require.
 //
-// "?" follows the type when it is nullable.
-func pageType(p *pass, own string, ref *model.TypeRef) string {
+// The name is a link to the type when the index has it. "?" follows the name when
+// the type is nullable, and is not of the link.
+func pageType(p *pass, own string, ref *model.TypeRef, style Style) []Span {
 	if ref == nil {
-		return ""
+		return nil
 	}
 	name := ref.Type
 	thing, found := p.index.Thing(ref.Type)
@@ -116,10 +122,11 @@ func pageType(p *pass, own string, ref *model.TypeRef) string {
 			name = e.Name
 		}
 	}
+	spans := []Span{newLinkSpan(name, style, p.linkTo(ref.Type))}
 	if ref.Nullable {
-		name += "?"
+		spans = append(spans, newSpan("?", style))
 	}
-	return name
+	return spans
 }
 
 // pageProgramName returns the name that a program gives the package with the id

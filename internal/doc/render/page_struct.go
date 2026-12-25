@@ -20,7 +20,8 @@ const pageFieldIndent = 2 * pageIndent
 // so that a link in one of them is a link of the page of the struct: its target is
 // under the SEE ALSO of the struct.
 func pageStruct(p *pass, t lookup.Thing) []Line {
-	return pageSkeleton(p, t, pageDeclaration("struct "+t.Key()), pageHeadOf(t), func() [][]Line {
+	declaration := pageDeclaration([]Span{newSpan("struct "+t.Key(), Bold)})
+	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
 		fields := pageSection("FIELDS", pageFields(p, t.Entity()))
 		return [][]Line{fields, pageSection("USED BY", pageUsedBy(p, t))}
 	})
@@ -28,10 +29,11 @@ func pageStruct(p *pass, t lookup.Thing) []Line {
 
 // pageFields returns the lines of the content of FIELDS, with no label (section 7.4
 // of specs/doc_cli.md): the fields of the struct e in the order of its fields, a
-// blank line between two. A field is its name and its type at pageIndent, plain
-// (the type as section 6.5 says), then at pageFieldIndent what the page of the
-// field has between its declaration and Field of: DEPRECATED:, the summary and the
-// doc. An id that the index does not have is left out.
+// blank line between two. A field is its name and its type at pageIndent, in no
+// style (the type as section 6.5 says): the name is a link to the field, and the
+// type to the type. Then at pageFieldIndent comes what the page of the field has
+// between its declaration and Field of: DEPRECATED:, the summary and the doc. An
+// id that the index does not have is left out.
 func pageFields(p *pass, e *model.Entity) []Line {
 	var entries [][]Line
 	for _, id := range e.Fields {
@@ -39,7 +41,11 @@ func pageFields(p *pass, e *model.Entity) []Line {
 		if !found || field.Entity() == nil {
 			continue
 		}
-		declaration := newLine(false, newSpan(spaces(pageIndent)+field.Entity().Name+pageTypeSuffix(p, field.Entity()), 0))
+		name := []Span{
+			newSpan(spaces(pageIndent), 0),
+			newLinkSpan(field.Entity().Name, 0, &Link{ID: field.ID()}),
+		}
+		declaration := newLine(false, append(name, pageTypeSuffix(p, field.Entity(), 0)...)...)
 		entry := append([]Line{declaration}, pageBody(p, pageHeadOf(field), pageFieldIndent)...)
 		entries = append(entries, entry)
 	}
@@ -48,14 +54,16 @@ func pageFields(p *pass, e *model.Entity) []Line {
 
 // pageUsedBy returns the lines of the content of USED BY, with no label (section 7.4
 // of specs/doc_cli.md): the shortest key of each function that has a parameter of the
-// type of the struct t, at pageIndent and in the order of the model. The overloads
-// of every function are scanned, so a function is listed once, whatever the number
-// of the overloads that take the struct, and whichever parameter it is.
+// type of the struct t, at pageIndent and in the order of the model, each a link
+// to its function. The overloads of every function are scanned, so a function is
+// listed once, whatever the number of the overloads that take the struct, and
+// whichever parameter it is.
 func pageUsedBy(p *pass, t lookup.Thing) []Line {
 	var lines []Line
 	for _, f := range p.index.Things() {
 		if f.Kind() == lookup.KindFunc && pageTakes(f.Entity(), t.ID()) {
-			lines = append(lines, newLine(false, newSpan(spaces(pageIndent)+f.Key(), 0)))
+			key := newLinkSpan(f.Key(), 0, &Link{ID: f.ID()})
+			lines = append(lines, newLine(false, newSpan(spaces(pageIndent), 0), key))
 		}
 	}
 	return lines
@@ -74,24 +82,36 @@ func pageTakes(f *model.Entity, id string) bool {
 // pageField lays out the page of the field t of a struct (section 7.4 of
 // specs/doc_cli.md): its key and its type as the declaration, "KEY Type", then what
 // every page has (pageSkeleton), with "Field of KEY." between the doc and SEE ALSO,
-// where the second KEY is that of the struct.
+// where the second KEY is that of the struct, and is a link to it.
 func pageField(p *pass, t lookup.Thing) []Line {
 	e := t.Entity()
-	declaration := pageDeclaration(t.Key() + pageTypeSuffix(p, e))
+	name := []Span{newSpan(t.Key(), Bold)}
+	declaration := pageDeclaration(append(name, pageTypeSuffix(p, e, Bold)...))
 	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
-		owner := pagePara(pageText("Field of " + pageOwnerKey(p, e) + "."))
-		return [][]Line{p.Blocks([]*model.Block{owner}, pageIndent)}
+		return [][]Line{pageFieldOwner(p, e)}
 	})
 }
 
-// pageOwnerKey returns the shortest key of the struct that the field e belongs to.
-// The id of a field is that of its struct and its name ("str.LinesOptions.max_line_size"),
-// so that is the struct's. It is that id, as it is, when the index does not have it.
-func pageOwnerKey(p *pass, e *model.Entity) string {
+// pageFieldOwner returns the paragraph "Field of KEY." of the field e, at
+// pageIndent. It is laid out from spans, and not from inlines, since a link of
+// inlines is underlined and its target is listed under SEE ALSO.
+func pageFieldOwner(p *pass, e *model.Entity) []Line {
+	key, link := pageOwnerKey(p, e)
+	words := splitWords([]Span{newSpan("Field of ", 0), newLinkSpan(key, 0, link), newSpan(".", 0)})
+	lines := wrap(words, pageIndent, pageIndent, p.width)
+	lines[0] = prefixLine(lines[0], newSpan(spaces(pageIndent), 0))
+	return lines
+}
+
+// pageOwnerKey returns the shortest key of the struct that the field e belongs to,
+// and a link to the struct. The id of a field is that of its struct and its name
+// ("str.LinesOptions.max_line_size"), so that is the struct's. When the index does
+// not have it, it is that id, as it is, and there is no link.
+func pageOwnerKey(p *pass, e *model.Entity) (string, *Link) {
 	id := strings.TrimSuffix(e.ID, "."+e.Name)
 	owner, found := p.index.Thing(id)
 	if !found {
-		return id
+		return id, nil
 	}
-	return owner.Key()
+	return owner.Key(), p.linkTo(id)
 }

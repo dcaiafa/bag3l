@@ -20,14 +20,14 @@ const pageBuiltinsName = "builtins"
 // structs) and FUNCTIONS, each by name. The names are unqualified, in one column
 // across the three sections, padded to the longest of all plus pageMemberGap, and
 // the summary of each member is wrapped under itself and never cut. A function with
-// several overloads is one row.
+// several overloads is one row. The name of a member is a link to it.
 func pagePackage(p *pass, t lookup.Thing) []Line {
 	pkg := t.Package()
 	declaration := `import "` + pkg.ID + `"`
 	if pkg.ID == pageGlobalID {
 		declaration = pageBuiltinsName + " (no import needed)"
 	}
-	return pageSkeleton(p, t, pageDeclaration(declaration), pageHeadOf(t), func() [][]Line {
+	return pageSkeleton(p, t, pageDeclaration([]Span{newSpan(declaration, Bold)}), pageHeadOf(t), func() [][]Line {
 		consts, types, funcs := pageMemberRows(p, pkg)
 		names := pageNamesWidth(consts, types, funcs)
 		return [][]Line{
@@ -40,8 +40,8 @@ func pagePackage(p *pass, t lookup.Thing) []Line {
 
 // pageMemberRows returns the rows of the members of the package pkg, by kind
 // (section 7.2 of specs/doc_cli.md): the constants, the types and structs, and the
-// functions, each by name. A row is the name of the member, unqualified, and its
-// summary. An id of the members that the index does not have is left out, and so is
+// functions, each by name. A row is the name of the member, unqualified, which is
+// a link to it, and its summary. An id of the members that the index does not have is left out, and so is
 // a member of another kind, which a package does not have: a field is listed by its
 // struct, and a builtin value type has no package.
 func pageMemberRows(p *pass, pkg *model.Package) (consts, types, funcs []pageRow) {
@@ -50,7 +50,7 @@ func pageMemberRows(p *pass, pkg *model.Package) (consts, types, funcs []pageRow
 		if !found || member.Entity() == nil {
 			continue
 		}
-		row := pageRow{Name: member.Entity().Name, Text: pageSummary(member)}
+		row := pageRow{Name: member.Entity().Name, Link: &Link{ID: member.ID()}, Text: pageSummary(member)}
 		switch member.Kind() {
 		case lookup.KindConst:
 			consts = append(consts, row)
