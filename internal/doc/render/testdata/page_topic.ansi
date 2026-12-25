@@ -17,11 +17,11 @@
     An error type is a value that error.new creates. It takes a description,
     which is a string, and optionally a parent type.
 
-        import "error"
+        [1;35mimport[0m [32m"error"[0m
 
-        var ParseError = error.new("failed to parse")
+        [1;35mvar[0m ParseError = error.new([32m"failed to parse"[0m)
 
-        print(ParseError("line 3").message)
+        print(ParseError([32m"line 3"[0m).message)
 
     Output:
 
@@ -37,11 +37,11 @@
     The clause catch e of T catches an error whose type is T or descends from T,
     and the first clause that fits runs.
 
-        import "error"
+        [1;35mimport[0m [32m"error"[0m
 
-        try {
-          throw error.IO("disk full")
-        } catch e of error.IO {
+        [1;35mtry[0m {
+          [1;35mthrow[0m error.IO([32m"disk full"[0m)
+        } [1;35mcatch[0m e of error.IO {
           print(e.message)
         }
 
