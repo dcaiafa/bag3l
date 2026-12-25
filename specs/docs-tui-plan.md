@@ -614,7 +614,7 @@ headings and the links. An empty model gives the title alone.
 
 #### T9 — The looks, and drawing a line
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 81670d2`
 - **Depends on:** T2, T5, T6
 - **Files:** `internal/doc/viewer/theme.go`, `draw.go`, and their tests (new)
 - **Design refs:** 5.2, 5.4, 7.6, 9.1
@@ -1552,3 +1552,17 @@ As written.
   ignored, and then as they are; packages byte by byte.
 - `specs/doc_cli.md` section 9 also said that `render` imports `model` only. It now
   names `lookup` and `internal/parser`.
+
+### T9 (81670d2)
+
+As written. `lineOptions.LookOf` gives the look of a glyph, and `drawRuns` joins
+the cells that are alike.
+
+- A selected row has `Current` in the look of every cell, the padding included, so
+  `look` has no field for it.
+- The attributes add up: a match in a comment is bold, underlined, dim and italic.
+- A link to the web that wraps, or that a match divides, is several hyperlinks to
+  the same address.
+- `theme` keeps its paints in a map, and is not safe for concurrent use.
+- Lip Gloss writes the underline twice (`4;94;4`). The tests have these bytes, so
+  a new version of it can change them with nothing to see.
