@@ -59,6 +59,32 @@ add <nil>
 		}
 	`, `accum.pick: invalid expression: path expression must be a string or a function`)
 
+	// An escaped comma is part of the name of a member.
+	btesting.RunSubO(t, `escaped_comma`, `
+		var r = accum.pick(".a\\,b", sum)
+		var acc = accum.new()
+		r(acc)
+		accum.add(acc, { ["a,b"]: 10 })
+		accum.add(acc, { ["a,b"]: 5 })
+		print(accum.result(acc))
+	`, `15`)
+
+	// Only sort has qualifiers, so a comma is an error, whatever follows it.
+	for _, tc := range []struct{ name, expr string }{
+		{`err_two_paths`, `.a,.b`},
+		{`err_trailing_comma`, `.a,`},
+		{`err_qualifier`, `.a,d`},
+	} {
+		btesting.RunSubFault(t, tc.name, `
+			try {
+				accum.pick("`+tc.expr+`", sum)
+			} catch e {
+				print(e.message)
+			}
+		`, `accum.pick: invalid expression: path expression cannot have a ',': `+
+			`a qualifier is only valid in sort`)
+	}
+
 	// The reducer that pick returns starts an accumulator of the inner
 	// reducer, which fails if that reducer returns without setting it up: a
 	// fault too.

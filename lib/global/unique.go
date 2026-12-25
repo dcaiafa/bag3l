@@ -12,7 +12,7 @@ func unique0(m *vm.VM, iter vm.Iterator, keyExpr vm.Value) (_ *vm.List, err erro
 
 	var keyFn *core.PathExpr
 	if keyExpr != nil {
-		keyFn, _, err = core.ParsePathExpr(keyExpr)
+		keyFn, err = core.ParseUnqualifiedPathExpr(keyExpr)
 		if err != nil {
 			return nil, err
 		}

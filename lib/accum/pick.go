@@ -12,7 +12,7 @@ import (
 // returns starts an accumulator of reducer for each accumulator it is called
 // with, and adds expr(v) to it for each value v that is added.
 func pick0(m *vm.VM, exprValue vm.Value, reducer vm.Callable) (vm.Callable, error) {
-	expr, _, err := core.ParsePathExpr(exprValue)
+	expr, err := core.ParseUnqualifiedPathExpr(exprValue)
 	if err != nil {
 		return nil, fmt.Errorf("accum.pick: invalid expression: %w", err)
 	}

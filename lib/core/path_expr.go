@@ -56,7 +56,22 @@ func evalPathOp(v vm.Value, ops []pathOp) (vm.Value, error) {
 	return evalPathOp(child, ops[1:])
 }
 
+// ParsePathExpr parses a path expression that can have a qualifier, which is
+// the text after a ',' as in ".age,d". The expression is a function or a string
+// that names a path. The qualifier is returned as it is written, for the caller
+// to check, and is empty when there is none.
 func ParsePathExpr(v vm.Value) (*PathExpr, string, error) {
+	return parsePathExpr(v, true)
+}
+
+// ParseUnqualifiedPathExpr parses a path expression that takes no qualifier: a
+// function, or a string that names a path and has no unescaped ','.
+func ParseUnqualifiedPathExpr(v vm.Value) (*PathExpr, error) {
+	expr, _, err := parsePathExpr(v, false)
+	return expr, err
+}
+
+func parsePathExpr(v vm.Value, allowQualifier bool) (*PathExpr, string, error) {
 	callable, ok := v.(vm.Callable)
 	if ok {
 		return &PathExpr{fn: callable}, "", nil
@@ -71,7 +86,7 @@ func ParsePathExpr(v vm.Value) (*PathExpr, string, error) {
 	expr := exprValue.String()
 
 	var ops []pathOp
-	var extra string
+	var qualifier string
 
 	if len(expr) == 0 || expr[0] != '.' {
 		return nil, "", fmt.Errorf("expression must start with '.'")
@@ -112,14 +127,22 @@ func ParsePathExpr(v vm.Value) (*PathExpr, string, error) {
 			}
 			ops = append(ops, pathOp{member: vm.NewString(member)})
 		} else if expr[0] == ',' {
-			extra = expr[1:]
+			if !allowQualifier {
+				return nil, "", fmt.Errorf(
+					"path expression cannot have a ',': a qualifier is only valid in sort")
+			}
+			qualifier = expr[1:]
 			break
 		} else {
-			return nil, "", fmt.Errorf("path expression term must start with '.', ',' or '['")
+			terms := "'.' or '['"
+			if allowQualifier {
+				terms = "'.', ',' or '['"
+			}
+			return nil, "", fmt.Errorf("path expression term must start with %s", terms)
 		}
 	}
 
-	return &PathExpr{ops: ops}, extra, nil
+	return &PathExpr{ops: ops}, qualifier, nil
 }
 
 func parsePathExprComponent(expr string) (string, string, error) {
