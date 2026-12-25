@@ -668,7 +668,7 @@ colors.
 
 #### T10 — The window: the cursor and the scroll
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 595022c`
 - **Depends on:** T6
 - **Files:** `internal/doc/viewer/window.go`, `window_test.go` (new)
 - **Design refs:** 4, 4.2, 6.1
@@ -1527,3 +1527,18 @@ As written, with `query.Indexes(text)`, the bytes of the matches in a text.
 - With one match, `Step` from it gives the same match, with `wrapped` true.
 - A text that is not valid UTF-8 gives a query that matches nothing, and is not
   the zero query.
+
+### T10 (595022c)
+
+As written.
+
+- `h` is the height of the window, which is that of the screen less 2. A size
+  smaller than 1 is 1.
+- `SetSize` and `Center` keep the wanted column. `Right(0)` and `Down(0)` change
+  nothing.
+- `Restore` with a `top` that does not show the cursor scrolls the least that
+  does.
+- With a window narrower than the glyph under the cursor, `Left` is past the start
+  of the glyph. The screen has at least 20 columns, so it cannot be seen.
+- Design 9.1 has `window` in `view.go`, with the drawing. It is in `window.go`, and
+  the drawing in `draw.go` (T9). T21 corrects the table.
