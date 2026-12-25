@@ -203,7 +203,7 @@ passes.
 
 #### T2 — Move what the two TUIs share to `internal/tuikit`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in e814e4b`
 - **Depends on:** nothing
 - **Files:** `internal/tuikit/{doc,paint,key,fit}.go` (new),
   `internal/tuikit/tuikittest/keys.go` (new), tests of both (new),
@@ -1416,3 +1416,10 @@ why, and what a later task has to know.
 As written. `parser.Class`, its five constants and `parser.ClassOf(typ int)` are
 in `internal/parser/class.go`, and the Source pane of the debugger uses them. No
 golden file changed. `EXEC_WS` and `FORMAT` have no class, as before.
+
+### T2 (e814e4b)
+
+As written. `internal/tuikit` has `Paint` (with `NewPaint`, `Apply`, `Open`,
+`Close`), `KeyName` and `FitLine`; `internal/tuikit/tuikittest` has `ParseKey` and
+`TypedKeys`. The debugger keeps its names: an alias for `Paint` and one-line
+functions for the others. No golden file changed.
