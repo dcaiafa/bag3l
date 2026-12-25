@@ -724,7 +724,7 @@ lines, and checks the invariants after each. A page of no lines does not panic.
 
 #### T11 — The history, and the matches of a search in the page
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 1dcfbc7`
 - **Depends on:** T6
 - **Files:** `internal/doc/viewer/history.go`, `find.go`, and their tests (new)
 - **Design refs:** 7.1, 7.2, 7.3, 7.4 (the last paragraph)
@@ -1513,3 +1513,17 @@ actions start at 1.
   `ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)`, as `glyphs` does.
 - `ansi.StringWidth` can count one cell less than was drawn when a rare format
   character (U+0600) is right before the padding.
+
+### T11 (1dcfbc7)
+
+As written, with `query.Indexes(text)`, the bytes of the matches in a text.
+
+- A match starts at the first cell that it has, and what has no cell is no match.
+  It matters for a text that starts with a space: the space that stands for a wrap
+  is past the end of its line, where the cursor cannot be, and `n` would not get
+  past a match there.
+- `From` and `Step` compare the start of a match with the position. A cursor
+  inside a match is after it. `At` looks at all the cells of a match.
+- With one match, `Step` from it gives the same match, with `wrapped` true.
+- A text that is not valid UTF-8 gives a query that matches nothing, and is not
+  the zero query.
