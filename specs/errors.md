@@ -357,7 +357,7 @@ reverse clause order, so the first clause is on top.
 | --- | --- | --- |
 | `OpBeginTry` | `op1` handler address, `op2` = `i` | push `{op1, nil, len - i}` |
 | `OpBeginTryOf` | same | pop a value, which must be an `*ErrorType` (else the fault of section 4.2); push `{op1, t, len - i}` |
-| `OpEndTry` | `op1` address after the statement | drop the stale entries on top (below), truncate `tryCatches` to the `base` of the entry that is then on top, which is its own; jump |
+| `OpEndTry` | `op1` address to continue at | truncate `tryCatches` to the `base` of the entry on top, which is one of its own `try`; jump |
 
 `i` is the number of entries the same `try` has pushed before this one (0 for
 the first instruction), and `len` is `len(frame.tryCatches)` before the push.
@@ -382,15 +382,10 @@ end:
 A `try` with a single catch-all is one `BeginTry` with `op2` = 0. A handler is
 entered with `sp = bp + nLocals + 1` and the `*RuntimeError` on top.
 
-A `break` or a `continue` leaves a `try` without running its `OpEndTry`, so
-the entries of that `try` stay (section 9). When the `try` is inside another,
-they are on top of the entries at the outer `OpEndTry`. That instruction drops
-them first: the handlers of a statement are emitted after its `OpEndTry`, and
-those of the statements inside it before, so an entry on top whose handler
-address is lower than the address of the instruction is stale. Without this
-the outer statement would remove the stale entries and leave its own behind,
-which for the `try` of a `for` loop is an implicit entry that a later fault
-would enter (section 6.5).
+A `break` or a `continue` that leaves a try block first runs an `OpEndTry` for
+it, innermost first, which jumps to the next instruction. One `OpEndTry` removes
+the entries of all the clauses of its `try`. A catch clause needs none for its
+own `try`, whose entries the unwinder has removed.
 
 `computeMaxStack`: `OpBeginTryOf` pops one and visits its handler at depth 1,
 like `OpBeginTry`. The disassembly shows both operands of the two
@@ -439,10 +434,7 @@ statements of the program above it are left, the handler closes the iterator
 and rethrows the same `*RuntimeError`, and `resume` looks for the next
 implicit entry. With none left, the frame's defers run and the fault goes to
 the caller. So a fault closes the iterator of every `for` loop that it leaves
-in a frame, innermost first, before the defers of that frame run. An implicit
-entry is never stale: a loop is left through its `OpEndTry`, which removes
-its entry whatever a `break` or a `continue` in its body left on top (section
-6.4), or through its handler.
+in a frame, innermost first, before the defers of that frame run.
 
 **Two errors.** Cleanup code can fail while an error is leaving: a defer of
 the frame that is being unwound, the close of an iterator or of a reader
@@ -761,13 +753,9 @@ plain error is already a fault.
   both times, and the debugger is told only the first time. `throw` cannot
   tell that case from a rethrow in a catch block. The idiom is to create the
   error where it is thrown: `throw T("detail")`.
-- **`break`, `continue` and `return` do not pop the `try` they leave.** This
-  is the quirk recorded in `specs/vm.md`. A stale entry carries its type and
-  its `base`, and until it is dropped it can catch an error with a type that
-  is raised in its frame. It is dropped at the `OpEndTry` of the `try` that
-  encloses it, the one of an enclosing `for` loop included (section 6.4), or
-  with its frame. A fault never enters one: the entries of the program are
-  not offered a fault, and an implicit entry is never stale.
+- **`return` does not pop the `try` it leaves.** Its entries go with the frame,
+  and the frame's `try` blocks are not consulted for an error that its defers
+  raise.
 - **An error with a type raised by cleanup code during unwinding is lost.**
   When a defer fails while another error unwinds its frame, the error that
   was unwinding goes on, unless the defer's is a fault and that one is not

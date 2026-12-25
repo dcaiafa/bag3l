@@ -536,9 +536,9 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 	})
 }
 
-// A try that is left by a break or a continue leaves its entries on the frame
-// (see "Try / catch / throw" in specs/vm.md). The try that is entered after it, in
-// the next iteration, has its entries above those, and catches by its own.
+// A break or a continue removes the entries of every clause of the try that it
+// leaves. The try that is entered after it, in the next iteration or after the
+// loop, catches by its own clauses.
 func TestTypedCatchInLoops(t *testing.T) {
 	RunSubO(t, "continue", typedCatchTypes+`
 		try {
@@ -574,8 +574,7 @@ Other 4 other: four
 outer parser: five
 `)
 
-	// The try is left by a break, and the try that comes after the loop has its
-	// entries above the ones that were left.
+	// The try is left by a break, and another try comes after the loop.
 	RunSubO(t, "break", typedCatchTypes+`
 		func f() {
 			for i in range(1, 5) {
@@ -690,4 +689,22 @@ func TestOfIsNotReserved(t *testing.T) {
 			print(of.message)
 		}
 	`, `int parser: x`)
+}
+
+// A return from inside a try block ends the frame, and the try block with it: an
+// error that a defer raises as the function returns goes to the caller.
+func TestReturnFromTryDoesNotCatchTheDefers(t *testing.T) {
+	RunO(t, `
+		func f() {
+			defer func() {
+				throw "from defer"
+			}()
+			try {
+				return 1
+			} catch e {
+				print("caught by the try that was left:", e.message)
+			}
+		}
+		try { f() } catch e { print("caller caught:", e.message) }
+	`, "caller caught: from defer")
 }
