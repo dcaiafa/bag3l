@@ -355,7 +355,7 @@ link of a key.
 
 #### T5 — Highlight `b3` examples in `render`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 8c3a37e`
 - **Depends on:** T1, T3
 - **Files:** `internal/doc/render/render.go`, `write.go`, `blocks.go`,
   `highlight.go` (new), `highlight_test.go` (new), `render_test.go`, the `.ansi`
@@ -1451,3 +1451,21 @@ As written, with three small helpers (`pageRowText`, `pageJoinSpans` and
 - `ThingList` has no limit, so `ListConfig.All` changes nothing in it.
 - The baseline comparison after the merge: identical, byte for byte. The junior
   also compared every page and some lists at 80, 60, 40 and 24 columns.
+
+### T5 (8c3a37e)
+
+As written, with a fuzz test (`FuzzHighlightKeepsTheText`) that checks that a
+`b3` block has the text that a `text` block has.
+
+- `codeLines(block, indent, b3 bool)` highlights when `b3` is true.
+- An f-string or an exec literal with no end lexes, so it is highlighted as far
+  as it goes. A string with no end does not, and its block is plain.
+- The hole of an f-string, and a format in it (`%05d`), are plain: their tokens
+  have no class.
+- The baseline comparison: piped, nothing changed. At a terminal 1,928 lines did,
+  all of examples, and only in their escape sequences.
+- **The "same text" check of "Acceptance" needs one more step on macOS.** The
+  pseudo-terminal sometimes makes `\r\r\n` of a line break, where a write fills
+  its buffer, and the longer output moves those places. Replace `\r\r\n` with
+  `\r\n` in both files first. With the translation of line breaks off
+  (`ONLCR`), no page has a `\r`.
