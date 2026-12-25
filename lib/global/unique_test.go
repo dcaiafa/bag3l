@@ -55,6 +55,27 @@ func TestUnique(t *testing.T) {
 			print(e.message)
 		}
 	`, `path expression must be a string or a function`)
+
+	// An escaped comma is part of the name of a member.
+	btesting.RunSubO(t, "escaped_comma_key", `
+		var data = [{ ["a,b"]: 1, v: "a" }, { ["a,b"]: 1, v: "b" }]
+		print(unique(data, ".a\\,b"))
+	`, `[{a,b: 1, v: "b"}]`)
+
+	// Only sort has qualifiers, so a comma is an error, whatever follows it.
+	for _, tc := range []struct{ name, key string }{
+		{"key_two_paths", ".a,.b"},
+		{"key_trailing_comma", ".a,"},
+		{"key_qualifier", ".a,d"},
+	} {
+		btesting.RunSubFault(t, tc.name, `
+			try {
+				unique([], "`+tc.key+`")
+			} catch e {
+				print(e.message)
+			}
+		`, "path expression cannot have a ',': a qualifier is only valid in sort")
+	}
 }
 
 // unique closes its iterator on every path, as the other aggregates do.

@@ -114,13 +114,13 @@ func mapReduce(
 	iter = stub.IterOrEmpty(m, iter)
 	defer core.CloseIter(m, iter, &err)
 
-	keyExpr, _, err := core.ParsePathExpr(key)
+	keyExpr, err := core.ParseUnqualifiedPathExpr(key)
 	if err != nil {
 		return nil, fmt.Errorf("mapreduce: invalid key: %w", err)
 	}
 	var valueExpr *core.PathExpr
 	if value != nil {
-		valueExpr, _, err = core.ParsePathExpr(value)
+		valueExpr, err = core.ParseUnqualifiedPathExpr(value)
 		if err != nil {
 			return nil, fmt.Errorf("mapreduce: invalid value: %w", err)
 		}

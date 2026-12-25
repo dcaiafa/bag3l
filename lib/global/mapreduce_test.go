@@ -93,6 +93,13 @@ bar   4     0.4   40
 		print(mapreduce(data, ".a", ".b", sum))
 	`, `{[1]: 12, [2]: 6}`)
 
+	// An escaped comma is part of the name of a member, in the key and in the
+	// value.
+	btesting.RunSubO(t, "escaped_comma", `
+		var data = [{ ["a,b"]: 1, ["c,d"]: 5 }, { ["a,b"]: 1, ["c,d"]: 7 }]
+		print(mapreduce(data, ".a\\,b", ".c\\,d", sum))
+	`, `{[1]: 12}`)
+
 	// With a value expression, count counts the rows where it is not nil. Without
 	// one, it counts the rows.
 	btesting.RunSubO(t, "count_with_value", `
@@ -147,6 +154,32 @@ bar   4     0.4   40
 
 	fault(t, "err_value", `mapreduce([], ".a", 5, count)`,
 		"mapreduce: invalid value: path expression must be a string or a function")
+
+	// Only sort has qualifiers, so a comma is an error, whatever follows it.
+	const commaErr = "path expression cannot have a ',': " +
+		"a qualifier is only valid in sort"
+
+	fault(t, "err_key_two_paths", `mapreduce([], ".a,.b", count)`,
+		"mapreduce: invalid key: "+commaErr)
+
+	fault(t, "err_key_trailing_comma", `mapreduce([], ".a,", count)`,
+		"mapreduce: invalid key: "+commaErr)
+
+	fault(t, "err_key_qualifier", `mapreduce([], ".a,d", count)`,
+		"mapreduce: invalid key: "+commaErr)
+
+	fault(t, "err_value_two_paths", `mapreduce([], ".a", ".a,.b", count)`,
+		"mapreduce: invalid value: "+commaErr)
+
+	fault(t, "err_value_trailing_comma", `mapreduce([], ".a", ".a,", count)`,
+		"mapreduce: invalid value: "+commaErr)
+
+	fault(t, "err_value_qualifier", `mapreduce([], ".a", ".a,d", count)`,
+		"mapreduce: invalid value: "+commaErr)
+
+	// The terms that the error offers do not include the comma.
+	fault(t, "err_key_term", `mapreduce([], ".a[0]b", count)`,
+		"mapreduce: invalid key: path expression term must start with '.' or '['")
 
 	fault(t, "err_reducers_type", `mapreduce([], ".a", [count])`,
 		"mapreduce: reducers must be a function or a map of functions, got list")
