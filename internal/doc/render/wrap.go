@@ -46,10 +46,11 @@ func padTo(text string, w int) string {
 type word struct {
 	Spans []Span
 
-	// Sep is the Style of the space that separates the word from the one before it,
-	// which is that of the text that holds the space: a link of several words is
-	// underlined through its spaces, and the space after it is not.
-	Sep Style
+	// Sep is the space that separates the word from the one before it, with the
+	// style and the link that the text that holds the space has: a link of several
+	// words is underlined, and can be followed, through its spaces, and the space
+	// after it is neither.
+	Sep Span
 }
 
 // Width returns the width of the word in cells.
@@ -74,11 +75,15 @@ func isBreak(b byte) bool {
 // it is: it is never broken, and it keeps its spaces. A Code piece that is only
 // spaces shows nothing, so it is white space like any other, and never a word:
 // a word always has something to show, and a line of words is never blank.
+//
+// The spans of a word have the Link of the pieces that they are cut from. The
+// space between two words has the style and the Link that the pieces of the white
+// space there have in common, and no Link when they are not all of the same one.
 func splitWords(pieces []Span) []word {
 	var words []word
 	inWord := false // The last word takes more text: no space has come after it.
 	inGap := false  // A space has come since the last word.
-	var gap Style   // The style of that space: what its pieces have in common.
+	var gap Span    // That space: its style and link are what its pieces share.
 
 	add := func(s Span) {
 		if !inWord {
@@ -92,14 +97,17 @@ func splitWords(pieces []Span) []word {
 		last := &words[len(words)-1]
 		last.Spans = append(last.Spans, s)
 	}
-	// space is white space in style: the end of the word before it, when there
-	// is one.
-	space := func(style Style) {
+	// space is white space in style and of link: the end of the word before it,
+	// when there is one.
+	space := func(style Style, link *Link) {
 		switch {
 		case inWord:
-			inWord, inGap, gap = false, true, style
+			inWord, inGap, gap = false, true, newLinkSpan(" ", style, link)
 		case inGap:
-			gap &= style
+			gap.Style &= style
+			if gap.Link != link {
+				gap.Link = nil
+			}
 		}
 	}
 
@@ -108,7 +116,7 @@ func splitWords(pieces []Span) []word {
 			switch {
 			case piece.Text == "":
 			case strings.TrimSpace(piece.Text) == "":
-				space(piece.Style &^ Code)
+				space(piece.Style&^Code, piece.Link)
 			default:
 				add(piece)
 			}
@@ -125,10 +133,10 @@ func splitWords(pieces []Span) []word {
 			i = j
 
 			if !isSpace {
-				add(Span{Text: run, Style: piece.Style})
+				add(newLinkSpan(run, piece.Style, piece.Link))
 				continue
 			}
-			space(piece.Style)
+			space(piece.Style, piece.Link)
 		}
 	}
 	return words
@@ -156,7 +164,8 @@ func wordsCells(words []word) int {
 // The first line has room for the width less first cells, which the caller fills
 // with what it prints before the text, and it has no indent of its own: it holds
 // the text only. Every later line starts with indent spaces that have no style,
-// and has room for the width less indent. wrap returns no line for no words.
+// and has room for the width less indent. Every line but the first is Continued.
+// wrap returns no line for no words.
 func wrap(words []word, first, indent, width int) []Line {
 	var lines []Line
 	var cur []Span    // The line being made: its words, without the indent.
@@ -168,13 +177,15 @@ func wrap(words []word, first, indent, width int) []Line {
 		if len(lines) > 0 {
 			cur = append([]Span{newSpan(spaces(indent), 0)}, cur...)
 		}
-		lines = append(lines, newLine(!overlong, cur...))
+		line := newLine(!overlong, cur...)
+		line.Continued = len(lines) > 0
+		lines = append(lines, line)
 	}
 	for _, w := range words {
 		wide := w.Width()
 		if len(cur) > 0 {
 			if start+used+1+wide <= width {
-				cur = append(cur, newSpan(" ", w.Sep))
+				cur = append(cur, w.Sep)
 				cur = append(cur, w.Spans...)
 				used += 1 + wide
 				continue
