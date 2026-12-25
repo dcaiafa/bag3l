@@ -168,12 +168,15 @@ func pageSkeleton(p *pass, t lookup.Thing, declaration []Line, head pageHead, se
 
 // pageDeclaration returns the declaration of a page (section 6.1 of
 // specs/doc_cli.md): one line for each text, bold, at column 0, and never wrapped.
-// A declaration is not Prose. A text with nothing in it is no line.
+// Each is a Heading of level 1. A declaration is not Prose. A text with nothing in
+// it is no line.
 func pageDeclaration(texts ...string) []Line {
 	lines := make([]Line, 0, len(texts))
 	for _, text := range texts {
 		if text != "" {
-			lines = append(lines, newLine(false, newSpan(text, Bold)))
+			line := newLine(false, newSpan(text, Bold))
+			line.Heading = 1
+			lines = append(lines, line)
 		}
 	}
 	return lines
@@ -202,12 +205,15 @@ func pageBody(p *pass, head pageHead, indent int) []Line {
 // pageSection returns a section of a page: its label, bold, at column 0, and then
 // its lines, which are at pageIndent or further in (section 6.1 of
 // specs/doc_cli.md). The label is printed as it is given: the caller writes it in
-// upper case. A section with no line is left out: it returns nil.
+// upper case. It is a Heading of level 2. A section with no line is left out: it
+// returns nil.
 func pageSection(label string, lines []Line) []Line {
 	if len(lines) == 0 {
 		return nil
 	}
-	return append([]Line{newLine(false, newSpan(label, Bold))}, lines...)
+	heading := newLine(false, newSpan(label, Bold))
+	heading.Heading = 2
+	return append([]Line{heading}, lines...)
 }
 
 // pageJoin returns the parts of a page one after the other, with one blank line

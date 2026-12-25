@@ -29,24 +29,30 @@ func WritePlain(w io.Writer, lines []Line) error {
 
 // WriteANSI writes lines as WritePlain does, with the style of each span in SGR
 // sequences (section 6.2 of specs/doc_cli.md): bold is 1, dim 2, italic 3 and
-// underline 4, and Code is cyan, 36. The attributes of a span that has several
-// styles are in one sequence, in that order, and a reset follows the span, so a
-// style never goes past it, or past the end of a line. A span with no style has
-// no sequence around it.
+// underline 4, and Code is cyan, 36. Neighbors of one Style, whatever their links,
+// are written as one run. The attributes of a run that has several styles are in
+// one sequence, in that order, and a reset follows the run, so a style never goes
+// past it, or past the end of a line. A run with no style has no sequence around
+// it.
 //
 // With color false the attributes stay and the color of Code goes (NO_COLOR): a
 // span that is only Code is written as plain text.
 func WriteANSI(w io.Writer, lines []Line, color bool) error {
 	var b strings.Builder
 	for _, l := range lines {
-		for _, s := range l.Spans {
-			params := sgr(s.Style, color)
-			if params == "" || s.Text == "" {
-				b.WriteString(s.Text)
+		for i := 0; i < len(l.Spans); {
+			style := l.Spans[i].Style
+			text := ""
+			for ; i < len(l.Spans) && l.Spans[i].Style == style; i++ {
+				text += l.Spans[i].Text
+			}
+			params := sgr(style, color)
+			if params == "" || text == "" {
+				b.WriteString(text)
 				continue
 			}
 			b.WriteString(sgrStart + params + "m")
-			b.WriteString(s.Text)
+			b.WriteString(text)
 			b.WriteString(sgrReset)
 		}
 		b.WriteByte('\n')

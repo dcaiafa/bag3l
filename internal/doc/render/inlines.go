@@ -55,6 +55,16 @@ func (p *pass) addLinkTargets(inlines []*model.Inline) {
 	}
 }
 
+// linkTo returns a new link to the thing that the index has for id, and nil when
+// it has none.
+func (p *pass) linkTo(id string) *Link {
+	target, found := p.index.Thing(id)
+	if !found {
+		return nil
+	}
+	return &Link{ID: target.ID()}
+}
+
 // Inlines is Blocks for the inlines of a parameter, a return or an error: one
 // paragraph, for a caller that prints a label before it, such as the name of a
 // parameter or the type of an error. It returns the lines of the paragraph and
@@ -88,29 +98,31 @@ func (r *Renderer) Inlines(inlines []*model.Inline, first, indent int) ([]Line, 
 
 // Inlines lays the inlines out as Renderer.Inlines says.
 func (p *pass) Inlines(inlines []*model.Inline, first, indent int) []Line {
-	words := splitWords(p.flatten(inlines, 0, nil))
+	words := splitWords(p.flatten(inlines, 0, nil, nil))
 	return wrap(words, first, indent, p.width)
 }
 
 // flatten appends to out the pieces of text that inlines are, each in its style
 // (section 6.4 of specs/doc_cli.md), in the order of the text, and adds the targets
-// of the links to the pass in the same order. style is what the inlines around
-// them give them: the styles of nested inlines combine, so an em in a strong is
-// Bold|Italic. An inline of a type that the model does not have is left out.
-func (p *pass) flatten(inlines []*model.Inline, style Style, out []Span) []Span {
+// of the links to the pass in the same order. style and link are what the inlines
+// around them give them: the styles of nested inlines combine, so an em in a
+// strong is Bold|Italic, and every piece is of link, but for those of a link among
+// the inlines, which are of their own. An inline of a type that the model does not
+// have is left out.
+func (p *pass) flatten(inlines []*model.Inline, style Style, link *Link, out []Span) []Span {
 	for _, in := range inlines {
 		if in == nil {
 			continue
 		}
 		switch in.T {
 		case model.InlineText:
-			out = append(out, newSpan(in.S, style))
+			out = append(out, newLinkSpan(in.S, style, link))
 		case model.InlineCode:
-			out = append(out, newSpan(in.S, style|Code))
+			out = append(out, newLinkSpan(in.S, style|Code, link))
 		case model.InlineEm:
-			out = p.flatten(in.C, style|Italic, out)
+			out = p.flatten(in.C, style|Italic, link, out)
 		case model.InlineStrong:
-			out = p.flatten(in.C, style|Bold, out)
+			out = p.flatten(in.C, style|Bold, link, out)
 		case model.InlineRef:
 			out = p.ref(in, style|Underline, out)
 		case model.InlineURL:
@@ -126,22 +138,26 @@ func (p *pass) flatten(inlines []*model.Inline, style Style, out []Span) []Span 
 // key of its target (section 6.4 of specs/doc_cli.md: a title is not a key, and
 // neither is the text that a link gives itself). A target that the index does not
 // know is not a thing that a page can list, so the link shows its id as it is.
+//
+// The pieces are of one new Link to the target, and of none when the index does
+// not know it: there is nothing to follow.
 func (p *pass) ref(in *model.Inline, style Style, out []Span) []Span {
 	target, found := p.index.Thing(in.ID)
+	link := p.linkTo(in.ID)
 	if len(in.C) > 0 {
 		if found {
 			p.addTarget(target.ID())
 		}
-		return p.flatten(in.C, style, out)
+		return p.flatten(in.C, style, link, out)
 	}
 	if !found {
-		return append(out, newSpan(in.ID, style))
+		return append(out, newLinkSpan(in.ID, style, link))
 	}
 	name, isKey := displayName(target)
 	if !isKey {
 		p.addTarget(target.ID())
 	}
-	return append(out, newSpan(name, style))
+	return append(out, newLinkSpan(name, style, link))
 }
 
 // displayName returns what a link with no text shows of its target (section 6.4
@@ -160,14 +176,16 @@ func displayName(t lookup.Thing) (name string, isKey bool) {
 
 // url appends the pieces of a link to the web: its text, then " (href)" when the
 // text is not the address itself (section 6.4 of specs/doc_cli.md). A link with no
-// text shows its address, once.
+// text shows its address, once. The pieces, " (href)" among them, are of one new
+// Link to the address.
 func (p *pass) url(in *model.Inline, style Style, out []Span) []Span {
+	link := &Link{URL: in.Href}
 	if len(in.C) == 0 {
-		return append(out, newSpan(in.Href, style))
+		return append(out, newLinkSpan(in.Href, style, link))
 	}
-	out = p.flatten(in.C, style, out)
+	out = p.flatten(in.C, style, link, out)
 	if model.PlainText(in.C) != in.Href {
-		out = append(out, newSpan(" ("+in.Href+")", style))
+		out = append(out, newLinkSpan(" ("+in.Href+")", style, link))
 	}
 	return out
 }
