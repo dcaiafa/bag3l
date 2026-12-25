@@ -17,8 +17,9 @@ import (
 //
 // A row is the shortest key of the thing, then its summary when it is an entity or
 // a package, its title when it is a topic, and Title › Heading when it is a section,
-// wrapped under itself. The keys are padded to the longest plus pageKeyGap, and are
-// plain: a key is not a link here.
+// wrapped under itself. The keys are padded to the longest plus pageKeyGap. Each is
+// a link to its thing, and its style is plain all the same, because what --doc-get
+// prints must not change.
 //
 // It has to be the last prose that the page lays out, since it reads the targets
 // that the pass has met.
@@ -34,7 +35,7 @@ func pageSeeAlso(p *pass, t lookup.Thing, see []string) []Line {
 		if !found {
 			continue
 		}
-		rows = append(rows, pageRow{Name: target.Key(), Text: pageSummary(target)})
+		rows = append(rows, pageRow{Name: target.Key(), Link: &Link{ID: target.ID()}, Text: pageSummary(target)})
 	}
 	return pageSection("SEE ALSO", pageRows(p, rows, pageIndent, pageKeyGap))
 }

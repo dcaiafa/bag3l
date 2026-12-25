@@ -161,3 +161,102 @@ func TestListNoMatch(t *testing.T) {
 	require.Empty(t, r.SearchList(nil, listTerminal(80)))
 	require.Empty(t, r.SearchList(nil, render.ListConfig{}))
 }
+
+// TestListAll lists at a terminal every one of 25 matches: none is left out and no
+// line says so, while the summaries are still cut to the width. Without a terminal
+// the list is complete as it is, and All changes nothing.
+func TestListAll(t *testing.T) {
+	docs := listManyDocs(18, 7)
+	all := listTerminal(40)
+	all.All = true
+
+	lines := listSearch(t, docs, "item", all)
+	require.Equal(t, 25, listThingCount(lines))
+	require.Len(t, lines, 25+2) // The blank line and the label.
+	require.Contains(t, plainText(t, lines), "…\n")
+	require.NotContains(t, plainText(t, lines), "more")
+	for _, l := range lines {
+		require.LessOrEqual(t, cellsOfLine(t, l), 39, "%q", plainText(t, []render.Line{l}))
+	}
+
+	require.Equal(t,
+		listSearch(t, docs, "item", render.ListConfig{}),
+		listSearch(t, docs, "item", render.ListConfig{All: true}))
+}
+
+// TestListKeyIsALink checks that the key of each row of a search is a link to its
+// thing, by its id, and that nothing else of a list is: not the padding after the
+// key, and not the label.
+func TestListKeyIsALink(t *testing.T) {
+	lines := listSearch(t, listFixtureDocs(), "read file", render.ListConfig{})
+	index := lookup.New(listFixtureDocs())
+	matches := index.Search("read file")
+
+	spans := linkSpans(lines)
+	require.Len(t, spans, len(matches))
+	for i, s := range spans {
+		thing := matches[i].Thing()
+		require.Equal(t, thing.Key(), s.Text)
+		require.Equal(t, &render.Link{ID: thing.ID()}, s.Link)
+		require.Zero(t, s.Style, "%q", s.Text)
+	}
+}
+
+// TestThingList lists things that no search found: a row for each, in their order
+// and in columns that they share, as SearchList lays a row out, with no label and
+// no limit, and with the summaries cut at a terminal.
+func TestThingList(t *testing.T) {
+	docs := listManyDocs(18, 7)
+	index := lookup.New(docs)
+	things := index.Things()
+	require.Len(t, things, 25)
+	before := slices.Clone(things)
+	r := render.New(render.Config{Index: index})
+
+	lines := r.ThingList(things, listTerminal(40))
+	require.Len(t, lines, 25)
+	require.Equal(t, 25, listThingCount(lines))
+	require.NotContains(t, plainText(t, lines), "MENTIONED IN")
+	require.Contains(t, plainText(t, lines), "…\n")
+	for i, l := range lines {
+		require.LessOrEqual(t, cellsOfLine(t, l), 39, "%q", plainText(t, []render.Line{l}))
+		spans := linkSpans(lines[i : i+1])
+		require.Len(t, spans, 1)
+		require.Equal(t, things[i].Key(), spans[0].Text)
+		require.Equal(t, things[i].ID(), spans[0].Link.ID)
+	}
+	require.Equal(t, before, things)
+
+	// The rows are those of a search that finds the things in this order.
+	matches := index.Search("item")
+	found := make([]lookup.Thing, len(matches))
+	for i, m := range matches {
+		found[i] = m.Thing()
+	}
+	searched := r.SearchList(matches, render.ListConfig{})
+	searched = slices.DeleteFunc(searched, func(l render.Line) bool { return listThingCount([]render.Line{l}) == 0 })
+	require.Equal(t, searched, r.ThingList(found, render.ListConfig{}))
+
+	require.Empty(t, r.ThingList(nil, listTerminal(80)))
+}
+
+// TestSummary checks what Summary gives of a thing of each way that it is found:
+// the summary of an entity and of a package, the title of a topic, Title › Heading
+// for a section, and nothing for a thing with no doc.
+func TestSummary(t *testing.T) {
+	index := lookup.New(listFixtureDocs())
+	tests := []struct{ id, want string }{
+		{"file", "Provides functions to open, read and write files."},
+		{"file.read_all", "Returns the whole content of a file, as a Str."},
+		{"topic:errors", "Errors, try and catch"},
+		{"topic:errors#faults", "Errors, try and catch › Faults"},
+		{"file.flush", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			thing, ok := index.Thing(tc.id)
+			require.True(t, ok)
+			require.Equal(t, tc.want, render.Summary(thing))
+		})
+	}
+}

@@ -101,7 +101,12 @@ func TestPageKindsDeclarations(t *testing.T) {
 		t.Run(tc.id, func(t *testing.T) {
 			lines := pageKindsPage(t, 80, tc.id)
 			require.NotEmpty(t, lines)
-			require.Equal(t, []render.Span{{Text: tc.want, Style: render.Bold}}, lines[0].Spans)
+			var text strings.Builder
+			for _, s := range lines[0].Spans {
+				require.Equal(t, render.Bold, s.Style, "%q", s.Text)
+				text.WriteString(s.Text)
+			}
+			require.Equal(t, tc.want, text.String())
 			require.False(t, lines[0].Prose)
 		})
 	}
