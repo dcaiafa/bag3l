@@ -97,8 +97,8 @@ func lineText(l render.Line) string {
 
 // pageLine is the cells of one line of a page. Its characters are the glyphs
 // that a place counts: those that are not white space. A line with no
-// characters, or whose characters are all "-", which is the rule of a table and
-// is as wide as the columns of the table are at one width, has no text.
+// characters has no text, and neither does the rule of a table, whose "-" are as
+// many as the columns of the table are wide at one width.
 type pageLine struct {
 	glyphs []glyph
 	indent int
@@ -108,7 +108,9 @@ type pageLine struct {
 // newPageLine returns the cells of l.
 func newPageLine(l render.Line) pageLine {
 	line := pageLine{glyphs: glyphs(l)}
-	rule := true
+	// The dashes of an example, and one that wrapping left alone on a line, are the
+	// same at every width.
+	rule := l.Code == nil && !l.Continued
 	for _, g := range line.glyphs {
 		if g.Blank() {
 			continue

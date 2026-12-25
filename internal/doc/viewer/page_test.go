@@ -287,6 +287,28 @@ func TestPagePlace(t *testing.T) {
 	}
 }
 
+func TestPagePlaceOfDashesThatAreText(t *testing.T) {
+	output := pageTextLine("    ----------")
+	output.Code = &render.CodeBlock{Text: "print(1)"}
+	p := newPage("", 80, []render.Line{pageTextLine("    as in a"), pageContinuedLine("    -"), output})
+
+	tests := []struct {
+		name string
+		pos  cellPos
+		want place
+	}{
+		{"left alone by wrapping", cellPos{Line: 1, Col: 4}, place{Heading: -1, Chars: 5, Col: -1}},
+		{"in an example", cellPos{Line: 2, Col: 9}, place{Heading: -1, Chars: 11, Col: -1}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pl := p.Place(tc.pos)
+			require.Equal(t, tc.want, pl)
+			require.Equal(t, tc.pos, p.Find(pl))
+		})
+	}
+}
+
 func TestPagePlaceAtTheEnd(t *testing.T) {
 	p := pageOfTexts("ab", "", "")
 
