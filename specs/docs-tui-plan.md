@@ -843,7 +843,7 @@ long; each zone covers the text that it is for; the status line with a long
 
 #### T13 — The parts of an overlay
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 9bfe607`
 - **Depends on:** T9
 - **Files:** `internal/doc/viewer/list.go`, `layer.go`, and their tests (new)
 - **Design refs:** 6.3, 7.4, 7.5
@@ -1584,3 +1584,23 @@ As written.
   Only the path and the lists of the pages call it `builtins`.
 - `chromeCut(text, room)` cuts a text with `…`, and `chromeWidth` counts its cells
   as `glyphs` does, for the files that come after.
+
+### T13 (9bfe607)
+
+As written.
+
+- The size of a list can be 0, as it is for the search on a screen of 5 rows: `Draw`
+  has no rows, and everything else works.
+- `Page(dir)` selects the farthest row that is at most a height away, or the next one
+  when all are farther. The view scrolls the least that shows it.
+- `Move(n)` brings the selection back in view even when it does not change.
+- `SetRows` keeps a copy of the slice.
+- `listCutLine(line, w)` cuts a line of spans with `…`. A wide character that does not
+  fit leaves its cell free after the `…`.
+- `DrawBox` is nil for fewer than 4 cells.
+- `layer.go` says what the viewer does with each method: `Key` gets every key but
+  `ctrl+l` and `ctrl+z`, and `Cancel` is not called after `Key` or `Click` returned
+  false.
+- For T16: `lineInput.Draw` pads to its width, so an input as wide as the screen
+  would always make `DrawStatus` cut the prompt. It has to be narrower by what is at
+  the right.
