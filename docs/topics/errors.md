@@ -5,7 +5,7 @@ section: language
 order: 30
 summary: How a program raises errors, catches them by type, and what faults are.
 keywords: [try, catch, throw]
-related: [error, error.new, error.is]
+related: [overview, error, error.new, error.is]
 ---
 
 A program can fail in two ways. It can raise an **error**, which the program
