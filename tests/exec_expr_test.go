@@ -68,3 +68,28 @@ func TestExecExprIsACall(t *testing.T) {
 		})
 	}
 }
+
+// TestExecExprAtEndOfLine checks that a newline after an exec literal ends the
+// statement, as it does after a string literal, and that an argument list or a
+// list may still break after one.
+func TestExecExprAtEndOfLine(t *testing.T) {
+	tests := []struct {
+		name string
+		prog string
+	}{
+		{"var", "var p = e`echo hi`\nprint(read(p))"},
+		{"statement", "e`echo hi`\nprint(\"end\")"},
+		{"assignment", "var p\np = e`echo hi`\nprint(read(p))"},
+		{"pipe at end of line", "var p = e`echo hi` |\nread()\nprint(p)"},
+		{"multi-line call", "print(e`echo hi`,\n  e`echo bye`\n)"},
+		{"multi-line list", "var l = [\n  e`echo hi`,\n  e`echo bye`\n]\nprint(l)"},
+		{"multi-line map", "var m = {\n  a: e`echo hi`,\n  b: e`echo bye`\n}\nprint(m)"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := compile(test.prog)
+			require.NoError(t, err)
+		})
+	}
+}

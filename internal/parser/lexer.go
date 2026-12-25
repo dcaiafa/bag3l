@@ -128,6 +128,7 @@ func (l *lexer) ReadToken() (Token, int) {
 			CCURLY,
 			EXPAND,
 			FSTR_CLOSE,
+			EXEC_CLOSE,
 			NUMBER,
 			STRING,
 			RAW_STRING,
