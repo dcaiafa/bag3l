@@ -3,9 +3,12 @@
 // inlines (sections 6.1 to 6.4), and the pages and lists that later files of the
 // package make of it. A Line is not text yet: WritePlain and WriteANSI are the
 // last step, so that a front end that draws the lines itself (the TUI, with
-// lipgloss) gets the same lines. It imports the model, the index of lookup and
-// the display widths of github.com/charmbracelet/x/ansi, and nothing that builds
-// the model (R3).
+// lipgloss) gets the same lines. It imports the model, the index of lookup, the
+// display widths of github.com/charmbracelet/x/ansi and internal/parser, and
+// nothing that builds the model (R3). The parser is there for its lexer, which
+// highlights the examples (section 8 of specs/docs-tui.md): bag3l has it in any
+// case, and what R3 forbids is the code that parses the sources of the
+// documentation.
 //
 // Widths are counted in display cells, never in bytes or runes: "héllo" is 5
 // cells wide, and a wide character (CJK) is 2.
@@ -26,16 +29,21 @@ const defaultWidth = 80
 // Style is a set of the ways that a span is shown (section 6.2 of
 // specs/doc_cli.md). The styles are bits, and combine: an em inside a strong is
 // Bold|Italic. The zero Style is plain text.
-type Style uint8
+type Style uint16
 
-// The styles of a span. WriteANSI says how each is written; Code is the one that
-// has a color.
+// The styles of a span. WriteANSI says how each is written; Code, Keyword, String
+// and Number have a color. Those after Code are of the tokens of an example
+// (section 7.6 of specs/docs-tui.md).
 const (
 	Bold      Style = 1 << iota // SGR 1.
 	Italic                      // SGR 3.
 	Underline                   // SGR 4.
 	Dim                         // SGR 2.
 	Code                        // Inline code: cyan, when there is color.
+	Keyword                     // Bold, and magenta.
+	String                      // Green.
+	Number                      // Cyan.
+	Comment                     // Dim and italic.
 )
 
 // Span is a run of text in one Style, of one link. Its Text has no line break.

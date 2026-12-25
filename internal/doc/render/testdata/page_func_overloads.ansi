@@ -35,11 +35,11 @@
         Reads from where the reader is, not from its start. The readers that
         [4mstream[0m and [4mopen[0m return are two, and a [36mReader[0m that is closed is an error.
 
-            import "buf"
-            import "file"
+            [1;35mimport[0m [32m"buf"[0m
+            [1;35mimport[0m [32m"file"[0m
 
-            var r = buf.new("one\ntwo\nthree\n")
-            print(file.read_all(r, 7))
+            [1;35mvar[0m r = buf.new([32m"one\ntwo\nthree\n"[0m)
+            print(file.read_all(r, [36m7[0m))
 
         Output:
 

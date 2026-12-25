@@ -79,9 +79,9 @@
 
     Code is indented by 4 more, and it is not wrapped:
 
-        import "str"
+        [1;35mimport[0m [32m"str"[0m
 
-        print(str.to_upper("héllo"))
+        print(str.to_upper([32m"héllo"[0m))
 
     Output:
 
@@ -96,8 +96,8 @@
 
         four
 
-        print(1)
-        print(2)
+        print([36m1[0m)
+        print([36m2[0m)
 
     Output:
 
