@@ -399,7 +399,7 @@ line, a raw string over three rows, a text that does not lex (plain, whole), a
 
 #### T6 — The page model of the viewer
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 0c466c7`
 - **Depends on:** T3
 - **Files:** `internal/doc/viewer/doc.go`, `cells.go`, `page.go`, and their tests
   (all new)
@@ -1469,3 +1469,27 @@ As written, with a fuzz test (`FuzzHighlightKeepsTheText`) that checks that a
   its buffer, and the longer output moves those places. Replace `\r\r\n` with
   `\r\n` in both files first. With the translation of line breaks off
   (`ONLCR`), no page has a `\r`.
+
+### T6 (0c466c7)
+
+As written. The questions about one line are answered by a small type,
+`pageLine`, in `cells.go`.
+
+- A tab is told apart before the clusters of no width: `ansi` gives it width 0.
+  A cluster of no width that starts a line goes in front of the next glyph.
+- `Snap` clamps the line as well as the column. It gives the last glyph for a
+  column past the end, and the zero position on an empty page.
+- Outside the page, `Line`, `LineWidth`, `Indent` and `CodeAt` give zero values,
+  and `LinkAt` and `CurrentLink` give -1. `AnchorLine("")` is false.
+- `len(Text())` is a valid offset of `Pos`: the cell after the last.
+- `Links` and `Headings` return the page's own slices, not to be changed.
+- **Changed:** a line of dashes is the rule of a table only when it is not of an
+  example and wrapping did not make it. The outputs of the examples of
+  `str.repeat` and `str.lines` have such lines, and their number of dashes does
+  not depend on the width.
+- `Find(Place(pos))` gives the start of the rule of a table for any position on
+  it. History restores the cursor itself at the same width, so it matters after
+  a change of width only.
+- For tests: `renderedPage(t, id, width)` lays out a thing of a small model,
+  whose topic `topic:table` has two links to `str`, one in a cell and one in `SEE
+  ALSO`.
