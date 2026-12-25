@@ -33,9 +33,8 @@ func spaces(n int) string {
 }
 
 // padTo returns text followed by the spaces that make it w cells wide. It is how
-// a column of names is aligned (the names of the parameters of a page, the keys
-// of a list). A text that is already w cells wide or more is returned as it is,
-// never cut.
+// the texts of the items of a list start at one column, whatever their markers. A
+// text that is already w cells wide or more is returned as it is, never cut.
 func padTo(text string, w int) string {
 	return text + spaces(w-cells(text))
 }

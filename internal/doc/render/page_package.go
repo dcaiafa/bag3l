@@ -41,9 +41,9 @@ func pagePackage(p *pass, t lookup.Thing) []Line {
 // pageMemberRows returns the rows of the members of the package pkg, by kind
 // (section 7.2 of specs/doc_cli.md): the constants, the types and structs, and the
 // functions, each by name. A row is the name of the member, unqualified, which is
-// a link to it, and its summary. An id of the members that the index does not have is left out, and so is
-// a member of another kind, which a package does not have: a field is listed by its
-// struct, and a builtin value type has no package.
+// a link to it, and its summary. An id of the members that the index does not have
+// is left out, and so is a member of another kind, which a package does not have: a
+// field is listed by its struct, and a builtin value type has no package.
 func pageMemberRows(p *pass, pkg *model.Package) (consts, types, funcs []pageRow) {
 	for _, id := range pkg.Members {
 		member, found := p.index.Thing(id)

@@ -24,8 +24,9 @@ func pageTopic(p *pass, t lookup.Thing) []Line {
 // pageContents returns CONTENTS, the section of the page of a topic that lists its
 // headings (section 7.6 of specs/doc_cli.md): a row for each heading in the order of
 // the topic, with the key of its section, which --doc-get takes as it is (R6) and is
-// a link to it, padded to the longest plus pageKeyGap, and its title, further in by pageContentsIndent for
-// each level below 2. A heading whose section the index does not have is left out.
+// a link to it, padded to the longest plus pageKeyGap, and its title, further in by
+// pageContentsIndent for each level below 2. A heading whose section the index does
+// not have is left out.
 func pageContents(p *pass, t lookup.Thing) []Line {
 	topic := t.Topic()
 	rows := make([]pageRow, 0, len(topic.Headings))
