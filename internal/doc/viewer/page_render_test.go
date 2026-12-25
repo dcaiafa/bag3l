@@ -213,7 +213,8 @@ func TestRenderedPage(t *testing.T) {
 func TestRenderedTableLink(t *testing.T) {
 	p := renderedPage(t, "topic:table", 40)
 
-	require.Len(t, p.Links(), 1)
+	// The other link is the one of SEE ALSO, which the page makes itself.
+	require.Len(t, p.Links(), 2)
 	start := p.Links()[0].Start
 	require.Equal(t, 0, p.LinkAt(start))
 	require.Equal(t, 0, p.LinkAt(cellPos{Line: start.Line + 1, Col: start.Col}))
