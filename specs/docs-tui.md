@@ -496,11 +496,12 @@ type Line struct {
 	Anchor  string
 
 	// Code is the example that the line is of, or its output; nil for other lines.
-	Code *Code
+	Code *CodeBlock
 }
 
-// Code is the text of a code block, as the documentation has it.
-type Code struct{ Text string }
+// CodeBlock is the text of a code block, as the documentation has it. The lines
+// of one block share the pointer. (Code is the Style of inline code.)
+type CodeBlock struct{ Text string }
 ```
 
 and four styles, `Keyword`, `String`, `Number` and `Comment`, for which `Style`

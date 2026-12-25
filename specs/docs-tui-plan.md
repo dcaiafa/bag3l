@@ -84,7 +84,7 @@ tasks share. A task that defines a name repeats it with the details.
 ### `render`
 
 `Span.Link`, `Link`, `Line.Continued`, `Line.Heading`, `Line.Anchor`,
-`Line.Code` and `Code` are as design 8 writes them. In addition:
+`Line.Code` and `CodeBlock` are as design 8 writes them. In addition:
 
 ```go
 func (r *Renderer) Home() []Line                                              // T8
@@ -253,7 +253,7 @@ make themselves.
 
 **Implement.**
 
-- The types `Link` and `Code`, `Span.Link`, and `Line.Continued`, `Heading`,
+- The types `Link` and `CodeBlock`, `Span.Link`, and `Line.Continued`, `Heading`,
   `Anchor` and `Code`, as the code block of design 8 has them, comments included.
 - `newLinkSpan(text string, style Style, link *Link) Span` beside `newSpan`.
 - `newLine` joins neighbors only when both their `Style` and their `Link` pointer
@@ -275,7 +275,7 @@ make themselves.
 - `heading` sets `Heading` to the level of the block and `Anchor` to its anchor.
   `pageDeclaration` sets `Heading` 1 on each of its lines. `pageSection` sets
   `Heading` 2 on its label. The signatures under `OVERLOADS` are not headings.
-- `code` makes one `*Code` with `b.Text`, and another with `*b.Output`. Every
+- `code` makes one `*CodeBlock` with `b.Text`, and another with `*b.Output`. Every
   line of the text, its blank lines included, has the first, and every line of
   the output has the second. The line `Output:` and the blank lines around it
   have none.
@@ -443,7 +443,7 @@ func (p *page) LinkAt(pos cellPos) int        // An index of Links, or -1.
 func (p *page) CurrentLink(pos cellPos) int   // Design 5.2: LinkAt, or the link that starts the line when pos is in the blank before it.
 func (p *page) Headings() []pageHeading       // {Line, Level int; Text, Anchor string}.
 func (p *page) AnchorLine(anchor string) (int, bool)
-func (p *page) CodeAt(line int) *render.Code
+func (p *page) CodeAt(line int) *render.CodeBlock
 func (p *page) Text() string
 func (p *page) Pos(offset int) cellPos        // The cell of a byte of Text.
 func (p *page) Cells(start, end int) []cellRange // The cells of Text[start:end], one range for each line.
