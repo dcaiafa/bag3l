@@ -9,19 +9,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A break or a continue that leaves a try statement, in the body of a loop, leaves
-// the entries of that try on top of the entries of the statements around it. The
-// OpEndTry of the statement around it drops them first, and then removes its own
-// entries. The try statement of a for loop is such a statement, and its entries are
-// not offered to the program but to a fault, so an entry of it that is left behind
-// is entered by the next fault of the frame, with a $iter that the next run of the
-// loop has reset (the for statement in the body of another one).
+// A break or a continue that leaves a try statement, in the body of a loop, removes
+// the entries of that try. Were they to stay on top of the entries of the try
+// statement of a for loop, its OpEndTry would remove them and leave its own implicit
+// entry behind, which the next fault of the frame would enter, with a $iter that the
+// next run of the loop has reset (the for statement in the body of another one).
 
 // A fault that is raised while the iterable of the second run of an inner loop is
 // evaluated, when the first run ended with a continue inside a try, is the fault
-// that the program ends with. The iterator that the stale handler would have closed
-// is nil by then, and closing it would be an error of its own that replaced the
-// fault.
+// that the program ends with. A handler of the inner loop that was still active
+// would close an iterator that is nil by then, which is an error of its own that
+// would replace the fault.
 func TestStaleImplicitEntryDoesNotReplaceAFault(t *testing.T) {
 	out := btesting.RunFault(t, `
 		var data = {a: {lines: ["x", "", "y"]}, b: nil}
@@ -114,11 +112,11 @@ func TestStaleImplicitEntryDoesNotReplaceAnInterrupt(t *testing.T) {
 	require.Equal(t, []string{"evaluating"}, w.lines())
 }
 
-// A try that a break or a continue left is gone when the try around it ends, and so
-// is that one: an error with a type that is thrown after the statement goes to the
+// A try that a break or a continue left is gone, and so is the one around the loop
+// when it ends: an error with a type that is thrown after the statement goes to the
 // try that is around it, in the caller, and neither the catch block of the try that
-// was left nor the one of the statement around it runs. The loop is a for loop, whose
-// own try statement is dropped the same way.
+// was left nor the one of the statement around it runs. The loop is a for loop, which
+// has a try statement of its own.
 func TestEndTryDropsTheEntriesThatABreakOrAContinueLeft(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -8,17 +8,7 @@ func (s *ContinueStmt) RunPass(ctx *Context, pass Pass) {
 	if pass == Emit {
 		ctx.Emitter().MarkStmt(s.Pos())
 
-		var continuer BreakContinueEmitter
-	Loop:
-		for i := 0; i < ctx.Len(); i++ {
-			switch ast := ctx.Peek(i).(type) {
-			case BreakContinueEmitter:
-				continuer = ast
-				break Loop
-			case *Func:
-				break Loop
-			}
-		}
+		continuer := exitToLoop(ctx, s.Pos())
 		if continuer == nil {
 			ctx.Failf(
 				s.Pos(), "'continue' can only be used from inside a 'while' or 'for' loop")

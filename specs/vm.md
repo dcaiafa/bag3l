@@ -453,7 +453,7 @@ stack effect of each opcode.
 | `OpMakeIter` | | | Replaces the top with an iterator over it. The compiler does not emit it |
 | `OpBeginTry` | ip of the catch handler | `i`: the entries the same `try` has pushed before this one | Pushes the entry of a catch-all clause, `{handler, nil, len - i}` (`len` before the push). See "Try / catch / throw" |
 | `OpBeginTryOf` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an `*ErrorType` (anything else is the fault `catch: "<type>" is not an error type`), and pushes its entry, `{handler, type, len - i}` |
-| `OpEndTry` | ip after the catch blocks | | Drops the stale entries on top (those whose handler is below this instruction), truncates `tryCatches` to the `base` of the entry that is then on top, jumps |
+| `OpEndTry` | ip to continue at | | Truncates `tryCatches` to the `base` of the entry on top, which removes the entries of the `try` being left, and jumps |
 | `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
 | `OpThrow` | | | Pops and throws an error, or a string as an error of the root type; any other value is a fault (see "Try / catch / throw") |
 | `OpDefer` | | | Pops a closure into the frame's defers |
@@ -657,10 +657,10 @@ type tryCatch struct {
   `try` catches. `i` is the number of entries that the same `try` has pushed before
   this one, so the entry's `base` is `len(tryCatches) - i`, with `len` taken before the
   push.
-- `OpEndTry endAddr` drops the stale entries on top (see "`break`, `continue` and
-  `return` do not pop the try blocks they leave" below), truncates `tryCatches` to the
-  `base` of the entry that is then on top, which is its own, and jumps past the catch
-  blocks.
+- `OpEndTry addr` truncates `tryCatches` to the `base` of the entry on top, which is
+  one of its own `try`, and jumps to `addr`: past the catch blocks at the end of a try
+  block, and to the next instruction before a `break` or a `continue` (see "Leaving a
+  try block" below).
 - The entries of a `try` are contiguous and share their `base`. They are pushed in
   reverse clause order, so the first clause is on top, and the entries are tested in
   source order by going down from the top. The compiler evaluates the types of the
@@ -905,26 +905,13 @@ debug table (`Emitter.DeclareImplicitCatch`, the `ast.NewImplicitTryCatchStmt` o
 and how `resume` finds the entries that a fault enters. The code emitted is the same as
 for a `try` of the user's.
 
-**`break`, `continue` and `return` do not pop the try blocks they leave.** Only
-`OpEndTry` and the unwinder remove entries from `tryCatches`. A `return` from
-inside a `try` leaves its entries on a frame that is about to end. A `break` or
-`continue` that leaves a `try` inside a loop leaves the entries of all its clauses on
-a frame that goes on running, and the next error with a type raised in that frame is
-caught by them, if one of those clauses matches it: execution jumps to the catch block
-of a `try` that is no longer around the code. They stay until the `OpEndTry` of a `try`
-that encloses the one that was left, or until the frame ends. When the `try` that was
-left is inside another, its entries are on top of the other's at that `OpEndTry`,
-which drops them first: the handlers of a statement are emitted after its `OpEndTry`
-and those of the statements inside it before, so the entries on top whose handler is
-at a lower address than the instruction are stale, and what is left on top is the
-statement's own, whose `base` is where `tryCatches` is truncated. The `try` of a `for`
-loop is such a statement, so its implicit entry is never stale: a loop is left through
-its `OpEndTry` or through its handler (a `return` leaves it on a frame that ends), and
-a fault, which is offered to the implicit entries only, never finds one that a `break`
-or a `continue` left behind. A `try` that is entered after stale entries is not
-affected by them: it pushes its entries above them, and its `base` is the current
-length minus `i`, so `OpEndTry` and the unwinder remove its own entries and no others.
-`DebugWillCatch` reads the entries as they are, so its answer follows.
+**Leaving a try block.** A `break` or a `continue` emits, before its jump, an
+`OpEndTry` that goes on with the next instruction for each `try` whose try block it
+leaves, innermost first. A `try` whose catch clause the statement is in has none: the
+unwinder removed its entries. Nothing is emitted for the `try` of the `for` rewrite,
+which is around the loop. A `return` emits nothing either: its entries stay on a frame
+that ends, and the frame's `try` blocks are not consulted for an error that its defers
+raise.
 
 Defers run on the panic path as well: when a fault escapes a frame, the frame's
 `defers` are invoked LIFO before propagation continues. This preserves the "bugs can't
@@ -1348,8 +1335,6 @@ about a stack of Bag3l code. Details:
   entries go away when `OpEndTry` leaves the block and when the unwinder enters a catch
   block, so an error raised in a catch block is not caught by its own `try`, only by the
   ones around it, and a `try` none of whose clauses matches the error does not count.
-  (Entries left by a `break`, `continue` or `return`, see "Try / catch / throw", are
-  read as they are.)
 - The frames below a running generator body are on the call stack with their try
   blocks: `resumeILIterator` pushes the body's frame on top of the host's, and the
   body's own entries are restored into that frame. A suspended generator's entries
@@ -2093,12 +2078,6 @@ VM. They are observable behaviors, not design decisions; treat them as
 candidates for fixing rather than as contracts to rely on.
 
 ### Sub-optimal / fragile patterns
-
-- **A `break` or `continue` out of a `try` leaves the block's entries in
-  `tryCatches`**, and the frame's next error with a type is caught by one of them if its
-  clause matches it, until the `OpEndTry` of a `try` that encloses it drops them, or the
-  frame ends (see "Try / catch / throw"). A fault never finds one: it is offered to the
-  implicit entries only, and those are never stale. See `specs/errors.md` section 9.
 
 - **An error with a type raised by cleanup code while another error unwinds is lost.**
   `resume` folds the error of a failing defer into the error that unwinds the frame
