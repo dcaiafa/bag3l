@@ -242,6 +242,11 @@ leaves the rest, as in the debugger. When the output is not a terminal there
 is no style at all. The markup is never printed: inline code is without
 backticks, emphasis without asterisks.
 
+A `b3` example is highlighted at a terminal, with the looks of section 7.6 of
+`specs/docs-tui.md`: keywords are magenta and bold, strings green, numbers
+cyan, and comments dim and italic. `NO_COLOR` takes these colors away too. The
+output of an example, and `sh` and `text` code, are plain.
+
 ### 6.3 Blocks
 
 | Block | Printed as |
@@ -615,8 +620,12 @@ scans every thing once: some 300 today, well under a millisecond.
 | `internal/doc/render` | Turns a thing into lines of styled spans (section 6 and 7), and a search into its list. Writing the spans as ANSI or as plain text is the last step, so the TUI can draw the same lines with lipgloss. |
 | `cmd/bag3l` (`doc.go`) | The flags, and the error messages and exit statuses of section 10. |
 
-`cmd/bag3l` imports `docdata`, `lookup` and `render`, which import `model`
-only. None of them imports `internal/doc` or `internal/stub/parser2`.
+`cmd/bag3l` imports `docdata`, `lookup` and `render`. Of the documentation's
+packages, `docdata` and `lookup` import `model` only, and `render` imports
+`model` and `lookup`. `render` also imports `internal/parser`, for the lexer of
+the language, which highlights the examples: that is not the parser of the
+documentation's sources, which R3 forbids. None of them imports `internal/doc`
+or `internal/stub/parser2`.
 
 ## 10. Flags
 
@@ -677,8 +686,10 @@ reviews found is fixed, or is in sections 14 to 16.
 3. **`--doc-get`.** `lookup`'s keys, `render`, the flag.
 4. **`--doc-search`.** The search and its list, the suggestions of sections
    7.7 and 8.4.
-5. **Later.** Highlighting `b3` examples with the lexer of `internal/parser`;
-   the debugger's `doc NAME` and the TUI browser on `lookup` and `render`.
+5. **Later.** The debugger's `doc NAME` and the TUI browser on `lookup` and
+   `render`. The highlighting of `b3` examples with the lexer of
+   `internal/parser` is done (section 6.2). The viewer is designed in
+   `specs/docs-tui.md`.
 
 ## 13. Details that the implementation settled
 
@@ -722,7 +733,9 @@ an accident: changing one changes this section too.
 - An inline code that holds only spaces is white space.
 - A `ref` whose id the model does not have shows the id, and is no target.
 - At a terminal the styles are the SGR attributes bold (1), dim (2), italic
-  (3) and underline (4), and inline code is cyan (36).
+  (3) and underline (4), and inline code is cyan (36). In a `b3` example a
+  keyword is bold and magenta (1 and 35), a string is green (32), a number is
+  cyan (36), and a comment is dim and italic (2 and 3).
 
 ### 13.3 Pages
 
@@ -827,6 +840,8 @@ without the `related` of the topic. It is a change of `pageSkeleton`
 packages, the topics or the builtin value types. The builtin value types
 (`Str`, `List`, ...) are members of no package, so no page lists them either:
 a reader finds `Str` only by knowing its name, or through a search.
+`Renderer.Home` makes such a list, for the viewer (section 4.3 of
+`specs/docs-tui.md`), and `--doc-get` does not print it.
 
 **3. Two calls of the review of this document**, which nobody else has
 confirmed. `NO_COLOR` takes the color away and keeps bold, dim, italic and
