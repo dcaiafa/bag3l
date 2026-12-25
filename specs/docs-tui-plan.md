@@ -489,7 +489,7 @@ column 0. A page laid out at 80 and at 40 has the same character at
 
 #### T7 — The keys and the text input
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 5523af3`
 - **Depends on:** T2
 - **Files:** `internal/doc/viewer/keys.go`, `input.go`, and their tests (new)
 - **Design refs:** 6.1, 6.4, 7.3, 7.4
@@ -1493,3 +1493,23 @@ As written. The questions about one line are answered by a small type,
 - For tests: `renderedPage(t, id, width)` lays out a thing of a small model,
   whose topic `topic:table` has two links to `str`, one in a cell and one in `SEE
   ALSO`.
+
+### T7 (5523af3)
+
+As written in `keys.go`. `actionOf` returns the zero action with `false`, and the
+actions start at 1.
+
+- **Changed:** `lineInput` uses the text input of bubbles to edit only, with no
+  width, and scrolls and draws the line itself. With a width of its own the text
+  input drew more cells than its width: after narrowing it, after wide
+  characters typed in front of a line, and at a width of 1.
+- `SetWidth(w)` counts the cell of the cursor. `Draw` gives exactly w cells with
+  no style, and "" until a width is set. `CursorX() < w`.
+- A character wider than the line is drawn as a blank.
+- The text input moves by characters of the text (runes), so `←` inside an
+  accented letter made of two may not move the cursor that is drawn.
+- **`ansi.Truncate` can return more cells than it is given** (x/ansi 0.12.0): it
+  counts `1️⃣` as one cell and `ansi.StringWidth` as two. Cut text with
+  `ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)`, as `glyphs` does.
+- `ansi.StringWidth` can count one cell less than was drawn when a rare format
+  character (U+0600) is right before the padding.
