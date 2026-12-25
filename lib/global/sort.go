@@ -41,13 +41,16 @@ func (s *sorter) Less(i, j int) bool {
 				s.err = err
 				return false
 			}
-			if a == nil {
-				return !expr.desc
-			}
 			b, err := expr.pathExpr.Eval(s.m, b)
 			if err != nil {
 				s.err = err
 				return false
+			}
+			if a == nil && b == nil {
+				continue
+			}
+			if a == nil {
+				return !expr.desc
 			}
 			if b == nil {
 				return expr.desc
@@ -75,6 +78,8 @@ func (s *sorter) Less(i, j int) bool {
 			}
 			return res
 		}
+		// No path expression had a key in either value.
+		return false
 	}
 
 	if s.less != nil {
@@ -94,7 +99,7 @@ func (s *sorter) Less(i, j int) bool {
 	}
 
 	if a == nil {
-		return true
+		return b != nil
 	}
 	if b == nil {
 		return false
@@ -158,7 +163,7 @@ func sort0(m *vm.VM, v vm.Value, args []vm.Value) (*vm.List, error) {
 		}
 	}
 
-	gosort.Sort(s)
+	gosort.Stable(s)
 
 	if s.err != nil {
 		return nil, s.err

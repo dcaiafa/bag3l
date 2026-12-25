@@ -47,6 +47,73 @@ func TestSort(t *testing.T) {
 [{name: "ann", age: 30} {name: "cid", age: 30} {name: "bob", age: 25} {name: "dan", age: 25}]
 `)
 
+	// Values without the key are equal to each other, so they keep their order.
+	btesting.RunSubO(t, "no_value_has_the_key", `
+		var data = [{ name: "ann" }, { name: "bob" }, { name: "cid" }]
+		print(sort(data, ".address.city"))
+		print(sort(data, ".address.city,d"))
+	`, `
+[{name: "ann"} {name: "bob"} {name: "cid"}]
+[{name: "ann"} {name: "bob"} {name: "cid"}]
+`)
+
+	// A value without the key goes before the others in ascending order, and
+	// after them in descending order.
+	btesting.RunSubO(t, "some_values_lack_the_key", `
+		var data = [
+			{ n: "a", k: 2 }
+			{ n: "b" }
+			{ n: "c", k: 1 }
+			{ n: "d", k: nil }
+			{ n: "e", k: 3 }
+			{ n: "f" }
+		]
+		print(sort(data, ".k"))
+		print(sort(data, ".k,d"))
+	`, `
+[{n: "b"} {n: "d", k: <nil>} {n: "f"} {n: "c", k: 1} {n: "a", k: 2} {n: "e", k: 3}]
+[{n: "e", k: 3} {n: "a", k: 2} {n: "c", k: 1} {n: "b"} {n: "d", k: <nil>} {n: "f"}]
+`)
+
+	// The next path expression breaks the ties of values without the key.
+	btesting.RunSubO(t, "two_path_expressions_without_key", `
+		var data = [{ n: "cid" }, { n: "ann" }, { n: "dan", a: 30 }, { n: "bob" }]
+		print(sort(data, ".a", ".n"))
+		print(sort(data, ".a", ".n,d"))
+		print(sort(data, ".a,d", ".n"))
+	`, `
+[{n: "ann"} {n: "bob"} {n: "cid"} {n: "dan", a: 30}]
+[{n: "cid"} {n: "bob"} {n: "ann"} {n: "dan", a: 30}]
+[{n: "dan", a: 30} {n: "ann"} {n: "bob"} {n: "cid"}]
+`)
+
+	// Several nil values without a path expression still go first.
+	btesting.RunSubO(t, "no_key_nil", `
+		print(sort([2, nil, 1, nil]))
+	`, `[<nil> <nil> 1 2]`)
+
+	// Values that compare equal keep their order. There are enough of them that
+	// an unstable sort does not keep it by chance.
+	btesting.RunSubO(t, "stable", `
+		import "list"
+
+		func data() {
+			return range(30) | map(&i -> { k: i - i / 3 * 3, i: i }) | list.into()
+		}
+
+		func order(l) {
+			return l | map(&v -> v.i) | list.into()
+		}
+
+		print(order(sort(data(), ".k")))
+		print(order(sort(data(), ".k,d")))
+		print(order(sort(data(), func(a, b) { return a.k < b.k })))
+	`, `
+[0 3 6 9 12 15 18 21 24 27 1 4 7 10 13 16 19 22 25 28 2 5 8 11 14 17 20 23 26 29]
+[2 5 8 11 14 17 20 23 26 29 1 4 7 10 13 16 19 22 25 28 0 3 6 9 12 15 18 21 24 27]
+[0 3 6 9 12 15 18 21 24 27 1 4 7 10 13 16 19 22 25 28 2 5 8 11 14 17 20 23 26 29]
+`)
+
 	// A list is sorted in place and returned.
 	btesting.RunSubO(t, "list_in_place", `
 		var l = [3, 1, 2]
