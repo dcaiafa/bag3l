@@ -240,7 +240,7 @@ with no golden file changed.
 
 #### T3 — Record links, headings and examples in the lines of `render`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 2fdf0a3`
 - **Depends on:** nothing
 - **Files:** `internal/doc/render/{render,write,wrap,inlines,blocks,page}.go`,
   `internal/doc/render/structure_test.go` (new)
@@ -1423,3 +1423,18 @@ As written. `internal/tuikit` has `Paint` (with `NewPaint`, `Apply`, `Open`,
 `Close`), `KeyName` and `FitLine`; `internal/tuikit/tuikittest` has `ParseKey` and
 `TypedKeys`. The debugger keeps its names: an alias for `Paint` and one-line
 functions for the others. No golden file changed.
+
+### T3 (2fdf0a3)
+
+As written, but the type that design 8 called `Code` is `CodeBlock`: the package
+has a constant `Code` already, the style of inline code. The field is `Line.Code`.
+The design and this plan are changed to match (a72363a).
+
+- `withSpans(l, spans...)` gives a line other spans, in normal form, and keeps
+  what else the line says. `prefixLine` and `replaceIndent` use it.
+- A blank line of an example has its `Code`, so it is not the zero `Line`. Look
+  at `len(line.Spans)` to see whether a line is blank.
+- `flatten(inlines, style, link, out)`: a page passes a nil link.
+- The baseline comparison after the merge: identical, byte for byte. The junior
+  also compared the 293 pages at 120, 80, 60 and 40 columns, plain and ANSI with
+  and without color: identical.
