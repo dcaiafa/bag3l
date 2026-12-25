@@ -241,3 +241,138 @@ end
 4
 `)
 }
+
+// Each iteration of a `for` has variables of its own, which a closure keeps.
+func TestForVariablesArePerIteration(t *testing.T) {
+	RunSubO(t, "closure_called_after_loop", `
+		import "list"
+		var fs = []
+		for i in range(3) {
+			list.append(fs, &-> i)
+		}
+		for f in fs {
+			print(f())
+		}
+`, `
+0
+1
+2
+`)
+
+	RunSubO(t, "several_variables", `
+		import "list"
+		var fs = []
+		for k, v in {a: 1, b: 2} {
+			list.append(fs, func() { print(k, v) })
+		}
+		for f in fs {
+			f()
+		}
+`, `
+a 1
+b 2
+`)
+
+	RunSubO(t, "after_continue", `
+		import "list"
+		var fs = []
+		for i in range(4) {
+			list.append(fs, &-> i)
+			if i == 1 {
+				continue
+			}
+			list.append(fs, &-> i * 10)
+		}
+		for f in fs {
+			print(f())
+		}
+`, `
+0
+0
+1
+2
+20
+3
+30
+`)
+
+	RunSubO(t, "after_break", `
+		import "list"
+		var fs = []
+		for i in range(4) {
+			list.append(fs, &-> i)
+			if i == 1 {
+				break
+			}
+		}
+		for f in fs {
+			print(f())
+		}
+`, `
+0
+1
+`)
+
+	RunSubO(t, "nested_loops", `
+		import "list"
+		var fs = []
+		for i in range(2) {
+			for j in range(2) {
+				list.append(fs, func() { print(i, j) })
+			}
+		}
+		for f in fs {
+			f()
+		}
+`, `
+0 0
+0 1
+1 0
+1 1
+`)
+
+	// The closures of one iteration and its body share the variable.
+	RunSubO(t, "assigned_in_iteration", `
+		import "list"
+		var fs = []
+		for i in range(2) {
+			list.append(fs, func() { i = i + 1 })
+			list.append(fs, func() { print(i) })
+			i = i + 10
+		}
+		for f in fs {
+			f()
+		}
+`, `
+11
+12
+`)
+
+	RunSubO(t, "defer", `
+		func main() {
+			for i in range(3) {
+				defer print(i)
+			}
+		}
+`, `
+2
+1
+0
+`)
+
+	RunSubO(t, "in_generator", `
+		import "list"
+		func gen() {
+			for i in range(3) {
+				yield &-> i
+			}
+		}
+		for f in list.into(gen()) {
+			print(f())
+		}
+`, `
+0
+1
+2
+`)
+}

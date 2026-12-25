@@ -12,6 +12,11 @@ type SimpleRefLValue struct {
 	PosImpl
 	ID Ident
 
+	// Renew makes the assignment start a new variable of the same name, instead of
+	// changing the value of the current one: the closures that captured the
+	// variable keep the value it had. The symbol must be a local variable.
+	Renew bool
+
 	sym symbol.Symbol
 
 	// discard is set when the target is the blank identifier `_`, whose assigned
@@ -58,6 +63,11 @@ func (r *SimpleRefLValue) RunPass(ctx *Context, pass Pass) {
 		if r.discard {
 			ctx.Emitter().Emit(r.Pos(), vm.OpPop, 1, 0)
 			return
+		}
+		if r.Renew && r.sym.Lifted() {
+			// Only a captured variable has a box that something else can hold. One
+			// that is not captured is overwritten in place.
+			emitVariableInit(ctx, r.Pos(), r.sym)
 		}
 		emitSymbolStore(r.Pos(), ctx.Emitter(), r.sym)
 	}
