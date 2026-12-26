@@ -403,6 +403,28 @@ func f(p, q) {
 }
 `
 
+// matchProg has a match in a loop, with nested patterns, a guard and variables of
+// clauses that closures capture.
+const matchProg = `func values() { return [[1, [2, {c: 3}]], {kind: "point", pos: [4, 5]}, 6] }
+func main() {
+	for v in values() {
+		match v {
+			[var a, [var b, {c: var c}]] when a < b {
+				var sum = func() { return a + c }
+				print(sum(), b)
+			}
+			{kind: "point", pos: [var x, var y]} {
+				var sum = func() { return x + y }
+				print(sum())
+			}
+			var other {
+				print(other)
+			}
+		}
+	}
+}
+`
+
 func TestFnDebugInfoInvariantsOnReferencePrograms(t *testing.T) {
 	progs := []struct {
 		name string
@@ -412,6 +434,7 @@ func TestFnDebugInfoInvariantsOnReferencePrograms(t *testing.T) {
 		{"wrap", wrapProg},
 		{"scopes", scopesProg},
 		{"slots", slotsProg},
+		{"match", matchProg},
 	}
 	for _, tt := range progs {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1061,6 +1084,93 @@ func TestFnDebugInfoTemporariesHaveNoName(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, es)
+}
+
+func TestFnDebugInfoMatchTemporariesHaveNoName(t *testing.T) {
+	_, fns := compileFns(t, matchProg)
+	main := fnNamed(t, fns, "main")
+	info := main.DebugInfo()
+
+	// The `match` takes a slot for its subject, and one for each level of its
+	// deepest pattern, `[_, [_, {c: _}]]`: the outer list, the inner list, the
+	// map and the value of its key. All its clauses share them. The slots, in
+	// the order the compiler creates them, those of the `for` around it included:
+	//
+	//	0 $iter   1 v   2 $ok
+	//	3 subject   4 outer list   5 inner list   6 map   7 value of the key
+	//	8 a   9 b   10 c   11 sum
+	//	12 x   13 y   14 sum
+	//	15 other   16 $e
+	require.Equal(t, 17, info.NumLocals)
+	var named []string
+	for _, l := range info.Locals {
+		named = append(named, fmt.Sprintf("%s@%d", l.Name, l.Slot))
+	}
+	require.Equal(t, []string{
+		"v@1", "a@8", "b@9", "c@10", "sum@11", "x@12", "y@13", "sum@14", "other@15",
+	}, named)
+
+	// The slots of the `match` that are not listed are used by its code.
+	for slot := 3; slot <= 7; slot++ {
+		require.NotEmpty(t, storeIPs(main, slot), "slot %d", slot)
+	}
+}
+
+func TestFnDebugInfoMatchClauseScope(t *testing.T) {
+	_, fns := compileFns(t, `func f(v) {
+	match v {
+		[var n] when n > 0 {
+			print(n)
+		}
+		0 {
+			print(v)
+		}
+	}
+	print(v)
+}
+func main() {}
+`)
+	f := fnNamed(t, fns, "f")
+	info := f.DebugInfo()
+	instrs := f.Instrs()
+
+	require.Len(t, info.Locals, 1)
+	n := info.Locals[0]
+	require.Equal(t, "n", n.Name)
+
+	clause := stmtEntriesAt(f, 3, 3)
+	block := stmtEntriesAt(f, 4, 4)
+	next := stmtEntriesAt(f, 6, 3)
+	require.Len(t, clause, 1)
+	require.Len(t, block, 1)
+	require.Len(t, next, 1)
+
+	// The pattern stores the variable, and the guard is what comes between that
+	// store and the block.
+	stores := storeIPs(f, n.Slot)
+	require.Len(t, stores, 1)
+	store := stores[0]
+	require.Greater(t, store, clause[0].IP)
+	guard := store + 1
+	require.Less(t, guard, block[0].IP)
+	require.Contains(t, opIPs(f, func(instr vm.Instr) bool {
+		return instr.Op() == vm.OpLoadLocal && int(instr.Op1()) == n.Slot
+	}), guard, "the guard starts by reading the variable")
+
+	// The block ends with the jump over the clauses that follow.
+	jumpToEnd := next[0].IP - 1
+	require.Equal(t, vm.OpJump, instrs[jumpToEnd].Op())
+
+	local := vm.VarOrigin{Kind: vm.OriginLocal, Index: n.Slot}
+	for ip := guard; ip < jumpToEnd; ip++ {
+		got, found := resolveName(info, "n", ip)
+		require.True(t, found, "ip %d", ip)
+		require.Equal(t, local, got, "ip %d", ip)
+	}
+	for ip := next[0].IP; ip < len(instrs); ip++ {
+		_, found := resolveName(info, "n", ip)
+		require.False(t, found, "ip %d", ip)
+	}
 }
 
 func TestFnDebugInfoSlotsAreNeverReused(t *testing.T) {

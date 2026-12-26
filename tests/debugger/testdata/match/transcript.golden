@@ -1,0 +1,94 @@
+Entry, main () at prog.b3:25
+25	  print(describe([0, 2]))
+Breakpoint 1 at prog.b3:6 (describe)
+Breakpoint 1, describe (v=list(2) [0, 2]) at prog.b3:6
+6	  var r = "?"
+Step, describe (v=list(2) [0, 2]) at prog.b3:7
+7	  match v {
+Step, describe (v=list(2) [0, 2]) at prog.b3:8
+8	    [var x, var y] when is_zero(x) {
+Step, describe (v=list(2) [0, 2]) at prog.b3:9
+9	      r = y
+v = list(2) [0, 2]
+r = "?"
+x = 0
+y = 2
+Step, describe (v=list(2) [0, 2]) at prog.b3:21
+21	  return r
+v = list(2) [0, 2]
+r = 2
+out|2
+Breakpoint 1, describe (v="one") at prog.b3:6
+6	  var r = "?"
+Step, describe (v="one") at prog.b3:7
+7	  match v {
+Step, describe (v="one") at prog.b3:8
+8	    [var x, var y] when is_zero(x) {
+Step, describe (v="one") at prog.b3:11
+11	    0, 1, "one" {
+Step, describe (v="one") at prog.b3:12
+12	      r = "small"
+v = "one"
+r = "?"
+out|small
+Breakpoint 1, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:6
+6	  var r = "?"
+Step, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:7
+7	  match v {
+Step, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:8
+8	    [var x, var y] when is_zero(x) {
+Step, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:11
+11	    0, 1, "one" {
+Step, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:14
+14	    {kind: "point", var x, ...} {
+Step, describe (v=map(2) {kind: "point", x: 3}) at prog.b3:15
+15	      r = x
+v = map(2) {kind: "point", x: 3}
+r = "?"
+x = 3
+out|3
+Breakpoint 1, describe (v=4) at prog.b3:6
+6	  var r = "?"
+Step, describe (v=4) at prog.b3:7
+7	  match v {
+Step, describe (v=4) at prog.b3:8
+8	    [var x, var y] when is_zero(x) {
+Step, describe (v=4) at prog.b3:11
+11	    0, 1, "one" {
+Step, describe (v=4) at prog.b3:14
+14	    {kind: "point", var x, ...} {
+Step, describe (v=4) at prog.b3:18
+18	      r = "other"
+v = 4
+r = "?"
+Deleted breakpoint 1
+Breakpoint 2 at prog.b3:11 (describe)
+Breakpoint 3 at prog.b3:18 (describe)
+Breakpoint 4 at prog.b3:2 (is_zero)
+out|other
+Breakpoint 4, is_zero (n=5) at prog.b3:2
+2	  return n == 0
+#0  is_zero    prog.b3:2
+#1  describe   prog.b3:8
+#2  main       prog.b3:29
+#3  <program>
+#1  describe (v=list(2) [5, 6]) at prog.b3:8
+8	    [var x, var y] when is_zero(x) {
+v = list(2) [5, 6]
+r = "?"
+x = 5
+y = 6
+6
+#0  is_zero (n=5) at prog.b3:2
+2	  return n == 0
+Breakpoint 2, describe (v=list(2) [5, 6]) at prog.b3:11
+11	    0, 1, "one" {
+Breakpoint 3, describe (v=list(2) [5, 6]) at prog.b3:18
+18	      r = "other"
+out|other
+Breakpoint 2, describe (v=1) at prog.b3:11
+11	    0, 1, "one" {
+Step, describe (v=1) at prog.b3:12
+12	      r = "small"
+out|small
+Program exited with code 0
