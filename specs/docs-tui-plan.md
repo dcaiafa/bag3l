@@ -1229,7 +1229,7 @@ terminal. If you have no terminal to do it at, say so.
 
 #### T19 — The outline, and copying
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 9527ad1`
 - **Depends on:** T15, T16, T17
 - **Files:** `internal/doc/viewer/outline.go`, `copy.go`, `outline_test.go` (new),
   `copy_test.go` (new)
@@ -1707,3 +1707,19 @@ As written, with one addition.
   a terminal does: the same statuses, `Ctrl-z` and `fg`, clicks and the wheel, both
   searches, a change of size there and back, `NO_COLOR`, a KEY that names nothing, a
   section, and the output piped. Nobody has looked at it in a terminal application.
+
+### T19 (9527ad1)
+
+As written.
+
+- The layer asks for the headings each time (`headings func() []pageHeading`), and a row
+  has the index of its heading. A change of width while the outline is open lays the page
+  out again, which moves the lines of the headings but not their order.
+- The status line is the constant of the search, `searchStatus`.
+- Opened in a room that is lower than the outline, it shows the selected row with the
+  least scroll, so that row can be the last in view.
+- The junior checked over every page of the repository, at every width from 40 to 80, that
+  the first line is a heading, that the levels, the texts and the order of the headings are
+  the same at every width, and that neighbors of level 1 are neighbor lines.
+- What is copied is the text of the documentation as it is: it has no line break at its
+  end.
