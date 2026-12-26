@@ -70,6 +70,11 @@ const (
 	// shapeBinOp: op1 is an Op, the operator.
 	shapeBinOp
 
+	// shapeMatch: op1 is the number of elements that a list or a map is asked to
+	// have, and op2, when not 0, says that it may have more (MatchList,
+	// MatchMap).
+	shapeMatch
+
 	// shapeLoadIndex: op2 holds OptionalIndexFlag; op1 is not used.
 	shapeLoadIndex
 
@@ -149,6 +154,9 @@ var opInfos = [...]opInfo{
 	OpInitLiftedLocal:      {"InitLiftedLocal", shapeLocal},
 	OpInitGlobal:           {"InitGlobal", shapeGlobal},
 	OpBeginTryOf:           {"BeginTryOf", shapeTry},
+	OpMatchList:            {"MatchList", shapeMatch},
+	OpMatchMap:             {"MatchMap", shapeMatch},
+	OpMatchKey:             {"MatchKey", shapeNone},
 	OpBreak:                {"Break", shapeNone},
 }
 
@@ -189,6 +197,7 @@ var binOpNames = [...]string{
 	OpGE:     "GE",
 	OpEq:     "Eq",
 	OpNE:     "NE",
+	OpMatch:  "Match",
 }
 
 // binOpName returns the name of the operator: the name of its constant without
@@ -335,6 +344,8 @@ func (l DisasmLine) String() string {
 //     the number of entries that its try statement pushed before it: "-> 0042, 1".
 //   - A call is "narg, nret", followed by "expand" when the last argument is
 //     expanded.
+//   - A MatchList or MatchMap is the number of elements, followed by "open" when
+//     more of them are allowed: "2, open".
 //
 // Source locations are only those of the entries of the position table that start
 // at the ip.
@@ -488,6 +499,12 @@ func (d *disassembler) decode(in Instr, ip int) (mnemonic, operands, comment str
 		} else {
 			operands = strconv.FormatUint(uint64(op1), 10)
 			comment = "?"
+		}
+
+	case shapeMatch:
+		operands = strconv.FormatUint(uint64(op1), 10)
+		if op2 != 0 {
+			operands += ", open"
 		}
 
 	case shapeLoadIndex:

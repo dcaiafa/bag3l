@@ -83,6 +83,11 @@ func CoerceToBool(v Value) bool {
 }
 
 func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
+	// This comes before anything else so that no Operable ever sees OpMatch.
+	if op == OpMatch {
+		return evalMatch(operand1, operand2)
+	}
+
 	if operand1 != nil &&
 		(operand2 != nil || op == OpUMinus) &&
 		(operand1.Traits()&TraitEq != 0) {
@@ -124,4 +129,15 @@ func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
 			"operation not supported between %v and %v",
 			TypeName(operand1), TypeName(operand2))
 	}
+}
+
+// evalMatch evaluates OpMatch. The regex rule only adds to ==: a Regex is never
+// equal to a String, so without it such a pattern could not match a string.
+func evalMatch(value, pattern Value) (Value, error) {
+	regex, isRegex := pattern.(*Regex)
+	str, isString := value.(String)
+	if isRegex && isString {
+		return NewBool(regex.MatchString(str.String())), nil
+	}
+	return EvalOp(OpEq, value, pattern)
 }
