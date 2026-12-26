@@ -1100,7 +1100,7 @@ count at the right when a link has the left.
 
 #### T17 — The search of all the documentation
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 6564ccf`
 - **Depends on:** T14
 - **Files:** `internal/doc/viewer/search.go`, `search_test.go` (new)
 - **Design refs:** 1 (the second picture), 7.4, D6
@@ -1664,3 +1664,21 @@ As written.
 - The back and forward buttons do nothing while an overlay is open.
 - The help keeps the number of its first row in view when the screen changes its size.
 - `newHelpLayer(theme)` is the simplest overlay: a `rowList` with nothing to select.
+
+### T17 (6564ccf)
+
+As written. `searchLayer` gets `open(id, words)` and `keep(searchMemory)`, so it does not
+know the `Viewer`.
+
+- `searchMemory` has the term and the id of the selected thing. The results are found
+  again from the term, since the documentation does not change.
+- The scroll of the list is not kept, only the selection: opened again, a selection that
+  is past the first screenful is in the last row in view. A resize brings the list back
+  to it too.
+- The number is `0` when nothing matches, and is left out for a term that is only spaces.
+- At 40 columns a long key in the list leaves a few cells for the summaries (`Ret…`): the
+  rows of `SearchList` share the column of the keys.
+- `searchLinkID(line)` gives the id of the thing of a row. `chromeLine(text)` makes a line
+  of plain text.
+- A room of three rows (a screen of 5) has the line of the term and no list: `down` and
+  `enter` still work.
