@@ -30,6 +30,7 @@ stmt = expr_stmt
      | for_stmt
      | while_stmt
      | if_stmt
+     | match_stmt
      | func_stmt
      | return_stmt
      | try_catch_stmt
@@ -59,6 +60,41 @@ while_stmt = 'while' expr '{' stmts '}'
 if_stmt       = 'if' expr '{' stmts '}' if_else*
 if_else       = 'else' 'if' expr '{' stmts '}'
               | 'else' '{' stmts '}'
+
+match_stmt    = 'match' expr '{' match_clauses? '}'
+match_clauses = @list(match_clause, ';') ';'?
+match_clause  = @list(pattern, ',') match_guard? '{' stmts '}'
+match_guard   = ID expr
+
+pattern = 'var' ID
+        | value_pattern
+        | list_pattern
+        | map_pattern
+
+value_pattern = pattern_name
+              | '-'? NUMBER
+              | CHAR
+              | string_literal
+              | regex
+              | 'true'
+              | 'false'
+              | 'nil'
+              | '(' expr ')'
+pattern_name  = ID
+              | pattern_name '.' ID
+
+list_pattern       = '[' list_pattern_elems? ']'
+list_pattern_elems = @list(list_pattern_elem, comma_semicolon) comma_semicolon?
+list_pattern_elem  = pattern
+                   | 'var' ID '...'
+                   | '...'
+
+map_pattern       = '{' map_pattern_elems? '}'
+map_pattern_elems = @list(map_pattern_elem, comma_semicolon) comma_semicolon?
+map_pattern_elem  = id_or_keyword ':' pattern
+                  | '[' expr ']' ':' pattern
+                  | 'var' ID
+                  | '...'
 
 func_stmt = 'func' ID '(' param_list? ')' '{' stmts '}'
 param_list = @list(ID, ',')
