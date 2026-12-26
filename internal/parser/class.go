@@ -18,7 +18,7 @@ const (
 func ClassOf(typ int) Class {
 	switch typ {
 	case AND, BREAK, CATCH, CONTINUE, DEFER, ELSE, FALSE,
-		FOR, FUNC, IF, IMPORT, NIL, NOT, OR, RETURN,
+		FOR, FUNC, IF, IMPORT, MATCH, NIL, NOT, OR, RETURN,
 		THROW, TRUE, TRY, VAR, WHILE, YIELD,
 		INFO, PARAM, FLAG:
 		return ClassKeyword

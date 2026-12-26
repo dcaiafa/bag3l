@@ -15,6 +15,7 @@ func TestClassOf(t *testing.T) {
 	}{
 		{"keyword", parser.FUNC, parser.ClassKeyword},
 		{"keyword literal", parser.NIL, parser.ClassKeyword},
+		{"keyword that is also a valid key", parser.MATCH, parser.ClassKeyword},
 		{"metadata directive", parser.PARAM, parser.ClassKeyword},
 		{"string", parser.STRING, parser.ClassString},
 		{"regex", parser.REGEX, parser.ClassString},

@@ -180,6 +180,7 @@ id_or_keyword = ID
               | FUNC
               | IF
               | IMPORT
+              | MATCH
               | NIL
               | NOT
               | OR
