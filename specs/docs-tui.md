@@ -345,8 +345,8 @@ tmux needs `set-clipboard on`.
 | Wheel | Scroll by three lines. |
 | The back and forward buttons | Back, forward, where the terminal reports them. |
 
-In an overlay a click on a row of a list to choose from chooses it, the wheel
-scrolls the overlay, and a click outside closes it.
+In the outline and in the search of the documentation a click on a row chooses
+it. In every overlay the wheel scrolls it, and a click outside closes it.
 
 A program that takes the mouse takes the selection of text from the terminal,
 which most give back while Shift is held (Option in iTerm2). The help says so.
@@ -460,7 +460,7 @@ output of an example are plain.
 
 Everything is in memory and quick, so the viewer has no goroutine, no loading
 state and no cache of pages. Laying out the longest page (`overview`, 631 lines)
-takes about 2 ms, and most take well under 1 ms; decoding the documentation at
+takes about 2 ms, and most take 0.1 ms or less; decoding the documentation at
 the start takes 8 ms. A page is laid out when it is shown, and a frame draws
 only the lines in view.
 
@@ -801,7 +801,24 @@ Of the documentation:
 - Opening a thing that did not match in its text only, a suggestion included,
   leaves the search in the page as it was.
 
-### 14.4 Pages
+### 14.4 The outline and copying
+
+- The signatures of a function that has several are one row of the outline, that
+  of the first.
+- The row that is selected at first is that of the last heading at or above the
+  line of the cursor. A change of size keeps the selected row.
+- A jump from the outline always makes an entry in the history, also when it is
+  to the heading that the cursor is under: Back returns to the line that was
+  being read.
+- `j` and `k`, the arrows, `Ctrl-n` and `Ctrl-p`, and `PgUp` and `PgDn` move the
+  selection. `o` and `q` close the outline, as `Esc` does.
+- `y` on the line `Output:` says `no example here`: it is in neither of the two
+  texts. The blank lines inside a program or an output are of it.
+- `Y` copies the key of the thing that the page is of: at a section, that of its
+  topic, and on the page of the builtins, `global`. The home page has no key,
+  and says `no key here`.
+
+### 14.5 Pages
 
 - A line of dashes is the rule of a table, which a place does not count, only
   when it is not of an example and wrapping did not make it. The output of an
@@ -816,7 +833,7 @@ Of the documentation:
   string that has no end does not lex, and is plain as a whole. An f-string or
   an exec literal with no end does lex.
 
-### 14.5 The code
+### 14.6 The code
 
 - `lineInput` uses the text input of bubbles to edit only, with no width, and
   scrolls and draws the line itself: with a width of its own the text input can
