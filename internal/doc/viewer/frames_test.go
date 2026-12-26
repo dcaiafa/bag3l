@@ -87,6 +87,7 @@ func TestFrames(t *testing.T) {
 	}{
 		{name: "function", key: "str.replace", sizes: all, do: onType},
 		{name: "package", key: "str", sizes: all},
+		{name: "topic", key: "guide", sizes: all},
 		{name: "section", key: "guide#patterns", sizes: all},
 		{name: "home", sizes: all},
 		{name: "search", key: "str.replace", sizes: all, do: func(h *harness) {

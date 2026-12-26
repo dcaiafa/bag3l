@@ -38,6 +38,7 @@ func (v *Viewer) openHelp() {
 type helpLayer struct {
 	theme         *theme
 	list          *rowList
+	rows          int // How many rows list has.
 	width, height int // The room, the frame included.
 }
 
@@ -54,24 +55,44 @@ func (l *helpLayer) Resize(w, h int) {
 	inner := w - 4 // The sides of the frame and the space inside each.
 	rows := helpRows(inner)
 	top := l.list.RowAt(0) // -1 before there are rows, which Scroll takes as 0.
+	l.rows = len(rows)
 	l.list.SetRows(rows)
-	l.list.SetSize(inner, min(len(rows), h-2))
+	l.list.SetSize(inner, l.inView())
 	l.list.Scroll(top)
 }
 
-// Key implements layer.
+// inView returns how many rows there is room for, and no more than there are.
+func (l *helpLayer) inView() int {
+	return min(l.rows, l.height-2)
+}
+
+// Key implements layer. The keys that move over the lines of a page scroll the
+// help too.
 func (l *helpLayer) Key(name string, _ tea.KeyPressMsg) bool {
 	switch name {
 	case "esc", "q", "?", "f1", "ctrl+c":
 		return false
-	case "j", "down":
-		l.list.Move(1)
-	case "k", "up":
-		l.list.Move(-1)
-	case "space", "pgdown":
+	}
+
+	half := max(l.inView()/2, 1)
+	act, _ := actionOf(name)
+	switch act {
+	case actDown:
+		l.list.Scroll(1)
+	case actUp:
+		l.list.Scroll(-1)
+	case actHalfDown:
+		l.list.Scroll(half)
+	case actHalfUp:
+		l.list.Scroll(-half)
+	case actPageDown:
 		l.list.Page(1)
-	case "pgup":
+	case actPageUp:
 		l.list.Page(-1)
+	case actTop:
+		l.list.Scroll(-l.rows)
+	case actBottom:
+		l.list.Scroll(l.rows)
 	}
 	return true
 }

@@ -183,6 +183,8 @@ func TestHelpScrolls(t *testing.T) {
 		{"j", 1}, {"down", 2}, {"k", 1}, {"up", 0}, {"k", 0},
 		{"space", 8}, {"pgdown", 16}, {"pgup", 8}, {"pgup", 0}, {"pgup", 0},
 		{"space", 8}, {"space", 16}, {"space", 24}, {"space", last}, {"j", last},
+		{"g", 0}, {"G", last}, {"home", 0}, {"end", last}, {"g", 0}, {"g", 0},
+		{"ctrl+f", 8}, {"ctrl+b", 0}, {"ctrl+d", 4}, {"ctrl+d", 8}, {"ctrl+u", 4}, {"ctrl+u", 0},
 	} {
 		h.Press(step.key)
 		require.Equal(t, all[step.top:step.top+height], helpInView(h), "step %d: %s", i, step.key)
@@ -203,7 +205,7 @@ func TestHelpStaysOpen(t *testing.T) {
 	before := viewerShotOf(h)
 
 	for _, key := range []string{
-		"x", "enter", "tab", "backspace", "g", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b", "i", "s", "o", "/", "L",
+		"x", "enter", "tab", "backspace", "h", "l", "0", "$", "z", "n", "u", "i", "s", "o", "/", "y", "L",
 	} {
 		h.Press(key)
 		require.Equal(t, before, viewerShotOf(h), "the key %s", key)

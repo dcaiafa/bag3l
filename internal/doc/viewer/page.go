@@ -242,27 +242,6 @@ func (p *page) Text() string {
 	return p.text
 }
 
-// Pos returns the cell of the byte of Text at offset. The cell of what joins two
-// lines is the one after the last of the line above, and len(Text()) gives the
-// one after the last of the page. An offset outside of that is taken as the
-// nearest one inside.
-func (p *page) Pos(offset int) cellPos {
-	if len(p.lines) == 0 {
-		return cellPos{}
-	}
-	offset = min(max(offset, 0), len(p.text))
-	i := p.lineOfByte(offset)
-	t := p.textLines[i]
-	if offset >= t.End {
-		return cellPos{Line: i, Col: p.cells[i].Width()}
-	}
-	g, ok := p.cells[i].GlyphAtByte(offset - t.Start + t.Skip)
-	if !ok {
-		return cellPos{Line: i}
-	}
-	return cellPos{Line: i, Col: g.Col}
-}
-
 // Cells returns the cells of Text()[start:end], one range for each line that has
 // some of them. A glyph that the text covers in part is covered whole. What joins
 // two lines has no cells.

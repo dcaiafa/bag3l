@@ -37,21 +37,20 @@ func TestWindowNew(t *testing.T) {
 	n := newWindow(p, 80, 10)
 
 	require.Same(t, p, n.Page())
-	require.Equal(t, 10, n.Height())
 	require.Zero(t, n.Left())
 	requireWindowAt(t, n, cellPos{}, 0)
 }
 
 func TestWindowSizeIsAtLeastOne(t *testing.T) {
 	n := newWindow(windowPageOfLength(3), 0, -4)
-	require.Equal(t, 1, n.Height())
 	n.MoveTo(cellPos{Line: 2, Col: 3})
 	require.Equal(t, 3, n.Left())
 	requireWindowAt(t, n, cellPos{Line: 2, Col: 3}, 2)
 
 	n.SetSize(-1, 0)
-	require.Equal(t, 1, n.Height())
 	require.Equal(t, 3, n.Left())
+	n.Down(-1)
+	requireWindowAt(t, n, cellPos{Line: 1, Col: 3}, 1)
 }
 
 func TestWindowDownKeepsTheColumn(t *testing.T) {
@@ -268,6 +267,18 @@ func TestWindowRestore(t *testing.T) {
 			requireWindowAt(t, n, cellPos{Line: tc.line, Col: 1}, tc.want)
 		})
 	}
+
+	t.Run("the wanted column", func(t *testing.T) {
+		n := windowOf(80, 10, "abcdef", "ab", "abcdefgh")
+		n.LineEnd()
+		n.Restore(n.Cursor(), 0)
+		n.Down(2)
+		require.Equal(t, cellPos{Line: 2, Col: 7}, n.Cursor(), "the cursor has not moved")
+
+		n.Restore(cellPos{Line: 0, Col: 5}, 0)
+		n.Down(2)
+		require.Equal(t, cellPos{Line: 2, Col: 5}, n.Cursor(), "the cursor has moved")
+	})
 }
 
 func TestWindowHalfPage(t *testing.T) {
@@ -379,7 +390,6 @@ func TestWindowSetSize(t *testing.T) {
 	n.Restore(cellPos{Line: 18, Col: 2}, 10)
 
 	n.SetSize(80, 15)
-	require.Equal(t, 15, n.Height())
 	requireWindowAt(t, n, cellPos{Line: 18, Col: 2}, 10)
 
 	n.SetSize(80, 5)
@@ -496,13 +506,15 @@ func TestWindowRandomCalls(t *testing.T) {
 			lines[i] = texts[random.IntN(len(texts))]
 		}
 		p := pageOfTexts(lines...)
-		n := newWindow(p, 20, 4)
+		height := 4
+		n := newWindow(p, 20, height)
 		anyPos := func() cellPos { return cellPos{Line: around(length + 3), Col: around(130)} }
 
 		calls := []func() string{
 			func() string {
 				w, h := random.IntN(100), random.IntN(length+5)
 				n.SetSize(w, h)
+				height = max(h, 1)
 				return fmt.Sprintf("SetSize(%d, %d)", w, h)
 			},
 			func() string {
@@ -579,9 +591,9 @@ func TestWindowRandomCalls(t *testing.T) {
 			cursor, top := n.Cursor(), n.Top()
 			require.Equal(t, p.Snap(cursor), cursor, "cursor not on a glyph: %s", msg)
 			require.GreaterOrEqual(t, cursor.Line, top, "cursor above the window: %s", msg)
-			require.Less(t, cursor.Line, top+n.Height(), "cursor below the window: %s", msg)
+			require.Less(t, cursor.Line, top+height, "cursor below the window: %s", msg)
 			require.GreaterOrEqual(t, top, 0, "top before the page: %s", msg)
-			require.LessOrEqual(t, top, max(0, length-n.Height()), "top after the end: %s", msg)
+			require.LessOrEqual(t, top, max(0, length-height), "top after the end: %s", msg)
 			require.GreaterOrEqual(t, n.Left(), 0, "left before the line: %s", msg)
 			require.NotEmpty(t, n.Place(), msg)
 		}

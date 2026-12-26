@@ -53,11 +53,6 @@ func (n *window) Left() int {
 	return max(0, n.glyphEnd()-n.w)
 }
 
-// Height returns the number of lines that the window shows.
-func (n *window) Height() int {
-	return n.h
-}
-
 // SetSize changes the size of the window. The first line in view stays where it
 // is, unless the cursor or the end of the page does not allow it.
 func (n *window) SetSize(w, h int) {
@@ -89,9 +84,12 @@ func (n *window) ShowAtTop(line int) {
 }
 
 // Restore puts the cursor at pos and the line top first in the window. When the
-// two do not go together, it scrolls the least that shows the cursor.
+// two do not go together, it scrolls the least that shows the cursor. A cursor
+// that is at pos already keeps the wanted column.
 func (n *window) Restore(pos cellPos, top int) {
-	n.put(pos)
+	if pos != n.cursor {
+		n.put(pos)
+	}
 	n.top = top
 	n.scrollToCursor()
 }
