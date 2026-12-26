@@ -566,8 +566,7 @@ The tech lead writes here what a later task has to know.
 - **Design 1, the first program.** Its parameter had no default. So with no
   arguments it was nil, which the pattern `[]` does not match, and the program
   printed nothing. The design and its test now have the default `[]`.
-- **Open: design 5, "Changes during the match".** It says that an element that is
-  no longer there is a fault. A key that an expression of the pattern deletes from
+- **Design 5, "Changes during the match".** It said that an element that is no
+  longer there is a fault. A key that an expression of the pattern deletes from
   the map does not match instead, which is what design 4.5 and 6.3 say, and a list
-  cannot lose elements today. The sentence is as it was, for its author to correct
-  or to decide otherwise. Nothing else depends on it.
+  cannot lose elements today. The design now says so.

@@ -318,7 +318,7 @@ Further rules:
 - **Changes during the match.** Patterns read the subject as they go. If an
   expression in a pattern, or another coroutine that it lets run, changes the
   list or the map that is being matched, a later part of the pattern sees the
-  change, and an element that is no longer there is a fault.
+  change: a key that is no longer in the map does not match.
 - **Script and package form.** `match` is a statement like `if`: it is allowed at
   the top level of a script, and not of a file in package form.
 - **An empty `match x {}`** is valid, and evaluates `x`.
