@@ -1320,7 +1320,7 @@ every name that the texts mention exists in the code.
 
 #### T22 — Golden frames
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 65ab2b6`
 - **Depends on:** T19
 - **Files:** `internal/doc/viewer/frames_test.go` (new),
   `internal/doc/viewer/testdata/` (new)
@@ -1758,3 +1758,20 @@ since T19 was merged at the same time.
 - Only the debugger calls `tuikit.FitLine`: the viewer cuts its lines by glyph. The comment
   of `tuikit` says so.
 - `README.md` does not mention `--doc-get`, so it is as it was.
+
+### T22 (65ab2b6)
+
+As written: 26 files. The junior and the lead read each one, and found no cell that is
+wrong. `outline` opens from `guide#patterns`, so that its selection is not the first row.
+
+- The files are plain text but for the two of `str.replace` with escape sequences. The look
+  of the selected row of an overlay is checked by the tests of the overlays, and that of a
+  match by those of `draw.go`.
+- `git diff --check` reports the spaces at the ends of the lines, which are meant.
+- **Seen in the frames, as the plan and the design have it, and left for the user to judge:**
+  - Under an overlay the status line still has the place in the page at the right. Below a
+    help that has more rows than the screen, `Top` reads as the place in the help, and the
+    box looks complete. Only `↑↓ scroll` says that there is more. The place in the overlay
+    would say more there.
+  - At 40 columns a signature is cut at the edge with no mark that it goes on (section 4: it
+    scrolls sideways with the cursor).

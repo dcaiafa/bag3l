@@ -737,7 +737,11 @@ an accident: changing one changes this section too.
   least that shows the whole glyph under the cursor, so that it is back at
   column 0 as soon as the cursor allows. The header and the status line stay.
 - On a screen of more than 80 columns an overlay is 80 wide, and the page goes
-  on beside it.
+  on beside it. The search of the documentation is as high as the window however
+  little it finds, so that it does not jump as one types; the help and the
+  outline are as high as their rows, up to the window.
+- With an overlay open, the right of the status line is still the place in the
+  page, not in the overlay.
 
 ### 14.2 Keys and mouse
 
