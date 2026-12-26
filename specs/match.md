@@ -361,10 +361,21 @@ type MatchClause struct { // implements Scope
 type Pattern interface {
 	AST
 
-	// EmitMatch emits the test of the value in the local slot subject. The code
-	// goes on with the next instruction when the value matches, and jumps to
-	// fail when it does not. Both leave the operand stack as it was.
-	EmitMatch(ctx *Context, subject int, fail *vm.Label)
+	// MatchesAll reports whether the pattern matches every value.
+	MatchesAll() bool
+
+	// FirstBinding returns the first BindPattern in the pattern, itself
+	// included, or nil if it declares no variable.
+	FirstBinding() *BindPattern
+
+	// NumSlots returns how many hidden locals EmitMatch needs.
+	NumSlots() int
+
+	// EmitMatch emits the test of the value on top of the operand stack. The
+	// code goes on with the next instruction when the value matches, and jumps
+	// to fail when it does not. The value is popped in both cases. slots are
+	// the hidden locals that the code can use, at least NumSlots of them.
+	EmitMatch(ctx *Context, slots []int, fail *vm.Label)
 }
 ```
 
@@ -383,18 +394,18 @@ loop, which is D11.
 
 ### 6.3 Code
 
-The subject goes to a hidden local. So does the value of each part that is itself
-a list or a map pattern; one local per level of nesting is enough, because the
-parts of a level are matched one after another. Since no value waits on the
-operand stack between two tests, every jump to a failure label finds the same
-depth.
+The subject goes to a hidden local. So do the value of each part that is itself a
+list or a map pattern, and the value of a map key; one local per level of nesting
+is enough, because the parts of a level are matched one after another. A pattern
+takes its value from the top of the stack and leaves nothing there, so every jump
+to a failure label finds the same depth.
 
 ```
     <subject>; StoreLocal $m0
     // for each clause
-    <test pattern 1 against $m0, or go to p2>
+    LoadLocal $m0; <pattern 1, or go to p2>
     Jump block                                // only if there are more patterns
-p2: <test pattern 2, or go to next>
+p2: LoadLocal $m0; <pattern 2, or go to next>
 block:
     <guard>; JumpIfFalse next                 // only if there is a guard
     <block>
@@ -406,18 +417,21 @@ end:
 
 A guard applies to all the patterns of the clause, so its label is `block`.
 
-| Pattern | Code, with the value in local `v` |
+In the code of a pattern, the value is on top of the stack, `v` is the local of
+its own level and `w` the one of the next level:
+
+| Pattern | Code |
 | --- | --- |
-| `_` | none |
-| `var x` | `LoadLocal v`, then the store of a new variable, as in `catchBlock` |
-| value | `LoadLocal v; <expr>; EvalBinOp Match; JumpIfFalse fail` |
-| list | `LoadLocal v; MatchList n, open; JumpIfFalse fail`, then for each element `LoadLocal v; NewInt i; LoadIndex` |
-| map | `LoadLocal v; MatchMap n, open; JumpIfFalse fail`, then for each key `LoadLocal v; <key>; MatchKey` |
+| `_` | none: whatever loads the value for a pattern leaves the load out |
+| `var x` | the store of a new variable, as in `catchBlock` |
+| value | `<expr>; EvalBinOp Match; JumpIfFalse fail` |
+| list | `StoreLocal v; LoadLocal v; MatchList n, open; JumpIfFalse fail`, then for each element `LoadLocal v; <index>; LoadIndex; <pattern>` |
+| map | `StoreLocal v; LoadLocal v; MatchMap n, open; JumpIfFalse fail`, then for each key `LoadLocal v; <key>; MatchKey; StoreLocal w; JumpIfFalse fail; LoadLocal w; <pattern>` |
 
 - A literal that is not a regex emits `EvalBinOp Eq` instead of `Match`. The two
   are equivalent for it, and the first is the cheaper one.
-- A part whose pattern is a value is compared straight from the stack, without a
-  local. A list element whose pattern is `_` emits nothing.
+- A key whose pattern is `_` emits `Pop 1` in place of `StoreLocal w`, and
+  nothing after its `JumpIfFalse`.
 - The elements after a rest have negative indexes, which `LoadIndex` accepts.
   `OpNewInt` does not hold a negative number, so these are literals.
 - `var rest...` is emitted as the literal `[v[i:-j]...]` would be, with `i`
@@ -436,9 +450,8 @@ The new operations of the VM:
 
 `OpMatchKey` pushes two values because a missing key and a key with nil have to
 be told apart, which an optional `OpLoadIndex` cannot do. The value is on top so
-that the code can take it off, into a local, a variable or an `OpPop`, before
-`JumpIfFalse fail` reads the `Bool`. The exception to "compare straight from the
-stack" is thus the value of a map key, which always goes through a local.
+that the code can take it off, into a local or with an `OpPop`, before
+`JumpIfFalse fail` reads the `Bool`.
 
 The new opcodes go right before `OpBreak`, so that no other opcode's number
 changes but that of `OpBreak`, which must be last. Each needs its rule in
@@ -516,7 +529,8 @@ guard).
 
 ## 9. Work items
 
-In order; each leaves the tests passing.
+In order; each leaves the tests passing. `specs/match_plan.md` divides them into
+tasks. The first is done.
 
 1. **Renames.** `str.match` and `path/filepath.match` in the specs, the Go code,
    the tests, `docs/types/Regex.md` and the `@see` lines of
@@ -525,9 +539,10 @@ In order; each leaves the tests passing.
    effects and `specs/vm.md` ("Instruction format").
 3. **Parser and compiler.** Sections 6.1 to 6.3, and `tests/match_test.go`.
 4. **Tools.** Section 6.4 and the highlighting.
-5. **User documentation.** A topic `docs/topics/match.md` with the patterns; in
+5. **User documentation.** A topic `docs/topics/match.md` with the patterns, which
+   claims the keyword; in
    `docs/topics/overview.md` a paragraph under "Control flow", the row of the
-   syntax summary, the keyword, and two rows under "Differences from other
+   syntax summary, and two rows under "Differences from other
    languages": `break` in a `match` leaves the loop, and a bare name in a
    pattern is compared, not bound.
 
