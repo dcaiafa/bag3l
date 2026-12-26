@@ -26,7 +26,7 @@ const (
 	viewerMaxPageWidth = 80
 
 	viewerMaxLayerWidth = 80 // A wider screen shows the page beside an overlay.
-	viewerWheelRows     = 3  // What one turn of the wheel scrolls in an overlay.
+	viewerWheelRows     = 3  // What one turn of the wheel scrolls.
 )
 
 // Config is the input of New.
