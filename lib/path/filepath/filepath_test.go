@@ -56,16 +56,16 @@ func TestMkdirTempPatternWithASeparatorIsNotIO(t *testing.T) {
 // The pattern is the first argument and the path the second, as the spec declares.
 func TestMatchTakesThePatternFirst(t *testing.T) {
 	btesting.RunO(t, `
-		print(filepath.match("*.txt", "a.txt"))
-		print(filepath.match("a.txt", "*.txt"))
-		print(filepath.match("**/*.txt", "a/b/c.txt"))
+		print(filepath.matches("*.txt", "a.txt"))
+		print(filepath.matches("a.txt", "*.txt"))
+		print(filepath.matches("**/*.txt", "a/b/c.txt"))
 	`, "true\nfalse\ntrue")
 }
 
 func TestMatchOfABadPatternIsAFault(t *testing.T) {
 	btesting.RunFault(t, `
 		try {
-			filepath.match("[a", "b")
+			filepath.matches("[a", "b")
 		} catch e {
 			print(e.message)
 		}

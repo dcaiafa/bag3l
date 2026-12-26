@@ -8,7 +8,7 @@ import (
 
 func TestRegex(t *testing.T) {
 	btesting.RunSubO(t, "match", `
-		print("xaabx" | str.match(regex("a+b")))
+		print("xaabx" | str.match_first(regex("a+b")))
 	`, `[aab]`)
 
 	btesting.RunSubO(t, "empty_pattern", `

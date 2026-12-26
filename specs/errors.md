@@ -543,7 +543,7 @@ callback that returns the wrong shape, an operator applied to the wrong
 values, a value that cannot be encoded.
 
 Patterns and names written in the program are the caller's: an invalid
-`regex` pattern, an invalid `filepath.match` glob, an unknown time zone
+`regex` pattern, an invalid `filepath.matches` glob, an unknown time zone
 (`time.in`, `time.load_location`), `filepath.rel` of unrelated paths and a
 `filepath.mkdir_temp` or `file.create_temp` pattern with a separator are
 faults.
@@ -735,7 +735,7 @@ these no longer does, and the program ends with the fault:
   `sort`);
 - an operator error raised inside `sum`, `min`, `max` or `sort`;
 - `json.encode` of a value that contains itself, or of NaN or an infinity;
-- an invalid `regex` pattern, `filepath.match` glob or time zone, and
+- an invalid `regex` pattern, `filepath.matches` glob or time zone, and
   `filepath.rel`;
 - calling nil, or an iterator that is closed, through a builtin;
 - an interrupt (Ctrl-C).

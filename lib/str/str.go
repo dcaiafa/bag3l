@@ -30,7 +30,7 @@ func find_last0(m *vm.VM, s string, substr string) (vm.Value, error) {
 	return vm.NewInt(int64(idx)), nil
 }
 
-func match0(m *vm.VM, s string, regex *vm.Regex) (vm.Value, error) {
+func match_first0(m *vm.VM, s string, regex *vm.Regex) (vm.Value, error) {
 	matches := regex.FindStringSubmatch(s)
 	if matches == nil {
 		return nil, nil

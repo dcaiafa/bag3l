@@ -59,7 +59,7 @@ func join0(m *vm.VM, elems []string) (string, error) {
 	return filepath.Join(elems...), nil
 }
 
-func match0(m *vm.VM, pattern, path string) (bool, error) {
+func matches0(m *vm.VM, pattern, path string) (bool, error) {
 	res, err := doublestar.PathMatch(pattern, path)
 	if err != nil {
 		return false, err
@@ -239,7 +239,7 @@ func ls0(m *vm.VM, path string) (vm.Iterator, error) {
 	}
 
 	if !doublestar.ValidatePattern(pattern) {
-		// Raised here rather than by the first step, as match does.
+		// Raised here rather than by the first step, as matches does.
 		return nil, doublestar.ErrBadPattern
 	}
 

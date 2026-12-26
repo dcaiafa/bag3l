@@ -1401,7 +1401,7 @@ func reduce(iter Iter?, reducer Callable) Any
 // [a b c]
 // ```
 //
-// @see str.match, str.split
+// @see str.match_first, str.split
 // @keywords regexp, regular expression, pattern, compile
 func regex(s Str) Regex
 

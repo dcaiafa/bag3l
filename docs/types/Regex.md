@@ -2,7 +2,7 @@
 name: Regex
 summary: Represents a compiled regular expression that matches text.
 keywords: [regexp, regular expression, pattern, match]
-related: [regex, str.match, str.match_all, str.replace, str.split]
+related: [regex, str.match_first, str.match_all, str.replace, str.split]
 ---
 
 A `Regex` is a regular expression: a pattern that describes the text to look
@@ -23,8 +23,8 @@ import "str"
 
 var date = r`^(\d+)-(\d+)-(\d+)$`
 
-print(str.match("2024-05-06", date))
-print(str.match("May 6", date))
+print(str.match_first("2024-05-06", date))
+print(str.match_first("May 6", date))
 print(str.split("a, b,c", r`,\s*`))
 print(str.replace("Ada Lovelace", r`(\w+) (\w+)`, "$2, $1"))
 ```
@@ -48,8 +48,8 @@ var word = "cat"
 var re = regex("^" + word + "\\d*$")
 
 print(re)
-print(str.match("cat42", re))
-print(str.match("dog", re))
+print(str.match_first("cat42", re))
+print(str.match_first("dog", re))
 ```
 ```output
 ^cat\d*$
@@ -72,10 +72,10 @@ A pattern is not anchored: it matches wherever it fits in the text, and `^` and
 ```b3
 import "str"
 
-print(str.match("HELLO", r`hello`))
-print(str.match("HELLO", r`(?i)hello`))
-print(str.match("say hello", r`^hello`))
-print(str.match("ab1", r`\d`))
+print(str.match_first("HELLO", r`hello`))
+print(str.match_first("HELLO", r`(?i)hello`))
+print(str.match_first("say hello", r`^hello`))
+print(str.match_first("ab1", r`\d`))
 ```
 ```output
 <nil>
@@ -88,9 +88,9 @@ print(str.match("ab1", r`\d`))
 
 These functions of [str] take a `Regex` where they would take a string:
 
-- [str.match] gives the first match as a list of strings: the whole match, then
-  the text of each group. [str.match_all] gives a list of those lists, one per
-  match. Both give nil when nothing matches.
+- [str.match_first] gives the first match as a list of strings: the whole
+  match, then the text of each group. [str.match_all] gives a list of those
+  lists, one per match. Both give nil when nothing matches.
 - [str.replace] replaces each match, with a string that can refer to the groups
   as `$1`, `$2`, or with the result of a function.
 - [str.split] splits a string at each match.

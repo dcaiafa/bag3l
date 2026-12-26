@@ -278,7 +278,7 @@ func _ls(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _match(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+func _matches(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
 	if len(args) < 2 {
@@ -294,7 +294,7 @@ func _match(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				_ta0 := (_a0).String()
 				_ta1 := (_a1).String()
-				_r0, err := match0(vm, _ta0, _ta1)
+				_r0, err := matches0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
@@ -591,7 +591,7 @@ var Exports = _p0.Exports{
 	{N: "is_dir", T: _p0.Func, F: _is_dir},
 	{N: "join", T: _p0.Func, F: _join},
 	{N: "ls", T: _p0.Func, F: _ls},
-	{N: "match", T: _p0.Func, F: _match},
+	{N: "matches", T: _p0.Func, F: _matches},
 	{N: "mkdir", T: _p0.Func, F: _mkdir},
 	{N: "mkdir_all", T: _p0.Func, F: _mkdir_all},
 	{N: "mkdir_temp", T: _p0.Func, F: _mkdir_temp},

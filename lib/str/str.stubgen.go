@@ -428,35 +428,6 @@ func _lines(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _match(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) < 2 {
-		return nil, _p1.ErrInsufficientArgs
-	}
-	switch _a0 := args[0].(type) {
-	case _p2.String:
-		switch _a1 := args[1].(type) {
-		case *_p2.Regex:
-			if len(args) > 2 {
-				return nil, _p1.ErrTooManyArgs
-			}
-			{
-				_ta0 := (_a0).String()
-				_ta1 := _a1
-				_r0, err := match0(vm, _ta0, _ta1)
-				if err != nil {
-					return nil, err
-				}
-				return []_p2.Value{_r0}, nil
-			}
-		default:
-			return nil, _p1.InvalidArg(args, 1)
-		}
-	default:
-		return nil, _p1.InvalidArg(args, 0)
-	}
-}
 func _match_all(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -474,6 +445,35 @@ func _match_all(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				_ta0 := (_a0).String()
 				_ta1 := _a1
 				_r0, err := match_all0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _match_first(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 2 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		switch _a1 := args[1].(type) {
+		case *_p2.Regex:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0 := (_a0).String()
+				_ta1 := _a1
+				_r0, err := match_first0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
@@ -935,8 +935,8 @@ var Exports = _p0.Exports{
 	{N: "into", T: _p0.Func, F: _into},
 	{N: "join", T: _p0.Func, F: _join},
 	{N: "lines", T: _p0.Func, F: _lines},
-	{N: "match", T: _p0.Func, F: _match},
 	{N: "match_all", T: _p0.Func, F: _match_all},
+	{N: "match_first", T: _p0.Func, F: _match_first},
 	{N: "repeat", T: _p0.Func, F: _repeat},
 	{N: "replace", T: _p0.Func, F: _replace},
 	{N: "split", T: _p0.Func, F: _split},

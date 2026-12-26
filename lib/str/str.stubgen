@@ -71,11 +71,11 @@ func find_last(s Str, substr Str) Any
 // import "str"
 //
 // var date = r`(\d+)-(\d+)`
-// var m = str.match("due 2024-05, then 2025-06", date)
+// var m = str.match_first("due 2024-05, then 2025-06", date)
 //
 // print(m)
 // print(m[1])
-// print(str.match("no date", date))
+// print(str.match_first("no date", date))
 // ```
 // ```output
 // [2024-05 2024 05]
@@ -86,7 +86,7 @@ func find_last(s Str, substr Str) Any
 // ```b3
 // import "str"
 //
-// var m = str.match("abc", r`(a)(x)?`)
+// var m = str.match_first("abc", r`(a)(x)?`)
 //
 // print(len(m))
 // print(m[2] == "")
@@ -102,13 +102,13 @@ func find_last(s Str, substr Str) Any
 //   group, or nil when nothing matches.
 // @see str.match_all, str.find
 // @keywords regexp, regular expression, capture, group, search
-func match(s Str, regex Regex) Any
+func match_first(s Str, regex Regex) Any
 
 // Returns every match of regex in s, each with the text of its groups.
 //
 // The result is a list with one element per match, from the start of s. The
-// matches do not overlap. Each is a list of strings as [str.match] gives it:
-// the text of the whole match, then the text of each group. When regex does
+// matches do not overlap. Each is a list of strings as [str.match_first] gives
+// it: the text of the whole match, then the text of each group. When regex does
 // not match anywhere in s, the result is nil and not an empty list.
 //
 // ```b3
@@ -133,7 +133,7 @@ func match(s Str, regex Regex) Any
 // @param regex the pattern to look for.
 // @return a list with a list of strings per match, or nil when nothing
 //   matches.
-// @see str.match, str.split
+// @see str.match_first, str.split
 // @keywords regexp, regular expression, capture, group, findall, search
 func match_all(s Str, regex Regex) Any
 
