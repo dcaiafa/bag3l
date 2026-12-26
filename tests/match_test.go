@@ -32,7 +32,7 @@ func TestMatchIsReserved(t *testing.T) {
 
 func TestMatchCommandLine(t *testing.T) {
 	const prog = `
-		!param args {type: "[]str"}
+		!param args = [] {type: "[]str"}
 
 		func add(text) {
 			print("add", text)
@@ -78,11 +78,17 @@ func TestMatchCommandLine(t *testing.T) {
 		{"add without text", []string{"add"}, "unknown command: add"},
 	}
 	for _, test := range tests {
-		args := vm.NewList()
-		for _, arg := range test.args {
-			args.Add(vm.NewString(arg))
+		// The command line leaves out a parameter that is not given, which then has
+		// its default: without one it would be nil, which is not an empty list.
+		params := map[string]vm.Value{}
+		if len(test.args) > 0 {
+			args := vm.NewList()
+			for _, arg := range test.args {
+				args.Add(vm.NewString(arg))
+			}
+			params["args"] = args
 		}
-		RunSubPO(t, test.name, prog, map[string]vm.Value{"args": args}, test.out)
+		RunSubPO(t, test.name, prog, params, test.out)
 	}
 }
 

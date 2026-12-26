@@ -14,7 +14,7 @@ Status: implemented.
 ## 1. The user's view
 
 ```
-!param args {type: "[]str"}
+!param args = [] {type: "[]str"}
 
 match args {
   [] {
