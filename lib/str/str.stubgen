@@ -192,8 +192,8 @@ func replace(s Str, old Regex, rep Str) Str
 // import "int"
 // import "str"
 //
-// func double(match) {
-//   return f"{int.into(match) * 2}"
+// func double(text) {
+//   return f"{int.into(text) * 2}"
 // }
 //
 // print(str.replace("3 apples and 12 pears", r`\d+`, double))
