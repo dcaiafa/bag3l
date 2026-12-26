@@ -1,0 +1,13 @@
+ ‹ ›  Docs                        ? help
+Bag3l documentation                     
+                                        
+LANGUAGE                                
+    guide  Working with text            
+                                        
+TYPES                                   
+    Int    Holds a whole number, a      
+           signed 64-bit integer.       
+    Regex  Represents a compiled regular
+           expression that matches text.
+                                     Top
+cursor: 0,1

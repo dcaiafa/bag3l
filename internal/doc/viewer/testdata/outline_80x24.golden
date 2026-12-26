@@ -1,0 +1,25 @@
+ ‹ ›  Docs › guide                                                        ? help
+┌ Outline ─────────────────────────────────────────────────────────────────────┐
+│ Working with text                                                            │
+│   CONTENTS                                                                   │
+│   READING INPUT                                                              │
+│     Lines at a time                                                          │
+│   PATTERNS                                                                   │
+│     Groups                                                                   │
+│   PRINTING RESULTS                                                           │
+│   SEE ALSO                                                                   │
+└──────────────────────────────────────────────────────────────────────────────┘
+    Output:                                                                     
+                                                                                
+        due soon                                                                
+                                                                                
+    - A dot matches any character.                                              
+    - A plus repeats what is before it.                                         
+    - Parentheses make a group.                                                 
+                                                                                
+    Groups                                                                      
+                                                                                
+    A group is the part of a pattern between parentheses. What each group       
+    matched can be named in the new text, so that a program can put the parts of
+↑↓ select   Enter open   Esc close                                           70%
+cursor: hidden

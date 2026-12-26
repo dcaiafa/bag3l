@@ -1,0 +1,25 @@
+ ‹ ›  Docs › str › str.replace                                            ? help
+┌ Help ────────────────────────────────────────────────────────────────────────┐
+│ j ↓                        Line down                                         │
+│ k ↑                        Line up                                           │
+│ h ←                        Cell left                                         │
+│ l →                        Cell right                                        │
+│ 0                          Start of the line                                 │
+│ $                          End of the line                                   │
+│ Ctrl-d                     Half a page down                                  │
+│ Ctrl-u                     Half a page up                                    │
+│ Space PgDn Ctrl-f          Page down                                         │
+│ PgUp Ctrl-b                Page up                                           │
+│ g Home                     Top                                               │
+│ G End                      Bottom                                            │
+│ z                          Put the line of the cursor in the middle          │
+│ Tab                        Next link                                         │
+│ Shift-Tab                  Previous link                                     │
+│ Enter                      Follow the current link                           │
+│ Backspace H Ctrl-o Alt-←   Back                                              │
+│ L Alt-→                    Forward                                           │
+│ u                          Up: the parent in the header                      │
+│ i                          The home page                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+↑↓ scroll   Esc close                                                        Top
+cursor: hidden
