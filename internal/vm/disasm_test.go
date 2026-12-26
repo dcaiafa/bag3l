@@ -372,11 +372,20 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpEvalBinOp, uint32(vm.OpGE), 0), "EvalBinOp", "GE", ""},
 		{ins(vm.OpEvalBinOp, uint32(vm.OpEq), 0), "EvalBinOp", "Eq", ""},
 		{ins(vm.OpEvalBinOp, uint32(vm.OpNE), 0), "EvalBinOp", "NE", ""},
-		{ins(vm.OpEvalBinOp, 12, 0), "EvalBinOp", "12", "?"},
+		{ins(vm.OpEvalBinOp, uint32(vm.OpMatch), 0), "EvalBinOp", "Match", ""},
+		{ins(vm.OpEvalBinOp, uint32(vm.OpMatch)+1, 0), "EvalBinOp", "13", "?"},
 		{ins(vm.OpEvalBinOp, 255, 0), "EvalBinOp", "255", "?"},
 		// The interpreter would take the low 8 bits of this one, so it is not shown
 		// as the operator they make.
 		{ins(vm.OpEvalBinOp, 256+uint32(vm.OpAdd), 0), "EvalBinOp", "257", "?"},
+
+		// The test of a length is the number of elements, and says when more of them
+		// are allowed.
+		{ins(vm.OpMatchList, 2, 0), "MatchList", "2", ""},
+		{ins(vm.OpMatchList, 2, 1), "MatchList", "2, open", ""},
+		{ins(vm.OpMatchMap, 0, 0), "MatchMap", "0", ""},
+		{ins(vm.OpMatchMap, 3, 1), "MatchMap", "3, open", ""},
+		{ins(vm.OpMatchKey, 0, 0), "MatchKey", "", ""},
 
 		// An index is optional when op2 says so. Flags that are not known are shown.
 		{ins(vm.OpLoadIndex, 0, 0), "LoadIndex", "", ""},

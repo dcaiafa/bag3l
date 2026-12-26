@@ -329,6 +329,143 @@ func (p *parser) on_if_else(_, _ Token, block *ast.StmtBlock, _ Token) *ast.IfSe
 	}
 }
 
+func (p *parser) on_match_stmt(_ Token, subject ast.Expr, _ Token, clauses []*ast.MatchClause, _ Token) ast.AST {
+	return &ast.MatchStmt{
+		Subject: subject,
+		Clauses: clauses,
+	}
+}
+
+func (p *parser) on_match_clauses(clauses []*ast.MatchClause, _ Token) []*ast.MatchClause {
+	return clauses
+}
+
+func (p *parser) on_match_clause(patterns []ast.Pattern, guard matchGuard, _ Token, block *ast.StmtBlock, _ Token) *ast.MatchClause {
+	return &ast.MatchClause{
+		Patterns: patterns,
+		Guard:    guard.Cond,
+		Block:    block,
+	}
+}
+
+// matchGuard is the guard of a match clause. It is not a node: _onBounds gives a
+// node that an action returns the position of the first token of its production,
+// so the condition itself would be reported at the `when`.
+type matchGuard struct {
+	Cond ast.Expr // nil if the clause has no guard
+}
+
+func (p *parser) on_match_guard(when Token, cond ast.Expr) matchGuard {
+	// `when` is not a reserved word: the grammar takes an identifier here, and
+	// the guard is only valid if it is `when`.
+	if string(when.Str) != "when" {
+		p.errLogger.Failf(
+			p.tokenPos(when),
+			"expected \"when\" or \"{\" after the pattern, found %q", string(when.Str))
+	}
+	return matchGuard{Cond: cond}
+}
+
+func (p *parser) on_pattern__var(_, name Token) ast.Pattern {
+	return p.namePattern(name)
+}
+
+func (p *parser) on_pattern(pattern ast.Pattern) ast.Pattern {
+	return pattern
+}
+
+func (p *parser) on_value_pattern__expr(e ast.Expr) ast.Pattern {
+	// Only the name `_` by itself is the wildcard: in `(_)` and `_.x` it is an
+	// expression, where the blank identifier has no value.
+	ref, ok := e.(*ast.SimpleRef)
+	if ok && ref.ID.Name == "_" {
+		return &ast.WildcardPattern{}
+	}
+	return &ast.ValuePattern{Expr: e}
+}
+
+func (p *parser) on_value_pattern__number(minus, num Token) ast.Pattern {
+	lit := &ast.LiteralExpr{Val: p.literal(num)}
+	lit.SetPos(p.tokenPos(num))
+
+	if minus.Type == EOF {
+		return &ast.ValuePattern{Expr: lit}
+	}
+
+	neg := &ast.UnaryExpr{Term: lit, Op: ast.UnaryOpMinus}
+	neg.SetPos(p.tokenPos(minus))
+	return &ast.ValuePattern{Expr: neg}
+}
+
+func (p *parser) on_value_pattern__literal(t Token) ast.Pattern {
+	lit := &ast.LiteralExpr{Val: p.literal(t)}
+	lit.SetPos(p.tokenPos(t))
+	return &ast.ValuePattern{Expr: lit}
+}
+
+func (p *parser) on_value_pattern__parenthesis(_ Token, e ast.Expr, _ Token) ast.Pattern {
+	return &ast.ValuePattern{Expr: e}
+}
+
+func (p *parser) on_pattern_name__id(id Token) ast.Expr {
+	return &ast.SimpleRef{
+		ID: p.ident(id),
+	}
+}
+
+func (p *parser) on_pattern_name__member(target ast.Expr, _ Token, member Token) ast.Expr {
+	return &ast.MemberAccess{
+		Target: target,
+		Member: p.ident(member),
+	}
+}
+
+func (p *parser) on_list_pattern(_ Token, elems []*ast.ListPatternElem, _ Token) ast.Pattern {
+	return &ast.ListPattern{Elems: elems}
+}
+
+func (p *parser) on_list_pattern_elems(elems []*ast.ListPatternElem, _ Token) []*ast.ListPatternElem {
+	return elems
+}
+
+func (p *parser) on_list_pattern_elem__pattern(pattern ast.Pattern) *ast.ListPatternElem {
+	return &ast.ListPatternElem{Pattern: pattern}
+}
+
+func (p *parser) on_list_pattern_elem__var_rest(_, name, _ Token) *ast.ListPatternElem {
+	return &ast.ListPatternElem{Pattern: p.namePattern(name), Rest: true}
+}
+
+func (p *parser) on_list_pattern_elem__rest(dots Token) *ast.ListPatternElem {
+	ignored := &ast.WildcardPattern{}
+	ignored.SetPos(p.tokenPos(dots))
+	return &ast.ListPatternElem{Pattern: ignored, Rest: true}
+}
+
+func (p *parser) on_map_pattern(_ Token, elems []*ast.MapPatternElem, _ Token) ast.Pattern {
+	return &ast.MapPattern{Elems: elems}
+}
+
+func (p *parser) on_map_pattern_elems(elems []*ast.MapPatternElem, _ Token) []*ast.MapPatternElem {
+	return elems
+}
+
+func (p *parser) on_map_pattern_elem__name(name string, _ Token, value ast.Pattern) *ast.MapPatternElem {
+	return &ast.MapPatternElem{Name: name, Value: value}
+}
+
+func (p *parser) on_map_pattern_elem__expr(_ Token, key ast.Expr, _, _ Token, value ast.Pattern) *ast.MapPatternElem {
+	return &ast.MapPatternElem{Key: key, Value: value}
+}
+
+func (p *parser) on_map_pattern_elem__var(_, name Token) *ast.MapPatternElem {
+	return &ast.MapPatternElem{Name: string(name.Str), Value: p.namePattern(name)}
+}
+
+func (p *parser) on_map_pattern_elem__rest(_ Token) *ast.MapPatternElem {
+	return &ast.MapPatternElem{Rest: true}
+}
+
 func (p *parser) on_func_stmt(_ Token, name Token, _ Token, params []*ast.FuncParam, _, _ Token, block *ast.StmtBlock, _ Token) ast.AST {
 	f := &ast.FuncStmt{}
 	f.Name = string(name.Str)
@@ -876,6 +1013,17 @@ func (p *parser) literal(t Token) any {
 	default:
 		return string(t.Str)
 	}
+}
+
+// namePattern returns the pattern of `var name`, which is the wildcard if the
+// name is the blank identifier. It has the position of the name.
+func (p *parser) namePattern(name Token) ast.Pattern {
+	var pattern ast.Pattern = &ast.WildcardPattern{}
+	if string(name.Str) != "_" {
+		pattern = &ast.BindPattern{Var: p.ident(name)}
+	}
+	pattern.SetPos(p.tokenPos(name))
+	return pattern
 }
 
 func (p *parser) idents(ts []Token) []ast.Ident {

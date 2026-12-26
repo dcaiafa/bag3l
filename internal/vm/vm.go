@@ -43,7 +43,20 @@ const (
 	OpGE
 	OpEq
 	OpNE
+
+	// OpMatch is the test of a value pattern: whether the left operand, the
+	// value, matches the right one, the pattern (specs/match.md, section 4.3).
+	OpMatch
 )
+
+// lengthMatches says whether a list or a map of n elements has the length that a
+// pattern asks for: exactly want, or at least want if the pattern is open.
+func lengthMatches(n, want int, open bool) bool {
+	if open {
+		return n >= want
+	}
+	return n == want
+}
 
 type FrameCrumb struct {
 	fn    *Fn
@@ -1046,6 +1059,25 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			}
 			m.co.stack[m.co.sp-2] = res
 			m.co.sp--
+
+		case OpMatchList:
+			list, ok := m.co.stack[m.co.sp-1].(*List)
+			m.co.stack[m.co.sp-1] = NewBool(
+				ok && lengthMatches(list.Len(), int(instr.op1), instr.op2 != 0))
+
+		case OpMatchMap:
+			mp, ok := m.co.stack[m.co.sp-1].(*Map)
+			m.co.stack[m.co.sp-1] = NewBool(
+				ok && lengthMatches(mp.Len(), int(instr.op1), instr.op2 != 0))
+
+		case OpMatchKey:
+			// The compiler emits this only after an OpMatchMap that gave true, so
+			// the assertion needs no check. A missing key and a key with nil differ
+			// in the Bool only, which is why both are pushed.
+			mp := m.co.stack[m.co.sp-2].(*Map)
+			value, ok := mp.Get(m.co.stack[m.co.sp-1])
+			m.co.stack[m.co.sp-2] = NewBool(ok)
+			m.co.stack[m.co.sp-1] = value
 
 		case OpNot:
 			term := m.co.stack[m.co.sp-1]

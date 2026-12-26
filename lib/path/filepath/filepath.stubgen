@@ -265,12 +265,12 @@ func join(elem ...Str) Str
 // ```b3
 // import "path/filepath"
 //
-// print(filepath.match("*.txt", "notes.txt"))
-// print(filepath.match("*.txt", "docs/notes.txt"))
-// print(filepath.match("**/*.txt", "docs/2024/notes.txt"))
-// print(filepath.match("**/*.txt", "notes.txt"))
-// print(filepath.match("*.{jpg,png}", "cat.png"))
-// print(filepath.match("file?.[0-9]", "file1.5"))
+// print(filepath.matches("*.txt", "notes.txt"))
+// print(filepath.matches("*.txt", "docs/notes.txt"))
+// print(filepath.matches("**/*.txt", "docs/2024/notes.txt"))
+// print(filepath.matches("**/*.txt", "notes.txt"))
+// print(filepath.matches("*.{jpg,png}", "cat.png"))
+// print(filepath.matches("file?.[0-9]", "file1.5"))
 // ```
 // ```output
 // true
@@ -288,7 +288,7 @@ func join(elem ...Str) Str
 // @param path the path to match.
 // @keywords glob, wildcard
 // @see path/filepath.ls, path/filepath.base
-func match(pattern Str, path Str) Bool
+func matches(pattern Str, path Str) Bool
 
 // Returns the relative path that leads from base_path to targ_path.
 //
@@ -569,7 +569,7 @@ func exists(path Str) Bool
 //   exist.
 // @error error.IO path ends in a separator, and the directory cannot be read, or
 //   path is a pattern, and the walk cannot read a directory.
-// @see path/filepath.match, path/filepath.is_dir
+// @see path/filepath.matches, path/filepath.is_dir
 // @keywords list, dir, readdir, glob, walk, files, directory, contents
 func ls(path Str) Iter
 

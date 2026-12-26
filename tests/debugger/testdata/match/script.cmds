@@ -1,0 +1,61 @@
+# specs/match.md 6.4: stepping, breakpoints and variables in a match statement.
+#
+# The match line and the first line of each clause are statements. A step goes from clause to
+# clause until one matches. The first value matches the clause with a guard: the step goes
+# from the match to the clause and then into its block, where the variables of the pattern are
+# shown. The hidden locals of the statement are not. After the block, the step leaves the
+# match, and the variables of the clause are gone.
+break describe
+continue
+nexts
+nexts
+nexts
+locals
+nexts
+locals
+# A value that only the second clause matches. The first clause is tried and fails, and the
+# second, which has several patterns, is one stop whichever of them matches.
+continue
+nexts
+nexts
+nexts
+nexts
+locals
+# A value that the map pattern matches.
+continue
+nexts
+nexts
+nexts
+nexts
+nexts
+locals
+# A value that only `_` matches. It has no code of its own: from the last clause that was
+# tried, the step goes into its block.
+continue
+nexts
+nexts
+nexts
+nexts
+nexts
+locals
+# A breakpoint on a clause stops each time that the clause is tried, whether or not it
+# matches. One on the line of `_` goes to the first statement of its block. A guard is not a
+# statement, so no breakpoint can be set in one: stop in a function that the guard calls, and
+# go up to the frame of the match, where the variables of the pattern are already set.
+delete 1
+break prog.b3:11
+break prog.b3:17
+break is_zero
+continue
+bt
+up
+locals
+print y
+down
+# The guard is false, so the next clause is tried, and then the ones after it.
+continue
+continue
+# The same clause is tried again, by a call that it matches.
+continue
+nexts
+continue

@@ -234,7 +234,7 @@ func TestDisassembleGoldenCoversTheInstructionSet(t *testing.T) {
 			"no function of the golden program has a %s: add a statement that compiles to one "+
 				"to testdata/disasm/main.b3", op)
 	}
-	for op := vm.OpUMinus; op <= vm.OpNE; op++ {
+	for op := vm.OpUMinus; op <= vm.OpMatch; op++ {
 		if _, absent := notEmittedOperators[op]; absent {
 			continue
 		}

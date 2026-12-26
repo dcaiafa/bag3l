@@ -432,7 +432,7 @@ import "error"
 var shared = [10, 20]
 
 func main() {
-	var cfg = {retries: [1, 2], ["a b"]: {x: [5]}, [7]: nil}
+	var cfg = {retries: [1, 2], ["a b"]: {x: [5]}, [7]: nil, match: 3}
 	var items = [{name: "n0"}, {name: "n1"}, [3, 4]]
 	var caught = nil
 	try { throw error.Error("detail", {code: 5}) } catch e { caught = e }
@@ -456,6 +456,7 @@ func main() {
 	require.Equal(t, `cfg["a b"].x`, x.EvaluateName)
 	require.Equal(t, `cfg["a b"].x[0]`, env.child(x, "[0]").EvaluateName)
 	require.Equal(t, "cfg[7]", env.child(cfg, "[7]").EvaluateName)
+	require.Equal(t, `cfg["match"]`, env.child(cfg, "match").EvaluateName)
 
 	items := env.local("items")
 	first := env.child(items, "[0]")

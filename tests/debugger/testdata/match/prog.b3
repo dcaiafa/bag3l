@@ -1,0 +1,31 @@
+func is_zero(n) {
+  return n == 0
+}
+
+func describe(v) {
+  var r = "?"
+  match v {
+    [var x, var y] when is_zero(x) {
+      r = y
+    }
+    0, 1, "one" {
+      r = "small"
+    }
+    {kind: "point", var x, ...} {
+      r = x
+    }
+    _ {
+      r = "other"
+    }
+  }
+  return r
+}
+
+func main() {
+  print(describe([0, 2]))
+  print(describe("one"))
+  print(describe({kind: "point", x: 3}))
+  print(describe(4))
+  print(describe([5, 6]))
+  print(describe(1))
+}

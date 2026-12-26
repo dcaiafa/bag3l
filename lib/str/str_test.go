@@ -20,12 +20,12 @@ func TestStrFindLast(t *testing.T) {
 func TestStrMatch(t *testing.T) {
 	btesting.RunSubO(t, "match",
 		"var re = r`(\\d+)/.*$`"+`
-    "foo/123/bar" | str.match(re) | print`, `
+    "foo/123/bar" | str.match_first(re) | print`, `
 [123/bar 123]
   `)
 	btesting.RunSubO(t, "no_match",
 		"var re = r`(\\d+)/.*$`"+`
-    "foo/12a/bar" | str.match(re) | print`, `
+    "foo/12a/bar" | str.match_first(re) | print`, `
 <nil>
   `)
 }

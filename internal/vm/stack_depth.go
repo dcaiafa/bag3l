@@ -62,7 +62,8 @@ func computeMaxStack(fn *Fn) int {
 
 		switch instr.opc {
 		case OpNop, OpNot, OpUnaryMinus, OpInitCallFrame, OpMakeIter, OpSwap,
-			OpLiftArg, OpInitLocal, OpInitLiftedLocal, OpInitGlobal:
+			OpLiftArg, OpInitLocal, OpInitLiftedLocal, OpInitGlobal,
+			OpMatchList, OpMatchMap, OpMatchKey:
 
 		case OpJump:
 			falls = false

@@ -465,12 +465,19 @@ stack effect of each opcode.
 | `OpInitLocal` | local slot | | Sets the slot to nil. Emitted for a variable declared in a loop body |
 | `OpInitLiftedLocal` | local slot | | Puts a new box in the slot |
 | `OpInitGlobal` | global index | | Sets the global to nil. The compiler does not emit it |
+| `OpMatchList` | number of elements `n` | open: 0 or 1 (any other number is 1) | Replaces the top with a `Bool`, whether it is a `*List` with exactly `n` elements, or at least `n` if open. Any other value, nil included, gives false |
+| `OpMatchMap` | number of keys `n` | open, as for `OpMatchList` | The same for a `*Map` and its number of keys |
+| `OpMatchKey` | | | The key is on top and a `*Map` below it. Replaces the map with a `Bool`, whether it has the key, and the key with the value, nil when there is none. The compiler emits it only after an `OpMatchMap` that gave true, so the type of the map is not checked |
 | `OpBreak` | | | A debugger's patch. See "Breakpoints: `OpBreak`" |
 
 The `Op` of an `OpEvalBinOp` is `OpAdd`, `OpSub`, `OpMult`, `OpDiv`, `OpMod`, `OpLT`,
-`OpLE`, `OpGT`, `OpGE`, `OpEq` or `OpNE`; `OpUMinus`, the operator of `OpUnaryMinus`, is
-not emitted in an `OpEvalBinOp`, and nothing emits `OpMod`: the grammar has no operator
-for it (`mod()` is a function).
+`OpLE`, `OpGT`, `OpGE`, `OpEq`, `OpNE` or `OpMatch`; `OpUMinus`, the operator of
+`OpUnaryMinus`, is not emitted in an `OpEvalBinOp`, and nothing emits `OpMod`: the grammar
+has no operator for it (`mod()` is a function). `OpMatch` is the test of a value pattern
+(`specs/match.md`, section 4.3), with the value on the left and the pattern on the right:
+when the pattern is a `*Regex` and the value a `String`, it is whether the regex matches
+somewhere in the string, and in every other case it is `OpEq`. `EvalOp` decides this before
+anything else, so no `Operable` sees `OpMatch`.
 
 The fields are unexported; `Instr.Op()`, `Op1()` and `Op2()` read them, and
 `(*Fn).Instrs()` returns a copy of a function's bytecode, for the debugger and
@@ -1810,6 +1817,10 @@ nodes call at the start of their `Emit` pass:
   statements, the `var` of its temporaries and the assignment, and the statement
   starts at the first. The assignment has no position, so it is not a statement
   start of its own.
+- A `match` is a statement start at its subject, and each of its clauses at the
+  first instruction of the clause, so that a step goes from clause to clause until
+  one matches. A clause `_` with no guard emits nothing before its block, whose
+  first statement replaces the pending mark.
 - Loop headers: a `while` is a statement start at the first instruction of
   its predicate, where the loop jumps back to, so it is reached on every
   iteration. A `for` has one on entry (the `iterate` call) and one at the
@@ -1847,9 +1858,10 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
   where parameters can be read.
 - It depends on the compiler never reusing a local slot within a function: a
   slot is one variable. The compiler's temporaries (`$arr`, `$obj`, the
-  `$iter`, `$ok` and `$e` of a `for`, and the `$target` and `$index` of a compound
-  assignment) have names starting with `$`, which no identifier can, so they are
-  left out of `Locals` and only counted in `NumLocals`.
+  `$iter`, `$ok` and `$e` of a `for`, the `$match` of a `match`, and the `$target`
+  and `$index` of a compound assignment) have names starting with `$`, which no
+  identifier can, so they are left out of `Locals` and only counted in
+  `NumLocals`.
 - The catch handlers of the compiler's own try blocks, the one around a `for`
   loop's body, are recorded too (`Emitter.DeclareImplicitCatch`). They are not part
   of `FnDebugInfo`: `VM.DebugWillCatch` reads them to leave those blocks out when it
@@ -1932,9 +1944,10 @@ tables.
   `function literal, captures, values per yield`, and `LoadLiteral` `literal, dep` as they
   are encoded. `EvalBinOp` shows the name of the operator (`Add`, `LT`, ...; `Op.String`),
   `LoadIndex` shows `optional` for `OptionalIndexFlag`, and `NewBool` its 0 or 1 with
-  `true` or `false` as the comment. `Ret`, `IterRet`, `IterYield`, `Pop`, `Swap`, `NewInt`
-  and `InitCallFrame` show their number. The rest show an index (a local slot, an
-  argument, a capture, a global), or nothing.
+  `true` or `false` as the comment. `MatchList` and `MatchMap` show the number of elements,
+  then `open` when `op2` is not 0: `2, open`. `Ret`, `IterRet`, `IterYield`, `Pop`,
+  `Swap`, `NewInt` and `InitCallFrame` show their number. The rest show an index (a local
+  slot, an argument, a capture, a global), or nothing.
 - **Variables.** A local is named by the variable of its slot in the function's debug
   table. The compiler never reuses a slot, so a slot has at most one variable, and the
   store that declares it is named as well, though its scope starts at the next ip. (Were

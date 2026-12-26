@@ -342,6 +342,7 @@ func TestCompileEvalErrors(t *testing.T) {
 		{"if", "if true { x }", []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"for", "for i in range(1, 3) { }", []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"while", "while false { }", []string{`1:1: only an expression or an assignment can be evaluated`}},
+		{"match", "match 1 { }", []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"throw", "throw 1", []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"defer", "defer print(1)", []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"break", "break", []string{`1:1: only an expression or an assignment can be evaluated`}},
@@ -350,6 +351,9 @@ func TestCompileEvalErrors(t *testing.T) {
 		{"import", `import "str"`, []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"directive", "!param p", []string{`1:1: only an expression or an assignment can be evaluated`}},
 
+		// The name is not reported a second time, as one that is declared twice.
+		{"match, a name in each of several patterns", "(func() { match ys { [1, var a], [2, var a] { return a } } })()",
+			[]string{`1:26: a clause with several patterns cannot declare variables`}},
 		{"assignment count", "x = 1, 2", []string{`1:1: Left side of assignment expects 1 values, but right side produces 2 values`}},
 		{"compound assignment, two targets", "x, ys += 1", []string{`1:7: Compound assignment requires a single target and value`}},
 		{"not an lvalue", "1++", []string{`1:1: Expression is not lvalue`}},
@@ -754,6 +758,7 @@ var evalSweepTexts = []string{
 	`(func() { try { throw "x" } catch e { return e.message } })()`,
 	"(func() { defer print(1); return 1 })()", "(func() { yield 1; yield 2 })", "(func() { yield 1 })() | sum",
 	"(func() { while x < 5 { x = x + 1 }; return x })()", "(func() { if x > 0 { return 1 } else { return 2 } })()",
+	"(func() { match x { 1 { return 1 }; _ { return 2 } } })()",
 	"(func() { func inner() { return x }; return inner() })()", "(func() { return func() { return func() { return x } } })()()()",
 	"(func() { var a, b = 1, 2; return a + b })()", "(func(a, b) { return a + b })(x, 2)",
 	"(func() { return 1, 2 })()", "(func() { return })()", "x = 2", "x = x + 1", "x += 1", "x -= 1", "x *= 2",

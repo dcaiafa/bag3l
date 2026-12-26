@@ -363,6 +363,32 @@ $init: 1:1 2:1`,
 			want: `main: 2:2 3:2 4:3 5:4 6:3 8:3`,
 		},
 		{
+			// A clause is a statement start at its first pattern, and only there,
+			// however many patterns it has. A `_` with no guard tests nothing, so
+			// it has no code to start, unlike one with a guard.
+			name: "match_stmt",
+			prog: `func main() {
+	var v = 1
+	match v {
+		0, 1, "one" {
+			print("small")
+		}
+		[var x, var y] when x < y {
+			print(x)
+			print(y)
+		}
+		_ when v > 5 {
+			print("big")
+		}
+		_ {
+			print("other")
+		}
+	}
+}
+`,
+			want: `main: 2:2 3:2 4:3 5:4 7:3 8:4 9:4 11:3 12:4 15:4`,
+		},
+		{
 			// Only a nested function is a statement of its parent.
 			name: "func_stmt",
 			prog: `func main() {
