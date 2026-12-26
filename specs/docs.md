@@ -7,10 +7,10 @@ writes one structured JSON file.
 
 The JSON is an intermediate product. How the documentation is served is the
 subject of other designs: `specs/doc_cli.md` for the command line
-(`bag3l --doc-get`, `--doc-search`), which embeds the JSON in the binary; a
-TUI browser and a website later. This one fixes
-only what an author writes, what `docgen` checks, and what the JSON holds,
-with an eye on what those front ends will need (section 2.4).
+(`bag3l --doc-get`, `--doc-search`), which embeds the JSON in the binary;
+`specs/docs-tui.md` for the full-screen viewer (`bag3l --docs`); a website
+later. This one fixes only what an author writes, what `docgen` checks, and
+what the JSON holds, with an eye on what those front ends need (section 2.4).
 
 `docs/` holds the user documentation and nothing else. The internal design
 documents, this one included, are in `specs/`.
@@ -105,12 +105,12 @@ sample, enough to exercise every part of the system; the rest comes later.
 | O3 | Every entity has a stable id (section 7.1), its kind, its package, its summary, its keywords (aliases a reader may search for: "length" and "size" for `len`) and structured signatures. |
 | O4 | Every entity carries its source location (`lib/str/str.stubgen:12`). |
 
-The front ends to come, and what each needs from the format:
+The front ends, some still to come, and what each needs from the format:
 
 | Consumer | Needs |
 | --- | --- |
 | `bag3l --doc-get KEY`, `--doc-search TERM` (`go doc` style; `specs/doc_cli.md`) | Ids, kinds, summaries; keywords, so a search for `for` finds the topic about `for`; text rendering of blocks. |
-| TUI browser | A tree (sections, packages, topics, members); the headings of a topic as a table of contents; resolved links to follow; search as you type. |
+| TUI browser: `bag3l --docs` (`specs/docs-tui.md`) | Resolved links to follow; headings, for the outline of a page; search as you type; the sections of the topics, and the packages and builtin types, for its home page. It has no tree. |
 | Website | Ids that map to URLs, headings with anchors, source locations. |
 | Debugger | Summaries for its completion; `doc NAME` in its command language. |
 | Editor support (hover, signature help) | Per-overload signatures and per-parameter docs. |
@@ -580,7 +580,8 @@ the repository.
    - the builtin type `docs/types/Str.md`.
 2. **Serving.** How the documentation reaches readers. `specs/doc_cli.md`
    designs the command line (`bag3l --doc-get` and `--doc-search`) and how the
-   binary embeds the JSON; the TUI browser and the website come later.
+   binary embeds the JSON, and `specs/docs-tui.md` the full-screen viewer of
+   `bag3l --docs`; the website comes later.
 3. **Content.** Documenting the rest of `lib/`, the builtin types and the
    topics of C3. `@error` tags could then replace the hand-kept table of
    `specs/errors.md` section 6.8.

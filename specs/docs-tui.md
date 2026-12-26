@@ -5,12 +5,12 @@ documentation at the terminal: pages whose links can be followed with the keys
 or the mouse, back and forward, a search in the page, a search of all the
 documentation, and highlighted examples.
 
-It is the TUI browser that `specs/docs.md` (section 2.4) and `specs/doc_cli.md`
-(section 12, phase 5) leave for later. It shows the pages that `--doc-get`
-prints, laid out by the same code, from the same embedded file.
+It is the TUI browser of `specs/docs.md` (section 2.4) and of `specs/doc_cli.md`
+(section 12, phase 5). It shows the pages that `--doc-get` prints, laid out by
+the same code, from the same embedded file.
 
-Nothing here is implemented yet. Section 13 has the questions that were settled
-in review.
+Section 13 has the questions that were settled in review, and section 14 the
+details that the implementation settled.
 
 ## 1. The user's view
 
@@ -61,7 +61,7 @@ comes back to the same line. `s` searches all the documentation:
 │ topic    overview               Language overview                            │
 │ type     Writer                 Represents a destination of bytes that a pr… │
 └──────────────────────────────────────────────────────────────────────────────┘
-↑↓ select   Enter open   Esc close
+↑↓ select   Enter open   Esc close                                           Top
 ```
 
 ## 2. Requirements
@@ -74,7 +74,7 @@ Those marked * were asked for. The others are what this design adds.
 | --- | --- |
 | V1 * | `bag3l --docs` opens the viewer. |
 | V2 | `bag3l --docs KEY` opens it at a thing, with the keys of `--doc-get`. A KEY that names nothing opens the search for it, not an error. |
-| V3 | A home page lists what there is to read: the topics, the builtin value types and the packages. Nothing lists them today (`specs/doc_cli.md` section 14, question 2). |
+| V3 | A home page lists what there is to read: the topics, the builtin value types and the packages. Neither `--doc-get` nor `--doc-search` has such a list (`specs/doc_cli.md` section 14, question 2). |
 | V4 * | The `b3` examples are highlighted, in the colors that the debugger gives source code. |
 | V5 | A page has the text and the layout of `--doc-get`: what is learned in one holds in the other. |
 | V6 | A page wraps to the terminal. Resizing the terminal keeps the reader's place. |
@@ -104,8 +104,8 @@ Those marked * were asked for. The others are what this design adds.
 | --- | --- |
 | V16 | Every action has a key: the mouse is never needed. |
 | V17 | An example can be copied: each is a whole program that runs as it is (`specs/docs.md` section 6). |
-| V18 | The keys that the debugger's TUI has too mean the same here. A help overlay lists them all. |
-| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone. |
+| V18 | The keys that move in a pane of the debugger's TUI, and those of its search, its copy and its help, mean the same here. A help overlay lists all the keys. |
+| V19 | `NO_COLOR` is honored, and nothing that a reader acts on is shown by a color alone. Strings, numbers and inline code have a color only, and are plain without it. |
 | V20 | The terminal is given back as it was, however the viewer ends. |
 | V21 | The rule that the binary carries the built documentation, never its sources, still holds (`specs/doc_cli.md` R3). |
 
@@ -188,8 +188,10 @@ Under 20 columns or 5 rows, the screen says `too small` and only quitting works.
 
 At the left, the first of these that there is:
 
-1. The prompt of the search in the page, while it is open.
-2. A message (`no match: foo`, `copied 142 bytes`), until the next key.
+1. The prompt of the search in the page, or the keys of an overlay, while it is
+   open.
+2. A message (`no match: foo`, `copied 142 bytes`), until the next key or
+   click.
 3. The current link: `→`, the key of its target and its summary, or its address.
 4. The search in the page: `/regex  2 of 7`.
 
@@ -250,8 +252,9 @@ A type or an id that the model does not have is plain text, as it is in
 ### 5.2 How a link looks
 
 Every link, wherever it is, is underlined and bright blue. One look is one rule
-to learn. With `NO_COLOR` the underline stays, and nothing else in a page is
-underlined but the matches of a search, which are bold as well.
+to learn. A match of the search in the page is bold, underlined and yellow, on
+a link too. With `NO_COLOR` the underline stays, and nothing else in a page is
+underlined but the matches, which are bold as well.
 
 The **current link**, the one that Enter follows, is in reverse video, on all
 its lines when it wraps. It is:
@@ -342,8 +345,8 @@ tmux needs `set-clipboard on`.
 | Wheel | Scroll by three lines. |
 | The back and forward buttons | Back, forward, where the terminal reports them. |
 
-In an overlay a click on a row chooses it, the wheel scrolls it, and a click
-outside closes it.
+In an overlay a click on a row of a list to choose from chooses it, the wheel
+scrolls the overlay, and a click outside closes it.
 
 A program that takes the mouse takes the selection of text from the terminal,
 which most give back while Shift is held (Option in iTerm2). The help says so.
@@ -407,7 +410,7 @@ A heading of level 2 is printed in upper case, so a search with capitals
 
 `s` opens the overlay of section 1: a line to type in, the number of things
 found, and the list of `--doc-search`, with its two groups. Here the list is
-complete and scrolls, where the command stops at 20.
+complete and scrolls, where the command stops at 20 at a terminal.
 
 - It is `lookup.Search`, on every key. A search was measured at 0.1 ms or less,
   and the first one at 4 ms, so there is no delay to design for.
@@ -456,10 +459,10 @@ output of an example are plain.
 ### 7.7 Cost
 
 Everything is in memory and quick, so the viewer has no goroutine, no loading
-state and no cache. Laying out the longest page (`overview`, 631 lines) takes
-1.2 ms, and most take about 0.1 ms; decoding the documentation at the start
-takes 8 ms. A page is laid out when it is opened, and a frame draws only the
-lines in view.
+state and no cache of pages. Laying out the longest page (`overview`, 631 lines)
+takes about 2 ms, and most take well under 1 ms; decoding the documentation at
+the start takes 8 ms. A page is laid out when it is shown, and a frame draws
+only the lines in view.
 
 ## 8. What `render` gains
 
@@ -491,7 +494,8 @@ type Line struct {
 	Continued bool
 
 	// Heading is the level of the heading that the line is, 1 for a declaration and
-	// 2 for a label, and 0 when it is none. Anchor is that of a heading of the doc.
+	// 2 for a label, and 0 when it is none. A heading of a doc below a label has
+	// its own level, 3 or more. Anchor is that of a heading of the doc.
 	Heading int
 	Anchor  string
 
@@ -529,13 +533,11 @@ Rules for the implementation:
 Two smaller pieces go with it:
 
 - `parser.ClassOf(typ int) Class` says which of the four kinds, or none, a token
-  is. The switch exists as `sourceFile.paintOf` in the debugger's TUI, which
-  calls the new one, so that the language has one list of its keywords for
-  highlighting.
-- `render` then imports `internal/parser`, which `bag3l` has in any case. R3
-  forbids the code that parses the *documentation's* sources, and
-  `TestDependencies` keeps checking that. The package comment of `render`, which
-  lists its imports, changes.
+  is. `sourceFile.paintOf` in the debugger's TUI calls it too, so that the
+  language has one list of its keywords for highlighting.
+- `render` imports `internal/parser`, which `bag3l` has in any case. R3 forbids
+  the code that parses the *documentation's* sources, and `TestDependencies`
+  keeps checking that.
 
 ## 9. Code
 
@@ -555,39 +557,60 @@ func New(cfg Config) *Viewer
 
 | File | Holds |
 | --- | --- |
-| `viewer.go` | `Viewer`: the messages, what has the input (page, prompt, overlay), the frame. |
-| `keys.go` | The bindings, as data: keys, action, help. |
-| `page.go` | `page`: the lines of a thing, and from them its links in order, its headings, and its text for the search with the cell of each byte. |
-| `view.go` | `window`: the cursor and the scroll over a page. It draws a line, given the current link and the matches. |
-| `history.go` | The entries, and the places that survive a resize. |
-| `find.go` | The search in the page. |
-| `search.go`, `outline.go`, `help.go` | The overlays, which share a list with a selection. |
+| `viewer.go` | `Config` and `Viewer`: the messages, what has the input, what a key does, the pages and the moves in the history. |
+| `frame.go`, `draw.go` | The frame: the header, the window, the status line and the cursor; the cells of one line, with their looks. |
+| `keys.go`, `mouse.go` | The bindings, as data: keys, action, help; the mouse on the page. |
+| `page.go`, `cells.go` | `page`: the lines of a thing, its links, headings, places and text for the search; the glyphs and cells of a line. |
+| `window.go` | `window`: the cursor and the scroll over a page. |
+| `history.go` | The entries, with a position among them. |
+| `find.go`, `find_prompt.go` | The search in the page: the query and its matches; the prompt. |
+| `layer.go`, `list.go` | `layer`: what has the input in place of the page; the list with a selection, and the frame of an overlay. |
+| `search.go` | The search of all the documentation. |
+| `input.go` | `lineInput`: the line that the two searches are typed in. |
+| `help.go` | The help. |
+| `outline.go` | The outline of the page. |
+| `copy.go` | Copying an example, or the key of the page. |
 | `chrome.go`, `theme.go` | The header and the status line; the looks. |
 
 It imports `lookup`, `render`, `model` and `tuikit`, never `internal/doc`.
 `TestDependencies` covers it, since `cmd/bag3l` imports it.
 
 A cell can be a link, a match and in the current link at once, and a `Paint`
-cannot hold another. So `view.go` cuts a line in segments, merges the looks of
-each (token or style, then link, then match, then current) and makes one `Paint`
-of it, which it keeps by the combination.
+cannot hold another. So `draw.go` cuts a line into runs of cells that are alike,
+and `theme.go` merges the looks of each (token or style, then link, then match,
+then current) into one `Paint`, which it keeps by the combination.
 
-A tab in an example becomes four spaces when it is drawn. There is none today,
+A tab in an example is drawn as four spaces (`cells.go`). There is none today,
 and `render` writes a tab as it is, which would misplace the cursor. The text is
 the repository's own, so it needs no other cleaning.
 
 ### 9.2 `internal/tuikit`
 
-A leaf package with what the two TUIs share: `Paint` and `NewPaint`, `KeyName`,
-and `FitLine`. They move from `internal/debugger/tui`, which keeps its names for
-them as aliases, so that nothing else in it changes. It takes no more than two
-callers need: not the `KeyMap`, whose bindings are by pane, nor the `Scroller`.
+A leaf package with what the debugger's TUI and the viewer share: `Paint`,
+`NewPaint` and `KeyName`. It has `FitLine` too, which only the debugger calls.
+`internal/debugger/tui` keeps its own names for them: its `Paint` is an alias,
+and its functions call those of `tuikit`. The package has neither the `KeyMap`,
+whose bindings are by pane, nor the `Scroller`.
+
+`internal/tuikit/tuikittest` is its test support: `ParseKey` and `TypedKeys`,
+which make the key presses that a test sends. The tests of the viewer use it,
+and so does `tui/tuitest` of the debugger, which gives the two under its own
+names.
 
 ### 9.3 `cmd/bag3l`
 
-`docs.go` runs the program: `tea.NewProgram` with the alternate screen and the
-mouse as fields of the view. As in the debugger, with `NO_COLOR` the color
-profile is `colorprofile.Ascii`.
+The flag is declared and checked in `doc.go`, with the other two of the
+documentation. `docs.go` has `runDocs`, which checks that there is a terminal,
+loads the documentation and runs the viewer with `tea.NewProgram`. The alternate
+screen and the mouse are fields of the view that the viewer returns. As in the
+debugger, with `NO_COLOR` the color profile is `colorprofile.Ascii`, and
+`Config.Colors` is false.
+
+`docs.go` takes the signals itself, and Bubble Tea none
+(`tea.WithoutSignalHandler`). SIGTERM and SIGHUP end the program through its
+context (`cancelOnTermination`), and so does a SIGINT from outside, so that the
+terminal is restored first. On SIGQUIT it kills the program, which gives the
+terminal back, and sends the signal again.
 
 ## 10. The flag
 
@@ -603,29 +626,31 @@ bag3l --docs [KEY]
   as the search does. An empty KEY is the home page.
 - A second argument is an error, `--docs takes one key: unexpected argument
   "file"`, and so is any other flag of `bag3l`, `--doc-get` and `--doc-search`
-  included, with the messages of `docFlags.Validate`.
+  included, with the messages of `docFlags.Validate`. The flags end at the key,
+  so a flag after it is a second argument.
 - The standard input and output have to be terminals. If not: `--docs needs a
   terminal; use --doc-get or --doc-search`.
 
 | Exit status | When |
 | --- | --- |
 | 0 | The user quit. |
-| 2 | A usage error, no terminal, no documentation in the binary (`ErrNoDocs`), or the viewer failed. |
+| 2 | A usage error, no terminal, no documentation in the binary (`ErrNoDocs`) or none that loads, or the viewer failed. |
 | 128 + n | Signal n ended it (SIGINT from outside, SIGTERM, SIGHUP). |
 
-SIGTERM and SIGHUP end the program through its context
-(`cancelOnTermination`), so that the terminal is restored first. Bubble Tea
-restores it after a panic.
+Nothing is printed when a signal of the last row ends it. SIGQUIT is not in the
+table: the terminal is given back, and then the signal does what it does to any
+Go program, which ends with the dump of its goroutines. Bubble Tea restores the
+terminal after a panic.
 
 ## 11. Tests
 
 The viewer does nothing in the background, so its tests send messages to
 `Update` and read `View`, with no program, no terminal and no waiting.
 
-- **`render`.** The golden files of today pass unchanged, but for the examples in
-  the `.ansi` ones. New tests: the links of each kind of page (section 5.1), a
-  link that wraps shares its pointer, the headings, `Continued`, the text of
-  `Code`, and the home page.
+- **`render`.** The golden files check that what `--doc-get` and `--doc-search`
+  print is the same, but for the colors of examples in the `.ansi` ones. Tests
+  cover the links of each kind of page (section 5.1), a link that wraps shares
+  its pointer, the headings, `Continued`, the text of `Code`, and the home page.
 - **Behavior**, on a small model: following with the key and with a click on each
   half of a link that wraps; the current link (section 5.2); the history,
   forward dropped by a new page, and the place restored exactly; a resize from
@@ -640,14 +665,14 @@ The viewer does nothing in the background, so its tests send messages to
 - **Keys.** No key is bound twice, and the help has every action.
 - **The command.** The usage errors, no terminal, and no documentation. One test
   runs the viewer at a pseudo-terminal, on Linux as the debugger's do, and checks
-  that the terminal is restored after `q` and after SIGTERM. The binary that the
-  tests build has no documentation, so this test runs itself again as the
-  command, with a small model in place of the embedded file, which the command
-  takes in its input as `runDoc` does.
+  that the terminal is restored after `q`, after `Ctrl-c` and after each of the
+  signals of section 10. The binary that the tests build has no documentation,
+  so this test runs itself again as the command, with a small model in place of
+  the embedded file, which the command takes in its input as `runDoc` does.
 
 ## 12. Phases
 
-Each leaves a viewer, or a tree, that works.
+Phases 1 to 4 are implemented, with the tests of section 11.
 
 1. **Groundwork.** The changes of `render` (section 8), `parser.ClassOf`, and
    `tuikit`. `--doc-get` highlights examples. The first and the last are
@@ -656,9 +681,6 @@ Each leaves a viewer, or a tree, that works.
    the history, the header and the status line, the home page, the help.
 3. **The searches.** In the page, and of the documentation.
 4. **The rest.** The outline and copying.
-
-Phase 1 updates `specs/doc_cli.md` (sections 6.2, 12 and 14), phase 2 the usage,
-`CLAUDE.md` and the table of consumers in `specs/docs.md`.
 
 **Later:**
 
@@ -682,3 +704,132 @@ Settled in review, in December 2026:
 3. **Every link is underlined**, those that start a row of a list included
    (section 5.2).
 4. **Links to the web are copied, not opened** (D8).
+
+## 14. Details that the implementation settled
+
+What the sections above leave open, as the code has it. Each is a choice, not
+an accident: changing one changes this section too.
+
+### 14.1 The screen
+
+- `New` lays a page out before the terminal has said its size, for 80 by 24.
+  So a page that is opened at a section goes to its heading again at the first
+  size that is not too small.
+- While the screen is too small, the page, the history, an open prompt or
+  overlay and the message are kept as they are. Only `q` and `Ctrl-c` do
+  anything, over an overlay too, and the page is not laid out again until there
+  is room. Under 9 columns `too small` is cut.
+- A header that does not fit first loses parts of the path after `Docs`, from
+  the left, for which one `…` stands, and then the end of the last part, of
+  which a character stays. `? help` is the last to go: it is left out only when
+  the path does not fit beside it even so, and the path then has the whole
+  width. What still does not fit is cut at the end of the row.
+- The status line keeps its right part: the left is cut with `…`, and left out
+  when the count and the place alone do not fit.
+- A path calls the package `global` `builtins`. The status line of a link to it
+  says `global`, its key, which `--docs` takes.
+- At the left of the status line a search whose match the cursor is not on says
+  `/regex  1 match` or `/regex  7 matches`, and one with none `/regex  no
+  match`. At the right the count is then `-/7`.
+- A message is dropped by the next key or click. The wheel, a paste and a
+  change of size leave it.
+- What scrolls sideways is the whole window, not the one wide line: by the
+  least that shows the whole glyph under the cursor, so that it is back at
+  column 0 as soon as the cursor allows. The header and the status line stay.
+- On a screen of more than 80 columns an overlay is 80 wide, and the page goes
+  on beside it.
+
+### 14.2 Keys and mouse
+
+- `Ctrl-c` in a prompt or an overlay closes it, as `Esc` does. The help is
+  closed by `F1` too. `Ctrl-l` and `Ctrl-z` work there as on the page.
+- `Ctrl-v` does nothing in a prompt: the text input would start a program to
+  read the clipboard (D8). The paste of the terminal works, with its line
+  breaks and tabs made spaces. On the page a paste does nothing.
+- `Backspace` in the empty prompt of the search in the page closes it. A
+  terminal that sends `Ctrl-h` for that key edits the text with it, and closes
+  nothing.
+- A place that is restored, by Back, Forward or `Esc` in the prompt of the
+  search in the page, keeps the column of the cursor: after `$`, `j` then no
+  longer stays at the ends of the lines.
+- A click on a link follows it and does not move the cursor first, so that Back
+  finds it where it was. Only the link itself is followed: a click in the blank
+  before the link of a row puts the cursor there, though the link is then the
+  current one.
+- A click past the end of a line puts the cursor on its last character. One
+  under the last line of the page, or on the status line, does nothing.
+- While a prompt or an overlay is open, a click of the left button outside its
+  rows is `Esc` and nothing more: it follows no link, of the page or of the
+  header. The prompt has no rows, so any click closes it.
+- The middle and right buttons do nothing, and neither do those for back and
+  forward while a prompt or an overlay is open.
+- The wheel scrolls up and down only, and does nothing while the prompt of the
+  search in the page is open.
+- A text of the help that is wider than its row is cut with `…`, as that of `z`
+  is on a screen of 64 to 70 columns.
+
+### 14.3 The searches
+
+In the page:
+
+- Each change of the text searches from the window and the cursor as they were
+  when the prompt opened, so that what is shown does not depend on what was
+  typed on the way. Until something is typed, the earlier search stays. With no
+  match at or after the cursor, it goes to the first of the page.
+- A search with no match stays active after `Enter`, with the message `no
+  match: foo`, so that `n` can find it in the next page.
+- A match starts at the first cell that it has, and what has no cell, such as
+  the space that stands for a wrap, is no match: the cursor cannot be there, and
+  `n` would not get past it.
+- `n` and `N` compare the start of a match with the cursor, so a cursor inside
+  a match is after it. With one match, `n` on it stays and says that the search
+  went around.
+
+Of the documentation:
+
+- A term that the overlay opens with, the last one or the KEY of `--docs`, is as
+  if selected, and is in reverse video. What is typed or pasted replaces it. A
+  key that types nothing (`←`, `→`, `Backspace`) edits it, and it is then as any
+  other. The keys that move the selection leave it as it is.
+- The number at the right of the term is of all that was found. It is `0` when
+  nothing matches, and left out for a term that is empty or only spaces, which
+  is not searched for.
+- What is kept when the overlay closes is the term and the selected thing, from
+  which the list is made again. Its scroll is not kept: a selection that was
+  past the first screenful comes back in the last row in view.
+- `Enter` with nothing to select leaves the overlay open.
+- Opening a thing that did not match in its text only, a suggestion included,
+  leaves the search in the page as it was.
+
+### 14.4 Pages
+
+- A line of dashes is the rule of a table, which a place does not count, only
+  when it is not of an example and wrapping did not make it. The output of an
+  example can have such a line, which is the same at every width.
+- A place on the rule of a table is found again as the start of the rule. This
+  shows after a change of width only, since at the same width the cursor is
+  restored as it was.
+- A section that is near the end of its topic has its heading as high in the
+  window as the end of the page allows.
+- In an f-string the braces of a hole and a format (`%05d`) are not
+  highlighted; the tokens in the hole are, as anywhere. A `b3` block with a
+  string that has no end does not lex, and is plain as a whole. An f-string or
+  an exec literal with no end does lex.
+
+### 14.5 The code
+
+- `lineInput` uses the text input of bubbles to edit only, with no width, and
+  scrolls and draws the line itself: with a width of its own the text input can
+  draw more cells than that, after the width changes and after an edit among
+  wide characters. The text input moves by runes, so `←` inside an accented
+  letter made of two may not move the cursor that is drawn.
+- `ansi.Truncate` can return more cells than it is given (x/ansi 0.12.0 counts
+  `1️⃣` as one, and `ansi.StringWidth` as two), so the viewer cuts text by
+  grapheme cluster (`glyphs`).
+- The attributes of the looks of a cell add up, and the last color wins: a
+  match in a comment is bold, underlined, dim and italic. `theme` keeps its
+  paints in a map, and is not safe for concurrent use.
+- A link to the web that wraps, or that a match divides, is several hyperlinks
+  to one address.
+- The rows that a layer gives have to be `min(w, 80)` cells wide, since the
+  frame does not fill them.

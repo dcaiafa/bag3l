@@ -5,8 +5,9 @@ and shows it at the console: `bag3l --doc-get KEY` prints the documentation of
 one thing, like `go doc`, and `bag3l --doc-search TERM` lists what matches a
 term. It builds on `specs/docs.md`, which defines the sources, the checks of
 `docgen` and the JSON; this is the "Serving" phase of its section 9, for the
-command line. The TUI browser, the website and the debugger's `doc NAME` come
-later and reuse the parts of section 9 here.
+command line. The full-screen viewer, `bag3l --docs` (`specs/docs-tui.md`),
+reuses the parts of section 9 here, as the website and the debugger's `doc
+NAME`, which come later, will.
 
 ## 1. The user's view
 
@@ -686,10 +687,10 @@ reviews found is fixed, or is in sections 14 to 16.
 3. **`--doc-get`.** `lookup`'s keys, `render`, the flag.
 4. **`--doc-search`.** The search and its list, the suggestions of sections
    7.7 and 8.4.
-5. **Later.** The debugger's `doc NAME` and the TUI browser on `lookup` and
-   `render`. The highlighting of `b3` examples with the lexer of
-   `internal/parser` is done (section 6.2). The viewer is designed in
-   `specs/docs-tui.md`.
+5. **Later.** The debugger's `doc NAME` on `lookup` and `render`. The TUI
+   browser is there, on the same two packages: `bag3l --docs`, designed in
+   `specs/docs-tui.md`. So is the highlighting of `b3` examples with the lexer
+   of `internal/parser` (section 6.2).
 
 ## 13. Details that the implementation settled
 
@@ -789,10 +790,11 @@ an accident: changing one changes this section too.
 
 ### 13.5 The command
 
-- The usage errors are checked in this order, and each is `Error: ...` with
-  status 2: `--doc-get cannot be used with --doc-search`; `-c cannot be used
-  with --doc-get`, for the first other flag that is set; `--doc-search takes
-  one value: unexpected argument "file"`, for the first argument left over.
+- The usage errors of a command line without `--docs` are checked in this
+  order, and each is `Error: ...` with status 2: `--doc-get cannot be used with
+  --doc-search`; `-c cannot be used with --doc-get`, for the first other flag
+  that is set; `--doc-search takes one value: unexpected argument "file"`, for
+  the first argument left over.
 - An empty key or term is not a usage error: it finds nothing, with status 1.
   The key and the term are printed quoted, as `%q` does.
 - The output goes through one buffered writer. When it cannot be written (`>
@@ -812,7 +814,7 @@ an accident: changing one changes this section too.
   40.
 - `internal/doc/docdata/load_docs_test.go` tests `Load` with the embedded
   file; it has the tag `bag3ldocs`, so `make test` does not run it.
-- `cmd/bag3l/doc_test.go` is of `package main`, unlike the other tests of the
+- `cmd/bag3l/doc_test.go` is of `package main`, unlike most tests of the
   directory, because `runDoc` is not exported. `doc_main_test.go` runs the
   binary that the tests build, which has no documentation, for the usage
   errors, `ErrNoDocs` and the usage text.
