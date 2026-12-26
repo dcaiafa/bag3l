@@ -1,0 +1,13 @@
+ ‹ ›  Docs › str                  ? help
+import "str"                            
+                                        
+    Works with strings: case, search,   
+    replacement, splitting and trimming.
+                                        
+    Strings are immutable sequences of  
+    bytes, as Str says. The functions of
+    this package return new strings and 
+    leave their arguments as they are.  
+                                        
+                                     Top
+cursor: 0,1

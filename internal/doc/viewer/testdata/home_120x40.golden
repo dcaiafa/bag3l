@@ -1,0 +1,41 @@
+ ‹ ›  Docs                                                                                                        ? help
+Bag3l documentation                                                                                                     
+                                                                                                                        
+LANGUAGE                                                                                                                
+    guide  Working with text                                                                                            
+                                                                                                                        
+TYPES                                                                                                                   
+    Int    Holds a whole number, a signed 64-bit integer.                                                               
+    Regex  Represents a compiled regular expression that matches text.                                                  
+    Str    Holds text as an immutable sequence of bytes, usually UTF-8.                                                 
+                                                                                                                        
+PACKAGES                                                                                                                
+    builtins       Provides the builtins, which a program uses without importing                                        
+                   anything.                                                                                            
+    encoding/json  Reads and writes JSON.                                                                               
+    str            Works with strings: case, search, replacement, splitting and                                         
+                   trimming.                                                                                            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                     All
+cursor: 0,1

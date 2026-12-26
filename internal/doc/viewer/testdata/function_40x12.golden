@@ -1,0 +1,13 @@
+ ‹ ›  Docs › str › str.replace    ? help
+str.replace(s Str, old Str, rep Str, n I
+str.replace(s Str, old Regex, rep Str) S
+                                        
+    Returns s with the occurrences of   
+    old replaced by rep.                
+                                        
+    When old is a Str it is searched for
+    as it is, and n limits how many     
+    occurrences are replaced, counting  
+    from the start of s. A negative n,  
+→ Regex  Represents a compiled reg…  Top
+cursor: 23,2

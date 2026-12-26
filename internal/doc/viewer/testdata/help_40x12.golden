@@ -1,0 +1,13 @@
+ ‹ ›  Docs › str › str.replace    ? help
+┌ Help ────────────────────────────────┐
+│ j ↓                                  │
+│     Line down                        │
+│ k ↑                                  │
+│     Line up                          │
+│ h ←                                  │
+│     Cell left                        │
+│ l →                                  │
+│     Cell right                       │
+└──────────────────────────────────────┘
+↑↓ scroll   Esc close                Top
+cursor: hidden

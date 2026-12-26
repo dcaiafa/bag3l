@@ -1,0 +1,13 @@
+ ‹ ›  Docs › guide                ? help
+PATTERNS                                
+                                        
+    A pattern says what to look for when
+    the text is not known exactly: a    
+    date, a number, a word at the start 
+    of a line. A Regex holds one.       
+                                        
+        import "str"                    
+                                        
+        var date = r`(\d+)-(\d+)`       
+                                     61%
+cursor: 0,1

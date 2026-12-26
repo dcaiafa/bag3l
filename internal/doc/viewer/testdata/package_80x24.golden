@@ -1,0 +1,25 @@
+ ‹ ›  Docs › str                                                          ? help
+import "str"                                                                    
+                                                                                
+    Works with strings: case, search, replacement, splitting and trimming.      
+                                                                                
+    Strings are immutable sequences of bytes, as Str says. The functions of this
+    package return new strings and leave their arguments as they are.           
+                                                                                
+TYPES                                                                           
+    LinesOptions   Holds the options of str.lines.                              
+                                                                                
+FUNCTIONS                                                                       
+    lines          Returns an iterator over the lines of s, without their line  
+                   endings.                                                     
+    replace        Returns s with the occurrences of old replaced by rep.       
+                                                                                
+SEE ALSO                                                                        
+    guide  Working with text                                                    
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                             All
+cursor: 0,1

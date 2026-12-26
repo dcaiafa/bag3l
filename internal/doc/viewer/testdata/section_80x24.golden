@@ -1,0 +1,25 @@
+ ‹ ›  Docs › guide                                                        ? help
+PATTERNS                                                                        
+                                                                                
+    A pattern says what to look for when the text is not known exactly: a date, 
+    a number, a word at the start of a line. A Regex holds one.                 
+                                                                                
+        import "str"                                                            
+                                                                                
+        var date = r`(\d+)-(\d+)`                                               
+        print(str.replace("due 2024-05", date, "soon"))                         
+                                                                                
+    Output:                                                                     
+                                                                                
+        due soon                                                                
+                                                                                
+    - A dot matches any character.                                              
+    - A plus repeats what is before it.                                         
+    - Parentheses make a group.                                                 
+                                                                                
+    Groups                                                                      
+                                                                                
+    A group is the part of a pattern between parentheses. What each group       
+    matched can be named in the new text, so that a program can put the parts of
+                                                                             70%
+cursor: 0,1
