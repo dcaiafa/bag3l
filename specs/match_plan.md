@@ -199,7 +199,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 2
 
-- [ ] **T3 The statement: parser, AST and code.** Design 3, 4, 5 and 6.1 to 6.3:
+- [x] **T3 The statement: parser, AST and code.** Design 3, 4, 5 and 6.1 to 6.3:
   give the junior these sections whole.
 
   **Parser.** Add `match_stmt` to `stmt`, after `if_stmt`, and the rules of design
@@ -549,3 +549,16 @@ The tech lead writes here what a later task has to know.
   returns to its first token. If `on_match_guard` returned the condition itself,
   an error about it would be reported at the `when`. So it returns a small struct
   of the parser, which is not a node, that holds the condition.
+- **T3** is merged, and its review is settled: it found no wrong code. After the
+  error of design 4.6 the rest of the clause is not checked, so that a name in
+  each of the patterns is reported once. `specs/vm.md` ("Position table" and
+  "Function debug table") has the statement starts and the hidden locals.
+- **T4, the table.** The pattern `_` cannot be in it: another clause follows it in
+  the program of the table, which is an error (D10). Test it by itself. The other
+  patterns of the table, and the compile errors, have been run and give what the
+  plan says. `tests/match_test.go` has a table of errors, in
+  `TestMatchCompileErrors`.
+- **T5, the guard.** A guard is not a statement start, so a breakpoint cannot stop
+  in one. It can stop in a function that the guard calls, and `up` then shows the
+  variables of the clause. A breakpoint on the line of a `_ {` goes to the first
+  statement of its block.

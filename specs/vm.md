@@ -1817,6 +1817,10 @@ nodes call at the start of their `Emit` pass:
   statements, the `var` of its temporaries and the assignment, and the statement
   starts at the first. The assignment has no position, so it is not a statement
   start of its own.
+- A `match` is a statement start at its subject, and each of its clauses at the
+  first instruction of the clause, so that a step goes from clause to clause until
+  one matches. A clause `_` with no guard emits nothing before its block, whose
+  first statement replaces the pending mark.
 - Loop headers: a `while` is a statement start at the first instruction of
   its predicate, where the loop jumps back to, so it is reached on every
   iteration. A `for` has one on entry (the `iterate` call) and one at the
@@ -1854,9 +1858,10 @@ them emits an instruction), and `(*Fn).DebugInfo()` returns a copy as a
   where parameters can be read.
 - It depends on the compiler never reusing a local slot within a function: a
   slot is one variable. The compiler's temporaries (`$arr`, `$obj`, the
-  `$iter`, `$ok` and `$e` of a `for`, and the `$target` and `$index` of a compound
-  assignment) have names starting with `$`, which no identifier can, so they are
-  left out of `Locals` and only counted in `NumLocals`.
+  `$iter`, `$ok` and `$e` of a `for`, the `$match` of a `match`, and the `$target`
+  and `$index` of a compound assignment) have names starting with `$`, which no
+  identifier can, so they are left out of `Locals` and only counted in
+  `NumLocals`.
 - The catch handlers of the compiler's own try blocks, the one around a `for`
   loop's body, are recorded too (`Emitter.DeclareImplicitCatch`). They are not part
   of `FnDebugInfo`: `VM.DebugWillCatch` reads them to leave those blocks out when it
