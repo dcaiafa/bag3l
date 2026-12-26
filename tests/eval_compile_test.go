@@ -350,6 +350,9 @@ func TestCompileEvalErrors(t *testing.T) {
 		{"import", `import "str"`, []string{`1:1: only an expression or an assignment can be evaluated`}},
 		{"directive", "!param p", []string{`1:1: only an expression or an assignment can be evaluated`}},
 
+		// The name is not reported a second time, as one that is declared twice.
+		{"match, a name in each of several patterns", "(func() { match ys { [1, var a], [2, var a] { return a } } })()",
+			[]string{`1:26: a clause with several patterns cannot declare variables`}},
 		{"assignment count", "x = 1, 2", []string{`1:1: Left side of assignment expects 1 values, but right side produces 2 values`}},
 		{"compound assignment, two targets", "x, ys += 1", []string{`1:7: Compound assignment requires a single target and value`}},
 		{"not an lvalue", "1++", []string{`1:1: Expression is not lvalue`}},

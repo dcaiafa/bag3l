@@ -192,7 +192,11 @@ func (c *MatchClause) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:
 		c.scope = scope.NewScope(scope.Block)
-		c.check(ctx)
+		if !c.check(ctx) {
+			// The usual mistake is the same name in every pattern, and going on would
+			// report it again, as a name that is declared twice.
+			return
+		}
 
 	case Emit:
 		panic("not reached")
@@ -204,16 +208,18 @@ func (c *MatchClause) RunPass(ctx *Context, pass Pass) {
 }
 
 // check reports variables that the block could not rely on: with several
-// patterns, it cannot know which of them have a value.
-func (c *MatchClause) check(ctx *Context) {
+// patterns, it cannot know which of them have a value. It returns whether there
+// are none.
+func (c *MatchClause) check(ctx *Context) bool {
 	if len(c.Patterns) < 2 {
-		return
+		return true
 	}
 	for _, p := range c.Patterns {
 		binding := p.FirstBinding()
 		if binding != nil {
 			ctx.Failf(binding.Pos(), "a clause with several patterns cannot declare variables")
-			return
+			return false
 		}
 	}
+	return true
 }
