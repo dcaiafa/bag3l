@@ -1703,3 +1703,7 @@ As written, with one addition.
 - Checked on macOS with the built `./bag3l` at a pseudo-terminal of 24 by 80, looking at
   the status, the mode of the terminal and the sequences that leave the alternate screen
   and the mouse mode: `q` 0, `Ctrl-c` 0, SIGTERM 143, SIGINT 130, SIGHUP 129, SIGQUIT 2.
+- Checked again after the merge, with all of wave 6, by a script that reads the output as
+  a terminal does: the same statuses, `Ctrl-z` and `fg`, clicks and the wheel, both
+  searches, a change of size there and back, `NO_COLOR`, a KEY that names nothing, a
+  section, and the output piped. Nobody has looked at it in a terminal application.
