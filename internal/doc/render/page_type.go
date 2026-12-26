@@ -1,8 +1,6 @@
 package render
 
 import (
-	"strings"
-
 	"github.com/dcaiafa/bag3l/internal/doc/lookup"
 	"github.com/dcaiafa/bag3l/internal/doc/model"
 )
@@ -14,7 +12,7 @@ import (
 // headings of the doc of a builtin value type are labels, as Blocks makes them.
 func pageTypeKind(p *pass, t lookup.Thing) []Line {
 	e := t.Entity()
-	declaration := pageJoin(pageDeclaration("type "+t.Key()), pageTypeName(e))
+	declaration := pageJoin(pageDeclaration([]Span{newSpan("type "+t.Key(), Bold)}), pageTypeName(e))
 	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
 		return [][]Line{pageSection("TAKEN BY", pageTakenBy(p, e))}
 	})
@@ -37,10 +35,10 @@ func pageTypeName(e *model.Entity) []Line {
 // then the names of its functions, unqualified and in the order of taken_by, with ", "
 // between them, wrapped under themselves. The packages are in the order in which
 // taken_by has them first, which is that of the model. An id that the index does not
-// have is left out.
+// have is left out. The package and each function are links, and ", " is not.
 func pageTakenBy(p *pass, e *model.Entity) []Line {
 	var packages []string // The ids of the packages, in order.
-	names := make(map[string][]string)
+	names := make(map[string][][]Span)
 	for _, id := range e.TakenBy {
 		f, found := p.index.Thing(id)
 		if !found || f.Entity() == nil {
@@ -51,7 +49,8 @@ func pageTakenBy(p *pass, e *model.Entity) []Line {
 		if !seen {
 			packages = append(packages, pkg)
 		}
-		names[pkg] = append(names[pkg], f.Entity().Name)
+		name := newLinkSpan(f.Entity().Name, 0, &Link{ID: f.ID()})
+		names[pkg] = append(names[pkg], []Span{name})
 	}
 
 	rows := make([]pageRow, 0, len(packages))
@@ -60,7 +59,8 @@ func pageTakenBy(p *pass, e *model.Entity) []Line {
 		if pkg == pageGlobalID {
 			name = pageBuiltinsName
 		}
-		rows = append(rows, pageRow{Name: name, Text: []*model.Inline{pageText(strings.Join(names[pkg], ", "))}})
+		functions := pageJoinSpans(newSpan(", ", 0), names[pkg])
+		rows = append(rows, pageRow{Name: name, Link: p.linkTo(pkg), Pieces: functions})
 	}
 	return pageRows(p, rows, pageIndent, pageMemberGap)
 }

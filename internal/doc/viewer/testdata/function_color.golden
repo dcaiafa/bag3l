@@ -1,0 +1,25 @@
+ [2m‹[m [2m›[m  [4;94;4mDocs[m[2m › [m[4;94;4mstr[m[2m › [mstr.replace                                            ? help
+[1mstr.replace(s [m[1;4;94;4mStr[m[1m, old [m[1;4;94;4mStr[m[1m, rep [m[1;4;94;4mStr[m[1m, n [m[1;4;94;4mInt[m[1m = -1) [m[1;4;94;4mStr[m                            
+[1mstr.replace(s [m[1;4;94;4mStr[m[1m, old [m[1;4;7;94;4mRegex[m[1m, rep [m[1;4;94;4mStr[m[1m) [m[1;4;94;4mStr[m                                      
+                                                                                
+    Returns s with the occurrences of old replaced by rep.                      
+                                                                                
+    When old is a [36mStr[m it is searched for as it is, and n limits how many        
+    occurrences are replaced, counting from the start of s. A negative n, the   
+    default, replaces all of them.                                              
+                                                                                
+    When old is a [4;94;4mRegex[m it matches a pattern, and every match is replaced. How  
+    to write one is in [4;94;4mthe chapter of the guide about patterns, their groups and[m
+    [4;94;4mthe names that a replacement can use[m.                                       
+                                                                                
+        [1;35mimport[m [32m"str"[m                                                            
+                                                                                
+        [1;35mvar[m text = [32m"one fish, two fish"[m                                         
+        print(str.replace(text, [32m"fish"[m, [32m"cat"[m))                                 
+        print(str.replace(text, [32m"fish"[m, [32m"cat"[m, [36m1[m))                              
+                                                                                
+    Output:                                                                     
+                                                                                
+        one cat, two cat                                                        
+→ Regex  Represents a compiled regular expression that matches text.         Top
+cursor: 23,2

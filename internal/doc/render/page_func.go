@@ -20,7 +20,7 @@ const pageReturnsLabel = "Returns: "
 //
 //   - PARAMETERS: each parameter once, as pageSplitDocs says;
 //   - RETURNS: the return doc that the overloads share, as pageSplitDocs says;
-//   - ERRORS: each error type, then when it is raised;
+//   - ERRORS: each error type, a link when it is a thing, then when it is raised;
 //   - OVERLOADS: each overload that has something of its own to say, as
 //     pageOverloads says.
 //
@@ -29,14 +29,15 @@ const pageReturnsLabel = "Returns: "
 func pageFunc(p *pass, t lookup.Thing) []Line {
 	f := t.Entity()
 
-	var signatures []string
+	var signatures [][]Span
 	for _, o := range f.Overloads {
 		if o != nil {
-			signatures = append(signatures, pageSignature(p, f, o))
+			signatures = append(signatures, pageSignature(p, f, o, Bold))
 		}
 	}
 	if len(signatures) == 0 {
-		signatures = []string{t.ID()} // A function has an overload, so this is a model that is not valid.
+		// A function has an overload, so this is a model that is not valid.
+		signatures = [][]Span{{newSpan(t.ID(), Bold)}}
 	}
 
 	return pageSkeleton(p, t, pageDeclaration(signatures...), pageHeadOf(t), func() [][]Line {
@@ -52,7 +53,7 @@ func pageFunc(p *pass, t lookup.Thing) []Line {
 		errorRows := make([]pageRow, 0, len(f.Errors))
 		for _, e := range f.Errors {
 			if e != nil {
-				errorRows = append(errorRows, pageRow{Name: e.Type, Text: e.Doc})
+				errorRows = append(errorRows, pageRow{Name: e.Type, Link: p.linkTo(e.Type), Text: e.Doc})
 			}
 		}
 		errs := pageSection("ERRORS", pageRows(p, errorRows, pageIndent, pageKeyGap))
@@ -265,7 +266,7 @@ func pageParamRows(docs []pageParamDoc) []pageRow {
 // a parameter or return doc that PARAMETERS and RETURNS left to it, in source
 // order. An overload that has none is not repeated there.
 //
-// An entry is the signature at pageIndent (plain: it is listed, not the
+// An entry is the signature at pageIndent (in no style: it is listed, not the
 // declaration of the page), then, at pageOverloadIndent and a blank line apart,
 // its note, its own parameter docs laid out as PARAMETERS has them, and its own
 // return doc after "Returns: ", in the same paragraph. The prose is laid out in
@@ -289,7 +290,8 @@ func pageOverloads(p *pass, f *model.Entity, docs pageDocs) []Line {
 		if len(content) == 0 {
 			continue
 		}
-		signature := newLine(false, newSpan(spaces(pageIndent)+pageSignature(p, f, o), 0))
+		spans := []Span{newSpan(spaces(pageIndent), 0)}
+		signature := newLine(false, append(spans, pageSignature(p, f, o, 0)...)...)
 		entries = append(entries, pageJoin([]Line{signature}, content))
 	}
 	return pageJoin(entries...)

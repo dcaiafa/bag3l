@@ -1,0 +1,41 @@
+ ‹ ›  Docs › guide                                                                                                ? help
+┌ Outline ─────────────────────────────────────────────────────────────────────┐                                        
+│ Working with text                                                            │                                        
+│   CONTENTS                                                                   │                                        
+│   READING INPUT                                                              │                                        
+│     Lines at a time                                                          │                                        
+│   PATTERNS                                                                   │                                        
+│     Groups                                                                   │                                        
+│   PRINTING RESULTS                                                           │                                        
+│   SEE ALSO                                                                   │                                        
+└──────────────────────────────────────────────────────────────────────────────┘                                        
+    Output:                                                                                                             
+                                                                                                                        
+        due soon                                                                                                        
+                                                                                                                        
+    - A dot matches any character.                                                                                      
+    - A plus repeats what is before it.                                                                                 
+    - Parentheses make a group.                                                                                         
+                                                                                                                        
+    Groups                                                                                                              
+                                                                                                                        
+    A group is the part of a pattern between parentheses. What each group                                               
+    matched can be named in the new text, so that a program can put the parts of                                        
+    a match in another order.                                                                                           
+                                                                                                                        
+        import "str"                                                                                                    
+                                                                                                                        
+        var date = r`(\d+)-(\d+)`                                                                                       
+        print(str.replace("2024-05", date, "$2/$1"))                                                                    
+                                                                                                                        
+    Output:                                                                                                             
+                                                                                                                        
+        05/2024                                                                                                         
+                                                                                                                        
+PRINTING RESULTS                                                                                                        
+                                                                                                                        
+    Results are written with print, which takes any number of values and puts a                                         
+    space between them. To replace a value before it is shown, give it to                                               
+    str.replace first, as the examples above do.                                                                        
+↑↓ select   Enter open   Esc close                                                                                   All
+cursor: hidden

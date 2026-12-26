@@ -48,8 +48,9 @@ reserved for the user documentation, whose system `specs/docs.md` designs.
   `go install` or `go run` makes a binary without documentation.
 - Read the documentation: `bag3l --doc-get KEY` prints the page of one thing
   (`print`, `str.to_upper`, `errors#faults`), and `bag3l --doc-search TERM`
-  lists what matches a term. Both need a binary with the documentation, such as
-  the `./bag3l` of `make build`.
+  lists what matches a term. `bag3l --docs [KEY]` browses it all in a
+  full-screen viewer at a terminal. All three need a binary with the
+  documentation, such as the `./bag3l` of `make build`.
 
 ## Architecture
 
@@ -99,13 +100,20 @@ tag `bag3ldocs`) and loads it. `internal/doc/lookup` resolves keys and searches.
 styled spans and writes them as ANSI or as plain text. `cmd/bag3l/doc.go` has
 the flags, their messages and their exit statuses. See `specs/doc_cli.md`.
 
-Outside tests, none of these packages, and nothing in `cmd/bag3l`, imports
-`internal/doc` or `internal/stub/parser2`: the binary carries the built
-documentation, never the code that parses its sources. `TestDependencies`
-(`cmd/bag3l/deps_test.go`) checks it with `go list -e -deps`, with and without
-`-tags bag3ldocs`. The golden files of `internal/doc/render` are rewritten by
-running its tests with `-update` (`go test ./internal/doc/render -update`); read
-the diff before committing.
+`bag3l --docs` shows the same pages in `internal/doc/viewer`, a Bubble Tea
+model with links to follow, a history and searches; `cmd/bag3l/docs.go` runs it
+at the terminal. `internal/tuikit` is what it shares with the debugger's TUI
+(paints and key names), and `tuikit/tuikittest` makes key presses for their
+tests. See `specs/docs-tui.md`.
+
+Outside tests, none of these packages (`viewer` included), and nothing in
+`cmd/bag3l`, imports `internal/doc` or `internal/stub/parser2`: the binary
+carries the built documentation, never the code that parses its sources.
+`TestDependencies` (`cmd/bag3l/deps_test.go`) checks it with `go list -e
+-deps`, with and without `-tags bag3ldocs`. The golden files of
+`internal/doc/render` are rewritten by running its tests with `-update` (`go
+test ./internal/doc/render -update`), and the golden frames of the viewer with
+`go test ./internal/doc/viewer -update`; read the diff before committing.
 
 ### Builtin library (`lib/`)
 

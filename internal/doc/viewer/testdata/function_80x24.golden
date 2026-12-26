@@ -1,0 +1,25 @@
+ ‹ ›  Docs › str › str.replace                                            ? help
+str.replace(s Str, old Str, rep Str, n Int = -1) Str                            
+str.replace(s Str, old Regex, rep Str) Str                                      
+                                                                                
+    Returns s with the occurrences of old replaced by rep.                      
+                                                                                
+    When old is a Str it is searched for as it is, and n limits how many        
+    occurrences are replaced, counting from the start of s. A negative n, the   
+    default, replaces all of them.                                              
+                                                                                
+    When old is a Regex it matches a pattern, and every match is replaced. How  
+    to write one is in the chapter of the guide about patterns, their groups and
+    the names that a replacement can use.                                       
+                                                                                
+        import "str"                                                            
+                                                                                
+        var text = "one fish, two fish"                                         
+        print(str.replace(text, "fish", "cat"))                                 
+        print(str.replace(text, "fish", "cat", 1))                              
+                                                                                
+    Output:                                                                     
+                                                                                
+        one cat, two cat                                                        
+→ Regex  Represents a compiled regular expression that matches text.         Top
+cursor: 23,2

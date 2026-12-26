@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dcaiafa/bag3l/internal/tuikit"
 )
 
 // Region is what Compose draws for one slot of a Screen: the border with its title row, and the
@@ -292,21 +293,9 @@ func tabPaint(th *Theme, focused, active, grouped bool) Paint {
 	return th.Title
 }
 
-// fitLine returns line, a line of content, made exactly w cells wide: cut where it is wider,
-// and padded with spaces where it is narrower. The line breaks that it may have are removed.
+// fitLine is tuikit.FitLine.
 func fitLine(line string, w int) string {
-	if strings.ContainsAny(line, "\r\n") {
-		line = strings.NewReplacer("\r", "", "\n", "").Replace(line)
-	}
-	width := ansi.StringWidth(line)
-	if width > w {
-		line = ansi.Truncate(line, w, "")
-		width = ansi.StringWidth(line)
-	}
-	if width < w {
-		line += strings.Repeat(" ", w-width)
-	}
-	return line
+	return tuikit.FitLine(line, w)
 }
 
 // TooSmallFrame returns the frame of a terminal smaller than MinWidth by MinHeight (spec 16.1):

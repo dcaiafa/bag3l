@@ -1,0 +1,46 @@
+Bag3l documentation
+
+LANGUAGE
+    errors  Errors, try and catch
+
+TOOLS
+    installing  Installing bag3l
+
+TYPES
+    Any     Stands for a value of any
+            type in the signature of a
+            function.
+    Bool    Holds a truth value, either
+            true or false.
+    Int     Holds a whole number, a
+            signed 64-bit integer.
+    Iter    Represents a sequence of
+            values that is produced one
+            at a time.
+    Reader  Represents a source of bytes
+            that is read in order.
+    Str     Holds text as an immutable
+            sequence of bytes, usually
+            UTF-8.
+
+PACKAGES
+    builtins
+        Provides the builtins, which a
+        program uses without importing
+        anything.
+    encoding/base64
+        Encodes bytes as base64 text,
+        and decodes them.
+    encoding/xml
+        Reads and writes XML.
+    error
+        Creates error types, and tests
+        whether a value is an error of
+        one.
+    str
+        Works with strings: case,
+        search, replacement, splitting
+        and trimming.
+    time
+        Works with points in time,
+        lengths of time and time zones.

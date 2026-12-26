@@ -16,15 +16,17 @@ const pageContentsIndent = 2
 // it: the summary is for listings, and the body has its own introduction. SEE ALSO
 // starts with the related of the topic, and leaves out its own sections.
 func pageTopic(p *pass, t lookup.Thing) []Line {
-	declaration := pageJoin(pageDeclaration(t.Topic().Title), pageContents(p, t))
+	title := pageDeclaration([]Span{newSpan(t.Topic().Title, Bold)})
+	declaration := pageJoin(title, pageContents(p, t))
 	return pageSkeleton(p, t, declaration, pageHeadOf(t), nil)
 }
 
 // pageContents returns CONTENTS, the section of the page of a topic that lists its
 // headings (section 7.6 of specs/doc_cli.md): a row for each heading in the order of
-// the topic, with the key of its section, which --doc-get takes as it is (R6), padded
-// to the longest plus pageKeyGap, and its title, further in by pageContentsIndent for
-// each level below 2. A heading whose section the index does not have is left out.
+// the topic, with the key of its section, which --doc-get takes as it is (R6) and is
+// a link to it, padded to the longest plus pageKeyGap, and its title, further in by
+// pageContentsIndent for each level below 2. A heading whose section the index does
+// not have is left out.
 func pageContents(p *pass, t lookup.Thing) []Line {
 	topic := t.Topic()
 	rows := make([]pageRow, 0, len(topic.Headings))
@@ -38,6 +40,7 @@ func pageContents(p *pass, t lookup.Thing) []Line {
 		}
 		rows = append(rows, pageRow{
 			Name:       section.Key(),
+			Link:       &Link{ID: section.ID()},
 			TextIndent: pageContentsIndent * max(h.Level-2, 0),
 			Text:       []*model.Inline{pageText(h.Title)},
 		})
@@ -52,7 +55,7 @@ func pageContents(p *pass, t lookup.Thing) []Line {
 func pageTopicSection(p *pass, t lookup.Thing) []Line {
 	name, _ := displayName(t)
 	head := pageHead{Doc: pageSectionBlocks(t.Topic(), t.Heading())}
-	return pageSkeleton(p, t, pageDeclaration(name), head, nil)
+	return pageSkeleton(p, t, pageDeclaration([]Span{newSpan(name, Bold)}), head, nil)
 }
 
 // pageSectionBlocks returns the blocks of the topic that are under the heading h: the

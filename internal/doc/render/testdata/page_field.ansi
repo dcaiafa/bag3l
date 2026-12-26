@@ -5,9 +5,9 @@
     The width of a column is the length of its longest text plus the padding. It
     is 1 when the option is omitted or is 0.
 
-        var rows = [{name: "a"}, {name: "bcd"}]
+        [1;35mvar[0m rows = [{name: [32m"a"[0m}, {name: [32m"bcd"[0m}]
 
-        print_table(rows, {padding: 3})
+        print_table(rows, {padding: [36m3[0m})
 
     Output:
 

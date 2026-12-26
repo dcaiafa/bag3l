@@ -75,10 +75,18 @@ const (
 //
 // A blank line separates two parts, and there is none at either end. Only what
 // section 6.2 names has a style: the declaration, the labels and DEPRECATED: with
-// its text are bold, and the prose has the styles of Blocks. A name, a type or a
-// key that a section lists is plain. The lines of a section that hold wrapped text
-// are Prose, and a declaration and a label are not (see Line). The zero Thing has
-// no page.
+// its text are bold, and the prose has the styles of Blocks. The lines of a
+// section that hold wrapped text are Prose, and a declaration and a label are not
+// (see Line). The zero Thing has no page.
+//
+// What a page names of its own is a link too, when the index has the thing
+// (section 5.1 of specs/docs-tui.md): each type of a signature and of the
+// declaration of a constant or a field; the key or the name that starts a row of
+// SEE ALSO, CONTENTS, USED BY and the members of a package; the package and each
+// function of TAKEN BY; the type of an error; the name and the type of a field
+// under FIELDS; and the struct in Field of KEY. Such a link has no style of its
+// own, because what --doc-get prints must not change, and SEE ALSO does not list
+// its target: it lists those of the links of the prose.
 //
 // Page does not change the model, and keeps nothing of the call in the Renderer:
 // a Renderer is safe for concurrent use.
@@ -107,7 +115,7 @@ func (r *Renderer) Page(t lookup.Thing) []Line {
 	// A kind that the index has and this switch does not, which a later version of
 	// lookup may add: the skeleton with the id as the declaration, so that a key
 	// still has a page.
-	return pageSkeleton(p, t, pageDeclaration(t.ID()), pageHeadOf(t), nil)
+	return pageSkeleton(p, t, pageDeclaration([]Span{newSpan(t.ID(), Bold)}), pageHeadOf(t), nil)
 }
 
 // pageHead is what the page of every kind says first, about the thing itself: the
@@ -167,16 +175,20 @@ func pageSkeleton(p *pass, t lookup.Thing, declaration []Line, head pageHead, se
 }
 
 // pageDeclaration returns the declaration of a page (section 6.1 of
-// specs/doc_cli.md): one line for each text, bold, at column 0, and never wrapped.
-// A declaration is not Prose. A text with nothing in it is no line.
-func pageDeclaration(texts ...string) []Line {
-	lines := make([]Line, 0, len(texts))
-	for _, text := range texts {
-		if text != "" {
-			lines = append(lines, newLine(false, newSpan(text, Bold)))
+// specs/doc_cli.md): one line for the spans of each of lines, at column 0, and
+// never wrapped. The spans of a declaration are Bold, which the caller makes them.
+// Each line is a Heading of level 1. A declaration is not Prose. Spans with no text
+// are no line.
+func pageDeclaration(lines ...[]Span) []Line {
+	out := make([]Line, 0, len(lines))
+	for _, spans := range lines {
+		line := newLine(false, spans...)
+		if len(line.Spans) > 0 {
+			line.Heading = 1
+			out = append(out, line)
 		}
 	}
-	return lines
+	return out
 }
 
 // pageBody lays out the head of a page at indent, one blank line between its
@@ -202,12 +214,15 @@ func pageBody(p *pass, head pageHead, indent int) []Line {
 // pageSection returns a section of a page: its label, bold, at column 0, and then
 // its lines, which are at pageIndent or further in (section 6.1 of
 // specs/doc_cli.md). The label is printed as it is given: the caller writes it in
-// upper case. A section with no line is left out: it returns nil.
+// upper case. It is a Heading of level 2. A section with no line is left out: it
+// returns nil.
 func pageSection(label string, lines []Line) []Line {
 	if len(lines) == 0 {
 		return nil
 	}
-	return append([]Line{newLine(false, newSpan(label, Bold))}, lines...)
+	heading := newLine(false, newSpan(label, Bold))
+	heading.Heading = 2
+	return append([]Line{heading}, lines...)
 }
 
 // pageJoin returns the parts of a page one after the other, with one blank line
@@ -233,6 +248,7 @@ func pageJoin(parts ...[]Line) []Line {
 // it is raised, a key and a summary, a key and a title.
 type pageRow struct {
 	Name string
+	Link *Link // The link of the name; nil: the name is no link.
 
 	// TextIndent is how many cells further in than the text of the other rows the
 	// text of this row starts, and what it wraps under. The text itself cannot start
@@ -241,13 +257,20 @@ type pageRow struct {
 	TextIndent int
 
 	Text []*model.Inline // Wrapped under itself; none: the row is its name.
+
+	// Pieces, when it is not nil, is laid out in the place of Text: it is for a text
+	// that has links of the page's own, which are not underlined and are no target,
+	// as the links of inlines are.
+	Pieces []Span
 }
 
 // pageRows lays out rows at indent, in one column of names padded to the longest
 // of them plus gap, the text of each wrapped under itself (sections 7.1 and 7.2 of
-// specs/doc_cli.md). The names are plain. A row with no text is its name alone.
-// The text is laid out in the order of the rows, so that its targets are met in
-// that order.
+// specs/doc_cli.md). A name has the Link of its row, which the indent before it
+// and the padding after it do not, and its style is plain whether it is a link or
+// not, because what --doc-get prints must not change. A row with no text is its
+// name alone. The text is laid out in the order of the rows, so that its targets
+// are met in that order.
 //
 // Where the names leave the text less than pageMinText cells of the width, which
 // a long key does on a narrow terminal, the text is not beside the names: every
@@ -286,13 +309,17 @@ func pageRowsAligned(p *pass, rows []pageRow, indent, gap, names int) []Line {
 	var out []Line
 	for _, row := range rows {
 		at := text + row.TextIndent
-		name := newSpan(spaces(indent)+padTo(row.Name, names+gap+row.TextIndent), 0)
-		lines := p.Inlines(row.Text, at, at)
+		name := []Span{
+			newSpan(spaces(indent), 0),
+			newLinkSpan(row.Name, 0, row.Link),
+			newSpan(spaces(names+gap+row.TextIndent-cells(row.Name)), 0),
+		}
+		lines := pageRowText(p, row, at)
 		if len(lines) == 0 {
-			out = append(out, newLine(false, name))
+			out = append(out, newLine(false, name...))
 			continue
 		}
-		lines[0] = prefixLine(lines[0], name)
+		lines[0] = prefixLine(lines[0], name...)
 		out = append(out, lines...)
 	}
 	return out
@@ -305,12 +332,35 @@ func pageStackedRows(p *pass, rows []pageRow, indent int) []Line {
 	var out []Line
 	for _, row := range rows {
 		text := indent + pageIndent + row.TextIndent
-		out = append(out, newLine(false, newSpan(spaces(indent)+row.Name, 0)))
-		lines := p.Inlines(row.Text, text, text)
+		out = append(out, newLine(false, newSpan(spaces(indent), 0), newLinkSpan(row.Name, 0, row.Link)))
+		lines := pageRowText(p, row, text)
 		if len(lines) > 0 {
 			lines[0] = prefixLine(lines[0], newSpan(spaces(text), 0))
 			out = append(out, lines...)
 		}
+	}
+	return out
+}
+
+// pageRowText lays out the text of a row that starts at the column at, on every
+// line of it. As Inlines does, it leaves the indent of the first line to the
+// caller.
+func pageRowText(p *pass, row pageRow, at int) []Line {
+	if row.Pieces != nil {
+		return wrap(splitWords(row.Pieces), at, at, p.width)
+	}
+	return p.Inlines(row.Text, at, at)
+}
+
+// pageJoinSpans returns the spans of lists one after the other, with sep between
+// two of them.
+func pageJoinSpans(sep Span, lists [][]Span) []Span {
+	var out []Span
+	for i, list := range lists {
+		if i > 0 {
+			out = append(out, sep)
+		}
+		out = append(out, list...)
 	}
 	return out
 }

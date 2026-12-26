@@ -34,6 +34,7 @@ func printSysUsage(flags *Flags) {
 	p("  bag3l --debug [debugger-flags] program.b3 <prog-flags>")
 	p("  bag3l --debug [debugger-flags] -c <command>")
 	p("  bag3l --debug-attach=ADDR [debugger-flags]")
+	p("  bag3l --docs [KEY]")
 	p("  bag3l --doc-get KEY")
 	p("  bag3l --doc-search TERM")
 	p("")
@@ -114,6 +115,9 @@ func main() {
 		err = docFlags.Validate(sysFlags, args)
 		if err != nil {
 			fatal(err)
+		}
+		if docFlags.Browse() {
+			os.Exit(runDocs(docFlags.ViewerConfig(args)))
 		}
 		os.Exit(runDoc(docFlags.Config()))
 	}

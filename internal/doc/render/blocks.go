@@ -115,7 +115,8 @@ func (p *pass) paragraph(b *model.Block, indent int) []Line {
 
 // heading lays out a heading, which is bold and is never wrapped: a heading of
 // level 2 is a label, in upper case at column 0, and one of level 3 or below is
-// as written, at indent (section 6.3 of specs/doc_cli.md). In upper case no link
+// as written, at indent (section 6.3 of specs/doc_cli.md). Its line has the level
+// of the block as its Heading, and the anchor of the block. In upper case no link
 // is shown as its key (STR.TO_UPPER is not one), so every link of a label is a
 // target (section 6.4).
 func (p *pass) heading(b *model.Block, indent int) []Line {
@@ -123,7 +124,7 @@ func (p *pass) heading(b *model.Block, indent int) []Line {
 	if label {
 		p.addLinkTargets(b.C)
 	}
-	pieces := p.flatten(b.C, Bold, nil)
+	pieces := p.flatten(b.C, Bold, nil, nil)
 	if label {
 		indent = 0
 		for i := range pieces {
@@ -134,14 +135,18 @@ func (p *pass) heading(b *model.Block, indent int) []Line {
 	if len(line.Spans) == 0 {
 		return nil
 	}
+	line.Heading, line.Anchor = b.Level, b.Anchor
 	return []Line{prefixLine(line, newSpan(spaces(indent), 0))}
 }
 
 // code lays out a code block at indent+4, and its output, when it has one,
-// after the line Output: (section 6.3 of specs/doc_cli.md). Neither is wrapped
-// or styled.
+// after the line Output: (section 6.3 of specs/doc_cli.md). Neither is wrapped.
+// Code of b3 is highlighted (section 7.6 of specs/docs-tui.md); the output, and
+// code of another language, is not styled. The lines of the code have one
+// CodeBlock as their Code, and those of the output another; the line Output: and
+// the blank lines around it have none.
 func (p *pass) code(b *model.Block, indent int) []Line {
-	lines := codeLines(b.Text, indent+codeIndent)
+	lines := codeLines(&CodeBlock{Text: b.Text}, indent+codeIndent, b.Lang == "b3")
 	if b.Output == nil {
 		return lines
 	}
@@ -149,7 +154,7 @@ func (p *pass) code(b *model.Block, indent int) []Line {
 		lines = append(lines, Line{})
 	}
 	lines = append(lines, newLine(false, newSpan(spaces(indent)+outputLabel, 0)))
-	output := codeLines(*b.Output, indent+codeIndent)
+	output := codeLines(&CodeBlock{Text: *b.Output}, indent+codeIndent, false)
 	if len(output) > 0 {
 		lines = append(lines, Line{})
 		lines = append(lines, output...)
@@ -157,28 +162,64 @@ func (p *pass) code(b *model.Block, indent int) []Line {
 	return lines
 }
 
-// codeLines returns the lines of the text of a code block, each at indent and
-// as written. The blank lines at its ends are dropped, so that they do not double
-// the blank line between blocks, and so is the white space at the end of a line;
-// a blank line is empty, never spaces.
-func codeLines(text string, indent int) []Line {
-	rows := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
+// codeLines returns the lines of the text of a code block, each at indent, as
+// written, and with block as its Code. When b3 is true the text is a program, and
+// its tokens have their styles, unless it does not lex; else it is plain, as the
+// indent always is. The blank lines at the ends of the text are dropped, so that
+// they do not double the blank line between blocks, and so is the white space at
+// the end of a line; a blank line has no spans, never spaces.
+func codeLines(block *CodeBlock, indent int, b3 bool) []Line {
+	text := strings.ReplaceAll(block.Text, "\r\n", "\n")
+	var rows [][]Span
+	highlighted := false
+	if b3 {
+		rows, highlighted = highlight(text)
+	}
+	if !highlighted {
+		for _, row := range strings.Split(text, "\n") {
+			rows = append(rows, []Span{newSpan(row, 0)})
+		}
+	}
+	for len(rows) > 0 && isBlankRow(rows[0]) {
 		rows = rows[1:]
 	}
-	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
+	for len(rows) > 0 && isBlankRow(rows[len(rows)-1]) {
 		rows = rows[:len(rows)-1]
 	}
+
 	lines := make([]Line, 0, len(rows))
 	for _, row := range rows {
-		row = strings.TrimRight(row, " \t")
-		if row == "" {
-			lines = append(lines, Line{})
+		row = trimRow(row)
+		if len(row) == 0 {
+			lines = append(lines, Line{Code: block})
 			continue
 		}
-		lines = append(lines, newLine(false, newSpan(spaces(indent)+row, 0)))
+		spans := append([]Span{newSpan(spaces(indent), 0)}, row...)
+		line := newLine(false, spans...)
+		line.Code = block
+		lines = append(lines, line)
 	}
 	return lines
+}
+
+// isBlankRow reports whether the row of a code block is only white space.
+func isBlankRow(row []Span) bool {
+	return !slices.ContainsFunc(row, func(s Span) bool { return strings.TrimSpace(s.Text) != "" })
+}
+
+// trimRow returns the row of a code block without the spaces and tabs at its end,
+// and without the spans that this leaves with no text. It changes the spans of
+// row. newLine does not do it: it drops only spaces, and only from the last span.
+func trimRow(row []Span) []Span {
+	for len(row) > 0 {
+		last := &row[len(row)-1]
+		last.Text = strings.TrimRight(last.Text, " \t")
+		if last.Text != "" {
+			break
+		}
+		row = row[:len(row)-1]
+	}
+	return row
 }
 
 // list lays out a list at indent (section 6.3 of specs/doc_cli.md). The blocks of
@@ -228,12 +269,13 @@ func (p *pass) list(b *model.Block, indent int) []Line {
 // replaceIndent returns l with the n spaces that it starts with replaced by with,
 // which is n cells wide: the marker of an item takes the place of the indent of
 // the first line of the item. A line that does not start with n spaces, which a
-// level 2 heading, at column 0, does not, gets with in front of it as it is.
+// level 2 heading, at column 0, does not, gets with in front of it as it is. What
+// else l says of the line is kept.
 func replaceIndent(l Line, n int, with string) Line {
 	indent := spaces(n)
 	if len(l.Spans) > 0 && l.Spans[0].Style == 0 && strings.HasPrefix(l.Spans[0].Text, indent) {
 		first := newSpan(with+strings.TrimPrefix(l.Spans[0].Text, indent), 0)
-		return newLine(l.Prose, append([]Span{first}, l.Spans[1:]...)...)
+		return withSpans(l, append([]Span{first}, l.Spans[1:]...)...)
 	}
 	return prefixLine(l, newSpan(with, 0))
 }
@@ -404,7 +446,7 @@ func (l *tableLayout) Lines(indent int, hasHead, prose bool) []Line {
 func (p *pass) cellWords(row [][]*model.Inline, cols int) [][]word {
 	out := make([][]word, cols)
 	for j := 0; j < cols && j < len(row); j++ {
-		out[j] = splitWords(p.flatten(row[j], 0, nil))
+		out[j] = splitWords(p.flatten(row[j], 0, nil, nil))
 	}
 	return out
 }

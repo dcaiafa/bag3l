@@ -5,8 +5,9 @@ and shows it at the console: `bag3l --doc-get KEY` prints the documentation of
 one thing, like `go doc`, and `bag3l --doc-search TERM` lists what matches a
 term. It builds on `specs/docs.md`, which defines the sources, the checks of
 `docgen` and the JSON; this is the "Serving" phase of its section 9, for the
-command line. The TUI browser, the website and the debugger's `doc NAME` come
-later and reuse the parts of section 9 here.
+command line. The full-screen viewer, `bag3l --docs` (`specs/docs-tui.md`),
+reuses the parts of section 9 here, as the website and the debugger's `doc
+NAME`, which come later, will.
 
 ## 1. The user's view
 
@@ -241,6 +242,11 @@ is dim. `NO_COLOR`, when it is set and not empty, takes the color away and
 leaves the rest, as in the debugger. When the output is not a terminal there
 is no style at all. The markup is never printed: inline code is without
 backticks, emphasis without asterisks.
+
+A `b3` example is highlighted at a terminal, with the looks of section 7.6 of
+`specs/docs-tui.md`: keywords are magenta and bold, strings green, numbers
+cyan, and comments dim and italic. `NO_COLOR` takes these colors away too. The
+output of an example, and `sh` and `text` code, are plain.
 
 ### 6.3 Blocks
 
@@ -615,8 +621,13 @@ scans every thing once: some 300 today, well under a millisecond.
 | `internal/doc/render` | Turns a thing into lines of styled spans (section 6 and 7), and a search into its list. Writing the spans as ANSI or as plain text is the last step, so the TUI can draw the same lines with lipgloss. |
 | `cmd/bag3l` (`doc.go`) | The flags, and the error messages and exit statuses of section 10. |
 
-`cmd/bag3l` imports `docdata`, `lookup` and `render`, which import `model`
-only. None of them imports `internal/doc` or `internal/stub/parser2`.
+`cmd/bag3l` imports all of them, and for `--docs` also `internal/doc/viewer`
+(`specs/docs-tui.md`). Of the documentation's packages, `docdata` and `lookup`
+import `model` only, `render` imports `model` and `lookup`, and `viewer` imports
+`model`, `lookup` and `render`. `render` also imports `internal/parser`, for the
+lexer of the language, which highlights the examples: that is not the parser of
+the documentation's sources, which R3 forbids. None of them imports
+`internal/doc` or `internal/stub/parser2`.
 
 ## 10. Flags
 
@@ -677,8 +688,10 @@ reviews found is fixed, or is in sections 14 to 16.
 3. **`--doc-get`.** `lookup`'s keys, `render`, the flag.
 4. **`--doc-search`.** The search and its list, the suggestions of sections
    7.7 and 8.4.
-5. **Later.** Highlighting `b3` examples with the lexer of `internal/parser`;
-   the debugger's `doc NAME` and the TUI browser on `lookup` and `render`.
+5. **Later.** The debugger's `doc NAME` on `lookup` and `render`. The TUI
+   browser is there, on the same two packages: `bag3l --docs`, designed in
+   `specs/docs-tui.md`. So is the highlighting of `b3` examples with the lexer
+   of `internal/parser` (section 6.2).
 
 ## 13. Details that the implementation settled
 
@@ -722,7 +735,9 @@ an accident: changing one changes this section too.
 - An inline code that holds only spaces is white space.
 - A `ref` whose id the model does not have shows the id, and is no target.
 - At a terminal the styles are the SGR attributes bold (1), dim (2), italic
-  (3) and underline (4), and inline code is cyan (36).
+  (3) and underline (4), and inline code is cyan (36). In a `b3` example a
+  keyword is bold and magenta (1 and 35), a string is green (32), a number is
+  cyan (36), and a comment is dim and italic (2 and 3).
 
 ### 13.3 Pages
 
@@ -776,10 +791,11 @@ an accident: changing one changes this section too.
 
 ### 13.5 The command
 
-- The usage errors are checked in this order, and each is `Error: ...` with
-  status 2: `--doc-get cannot be used with --doc-search`; `-c cannot be used
-  with --doc-get`, for the first other flag that is set; `--doc-search takes
-  one value: unexpected argument "file"`, for the first argument left over.
+- The usage errors of a command line without `--docs` are checked in this
+  order, and each is `Error: ...` with status 2: `--doc-get cannot be used with
+  --doc-search`; `-c cannot be used with --doc-get`, for the first other flag
+  that is set; `--doc-search takes one value: unexpected argument "file"`, for
+  the first argument left over.
 - An empty key or term is not a usage error: it finds nothing, with status 1.
   The key and the term are printed quoted, as `%q` does.
 - The output goes through one buffered writer. When it cannot be written (`>
@@ -799,7 +815,7 @@ an accident: changing one changes this section too.
   40.
 - `internal/doc/docdata/load_docs_test.go` tests `Load` with the embedded
   file; it has the tag `bag3ldocs`, so `make test` does not run it.
-- `cmd/bag3l/doc_test.go` is of `package main`, unlike the other tests of the
+- `cmd/bag3l/doc_test.go` is of `package main`, unlike most tests of the
   directory, because `runDoc` is not exported. `doc_main_test.go` runs the
   binary that the tests build, which has no documentation, for the usage
   errors, `ErrNoDocs` and the usage text.
@@ -827,6 +843,8 @@ without the `related` of the topic. It is a change of `pageSkeleton`
 packages, the topics or the builtin value types. The builtin value types
 (`Str`, `List`, ...) are members of no package, so no page lists them either:
 a reader finds `Str` only by knowing its name, or through a search.
+`Renderer.Home` makes such a list, for the viewer (section 4.3 of
+`specs/docs-tui.md`), and `--doc-get` does not print it.
 
 **3. Two calls of the review of this document**, which nobody else has
 confirmed. `NO_COLOR` takes the color away and keeps bold, dim, italic and

@@ -24,7 +24,7 @@ const (
 	listSpare = 1
 
 	// listMaxThings is how many things the list of a search shows at a terminal,
-	// the two groups of it together.
+	// the two groups of it together, unless it is asked for all of them.
 	listMaxThings = 20
 
 	// listMentionedIn is the label of the matches that are in the text only.
@@ -35,14 +35,21 @@ const (
 	listEllipsis = "…"
 )
 
-// ListConfig is how SearchList lays its list out (section 8.3 of
+// ListConfig is how SearchList and ThingList lay a list out (section 8.3 of
 // specs/doc_cli.md).
 type ListConfig struct {
 	// Terminal is true when the list is for a terminal: the summaries are cut so
-	// that no line reaches the last column of the terminal, and the list stops at
-	// 20 things. When it is false the summaries are whole and the list is complete,
-	// which is what grep and head need.
+	// that no line reaches the last column of the terminal, and the list of
+	// SearchList stops at 20 things, unless All is true. When it is false the
+	// summaries are whole and the list is complete, which is what grep and head
+	// need.
 	Terminal bool
+
+	// All is true when the list for a terminal is complete too: it does not stop at
+	// 20 things, and has no line that says how many it leaves out (section 8 of
+	// specs/docs-tui.md). The summaries are still cut. It changes nothing when
+	// Terminal is false, and nothing of ThingList, which has no limit.
+	All bool
 
 	// Width is the width of the terminal, in display cells, and counts only when
 	// Terminal is true. It is the terminal's own width, not the one that prose
@@ -62,7 +69,9 @@ type ListConfig struct {
 //   - Its kind, dim, padded to 9 cells: package, func, const, type (for a type and
 //     for a builtin value type), struct, field, topic or section.
 //   - Its shortest key (Thing.Key), which --doc-get takes as it is (R6), padded to
-//     the longest key of the list plus 2.
+//     the longest key of the list plus 2. The key is a link to the thing, and the
+//     padding is not of it. It has no style, because what --doc-search prints must
+//     not change.
 //   - Its summary: the title for a topic, and Title › Heading for a section. A thing
 //     that has no summary yet has no third column, and its line ends with its key,
 //     with no space after it.
@@ -84,11 +93,11 @@ type ListConfig struct {
 //     never cut, since a key has to work with --doc-get: where they leave no room
 //     for a summary, the line has none, and no ellipsis, and may be wider than
 //     cfg.Width-1.
-//   - The list stops after 20 things, the two groups counted together, and ends with
-//     the line "… and N more", N being the number of things that it leaves out. The
-//     column of keys is as wide as the longest key of the things that are shown, so
-//     a thing that is left out does not widen it. When the cut leaves no thing of
-//     the last group, its label is left out too.
+//   - Unless cfg.All is true, the list stops after 20 things, the two groups counted
+//     together, and ends with the line "… and N more", N being the number of things
+//     that it leaves out. The column of keys is as wide as the longest key of the
+//     things that are shown, so a thing that is left out does not widen it. When the
+//     cut leaves no thing of the last group, its label is left out too.
 //
 // No line is Prose (see Line). With no match there is no line.
 func (*Renderer) SearchList(matches []lookup.Match, cfg ListConfig) []Line {
@@ -102,7 +111,7 @@ func (*Renderer) SearchList(matches []lookup.Match, cfg ListConfig) []Line {
 	}
 
 	left := 0 // How many things the list leaves out.
-	if cfg.Terminal {
+	if cfg.Terminal && !cfg.All {
 		found, mentioned, left = listLimit(found, mentioned)
 	}
 
@@ -122,6 +131,21 @@ func (*Renderer) SearchList(matches []lookup.Match, cfg ListConfig) []Line {
 	}
 	if left > 0 {
 		lines = append(lines, newLine(false, newSpan(fmt.Sprintf("%s and %d more", listEllipsis, left), 0)))
+	}
+	return lines
+}
+
+// ThingList lays out a list of things: a row for each, in their order, as
+// SearchList lays out the row of a match, in columns that they all share. There is
+// no label and no limit: every thing is listed, and with cfg.Terminal the summaries
+// are cut as those of SearchList are. With no thing there is no line. Like
+// SearchList, it changes neither things nor the model, and reads nothing of the
+// Renderer.
+func (*Renderer) ThingList(things []lookup.Thing, cfg ListConfig) []Line {
+	layout := listNewLayout(cfg, things)
+	var lines []Line
+	for _, t := range things {
+		lines = append(lines, layout.Row(t))
 	}
 	return lines
 }
@@ -178,12 +202,12 @@ func listNewLayout(cfg ListConfig, groups ...[]lookup.Thing) listLayout {
 	}
 }
 
-// Row returns the line of the thing t: its kind, dim, its key and its summary, in
-// the columns of the layout. The summary is cut to the room that is left when the
-// list is for a terminal.
+// Row returns the line of the thing t: its kind, dim, its key, which is a link to
+// t, and its summary, in the columns of the layout. The summary is cut to the room
+// that is left when the list is for a terminal.
 func (l listLayout) Row(t lookup.Thing) Line {
 	kind := listKind(t.Kind())
-	summary := listSummary(t)
+	summary := Summary(t)
 	if l.cut {
 		// Truncate counts in cells, keeps a character whole, and returns nothing
 		// when even the ellipsis does not fit.
@@ -192,7 +216,8 @@ func (l listLayout) Row(t lookup.Thing) Line {
 	return newLine(false,
 		newSpan(kind, Dim),
 		newSpan(spaces(listKindWidth+listGap-cells(kind)), 0),
-		newSpan(padTo(t.Key(), l.keyWidth), 0),
+		newLinkSpan(t.Key(), 0, &Link{ID: t.ID()}),
+		newSpan(spaces(l.keyWidth-cells(t.Key())), 0),
 		newSpan(summary, 0),
 	)
 }
@@ -222,10 +247,11 @@ func listKind(k lookup.Kind) string {
 	return ""
 }
 
-// listSummary returns what a list shows after the key of the thing t: its summary,
-// the title of a topic, and Title › Heading for a section (section 8.3 of
-// specs/doc_cli.md). It is empty for a thing that has no doc yet.
-func listSummary(t lookup.Thing) string {
+// Summary returns what a list shows after the key of the thing t: its summary, the
+// title of a topic, and Title › Heading for a section (section 8.3 of
+// specs/doc_cli.md). It is plain text, whole, and empty for a thing that has no doc
+// yet.
+func Summary(t lookup.Thing) string {
 	switch t.Kind() {
 	case lookup.KindPackage:
 		return t.Package().Summary
