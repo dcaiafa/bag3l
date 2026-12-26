@@ -1037,7 +1037,7 @@ small, and back; `q`.
 
 #### T15 — The mouse on the page, and the help
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 64bf365`
 - **Depends on:** T14
 - **Files:** `internal/doc/viewer/mouse.go`, `help.go`, `mouse_test.go` (new),
   `help_test.go` (new)
@@ -1648,3 +1648,19 @@ and `revert`.
 - Known, and left: only the key that is named `backspace` closes an empty prompt. In a
   terminal whose Backspace key sends `ctrl+h`, that key edits the text and does nothing
   in an empty one.
+
+### T15 (64bf365)
+
+As written.
+
+- **A help text can be cut.** With one row for each binding from 60 cells inside the
+  frame, as the task says, the text of `z` needs 67: it ends in `…` on a screen of 64 to
+  70 columns. At 40 columns two texts are cut, those of `z` and `y`. To show them whole,
+  a long text would wrap, and a binding would take two rows whenever one is not enough.
+  It is a small change of `help.go`, for the user to decide.
+- Only a click on the link itself follows it. The blank before the link of a row puts
+  the cursor there, though that link is then the current one.
+- A click on a link does not move the cursor first, so Back finds it where it was.
+- The back and forward buttons do nothing while an overlay is open.
+- The help keeps the number of its first row in view when the screen changes its size.
+- `newHelpLayer(theme)` is the simplest overlay: a `rowList` with nothing to select.
