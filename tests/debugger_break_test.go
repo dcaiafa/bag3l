@@ -568,6 +568,60 @@ var breakEveryInstructionPrograms = []struct {
 		want:    "first\nmain done",
 		wantErr: "boom",
 	},
+	// The first list fails the first clause in the middle of its nested list,
+	// and the guard of the second clause is false for it.
+	{
+		name: "match",
+		code: `
+			var limit = 10
+			func describe(v) {
+				match v {
+					[1, [2, 9], _] {
+						print("not reached")
+					}
+					[1, [2, 3], var x] when x > 5 {
+						print("big", x)
+					}
+					[1, [_, var y], var x] {
+						print("nested", y, x)
+					}
+					limit, -1, "one" {
+						print("value", v)
+					}
+					r` + "`^ab+$`" + ` {
+						print("regex", v)
+					}
+					[var first, ..., 9] {
+						print("ignored rest", first)
+					}
+					[var head, var tail...] {
+						print("collected rest", head, tail)
+					}
+					{kind: "point", var x} {
+						print("closed map", x)
+					}
+					{kind: _, var x, ...} {
+						print("open map", x)
+					}
+					_ {
+						print("other")
+					}
+				}
+			}
+			describe([1, [2, 3], 4])
+			describe([1, [2, 3], 6])
+			describe(10)
+			describe("one")
+			describe("abbb")
+			describe([7, 8, 9])
+			describe([7, 8, 6])
+			describe({kind: "point", x: 1})
+			describe({kind: "line", x: 2, y: 3})
+			describe(nil)
+		`,
+		want: "nested 3 4\nbig 6\nvalue 10\nvalue one\nregex abbb\n" +
+			"ignored rest 7\ncollected rest 7 [8 6]\nclosed map 1\nopen map 2\nother",
+	},
 }
 
 // With every instruction of every function patched, a program does what it does
