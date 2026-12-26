@@ -192,10 +192,7 @@ var (
 			"(internal/ast/for_stmt.go), which replaced it",
 		vm.OpInitGlobal: "emitVariableInit emits it for a global declared in a repeatable " +
 			"scope, a loop body, and globals are only declared at package level",
-		vm.OpBreak:     "a debugger patches it in (Fn.PatchBreak)",
-		vm.OpMatchList: "the compiler does not have the match statement yet",
-		vm.OpMatchMap:  "the compiler does not have the match statement yet",
-		vm.OpMatchKey:  "the compiler does not have the match statement yet",
+		vm.OpBreak: "a debugger patches it in (Fn.PatchBreak)",
 	}
 
 	// notEmittedOperators are the operators that no EvalBinOp carries, and why.
@@ -204,7 +201,6 @@ var (
 			"evaluates with this operator itself",
 		vm.OpMod: "the grammar has no operator for it: `%` is the format token; " +
 			"mod() is a function",
-		vm.OpMatch: "the compiler does not have the match statement yet",
 	}
 )
 
