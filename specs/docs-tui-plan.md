@@ -1072,7 +1072,7 @@ its keys; a click outside closes it, and is not also a click on the page.
 
 #### T16 — The search in the page
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 689833c`
 - **Depends on:** T14
 - **Files:** `internal/doc/viewer/find_prompt.go`, `find_prompt_test.go` (new)
 - **Design refs:** 4.2, 7.3
@@ -1629,3 +1629,22 @@ As written.
   returns a message that it does not know, `tea.Batch` included.
 - The comment of `fixtureDocs` (`fixture_test.go`) lists the things, the anchors and the
   words that tests can count on.
+
+### T16 (689833c)
+
+As written. `findPrompt` is a layer that is made with three functions: `search`, `keep`
+and `revert`.
+
+- Each change of the text goes back to the place of the start first, so what is shown
+  does not depend on what was typed on the way. The place is an `entry` (`here`,
+  `restore`), so `Esc` is right also after a resize.
+- The input is 17 cells narrower than the layer (`findPromptReserve`): the count and the
+  place at their widest, and the gap before them.
+- Until something is typed, the matches of the earlier search and their count are shown.
+  A key that only moves in the text does not search again.
+- Known, and left: `restore` sets the wanted column to that of the cursor. So after
+  `$`, `/` and `Esc`, `j` keeps the column and not the end of the line. Back and forward
+  do the same.
+- Known, and left: only the key that is named `backspace` closes an empty prompt. In a
+  terminal whose Backspace key sends `ctrl+h`, that key edits the text and does nothing
+  in an empty one.
