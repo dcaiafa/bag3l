@@ -1,0 +1,41 @@
+ ‹ ›  Docs › guide                                                                                                ? help
+Working with text                                                                                                       
+                                                                                                                        
+CONTENTS                                                                                                                
+    guide#reading-input     Reading input                                                                               
+    guide#lines-at-a-time     Lines at a time                                                                           
+    guide#patterns          Patterns                                                                                    
+    guide#groups              Groups                                                                                    
+    guide#printing-results  Printing results                                                                            
+                                                                                                                        
+    A program reads text, takes it apart and writes it out again. This guide                                            
+    goes through each of those steps. When a plain search is not enough, read                                           
+    the section on patterns first.                                                                                      
+                                                                                                                        
+    Text is held in a Str, and the package str has the functions that work with                                         
+    it:                                                                                                                 
+                                                                                                                        
+    Function     What it does                                                                                           
+    -----------  --------------------------------------------------                                                     
+    str.lines    Gives the lines of a string, one at a time.                                                            
+    str.replace  Puts other text in the place of what it finds.                                                         
+    print        Writes values to the standard output, on one line.                                                     
+                                                                                                                        
+READING INPUT                                                                                                           
+                                                                                                                        
+    The text that a program reads is usually UTF-8, which RFC 3629                                                      
+    (https://www.rfc-editor.org/rfc/rfc3629) defines. A character can take                                              
+    several bytes, so the length of a string is not always the number of                                                
+    characters that it shows.                                                                                           
+                                                                                                                        
+        var name = "héllo"                                                                                              
+        print(len(name))                                                                                                
+                                                                                                                        
+    Output:                                                                                                             
+                                                                                                                        
+        6                                                                                                               
+                                                                                                                        
+    Lines at a time                                                                                                     
+                                                                                                                        
+                                                                                                                     Top
+cursor: 0,1

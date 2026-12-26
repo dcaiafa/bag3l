@@ -74,7 +74,6 @@ func TestPageEmpty(t *testing.T) {
 	require.Empty(t, p.Links())
 	require.Empty(t, p.Headings())
 	require.Empty(t, p.Text())
-	require.Equal(t, cellPos{}, p.Pos(5))
 	require.Empty(t, p.Cells(0, 5))
 	require.Equal(t, place{}, p.Place(cellPos{}))
 	require.Equal(t, cellPos{}, p.Find(place{Heading: 2, Chars: 7, Col: 3}))
@@ -193,29 +192,6 @@ func TestPageText(t *testing.T) {
 
 	at := func(sub string) int { return strings.Index(text, sub) }
 	tests := []struct {
-		name   string
-		offset int
-		want   cellPos
-	}{
-		{"start", 0, cellPos{Line: 0, Col: 0}},
-		{"before the start", -3, cellPos{Line: 0, Col: 0}},
-		{"the joint of a wrap", at("rep,") - 1, cellPos{Line: 0, Col: 15}},
-		{"after a wrap", at("rep,"), cellPos{Line: 1, Col: 4}},
-		{"inside a character", at("漢") + 1, cellPos{Line: 1, Col: 10}},
-		{"the joint before an empty line", at("\n"), cellPos{Line: 1, Col: 12}},
-		{"empty line", at("\n") + 1, cellPos{Line: 2, Col: 0}},
-		{"a tab", at("\t"), cellPos{Line: 3, Col: 0}},
-		{"after a tab", at("x"), cellPos{Line: 3, Col: 4}},
-		{"the end", len(text), cellPos{Line: 3, Col: 5}},
-		{"past the end", len(text) + 9, cellPos{Line: 3, Col: 5}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, p.Pos(tc.offset))
-		})
-	}
-
-	ranges := []struct {
 		name       string
 		start, end int
 		want       []cellRange
@@ -231,12 +207,15 @@ func TestPageText(t *testing.T) {
 			[]cellRange{{Line: 1, From: 10, To: 12}, {Line: 3, From: 0, To: 5}},
 		},
 		{"a tab", at("\t"), at("\t") + 1, []cellRange{{Line: 3, From: 0, To: 4}}},
-		{"outside the text", -5, 4, []cellRange{{Line: 0, From: 0, To: 4}}},
+		{"after a tab", at("x"), len(text), []cellRange{{Line: 3, From: 4, To: 5}}},
+		{"before the text", -5, 4, []cellRange{{Line: 0, From: 0, To: 4}}},
+		{"past the end", at("x"), len(text) + 9, []cellRange{{Line: 3, From: 4, To: 5}}},
 		{"nothing", 4, 4, nil},
 		{"backwards", 8, 4, nil},
 		{"only a joint", at("rep,") - 1, at("rep,"), nil},
+		{"the joint before an empty line", at("\n"), at("\n") + 1, nil},
 	}
-	for _, tc := range ranges {
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Equal(t, tc.want, p.Cells(tc.start, tc.end))
 		})
@@ -247,9 +226,8 @@ func TestPageCombiningAccent(t *testing.T) {
 	p := pageOfTexts("ae\u0301b")
 
 	require.Equal(t, 3, p.LineWidth(0))
-	require.Equal(t, cellPos{Col: 1}, p.Pos(2)) // Inside the accent.
-	require.Equal(t, cellPos{Col: 2}, p.Pos(4))
-	require.Equal(t, []cellRange{{From: 1, To: 2}}, p.Cells(2, 3))
+	require.Equal(t, []cellRange{{From: 1, To: 2}}, p.Cells(2, 3)) // Inside the accent.
+	require.Equal(t, []cellRange{{From: 2, To: 3}}, p.Cells(4, 5))
 }
 
 func TestPagePlace(t *testing.T) {

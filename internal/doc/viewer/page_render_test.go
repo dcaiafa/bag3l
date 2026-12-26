@@ -184,7 +184,6 @@ func TestRenderedPage(t *testing.T) {
 		require.Equal(t, ranges[0].Line+1, ranges[1].Line)
 		require.Equal(t, p.LineWidth(ranges[0].Line), ranges[0].To)
 		require.Equal(t, p.Indent(ranges[1].Line), ranges[1].From)
-		require.Equal(t, cellPos{Line: ranges[0].Line, Col: ranges[0].From}, p.Pos(start))
 	})
 
 	t.Run("headings", func(t *testing.T) {
@@ -201,10 +200,12 @@ func TestRenderedPage(t *testing.T) {
 	t.Run("an example", func(t *testing.T) {
 		start := strings.Index(p.Text(), "\tprint")
 		require.GreaterOrEqual(t, start, 0)
-		pos := p.Pos(start)
-		require.NotNil(t, p.CodeAt(pos.Line))
-		require.Equal(t, []cellRange{{Line: pos.Line, From: pos.Col, To: pos.Col + 4}}, p.Cells(start, start+1))
-		require.Equal(t, cellPos{Line: pos.Line, Col: pos.Col + 4}, p.Pos(start+1))
+		tab := p.Cells(start, start+1)
+		require.Len(t, tab, 1)
+		require.NotNil(t, p.CodeAt(tab[0].Line))
+		require.Equal(t, tab[0].From+4, tab[0].To)
+		next := []cellRange{{Line: tab[0].Line, From: tab[0].To, To: tab[0].To + 1}}
+		require.Equal(t, next, p.Cells(start+1, start+2))
 	})
 }
 

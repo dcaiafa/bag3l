@@ -50,6 +50,10 @@ type Viewer struct {
 	query   query  // The search in the page.
 	found   *found // The matches of query in the page of window.
 
+	// restored is the entry that restore showed last, and restoredAt is where the
+	// window was then, which tells here whether the reader has moved since.
+	restored, restoredAt entry
+
 	message string // What the status line says until the next key or click.
 	layer   layer  // What has the input in place of the page, or nil.
 	search  searchMemory
@@ -116,18 +120,16 @@ func (v *Viewer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // resize takes the size of the screen. A page is laid out again only when its
-// width changes, and the reader then keeps their place (section 7.2 of
-// specs/docs-tui.md).
+// width changes. The reader keeps their place whatever the sizes on the way are
+// (section 7.2 of specs/docs-tui.md).
 func (v *Viewer) resize(w, h int) {
 	v.w, v.h = w, h
 	if v.tooSmall() {
 		return
 	}
-	if v.window.Page().Width() == viewerPageWidth(w) {
-		v.window.SetSize(w, h-2)
-	} else {
-		v.restore(v.here())
-	}
+	place := v.here() // Before a smaller window has to scroll to the cursor.
+	v.window.SetSize(w, h-2)
+	v.restore(place)
 	if v.layer != nil {
 		v.layer.Resize(v.layerWidth(), h-2)
 	}
@@ -369,7 +371,15 @@ func (v *Viewer) showAnchor(anchor string) {
 		v.window.ToTop()
 		return
 	}
+	v.showAtTop(line)
+}
+
+// showAtTop puts the reader at the line, at the top of the window. That is a new
+// place also when the cursor was on the line already, so here has to take it from
+// the window: near the end of a page, the line is as high as the screen allows.
+func (v *Viewer) showAtTop(line int) {
 	v.window.ShowAtTop(line)
+	v.restoredAt = entry{}
 }
 
 // open shows the thing with the canonical id, "" being the home page, and adds
@@ -399,7 +409,7 @@ func (v *Viewer) open(id string) {
 // adds the new place to the history.
 func (v *Viewer) jump(line int) {
 	v.history.Update(v.here())
-	v.window.ShowAtTop(line)
+	v.showAtTop(line)
 	v.history.Push(v.here())
 }
 
@@ -413,17 +423,29 @@ func (v *Viewer) followLink(l *render.Link) tea.Cmd {
 	return nil
 }
 
-// here returns the place where the reader is now.
+// here returns the place where the reader is now. While the cursor is where
+// restore put it, that is the place of the entry that was restored. At another
+// width than the entry has, the cursor is only near it, so that places taken from
+// the cursor at one width after the other would move the reader away.
 func (v *Viewer) here() entry {
-	p := v.window.Page()
-	cursor := v.window.Cursor()
-	return entry{
-		ID:     p.ID(),
-		Width:  p.Width(),
-		Cursor: cursor,
-		Top:    v.window.Top(),
-		Place:  p.Place(cursor),
+	now, at := v.shown(), v.restoredAt
+	if now.ID != at.ID || now.Width != at.Width || now.Cursor != at.Cursor {
+		now.Place = v.window.Page().Place(now.Cursor)
+		return now
 	}
+	e := v.restored
+	if now.Top != at.Top {
+		// Only the window has moved. The cursor keeps the row that it has in it now.
+		e.Top = e.Cursor.Line - (now.Cursor.Line - now.Top)
+	}
+	return e
+}
+
+// shown returns the entry of what the window shows, without its place in the
+// text.
+func (v *Viewer) shown() entry {
+	p := v.window.Page()
+	return entry{ID: p.ID(), Width: p.Width(), Cursor: v.window.Cursor(), Top: v.window.Top()}
 }
 
 // restore shows the page and the place of e, and leaves the history as it is.
@@ -435,12 +457,13 @@ func (v *Viewer) restore(e entry) {
 		p = v.layout(e.ID)
 		v.show(p)
 	}
-	if e.Width == p.Width() {
-		v.window.Restore(e.Cursor, e.Top)
-		return
+	cursor, top := e.Cursor, e.Top
+	if e.Width != p.Width() {
+		cursor = p.Find(e.Place)
+		top = cursor.Line - (e.Cursor.Line - e.Top)
 	}
-	cursor := p.Find(e.Place)
-	v.window.Restore(cursor, cursor.Line-(e.Cursor.Line-e.Top))
+	v.window.Restore(cursor, top)
+	v.restored, v.restoredAt = e, v.shown()
 }
 
 // goBack returns to the place before this one in the history.

@@ -93,9 +93,8 @@ type found struct {
 func newFound(p *page, q query) *found {
 	f := &found{byLine: make(map[int][]cellRange)}
 	for _, at := range q.Indexes(p.Text()) {
-		// A cursor cannot be on a cell that is past the end of its line, which is
-		// where Pos puts the joint of a wrap, so that Step would not get past a match
-		// that started there.
+		// The cursor cannot be on what has no cell, so that Step would not get past
+		// such a match.
 		cells := p.Cells(at[0], at[1])
 		if len(cells) == 0 {
 			continue

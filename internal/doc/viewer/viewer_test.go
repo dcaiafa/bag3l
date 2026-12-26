@@ -563,6 +563,116 @@ func TestViewerResizeKeepsThePlace(t *testing.T) {
 	})
 }
 
+// TestViewerManySizesKeepThePlace changes the size many times, as dragging the
+// edge of a terminal does, with the cursor at the start of each line, where the
+// keys that move from line to line leave it. At another width what is there can
+// be in the middle of a line, so that a place taken again at each width would go
+// up the page.
+func TestViewerManySizesKeepThePlace(t *testing.T) {
+	var narrower, lower [][2]int
+	for _, w := range []int{70, 60, 50, 40, 30, 45, 55, 65, 75, 80} {
+		narrower = append(narrower, [2]int{w, 14})
+	}
+	for _, height := range []int{11, 8, 5, 3, 9, 14} {
+		lower = append(lower, [2]int{80, height})
+	}
+	for name, sizes := range map[string][][2]int{
+		"narrower": narrower,
+		"lower":    lower,
+		"both":     {{70, 12}, {55, 9}, {40, 5}, {62, 8}, {80, 14}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := viewerOf(t, "guide", 80, 14)
+			for line := range viewerLines(t, "topic:guide", 80) {
+				before := viewerShotOf(h)
+				for _, size := range sizes {
+					h.Resize(size[0], size[1])
+				}
+				require.Equal(t, before, viewerShotOf(h), "line %d", line)
+				h.Press("j")
+			}
+		})
+	}
+
+	t.Run("in the history", func(t *testing.T) {
+		h := viewerOf(t, "guide", 80, 14)
+		for line := range viewerLines(t, "topic:guide", 80) {
+			before := viewerShotOf(h)
+			h.Press("i")
+			h.Resize(47, 14)
+			h.Press("backspace", "L")
+			h.Resize(80, 14)
+			h.Press("backspace")
+			require.Equal(t, before, viewerShotOf(h), "line %d", line)
+			h.Press("j")
+		}
+	})
+}
+
+// TestViewerSectionKeepsItsRow opens a section that is too near the end of its
+// page to be at the top of a high screen. On a lower one it stays in its row, as
+// the cursor always does, and does not go to the top.
+func TestViewerSectionKeepsItsRow(t *testing.T) {
+	for name, opened := range map[string]func(t *testing.T) *harness{
+		"by the key of the command": func(t *testing.T) *harness {
+			return viewerOf(t, "guide#printing-results", 100, 50)
+		},
+		"by a link": func(t *testing.T) *harness {
+			h := viewerOf(t, "guide", 100, 50)
+			viewerTabTo(h, "guide#printing-results")
+			h.Press("enter")
+			return h
+		},
+		"from the outline": func(t *testing.T) *harness {
+			h := viewerOf(t, "guide#printing-results", 100, 50)
+			h.Press("o", "enter")
+			return h
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := opened(t)
+			_, row, _ := h.Cursor()
+			require.Greater(t, row, 1, "the page ends too near for the first row")
+
+			h.Resize(100, row+4)
+			_, y, _ := h.Cursor()
+			require.Equal(t, row, y)
+
+			h.Press("i")
+			h.Resize(100, row+6)
+			h.Press("backspace")
+			_, y, _ = h.Cursor()
+			require.Equal(t, row, y, "after Back")
+		})
+	}
+}
+
+func TestViewerMovesBetweenSizes(t *testing.T) {
+	t.Run("to another place", func(t *testing.T) {
+		h := viewerOf(t, "guide", 80, 24)
+		h.Resize(50, 24)
+		viewerTabTo(h, "https://www.rfc-editor.org/rfc/rfc3629")
+		h.Resize(80, 24)
+		require.Equal(t, "RFC", viewerWordAtCursor(h))
+	})
+
+	t.Run("by the wheel, which leaves the cursor", func(t *testing.T) {
+		h := viewerOf(t, "guide", 80, 24)
+		h.Press("space", "j", "j", "j", "j", "j", "j")
+		before := viewerShotOf(h)
+		h.Resize(50, 24)
+		_, narrow, _ := h.Cursor()
+		h.Wheel(false)
+		h.Resize(80, 24)
+		after := viewerShotOf(h)
+		require.Equal(t, before.Y, narrow)
+		require.Equal(t, narrow-3, after.Y, "the cursor keeps the row that the wheel gave it")
+
+		h.Wheel(true)
+		require.Equal(t, before, viewerShotOf(h), "it is on the line that it was on")
+	})
+}
+
 func TestViewerCopiesAnAddressOfTheWeb(t *testing.T) {
 	const address = "https://www.rfc-editor.org/rfc/rfc3629"
 
