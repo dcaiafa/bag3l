@@ -621,12 +621,13 @@ scans every thing once: some 300 today, well under a millisecond.
 | `internal/doc/render` | Turns a thing into lines of styled spans (section 6 and 7), and a search into its list. Writing the spans as ANSI or as plain text is the last step, so the TUI can draw the same lines with lipgloss. |
 | `cmd/bag3l` (`doc.go`) | The flags, and the error messages and exit statuses of section 10. |
 
-`cmd/bag3l` imports `docdata`, `lookup` and `render`. Of the documentation's
-packages, `docdata` and `lookup` import `model` only, and `render` imports
-`model` and `lookup`. `render` also imports `internal/parser`, for the lexer of
-the language, which highlights the examples: that is not the parser of the
-documentation's sources, which R3 forbids. None of them imports `internal/doc`
-or `internal/stub/parser2`.
+`cmd/bag3l` imports all of them, and for `--docs` also `internal/doc/viewer`
+(`specs/docs-tui.md`). Of the documentation's packages, `docdata` and `lookup`
+import `model` only, `render` imports `model` and `lookup`, and `viewer` imports
+`model`, `lookup` and `render`. `render` also imports `internal/parser`, for the
+lexer of the language, which highlights the examples: that is not the parser of
+the documentation's sources, which R3 forbids. None of them imports
+`internal/doc` or `internal/stub/parser2`.
 
 ## 10. Flags
 

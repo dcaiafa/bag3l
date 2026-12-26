@@ -104,8 +104,8 @@ Those marked * were asked for. The others are what this design adds.
 | --- | --- |
 | V16 | Every action has a key: the mouse is never needed. |
 | V17 | An example can be copied: each is a whole program that runs as it is (`specs/docs.md` section 6). |
-| V18 | The keys that move in a pane of the debugger's TUI, and those of its search, its copy and its help, mean the same here. A help overlay lists all the keys. |
-| V19 | `NO_COLOR` is honored, and nothing that a reader acts on is shown by a color alone. Strings, numbers and inline code have a color only, and are plain without it. |
+| V18 | The keys that the debugger's TUI has too mean the same here, but for those to which section 6.1 gives another meaning: `Tab`, `Space`, `Ctrl-c`, `h`, `l`, `i`, `o` and `s`. A help overlay lists them all. |
+| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone, but for strings, numbers and inline code, which are plain without it (section 7.6). |
 | V20 | The terminal is given back as it was, however the viewer ends. |
 | V21 | The rule that the binary carries the built documentation, never its sources, still holds (`specs/doc_cli.md` R3). |
 
@@ -273,8 +273,9 @@ signature has none selected by accident.
 Enter follows the current link, and says `no link here` when there is none. A
 click on a link follows it, whatever the cursor is on. The target opens at its
 top, with the cursor at the first cell; a section opens its topic with the
-heading at the top of the window. A link to a section of the page that is open
-moves in it, and goes in the history like any other.
+heading at the top of the window, or as near to it as the end of the page
+allows. A link to a section of the page that is open moves in it, and goes in
+the history like any other.
 
 ### 5.4 Links to the web
 
@@ -354,7 +355,8 @@ which most give back while Shift is held (Option in iTerm2). The help says so.
 ### 6.4 Help
 
 `?` shows the table of section 6.1 over the page, made from the key bindings, so
-that it cannot differ from them. It scrolls. `Esc`, `q` and `?` close it.
+that it cannot differ from them. It scrolls with the keys that move over the
+lines of a page. `Esc`, `q` and `?` close it.
 
 ## 7. Behavior
 
@@ -384,6 +386,12 @@ cells wrap, where it can be a line off. The cursor stays at the same height in
 the window. An entry of the history keeps its place in this form too, so that a
 page left at one width is restored at another.
 
+The place is the reader's: until they move, it stays the one that they were at
+before the first change, whatever the sizes since. A place taken anew at each
+width would drift, because the start of a line at one width is in the middle of
+a line at another. So an edge that is dragged and put back ends where it began,
+also for an entry that was restored at another width in between.
+
 ### 7.3 Search in the page
 
 `/` opens a prompt on the status line.
@@ -398,7 +406,9 @@ page left at one width is restored at another.
   it, and around the ends with a message. A match is an occurrence, not a line.
 - It looks in the whole text of the page, code and labels included, with a line
   break that wrapping made read as one space. So `replaced by rep` is found when
-  `by` ends a line (V13), and the two parts of the match are highlighted.
+  `by` ends a line (V13), and the two parts of the match are highlighted. In a
+  table a phrase that wraps inside its cell is not found, since a line of a
+  table has a part of each cell (section 8).
 - The search outlives the page: after following a link the text is highlighted
   there too, and `n` finds it. The cursor does not move by itself. `Esc` ends
   it.
@@ -512,6 +522,9 @@ and four styles, `Keyword`, `String`, `Number` and `Comment`, for which `Style`
 becomes a `uint16`; `Renderer.Home`; and `ListConfig.All`, which lists every
 match while the summaries are still cut to the width. The key of a row of
 `SearchList` is a link, which is how the overlay knows what a row opens.
+`Renderer.ThingList` has such rows for things that no search found, which are
+the suggestions, and `Summary` is the text that a row and the status line show
+of a thing.
 
 Rules for the implementation:
 
@@ -740,8 +753,6 @@ an accident: changing one changes this section too.
   on beside it. The search of the documentation is as high as the window however
   little it finds, so that it does not jump as one types; the help and the
   outline are as high as their rows, up to the window.
-- With an overlay open, the right of the status line is still the place in the
-  page, not in the overlay.
 
 ### 14.2 Keys and mouse
 
@@ -753,9 +764,11 @@ an accident: changing one changes this section too.
 - `Backspace` in the empty prompt of the search in the page closes it. A
   terminal that sends `Ctrl-h` for that key edits the text with it, and closes
   nothing.
-- A place that is restored, by Back, Forward or `Esc` in the prompt of the
-  search in the page, keeps the column of the cursor: after `$`, `j` then no
-  longer stays at the ends of the lines.
+- A place that is restored, by Back, Forward, another width or `Esc` in the
+  prompt of the search in the page, keeps the column of the cursor: after `$`,
+  `j` then no longer stays at the ends of the lines.
+- The keys that move by pages move by the whole height of the window, with no
+  line kept from the page before, as `less` does. The debugger's TUI keeps two.
 - A click on a link follows it and does not move the cursor first, so that Back
   finds it where it was. Only the link itself is followed: a click in the blank
   before the link of a row puts the cursor there, though the link is then the
@@ -769,8 +782,6 @@ an accident: changing one changes this section too.
   forward while a prompt or an overlay is open.
 - The wheel scrolls up and down only, and does nothing while the prompt of the
   search in the page is open.
-- A text of the help that is wider than its row is cut with `…`, as that of `z`
-  is on a screen of 64 to 70 columns.
 
 ### 14.3 The searches
 
@@ -854,3 +865,28 @@ Of the documentation:
   to one address.
 - The rows that a layer gives have to be `min(w, 80)` cells wide, since the
   frame does not fill them.
+
+### 14.7 Known limits
+
+What a reader can come across, and what would change it:
+
+- **Without colors, a match on a type of a signature looks like the link that
+  it is on.** A signature is bold and its types are underlined, which is all
+  that a match has without colors (section 5.2). The cursor still goes to the
+  match, and the status line counts it. One more attribute there, such as
+  italic, would show it.
+- **A result of the search of the documentation that is in the page that is open
+  adds nothing to the history** (section 7.1), also when it is under `MENTIONED
+  IN` and the cursor goes far in the page to the word. Back does not return to
+  what was being read. An entry in that case would.
+- **With an overlay open, the right of the status line is the place in the
+  page**, not in the overlay. Under a help that has more rows than the screen,
+  `Top` can be taken for the place in the help.
+- **A text of the help that is wider than its row is cut** with `…`, as that of
+  `z` is on a screen of 64 to 70 columns. A second row would show it.
+- **`Tab`, `n` and `N` scroll sideways by the least that shows the cursor**, so
+  that of a link or a match at the right edge only the first cell may be in
+  view. The status line has the name of the link. At 80 columns one link of the
+  documentation is cut like that, and at 40 about one in thirty.
+- **On a screen of 5 or 6 rows the search of the documentation has no room for
+  results.** `Enter` opens the first one all the same.
