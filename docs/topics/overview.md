@@ -5,7 +5,7 @@ section: language
 order: 10
 summary: What Bag3l is for, and a tour of the whole language with an example of each part.
 keywords: [language, tour, tutorial, introduction, syntax, script form, package form, main, ternary, lambda, f-string, "!param", "!flag", and, break, continue, defer, else, "false", for, func, if, import, "nil", not, or, return, "true", var, while, yield]
-related: [errors, Any, Str, List, Map, Callable, Iter, Reader, exec, str, list, maps, file]
+related: [errors, match, Any, Str, List, Map, Callable, Iter, Reader, exec, str, list, maps, file]
 ---
 
 Bag3l is a scripting language for the space between the shell and Python. It
@@ -262,6 +262,29 @@ y 2
 list, a map or an iterator; there is no `for` with a counter, and [range] gives
 the numbers for one: `for i in range(10)`. A list gives its values without their
 indexes, which [enumerate] adds.
+
+`match` compares a value with patterns, and runs the block of the first clause
+that matches. A pattern can be a value, or the shape of a list or a map, with
+`var` to name its parts, and `_` matches anything:
+
+```b3
+var commands = [["add", "tea"], {type: "key", key: "q"}, 7]
+
+for command in commands {
+  match command {
+    ["add", var item] { print("add", item) }
+    {type: "key", var key} { print("key", key) }
+    _ { print("unknown:", command) }
+  }
+}
+```
+```output
+add tea
+key q
+unknown: 7
+```
+
+[The match statement][topic:match] has all the patterns.
 
 ## Functions
 
@@ -566,6 +589,7 @@ that is not given has its default value, or `nil` if it has none, and
 | `a, b = b, a` | assign |
 | `n += 1`, `n++` | update; also `-=`, `*=`, `/=`, `--` |
 | `if c { } else if d { } else { }` | condition |
+| `match v { 1, 2 { }; [var x, ...] { }; _ { } }` | run the first clause that matches |
 | `while c { }` | loop |
 | `for x in v { }`, `for k, v in m { }` | loop over a list, a map or an iterator |
 | `break`, `continue` | leave a loop, go on to its next value |
@@ -604,6 +628,8 @@ that is not given has its default value, or `nil` if it has none, and
 | `m.keys()` or `s.upper()` | values have no methods; use the packages, as in `str.to_upper(s)` |
 | `for i, x in list` | use `enumerate(list)` |
 | `x in list` as an expression | use [has] |
+| `break` to leave a `match` | it leaves the loop around the `match` |
+| a name in a pattern to take the value | it is compared; `var name` takes it |
 | `else` or `catch` on a line of its own | it goes on the line of the `}` before it |
 | a line that starts with `\|` | end the line before it with the `\|` |
 | `/* ... */` comments | only `//` and `#` |

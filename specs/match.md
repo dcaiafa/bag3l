@@ -7,7 +7,7 @@ a value, look inside a list or a map, and give names to the parts that it finds.
 The model is [GDScript's `match`][gdscript], whose patterns read like the
 values that they match. Section 10 lists where this design differs from it.
 
-Status: design agreed, not implemented.
+Status: implemented.
 
 [gdscript]: https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html#match
 
@@ -530,7 +530,7 @@ guard).
 ## 9. Work items
 
 In order; each leaves the tests passing. `specs/match_plan.md` divides them into
-tasks. The first is done.
+tasks. All of them are done.
 
 1. **Renames.** `str.match` and `path/filepath.match` in the specs, the Go code,
    the tests, `docs/types/Regex.md` and the `@see` lines of
