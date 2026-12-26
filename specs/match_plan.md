@@ -84,7 +84,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 1
 
-- [ ] **T1 VM: the operations that patterns need.** Design 6.3, "The new
+- [x] **T1 VM: the operations that patterns need.** Design 6.3, "The new
   operations of the VM".
 
   - `internal/vm/instr.go`: `OpMatchList`, `OpMatchMap` and `OpMatchKey`, in this
@@ -159,7 +159,7 @@ Rules for every junior (put them in each prompt):
 
   Test: `go test ./internal/vm ./tests`.
 
-- [ ] **T2 Reserve the word `match`.** Design 7 and 6.4 (the last two items).
+- [x] **T2 Reserve the word `match`.** Design 7 and 6.4 (the last two items).
 
   - `internal/parser/lexer.lox`: `MATCH = 'match'`, in the alphabetical list of
     keywords. `internal/parser/parser.lox`: `MATCH` in `id_or_keyword`, and
@@ -538,3 +538,14 @@ Besides the general rules of the tech lead, stop and ask the user when:
 ## 6. Notes from the tasks
 
 The tech lead writes here what a later task has to know.
+
+- **T1, T2** are merged. `tests/match_test.go` exists, with
+  `TestMatchIsReserved`.
+- **T3, the golden.** Its diff cannot only add the new function: a function takes
+  two literals (its name and itself) before any code is emitted. So the literal
+  indexes from there on grow by 2, in the operands of `LoadLiteral` and in the
+  headers of `$init` and `$main`. Nothing else may change.
+- **T3, the guard.** `_onBounds` sets the position of any node that an action
+  returns to its first token. If `on_match_guard` returned the condition itself,
+  an error about it would be reported at the `when`. So it returns a small struct
+  of the parser, which is not a node, that holds the condition.
