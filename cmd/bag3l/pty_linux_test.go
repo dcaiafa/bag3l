@@ -17,8 +17,8 @@ import (
 	"golang.org/x/term"
 )
 
-// These tests run bag3l --debug at a real terminal, a pseudo-terminal that the test types to
-// and reads, and look at the mode that the terminal is in.
+// These tests run bag3l at a real terminal, a pseudo-terminal that the test types to and reads,
+// and look at the mode that the terminal is in.
 
 // openPty returns the master of a new pseudo-terminal, which the test reads and types to,
 // and its slave, which is the terminal of the process under test.
@@ -48,6 +48,7 @@ type atATerminal struct {
 	t      *testing.T
 	master *os.File
 	slave  *os.File
+	before *term.State // The mode before the process started, when startCmdAtATerminal did it.
 	cmd    *exec.Cmd
 	out    *output
 	exited chan struct{}
@@ -57,13 +58,34 @@ type atATerminal struct {
 	drainDone chan struct{} // See drained.
 }
 
+// ptySize is the size of a terminal, in cells. The zero value leaves a terminal as it was
+// opened, which is 0 by 0.
+type ptySize struct {
+	Rows uint16
+	Cols uint16
+}
+
 // startAtATerminal runs bag3l with args at a terminal, which is its controlling terminal.
 func startAtATerminal(t *testing.T, args ...string) *atATerminal {
 	t.Helper()
-	master, slave := openPty(t)
-	p := &atATerminal{t: t, master: master, slave: slave, out: newOutput(), exited: make(chan struct{})}
+	return startCmdAtATerminal(t, exec.Command(bag3lBin, args...), ptySize{})
+}
 
-	p.cmd = exec.Command(bag3lBin, args...)
+// startCmdAtATerminal runs cmd at a terminal of the size, which is its controlling terminal
+// and its standard input, output and error.
+func startCmdAtATerminal(t *testing.T, cmd *exec.Cmd, size ptySize) *atATerminal {
+	t.Helper()
+	master, slave := openPty(t)
+	if size != (ptySize{}) {
+		winsize := struct{ rows, cols, x, y uint16 }{rows: size.Rows, cols: size.Cols}
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, master.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&winsize)))
+		require.Zero(t, errno)
+	}
+	before, err := term.GetState(int(slave.Fd()))
+	require.NoError(t, err)
+	p := &atATerminal{t: t, master: master, slave: slave, before: before, out: newOutput(), exited: make(chan struct{})}
+
+	p.cmd = cmd
 	p.cmd.Stdin, p.cmd.Stdout, p.cmd.Stderr = slave, slave, slave
 	p.cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	require.NoError(t, p.cmd.Start())
