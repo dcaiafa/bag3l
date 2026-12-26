@@ -1287,7 +1287,7 @@ already merged, report it, and do not change either.
 
 #### T21 — Write it down
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in e3d692d`
 - **Depends on:** T18
 - **Files:** `specs/docs-tui.md`, `specs/docs.md`, `specs/doc_cli.md`, `CLAUDE.md`,
   `README.md`
@@ -1460,8 +1460,8 @@ As written, with a fuzz test (`FuzzHighlightKeepsTheText`) that checks that a
 - `codeLines(block, indent, b3 bool)` highlights when `b3` is true.
 - An f-string or an exec literal with no end lexes, so it is highlighted as far
   as it goes. A string with no end does not, and its block is plain.
-- The hole of an f-string, and a format in it (`%05d`), are plain: their tokens
-  have no class.
+- The braces of a hole of an f-string, and a format in it (`%05d`), are plain:
+  their tokens have no class. The tokens in the hole are highlighted as anywhere.
 - The baseline comparison: piped, nothing changed. At a terminal 1,928 lines did,
   all of examples, and only in their escape sequences.
 - **The "same text" check of "Acceptance" needs one more step on macOS.** The
@@ -1737,3 +1737,24 @@ code.
   enough: `errors#faults` is 42 lines from the end.
 - The test of the examples visits 355 `b3` blocks, as many as the JSON has.
 - The five tests take 0.7 seconds together.
+
+### T21 (e3d692d)
+
+As written. The new section is 14, with 14.1 the screen, 14.2 keys and mouse, 14.3 the
+searches, 14.4 the outline and copying, 14.5 pages and 14.6 the code. The lead added 14.4,
+since T19 was merged at the same time.
+
+- **Two requirements said more than the design does, and were reworded.** V18 (the keys of
+  the debugger mean the same) holds for the keys that move, search, copy and help. By the
+  table of 6.1, `Tab`, `Ctrl-c`, `s`, `o`, `i` and `Space` mean something else. V19 (nothing
+  by a color alone) does not hold for strings, numbers and inline code, by 7.6: with no
+  color they are plain.
+- Other sentences of the design that were not true of the code are corrected: 4.2 (an
+  overlay has the left of the status line too), 5.2 (a match on a link is yellow), 6.3 (a
+  click on a row of the help does nothing), 7.4 (`--doc-search` stops at 20 at a terminal
+  only), 7.7 (the times), 8 (a heading can be of level 3 or more), 9.1 (the files), 9.2,
+  9.3 and 10 (the signals, and documentation that does not load) and 11.
+- `specs/doc_cli.md` 13.5 and 13.6 had a sentence each that `--docs` made untrue.
+- Only the debugger calls `tuikit.FitLine`: the viewer cuts its lines by glyph. The comment
+  of `tuikit` says so.
+- `README.md` does not mention `--doc-get`, so it is as it was.
