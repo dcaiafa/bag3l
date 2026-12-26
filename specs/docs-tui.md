@@ -104,8 +104,8 @@ Those marked * were asked for. The others are what this design adds.
 | --- | --- |
 | V16 | Every action has a key: the mouse is never needed. |
 | V17 | An example can be copied: each is a whole program that runs as it is (`specs/docs.md` section 6). |
-| V18 | The keys that the debugger's TUI has too mean the same here, but for those to which section 6.1 gives another meaning: `Tab`, `Space`, `Ctrl-c`, `h`, `l`, `i`, `o` and `s`. A help overlay lists them all. |
-| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone, but for strings, numbers and inline code, which are plain without it (section 7.6). |
+| V18 | The keys that the debugger's TUI has too mean the same here, unless section 6.1 gives them another meaning, as it does to `Tab`, `Space`, `Ctrl-c` and `s`. A help overlay lists them all. |
+| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone. The exceptions are strings and numbers (section 7.6) and inline code, which are plain without it, and a match on a type of a signature (section 14.7). |
 | V20 | The terminal is given back as it was, however the viewer ends. |
 | V21 | The rule that the binary carries the built documentation, never its sources, still holds (`specs/doc_cli.md` R3). |
 
@@ -766,7 +766,8 @@ an accident: changing one changes this section too.
   nothing.
 - A place that is restored, by Back, Forward, another width or `Esc` in the
   prompt of the search in the page, keeps the column of the cursor: after `$`,
-  `j` then no longer stays at the ends of the lines.
+  `j` then no longer stays at the ends of the lines. `Esc` with nothing typed
+  changes nothing.
 - The keys that move by pages move by the whole height of the window, with no
   line kept from the page before, as `less` does. The debugger's TUI keeps two.
 - A click on a link follows it and does not move the cursor first, so that Back
@@ -875,7 +876,7 @@ What a reader can come across, and what would change it:
   that a match has without colors (section 5.2). The cursor still goes to the
   match, and the status line counts it. One more attribute there, such as
   italic, would show it.
-- **A result of the search of the documentation that is in the page that is open
+- **A result of the search of the documentation that is the page that is open
   adds nothing to the history** (section 7.1), also when it is under `MENTIONED
   IN` and the cursor goes far in the page to the word. Back does not return to
   what was being read. An entry in that case would.
@@ -883,7 +884,8 @@ What a reader can come across, and what would change it:
   page**, not in the overlay. Under a help that has more rows than the screen,
   `Top` can be taken for the place in the help.
 - **A text of the help that is wider than its row is cut** with `…`, as that of
-  `z` is on a screen of 64 to 70 columns. A second row would show it.
+  `z` is on a screen of 64 to 70 columns, and on one under 48. More rows would
+  show it.
 - **`Tab`, `n` and `N` scroll sideways by the least that shows the cursor**, so
   that of a link or a match at the right edge only the first cell may be in
   view. The status line has the name of the link. At 80 columns one link of the
