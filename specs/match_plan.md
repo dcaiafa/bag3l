@@ -379,7 +379,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 3
 
-- [ ] **T4 Tests of the rules of the language.** Design 4, 5 and 8.
+- [x] **T4 Tests of the rules of the language.** Design 4, 5 and 8.
 
   In `tests/match_test.go`, written with the helpers of `tests/util_test.go`. If a
   result is wrong, fix the code of T3 if the fix is small, and say so in the
@@ -457,7 +457,7 @@ Rules for every junior (put them in each prompt):
 
   Test: `go test ./tests`, with and without `-tags bag3ldebug`.
 
-- [ ] **T5 Tests of the tools.** Design 6.4.
+- [x] **T5 Tests of the tools.** Design 6.4.
 
   - `tests/position_table_test.go`, `TestStmtStartsByKind`: a `match` whose clauses
     are on lines of their own. The statement starts are the `match`, the first
@@ -488,7 +488,7 @@ Rules for every junior (put them in each prompt):
 
   Test: `go test ./tests/...`, with and without `-tags bag3ldebug`.
 
-- [ ] **T6 User documentation.** Design 1 to 5, 7 and 10. Read
+- [x] **T6 User documentation.** Design 1 to 5, 7 and 10. Read
   `docs/topics/errors.md` first, for the form and the tone, and `specs/docs.md`
   sections 4 and 5 for the rules.
 
@@ -562,3 +562,12 @@ The tech lead writes here what a later task has to know.
   in one. It can stop in a function that the guard calls, and `up` then shows the
   variables of the clause. A breakpoint on the line of a `_ {` goes to the first
   statement of its block.
+- **T4, T5, T6** are merged, and no result differed from the design.
+- **Design 1, the first program.** Its parameter had no default. So with no
+  arguments it was nil, which the pattern `[]` does not match, and the program
+  printed nothing. The design and its test now have the default `[]`.
+- **Open: design 5, "Changes during the match".** It says that an element that is
+  no longer there is a fault. A key that an expression of the pattern deletes from
+  the map does not match instead, which is what design 4.5 and 6.3 say, and a list
+  cannot lose elements today. The sentence is as it was, for its author to correct
+  or to decide otherwise. Nothing else depends on it.
