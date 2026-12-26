@@ -105,7 +105,7 @@ Those marked * were asked for. The others are what this design adds.
 | V16 | Every action has a key: the mouse is never needed. |
 | V17 | An example can be copied: each is a whole program that runs as it is (`specs/docs.md` section 6). |
 | V18 | The keys that the debugger's TUI has too mean the same here, unless section 6.1 gives them another meaning, as it does to `Tab`, `Space`, `Ctrl-c` and `s`. A help overlay lists them all. |
-| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone. The exceptions are strings and numbers (section 7.6) and inline code, which are plain without it, and a match on a type of a signature (section 14.7). |
+| V19 | `NO_COLOR` is honored, and nothing is shown by a color alone. The exceptions are strings and numbers (section 7.6) and inline code, which are plain without it. |
 | V20 | The terminal is given back as it was, however the viewer ends. |
 | V21 | The rule that the binary carries the built documentation, never its sources, still holds (`specs/doc_cli.md` R3). |
 
@@ -197,6 +197,8 @@ At the left, the first of these that there is:
 
 At the right, the place in the page: `Top`, `42%`, `Bot`, or `All`. While a
 search is active and something else has the left, the count (`2/7`) is there too.
+Under an overlay the right is only the place in the overlay, since `Top` or
+`2/7` of the page would read as of what is over it.
 
 ### 4.3 The home page
 
@@ -254,7 +256,8 @@ A type or an id that the model does not have is plain text, as it is in
 Every link, wherever it is, is underlined and bright blue. One look is one rule
 to learn. A match of the search in the page is bold, underlined and yellow, on
 a link too. With `NO_COLOR` the underline stays, and nothing else in a page is
-underlined but the matches, which are bold as well.
+underlined but the matches, which are then bold and italic as well: a type in a
+signature is a link that is bold already.
 
 The **current link**, the one that Enter follows, is in reverse video, on all
 its lines when it wraps. It is:
@@ -356,7 +359,8 @@ which most give back while Shift is held (Option in iTerm2). The help says so.
 
 `?` shows the table of section 6.1 over the page, made from the key bindings, so
 that it cannot differ from them. It scrolls with the keys that move over the
-lines of a page. `Esc`, `q` and `?` close it.
+lines of a page. A text that is wider than its row goes on in the next one.
+`Esc`, `q` and `?` close it.
 
 ## 7. Behavior
 
@@ -374,7 +378,8 @@ and the first line of the window.
 - At either end they say `nothing to go back to`, `nothing to go forward to`.
 - Moving, scrolling and the search in the page add nothing.
 - Opening the page that is open, with no section, goes to its top and adds
-  nothing.
+  nothing. A result under `MENTIONED IN` is the exception: the cursor goes to the
+  word, which can be far down, so it adds an entry and Back returns from it.
 
 ### 7.2 Resizing
 
@@ -860,7 +865,8 @@ Of the documentation:
   `1️⃣` as one, and `ansi.StringWidth` as two), so the viewer cuts text by
   grapheme cluster (`glyphs`).
 - The attributes of the looks of a cell add up, and the last color wins: a
-  match in a comment is bold, underlined, dim and italic. `theme` keeps its
+  match in a comment is bold, underlined, dim and italic, and one in bold prose
+  is, without colors, bold, underlined and italic. `theme` keeps its
   paints in a map, and is not safe for concurrent use.
 - A link to the web that wraps, or that a match divides, is several hyperlinks
   to one address.
@@ -871,21 +877,6 @@ Of the documentation:
 
 What a reader can come across, and what would change it:
 
-- **Without colors, a match on a type of a signature looks like the link that
-  it is on.** A signature is bold and its types are underlined, which is all
-  that a match has without colors (section 5.2). The cursor still goes to the
-  match, and the status line counts it. One more attribute there, such as
-  italic, would show it.
-- **A result of the search of the documentation that is the page that is open
-  adds nothing to the history** (section 7.1), also when it is under `MENTIONED
-  IN` and the cursor goes far in the page to the word. Back does not return to
-  what was being read. An entry in that case would.
-- **With an overlay open, the right of the status line is the place in the
-  page**, not in the overlay. Under a help that has more rows than the screen,
-  `Top` can be taken for the place in the help.
-- **A text of the help that is wider than its row is cut** with `…`, as that of
-  `z` is on a screen of 64 to 70 columns, and on one under 48. More rows would
-  show it.
 - **`Tab`, `n` and `N` scroll sideways by the least that shows the cursor**, so
   that of a link or a match at the right edge only the first cell may be in
   view. The status line has the name of the link. At 80 columns one link of the

@@ -91,7 +91,7 @@ func (v *Viewer) drawWindow(over []string) []string {
 
 // drawStatus returns the status line (section 4.2 of specs/docs-tui.md). The
 // count of the search in the page is at the right when something else has the
-// left.
+// left, but for an overlay, which has the right too.
 func (v *Viewer) drawStatus(over layerView) string {
 	status := statusInfo{Place: v.window.Place()}
 	link := v.currentLink()
@@ -104,6 +104,9 @@ func (v *Viewer) drawStatus(over layerView) string {
 		status.Left = linkText(v.index, link)
 	}
 	switch {
+	case over.Place != "":
+		// Beside it, the count would read as one of the rows of the overlay.
+		status.Place = over.Place
 	case v.query.IsZero():
 	case status.Left == "":
 		status.Left = v.searchText()

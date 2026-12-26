@@ -21,5 +21,5 @@
                                                                                 
     A group is the part of a pattern between parentheses. What each group       
     matched can be named in the new text, so that a program can put the parts of
-↑↓ select   Enter open   Esc close                                           70%
+↑↓ select   Enter open   Esc close                                           All
 cursor: hidden

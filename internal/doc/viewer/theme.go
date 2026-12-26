@@ -23,8 +23,8 @@ type theme struct {
 	paints map[look]tuikit.Paint
 }
 
-// newTheme returns a theme. With colors false no paint has a color, and all keep
-// their attributes.
+// newTheme returns a theme. With colors false no paint has a color, all keep their
+// attributes, and a match is italic too.
 func newTheme(colors bool) *theme {
 	return &theme{colors: colors, paints: make(map[look]tuikit.Paint)}
 }
@@ -66,6 +66,10 @@ func (t *theme) compile(l look) tuikit.Paint {
 	}
 	if l.Match {
 		st = st.Bold(true).Underline(true)
+		if !t.colors {
+			// A type in a signature is a bold link, which has the other two already.
+			st = st.Italic(true)
+		}
 		fg = lipgloss.Yellow
 	}
 	if l.Current {

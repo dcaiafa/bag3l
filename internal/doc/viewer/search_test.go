@@ -330,6 +330,40 @@ func TestSearchOpensWhatIsInTheTextOnly(t *testing.T) {
 	require.True(t, strings.HasPrefix(h.Status(), "/zebra  no match"), "%q", h.Status())
 }
 
+func TestSearchOpensTheOpenPage(t *testing.T) {
+	t.Run("found in its text only", func(t *testing.T) {
+		h := viewerOf(t, "guide", 80, 12)
+		h.Press("j", "j", "l")
+		before := viewerShotOf(h)
+
+		h.Press("s")
+		h.Type("zebra")
+		h.Press("enter")
+		require.Equal(t, "Docs › guide", viewerPath(h))
+		require.Equal(t, "zebra,", viewerWordAtCursor(h))
+		found := viewerShotOf(h)
+
+		h.Press("backspace")
+		after := viewerShotOf(h)
+		require.Equal(t, []int{before.X, before.Y}, []int{after.X, after.Y})
+		require.Equal(t, strings.Split(before.Frame, "\n")[1:11], viewerWindow(h))
+
+		h.Press("L")
+		require.Equal(t, []int{found.X, found.Y}, []int{viewerShotOf(h).X, viewerShotOf(h).Y})
+		require.Equal(t, "zebra,", viewerWordAtCursor(h))
+	})
+
+	t.Run("found by its name", func(t *testing.T) {
+		h := viewerOf(t, "guide", 80, 12)
+		h.Press("j", "j", "s")
+		h.Type("guide")
+		h.Press("enter")
+		require.Equal(t, "Docs › guide", viewerPath(h))
+		h.Press("backspace")
+		require.True(t, strings.HasPrefix(h.Status(), "nothing to go back to"), "%q", h.Status())
+	})
+}
+
 func TestSearchEscLeavesThePage(t *testing.T) {
 	for _, key := range []string{"esc", "ctrl+c"} {
 		t.Run(key, func(t *testing.T) {

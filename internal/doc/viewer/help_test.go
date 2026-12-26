@@ -102,25 +102,18 @@ func TestHelpShowsEveryBinding(t *testing.T) {
 	})
 
 	t.Run("at 40 columns", func(t *testing.T) {
-		const inner = 36
-
 		rows := helpAllRows(helpOpened(t, 40, 12))
-		require.Len(t, rows, 2*len(bindings)+6)
-		for i, b := range bindings {
-			require.Equal(t, helpKeys(b), rows[2*i])
+		require.Subset(t, rows, []string{"Backspace H Ctrl-o Alt-←", "    Back"})
 
-			want := "    " + b.Help
-			got := rows[2*i+1]
-			if ansi.StringWidth(want) <= inner {
-				require.Equal(t, want, got)
-				continue
-			}
-			// What does not fit is cut, as in every list.
-			start, cut := strings.CutSuffix(got, "…")
-			require.True(t, cut, "%q", got)
-			require.True(t, strings.HasPrefix(want, start), "%q", got)
-			require.Equal(t, inner, ansi.StringWidth(got), "%q", got)
-		}
+		// What does not fit goes on in the next row.
+		i := slices.Index(rows, "z")
+		require.Positive(t, i)
+		require.Equal(t, []string{
+			"z",
+			"    Put the line of the cursor in",
+			"    the middle",
+			"Tab",
+		}, rows[i:i+4])
 		require.Equal(t, []string{
 			"",
 			"MOUSE",
@@ -128,7 +121,39 @@ func TestHelpShowsEveryBinding(t *testing.T) {
 			"header to go back, forward or up.",
 			"Hold Shift (Option in iTerm2) to",
 			"select text.",
-		}, rows[2*len(bindings):])
+		}, rows[len(rows)-6:])
+	})
+
+	t.Run("beside the keys at 64 columns", func(t *testing.T) {
+		rows := helpAllRows(helpOpened(t, 64, 12))
+		i := slices.Index(rows, "z                          Put the line of the cursor in the")
+		require.Positive(t, i)
+		require.Equal(t, strings.Repeat(" ", 27)+"middle", rows[i+1])
+	})
+
+	t.Run("names of keys stay whole", func(t *testing.T) {
+		rows := helpAllRows(helpOpened(t, 20, 12))
+		i := slices.Index(rows, "Backspace H")
+		require.Positive(t, i)
+		require.Equal(t, []string{"Backspace H", "Ctrl-o Alt-←", "    Back"}, rows[i:i+3])
+	})
+
+	t.Run("nothing is lost at any width", func(t *testing.T) {
+		// A word that is wider than the row is broken, so the spaces do not count.
+		squeeze := func(s string) string { return strings.Join(strings.Fields(s), "") }
+		want := ""
+		for _, b := range bindings {
+			want += squeeze(helpKeys(b) + b.Help)
+		}
+		want += "MOUSE" + squeeze(strings.Join(helpMouse, ""))
+
+		for w := 20; w <= 80; w++ {
+			got := squeeze(strings.Join(helpAllRows(helpOpened(t, w, 60)), ""))
+			if w < 64 {
+				require.Equal(t, want, got, "at %d columns", w)
+			}
+			require.NotContains(t, got, "…", "at %d columns", w)
+		}
 	})
 
 	t.Run("two rows under 60 cells inside the frame", func(t *testing.T) {
@@ -167,6 +192,26 @@ func TestHelpIsAsHighAsItsRows(t *testing.T) {
 		h.Press("j")
 		require.Equal(t, []string{"    Line down"}, helpInView(h))
 	})
+}
+
+func TestHelpPlace(t *testing.T) {
+	h := viewerOf(t, "guide", 80, 12)
+	h.Press("G")
+	require.True(t, strings.HasSuffix(h.Status(), "  Bot"), "%q", h.Status())
+
+	h.Press("?")
+	for _, step := range []struct{ key, place string }{
+		{"g", "Top"}, {"space", "28%"}, {"G", "Bot"},
+	} {
+		h.Press(step.key)
+		require.True(t, strings.HasSuffix(h.Status(), "  "+step.place), "%s: %q", step.key, h.Status())
+	}
+
+	h.Resize(80, 60)
+	require.True(t, strings.HasSuffix(h.Status(), "  All"), "%q", h.Status())
+	h.Resize(80, 12)
+	h.Press("esc")
+	require.True(t, strings.HasSuffix(h.Status(), "  Bot"), "the place is the page's again: %q", h.Status())
 }
 
 func TestHelpScrolls(t *testing.T) {

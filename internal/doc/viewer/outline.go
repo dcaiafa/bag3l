@@ -124,7 +124,11 @@ func (o *outlineLayer) Cancel() {}
 // search of the documentation.
 func (o *outlineLayer) View() layerView {
 	box := o.theme.DrawBox(outlineTitle, o.list.Draw(), o.width)
-	return layerView{Rows: box[:min(len(box), o.height)], Status: searchStatus}
+	return layerView{
+		Rows:   box[:min(len(box), o.height)],
+		Status: searchStatus,
+		Place:  o.list.Place(),
+	}
 }
 
 // choose jumps to the heading of the row i.

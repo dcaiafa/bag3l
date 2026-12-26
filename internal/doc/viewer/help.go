@@ -12,8 +12,8 @@ const (
 	helpTitle  = "Help"
 	helpStatus = "↑↓ scroll   Esc close"
 
-	// With less room than this, in cells, a binding takes two rows: its keys,
-	// and then what it does, further in.
+	// With less room than this, in cells, what a binding does is under its keys,
+	// further in, and not beside them.
 	helpColumnsWidth = 60
 	helpColumnGap    = 3 // Between the widest keys and what they do.
 	helpIndent       = 4
@@ -116,10 +116,15 @@ func (l *helpLayer) Cancel() {}
 // View implements layer.
 func (l *helpLayer) View() layerView {
 	box := l.theme.DrawBox(helpTitle, l.list.Draw(), l.width)
-	return layerView{Rows: box[:min(len(box), l.height)], Status: helpStatus}
+	return layerView{
+		Rows:   box[:min(len(box), l.height)],
+		Status: helpStatus,
+		Place:  l.list.Place(),
+	}
 }
 
-// helpRows returns the rows of the help for a room of w cells inside the frame.
+// helpRows returns the rows of the help for a room of w cells inside the frame. A
+// text that is too wide goes on in the next row, under its start.
 func helpRows(w int) []listRow {
 	keys := make([]string, len(bindings))
 	column := 0
@@ -134,22 +139,51 @@ func helpRows(w int) []listRow {
 
 	var rows []listRow
 	for i, b := range bindings {
+		indent := column
 		if w < helpColumnsWidth {
-			indent := strings.Repeat(" ", helpIndent)
-			rows = append(rows, helpRow(keys[i], 0), helpRow(indent+b.Help, 0))
-			continue
+			indent = helpIndent
+			for _, line := range helpWrap(keys[i], w) {
+				rows = append(rows, helpRow(line, 0))
+			}
 		}
-		pad := strings.Repeat(" ", column-ansi.StringWidth(keys[i]))
-		rows = append(rows, helpRow(keys[i]+pad+b.Help, 0))
+		for j, line := range helpWrap(b.Help, w-indent) {
+			before := ""
+			if j == 0 && w >= helpColumnsWidth {
+				before = keys[i]
+			}
+			pad := strings.Repeat(" ", indent-ansi.StringWidth(before))
+			rows = append(rows, helpRow(before+pad+line, 0))
+		}
 	}
 
 	rows = append(rows, helpRow("", 0), helpRow("MOUSE", render.Bold))
 	for _, sentence := range helpMouse {
-		for _, line := range strings.Split(ansi.Wordwrap(sentence, w, ""), "\n") {
+		for _, line := range helpWrap(sentence, w) {
 			rows = append(rows, helpRow(line, 0))
 		}
 	}
 	return rows
+}
+
+// helpWrap returns the text in lines of no more than w cells, broken at its spaces
+// only, so that the name of a key such as Ctrl-o stays whole, which ansi.Wordwrap
+// breaks after the hyphen. Only a word that is wider than w is broken inside.
+func helpWrap(text string, w int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		if line != "" && ansi.StringWidth(line+" "+word) <= w {
+			line += " " + word
+			continue
+		}
+		if line != "" {
+			lines = append(lines, line)
+		}
+		parts := strings.Split(ansi.Hardwrap(word, w, false), "\n")
+		lines = append(lines, parts[:len(parts)-1]...)
+		line = parts[len(parts)-1]
+	}
+	return append(lines, line)
 }
 
 // helpRow returns a row of the text, in the style.

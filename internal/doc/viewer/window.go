@@ -171,16 +171,23 @@ func (n *window) Scroll(lines int) {
 // view, "Top" or "Bot" at its ends, and how far it is from the first to the
 // second otherwise, such as "42%".
 func (n *window) Place() string {
-	last := n.maxTop()
+	return scrollPlace(n.top, n.maxTop())
+}
+
+// scrollPlace returns how the status line says where a view is that has the row
+// top first, when last is the farthest that it can scroll to: "All" when there is
+// nowhere to scroll, "Top" or "Bot" at the ends, and how far it is from the first
+// to the second otherwise, such as "42%".
+func scrollPlace(top, last int) string {
 	switch {
 	case last == 0:
 		return "All"
-	case n.top == 0:
+	case top == 0:
 		return "Top"
-	case n.top == last:
+	case top == last:
 		return "Bot"
 	}
-	return strconv.Itoa(n.top*100/last) + "%"
+	return strconv.Itoa(top*100/last) + "%"
 }
 
 // put puts the cursor at the glyph nearest to pos, and makes its column the

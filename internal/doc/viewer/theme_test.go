@@ -28,14 +28,19 @@ func TestThemePaint(t *testing.T) {
 		{"link", look{Link: true}, "\x1b[4;94;4m", "\x1b[4;4m"},
 		{"link of the prose", look{Style: render.Underline, Link: true}, "\x1b[4;94;4m", "\x1b[4;4m"},
 		{"link in code", look{Style: render.Code, Link: true}, "\x1b[4;94;4m", "\x1b[4;4m"},
-		{"match", look{Match: true}, "\x1b[1;4;33;4m", "\x1b[1;4;4m"},
-		{"match in a link", look{Link: true, Match: true}, "\x1b[1;4;33;4m", "\x1b[1;4;4m"},
+		{"match", look{Match: true}, "\x1b[1;4;33;4m", "\x1b[1;3;4;4m"},
+		{"match in a link", look{Link: true, Match: true}, "\x1b[1;4;33;4m", "\x1b[1;3;4;4m"},
+		{
+			"match in a type of a signature",
+			look{Style: render.Bold, Link: true, Match: true},
+			"\x1b[1;4;33;4m", "\x1b[1;3;4;4m",
+		},
 		{"match in a comment", look{Style: render.Comment, Match: true}, "\x1b[1;3;4;2;33;4m", "\x1b[1;3;4;2;4m"},
 		{"current", look{Current: true}, "\x1b[7m", "\x1b[7m"},
 		{"current string", look{Style: render.String, Current: true}, "\x1b[7;32m", "\x1b[7m"},
 		{"current link", look{Link: true, Current: true}, "\x1b[4;7;94;4m", "\x1b[4;7;4m"},
 		{"bold current link", look{Style: render.Bold, Link: true, Current: true}, "\x1b[1;4;7;94;4m", "\x1b[1;4;7;4m"},
-		{"all", look{Style: render.Code, Link: true, Match: true, Current: true}, "\x1b[1;4;7;33;4m", "\x1b[1;4;7;4m"},
+		{"all", look{Style: render.Code, Link: true, Match: true, Current: true}, "\x1b[1;4;7;33;4m", "\x1b[1;3;4;7;4m"},
 	}
 
 	colored, gray := newTheme(true), newTheme(false)

@@ -55,6 +55,10 @@ type layerView struct {
 	Rows []string
 	// Status is the left of the status line, in place of what the page has there.
 	Status string
+	// Place is where the layer is scrolled to, as scrollPlace gives it. It is at the
+	// right of the status line, in place of all that the page has there. A prompt
+	// has none, and what the page has stays.
+	Place  string
 	Cursor layerCursor
 }
 

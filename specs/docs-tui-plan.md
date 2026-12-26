@@ -1802,6 +1802,9 @@ Done on macOS, after T22.
      nothing to the history; the place at the right of the status line under an overlay; the
      texts of the help that are cut. Each needs a choice that a reader sees, or changes what
      was settled.
+     **Decided since, and done:** without colors a match is italic too; such a result adds an
+     entry; an overlay shows its own place, without the count of the search in the page; the
+     texts of the help wrap. Section 14.7 no longer lists them.
    - **Left, too rare to matter:** a term that starts with a combining character makes its row
      of the search one cell too wide or too narrow. A change of size takes the list of an
      overlay back to its selection, and the help to its top when all of it was in view.

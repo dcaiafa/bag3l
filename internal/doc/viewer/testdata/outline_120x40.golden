@@ -37,5 +37,5 @@ PRINTING RESULTS
     Results are written with print, which takes any number of values and puts a                                         
     space between them. To replace a value before it is shown, give it to                                               
     str.replace first, as the examples above do.                                                                        
-↑↓ select   Enter open   Esc close                                                                                   88%
+↑↓ select   Enter open   Esc close                                                                                   All
 cursor: hidden

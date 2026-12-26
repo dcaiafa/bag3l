@@ -117,6 +117,11 @@ func (l *rowList) Scroll(n int) {
 	l.top = l.clampTop(l.top + n)
 }
 
+// Place returns where the view is in the rows, as scrollPlace says it.
+func (l *rowList) Place() string {
+	return scrollPlace(l.top, l.maxTop())
+}
+
 // RowAt returns the index of the row that is drawn at y, counted from the top of
 // the list, and -1 when there is none.
 func (l *rowList) RowAt(y int) int {
@@ -171,7 +176,12 @@ func (l *rowList) reveal() {
 
 // clampTop returns the first row in view nearest to top that the list allows.
 func (l *rowList) clampTop(top int) int {
-	return min(max(top, 0), max(0, len(l.rows)-l.h))
+	return min(max(top, 0), l.maxTop())
+}
+
+// maxTop returns the first row in view when the list is scrolled to its end.
+func (l *rowList) maxTop() int {
+	return max(0, len(l.rows)-l.h)
 }
 
 // listCutLine returns l as it is when it has no more than w cells. Otherwise it

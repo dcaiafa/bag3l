@@ -1169,6 +1169,10 @@ func TestViewerLayerStatus(t *testing.T) {
 	require.True(t, strings.HasPrefix(h.Status(), "of the layer "), "%q", h.Status())
 	require.True(t, strings.HasSuffix(h.Status(), "  -/1  Top"), "%q", h.Status())
 
+	l.Shown.Place = "42%"
+	require.Equal(t, []string{"of", "the", "layer", "42%"}, strings.Fields(h.Status()))
+	l.Shown.Place = ""
+
 	l.Shown.Status = ""
 	require.True(t, strings.HasPrefix(h.Status(), "a message "), "%q", h.Status())
 }

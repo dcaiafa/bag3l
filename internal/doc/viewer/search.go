@@ -55,9 +55,16 @@ func (v *Viewer) openSearch(term string) {
 // becomes the search in the page, and the cursor goes to what was found. It is ""
 // for any other thing, and the search in the page is then left as it was.
 func (v *Viewer) searchOpen(id, words string) {
-	v.open(id)
 	if words == "" {
+		v.open(id)
 		return
+	}
+	if id == v.window.Page().ID() {
+		// open adds nothing to the history for the page that is open, and Back could
+		// not return from what was found.
+		v.jump(0)
+	} else {
+		v.open(id)
 	}
 	v.setQuery(wordsQuery(words))
 	v.jumpToMatch(v.window.Cursor())
@@ -190,6 +197,7 @@ func (s *searchLayer) View() layerView {
 	return layerView{
 		Rows:   box[:min(len(box), s.h)],
 		Status: searchStatus,
+		Place:  s.list.Place(),
 		// The frame and the prompt are before the term.
 		Cursor: layerCursor{Shown: true, X: 2 + len(searchPrompt) + s.input.CursorX(), Y: 1},
 	}

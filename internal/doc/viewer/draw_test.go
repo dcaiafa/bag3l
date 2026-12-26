@@ -48,7 +48,7 @@ func TestDrawLineLooks(t *testing.T) {
 			line:    pageLineOf(pageSpanOf("a ", nil), pageSpanOf("string", link)),
 			options: lineOptions{Width: 8, Matches: []cellRange{{From: 1, To: 5}}},
 			colored: "a\x1b[1;4;33;4m " + reset + "\x1b[1;4;33;4mstr" + reset + "\x1b[4;94;4ming" + reset,
-			gray:    "a\x1b[1;4;4m " + reset + "\x1b[1;4;4mstr" + reset + "\x1b[4;4ming" + reset,
+			gray:    "a\x1b[1;3;4;4m " + reset + "\x1b[1;3;4;4mstr" + reset + "\x1b[4;4ming" + reset,
 		},
 		{
 			name: "link in code",
@@ -95,7 +95,7 @@ func TestDrawLineLooks(t *testing.T) {
 				Width: 4, Current: web, Matches: []cellRange{{From: 0, To: 2}},
 			},
 			colored: webOpen + "\x1b[1;4;7;33;4mhe" + reset + webEnd + webOpen + "\x1b[4;7;94;4mre" + reset + webEnd,
-			gray:    webOpen + "\x1b[1;4;7;4mhe" + reset + webEnd + webOpen + "\x1b[4;7;4mre" + reset + webEnd,
+			gray:    webOpen + "\x1b[1;3;4;7;4mhe" + reset + webEnd + webOpen + "\x1b[4;7;4mre" + reset + webEnd,
 		},
 		{
 			name:    "cut wide characters keep their looks",
@@ -111,7 +111,7 @@ func TestDrawLineLooks(t *testing.T) {
 				Left: 2, Width: 4, Matches: []cellRange{{From: 5, To: 20}, {From: 0, To: 3}},
 			},
 			colored: "\x1b[1;4;33;4mc" + reset + "de\x1b[1;4;33;4mf" + reset,
-			gray:    "\x1b[1;4;4mc" + reset + "de\x1b[1;4;4mf" + reset,
+			gray:    "\x1b[1;3;4;4mc" + reset + "de\x1b[1;3;4;4mf" + reset,
 		},
 	}
 
