@@ -609,6 +609,44 @@ func TestViewerManySizesKeepThePlace(t *testing.T) {
 	})
 }
 
+// TestViewerSectionKeepsItsRow opens a section that is too near the end of its
+// page to be at the top of a high screen. On a lower one it stays in its row, as
+// the cursor always does, and does not go to the top.
+func TestViewerSectionKeepsItsRow(t *testing.T) {
+	for name, opened := range map[string]func(t *testing.T) *harness{
+		"by the key of the command": func(t *testing.T) *harness {
+			return viewerOf(t, "guide#printing-results", 100, 50)
+		},
+		"by a link": func(t *testing.T) *harness {
+			h := viewerOf(t, "guide", 100, 50)
+			viewerTabTo(h, "guide#printing-results")
+			h.Press("enter")
+			return h
+		},
+		"from the outline": func(t *testing.T) *harness {
+			h := viewerOf(t, "guide#printing-results", 100, 50)
+			h.Press("o", "enter")
+			return h
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := opened(t)
+			_, row, _ := h.Cursor()
+			require.Greater(t, row, 1, "the page ends too near for the first row")
+
+			h.Resize(100, row+4)
+			_, y, _ := h.Cursor()
+			require.Equal(t, row, y)
+
+			h.Press("i")
+			h.Resize(100, row+6)
+			h.Press("backspace")
+			_, y, _ = h.Cursor()
+			require.Equal(t, row, y, "after Back")
+		})
+	}
+}
+
 func TestViewerMovesBetweenSizes(t *testing.T) {
 	t.Run("to another place", func(t *testing.T) {
 		h := viewerOf(t, "guide", 80, 24)

@@ -371,7 +371,15 @@ func (v *Viewer) showAnchor(anchor string) {
 		v.window.ToTop()
 		return
 	}
+	v.showAtTop(line)
+}
+
+// showAtTop puts the reader at the line, at the top of the window. That is a new
+// place also when the cursor was on the line already, so here has to take it from
+// the window: near the end of a page, the line is as high as the screen allows.
+func (v *Viewer) showAtTop(line int) {
 	v.window.ShowAtTop(line)
+	v.restoredAt = entry{}
 }
 
 // open shows the thing with the canonical id, "" being the home page, and adds
@@ -401,7 +409,7 @@ func (v *Viewer) open(id string) {
 // adds the new place to the history.
 func (v *Viewer) jump(line int) {
 	v.history.Update(v.here())
-	v.window.ShowAtTop(line)
+	v.showAtTop(line)
 	v.history.Push(v.here())
 }
 
