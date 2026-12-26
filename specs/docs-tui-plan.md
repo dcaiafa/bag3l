@@ -1775,3 +1775,39 @@ wrong. `outline` opens from `guide#patterns`, so that its selection is not the f
     would say more there.
   - At 40 columns a signature is cut at the edge with no mark that it goes on (section 4: it
     scrolls sideways with the cursor).
+
+### Acceptance (ccad0b5)
+
+Done on macOS, after T22.
+
+1. `make test` is green in both of its passes, and `go vet ./...` and `GOOS=linux go vet
+   ./...` pass.
+2. The dump of the final binary has the same text as `before.txt`, once `\r\r\n` is folded
+   (see T5). No piped line differs. At a terminal 1,928 lines do, every one a line of a `b3`
+   example. It is the dump of after T5, byte for byte.
+3. An agent that wrote none of it read the viewer against the design as it was before there
+   was code (`ce7297b`), and tried it at a pseudo-terminal. No feature was missing. It then
+   read the fixes, and compared two viewers with the same input, one of which went to other
+   sizes and back 80,460 times: no difference on a page.
+   - **Fixed:** the place of the reader went up the page with many changes of width, since
+     each took it anew from the cursor. Now it stays until the reader moves (design 7.2; the
+     fields `restored` and `restoredAt` of `Viewer`). The help scrolls with all the keys that
+     move over the lines of a page. There are frames of a topic from its top. `page.Pos` and
+     `window.Height`, which only tests called, are gone.
+   - **Written down:** what the design did not say, or said wrongly, in its sections 5.3, 6.4,
+     7.2, 7.3, 8 and 14.2, and in section 9 of `specs/doc_cli.md`. V18 and V19 have the
+     words that were settled again, with their exceptions.
+   - **Left, for the user to decide**, in section 14.7 of the design: a match on a type of a
+     signature is not seen without colors; a result of the search that is the open page adds
+     nothing to the history; the place at the right of the status line under an overlay; the
+     texts of the help that are cut. Each needs a choice that a reader sees, or changes what
+     was settled.
+   - **Left, too rare to matter:** a term that starts with a combining character makes its row
+     of the search one cell too wide or too narrow. A change of size takes the list of an
+     overlay back to its selection, and the help to its top when all of it was in view.
+4. **Not checked:** the tests of `docs_linux_test.go` have not run, since there is no Docker
+   daemon here. They compile, `GOOS=linux go vet` passes, and a copy that was made to build
+   on macOS passed. CI runs them on the first push. The viewer was used at a pseudo-terminal,
+   through a small emulator, and not in a terminal application or in tmux: how the colors,
+   the hyperlinks, the clipboard and the selection with Shift look there is not checked. No
+   panic was provoked.
