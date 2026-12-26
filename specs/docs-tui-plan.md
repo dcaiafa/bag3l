@@ -1145,7 +1145,7 @@ outside; `New` with a key that names nothing; a resize to 40 columns and back.
 
 #### T18 — The flag `--docs`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 0b7ecdf`
 - **Depends on:** T14
 - **Files:** `cmd/bag3l/docs.go` (new), `doc.go`, `main.go`, `doc_test.go`,
   `docs_test.go` (new), `doc_main_test.go`, `docs_child_linux_test.go` (new),
@@ -1682,3 +1682,24 @@ know the `Viewer`.
   of plain text.
 - A room of three rows (a screen of 5) has the line of the term and no list: `down` and
   `enter` still work.
+
+### T18 (0b7ecdf)
+
+As written, with one addition.
+
+- **Added: SIGQUIT.** V20 says that the terminal is given back however the viewer ends.
+  Go ends a process at SIGQUIT without telling Bubble Tea, which would leave the terminal
+  in raw mode. So `docsRunProgram` takes it as `runTUI` does: it kills the program, which
+  gives the terminal back, and sends the signal again. The status is then 2, with Go's
+  dump of the goroutines.
+- `docLoad(load, stderr)` in `doc.go` is what `runDoc` and `runDocs` share.
+- A flag after the key is a second argument, since the flags of `bag3l` end at the first
+  one: `--docs str --debug` is `--docs takes one key: unexpected argument "--debug"`.
+- `startCmdAtATerminal` takes the size of the terminal as its third argument, and
+  `atATerminal.before` is the mode from before the start.
+- **The Linux tests have not run**: this is a Mac, and no Docker daemon was running. They
+  compile (`GOOS=linux go vet ./cmd/bag3l`). The junior ran a copy of them that was ported
+  to macOS, five times, and they passed. CI will run them on the first push.
+- Checked on macOS with the built `./bag3l` at a pseudo-terminal of 24 by 80, looking at
+  the status, the mode of the terminal and the sequences that leave the alternate screen
+  and the mouse mode: `q` 0, `Ctrl-c` 0, SIGTERM 143, SIGINT 130, SIGHUP 129, SIGQUIT 2.
