@@ -78,6 +78,14 @@ const (
 	// changes.
 	OpBeginTryOf
 
+	// OpMatchList, OpMatchMap and OpMatchKey are the tests that the patterns of
+	// a match statement make (specs/match.md, section 6.3). They come right
+	// before OpBreak, which has to stay last, so that no other opcode's number
+	// changes.
+	OpMatchList
+	OpMatchMap
+	OpMatchKey
+
 	// OpBreak is never emitted by the compiler, and it is the last opcode so
 	// that no other opcode's number depends on it. The debugger patches it over
 	// an instruction (Fn.PatchBreak) to get control before that instruction
