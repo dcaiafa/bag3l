@@ -1257,7 +1257,7 @@ home.
 
 #### T20 — Check the viewer over the repository's documentation
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] merged in 3c51de1`
 - **Depends on:** T15, T16, T17
 - **Files:** `internal/doc/viewer/repository_test.go` (new),
   `internal/doc/render/page_repo_test.go`
@@ -1723,3 +1723,17 @@ As written.
   the same at every width, and that neighbors of level 1 are neighbor lines.
 - What is copied is the text of the documentation as it is: it has no line break at its
   end.
+
+### T20 (3c51de1)
+
+As written. All the tests pass: they found nothing wrong with the documentation or the
+code.
+
+- A thing "opens" when its id resolves to it and the window shows its page from the right
+  line. That the frame is not empty would not do: a key that does not resolve opens the
+  home page.
+- The pages are opened on a screen of 12 rows, lower than the 24 that `New` assumes, so
+  that a section near the end of a page is seen to go to the top again. Today none is near
+  enough: `errors#faults` is 42 lines from the end.
+- The test of the examples visits 355 `b3` blocks, as many as the JSON has.
+- The five tests take 0.7 seconds together.
