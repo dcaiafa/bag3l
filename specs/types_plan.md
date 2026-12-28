@@ -257,7 +257,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 2
 
-- [ ] **T3 stubgen exports types, and the library declares them.** Design 3.1,
+- [x] **T3 stubgen exports types, and the library declares them.** Design 3.1,
   3.2, 6, 7.4 and 7.5: give the junior these sections whole.
 
   **stubgen** (`internal/stub`):
@@ -652,6 +652,20 @@ The tech lead writes here what a later task has to know.
   resolve.
 - `bag3l --doc-get builtins` does not list the types of the language, since their
   pages belong to no package. The home page of the viewer does.
+
+### From T3
+
+- `lib/float`, `lib/int`, `lib/list` and `lib/str` import `lib/global` now, whose
+  `Float0`, `Int0`, `List0` and `Str0` the old functions and `float.parse` call. So
+  `lib/global` cannot import these four.
+- `list.into` closes its iterator, as `List` does and as its documentation says.
+- `regex` and `Regex` share `compileRegex(name, s)`, for the name in the message. With
+  `regex` gone, T8 makes it a part of `Regex0`.
+- A spec can name a `type` before its declaration, and not a `struct`. stubgen does not
+  check the type name of a constant: `const C Nope` is accepted.
+- The page of `accum.Accum` says `type(v) is "accum"`, which is wrong, until T8 removes
+  the tag `@typename`.
+- `docs/types/Nil.md` has `"nil"` in its keywords, which is how `--doc-get nil` finds it.
 
 ### From T4
 
