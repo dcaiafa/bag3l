@@ -34,6 +34,26 @@ package "buf"
 // ```
 type Buffer *Buffer
 
+// `buf.Buffer(init)` is a new buffer that holds `init`, and an empty one
+// without it. The bytes of `init` are the first that the buffer gives when it
+// is read, and what is written to the buffer later goes after them.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.Buffer("one")
+// b("two")
+// print(read(b))
+// print(len(buf.Buffer()))
+// ```
+// ```output
+// onetwo
+// 0
+// ```
+//
+// @param init the text that the buffer starts with.
+func Buffer(init Str = `""`) Buffer
+
 // Returns the number of bytes that b has room for before it has to grow.
 //
 // It is the size of the memory that b has allocated, which Go chooses, so only

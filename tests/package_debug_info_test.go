@@ -572,12 +572,13 @@ func TestPkgDebugInfoBuiltinPackage(t *testing.T) {
 		require.Empty(t, info.FileImports, name)
 		require.Empty(t, info.Sources, name)
 
-		// The functions are the exports of the package, which Symbols holds: native
-		// functions, at the index of their literal.
+		// The functions are the exports of the package, which Symbols holds, each
+		// at the index of its literal. An export is a function or another value,
+		// such as a type.
 		require.NotEmpty(t, info.Functions, name)
 		require.Equal(t, pkg.Symbols, info.Functions, name)
 		for export, index := range info.Functions {
-			require.IsType(t, new(vm.NativeFn), pkg.Literals[index], "%s.%s", name, export)
+			require.Less(t, index, len(pkg.Literals), "%s.%s", name, export)
 		}
 
 		// The tables are never nil, so they can be read without checking them first.
@@ -586,7 +587,11 @@ func TestPkgDebugInfoBuiltinPackage(t *testing.T) {
 		require.NotNil(t, info.FileImports, name)
 		require.Empty(t, pkg.Fns(), name)
 	}
-	require.Contains(t, pkgNamed(t, prog, "str").DebugInfo().Functions, "to_upper")
+	// A function of a builtin package is a native one.
+	str := pkgNamed(t, prog, "str")
+	index, ok := str.DebugInfo().Functions["to_upper"]
+	require.True(t, ok)
+	require.IsType(t, new(vm.NativeFn), str.Literals[index])
 }
 
 func TestPkgDebugInfoZeroPackage(t *testing.T) {

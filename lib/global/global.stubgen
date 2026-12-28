@@ -9,6 +9,8 @@
 // @keywords builtins, prelude, global
 package "global"
 
+import vm "github.com/dcaiafa/bag3l/internal/vm"
+
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 
@@ -42,6 +44,147 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 // 30
 // ```
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
+// The types of the language. Their pages are in docs/types, so the constants
+// take no doc comment, and a comment on a constructor is the note of its
+// overload.
+
+const Bool Type = `#vm.BoolType`
+const Callable Type = `#vm.CallableType`
+const Float Type = `#vm.FloatType`
+const Func Type = `#vm.FuncType`
+const Int Type = `#vm.IntType`
+const Iter Type = `#vm.IterType`
+const Iterable Type = `#vm.IterableType`
+const List Type = `#vm.ListType`
+const Map Type = `#vm.MapType`
+const Nil Type = `#vm.NilType`
+const Reader Type = `#vm.ReaderType`
+const Regex Type = `#vm.RegexType`
+const Str Type = `#vm.StrType`
+const Type Type = `#vm.TypeType`
+const Writer Type = `#vm.WriterType`
+
+// `Bool(v)` is false for `nil` and `false`, and true for every other value,
+// `0`, the empty string and the empty list included. That is the rule of a
+// condition.
+//
+// ```b3
+// print(Bool(nil), Bool(false), Bool(0), Bool(""), Bool([]))
+// ```
+// ```output
+// false false true true true
+// ```
+//
+// @param v the value to convert; `nil` gives `false`.
+func Bool(v Any?) Bool
+
+// `Int(v)` is `v` when it is an `Int`, a `Float` without its fraction, or the
+// number that a `Str` writes. The fraction is dropped by rounding toward zero,
+// so `3.9` gives `3` and `-3.9` gives `-3`. A `Str` is read as [int.parse] reads
+// it, in decimal or in the base that its prefix says. Any other value, `nil`
+// and a `Bool` included, is a fault.
+//
+// ```b3
+// print(Int(3.9), Int(-3.9), Int("0x1f"))
+// ```
+// ```output
+// 3 -3 31
+// ```
+//
+// @param v the value to convert.
+// @error error.Parse v is a string that is not an integer, or is out of range.
+func Int(v Any) Int
+
+// `Float(v)` is `v` when it is a `Float`, an `Int` as a `Float`, or the number
+// that a `Str` writes, read as [float.parse] reads it. Any other value, `nil`
+// and a `Bool` included, is a fault.
+//
+// ```b3
+// print(Float(7) / 2, Float("1.5e2"), Float(2.5))
+// ```
+// ```output
+// 3.5 150 2.5
+// ```
+//
+// @param v the value to convert.
+// @error error.Parse v is a string that is not a number, or is out of range.
+func Float(v Any) Float
+
+// `Str(v)` is the text that [print] writes for `v`. It takes every value, and
+// `nil` gives `<nil>`.
+//
+// ```b3
+// print("n = " + Str(42))
+// print(Str(nil), Str([1, "a"]), Str(Int))
+// ```
+// ```output
+// n = 42
+// <nil> [1 a] Int
+// ```
+//
+// @param v the value to write as text.
+func Str(v Any?) Str
+
+// `List(iter)` is a new list of the values of `iter`, in order. Of an iterator
+// that gives several values at a time it takes the first of each, so a `Map`
+// gives its keys. A `List` is copied, and the copy is shallow: the lists and
+// maps inside it are the very same ones. It closes iter when it returns, also
+// when it fails. `nil` is a fault.
+//
+// ```b3
+// var a = [1, 2]
+// var b = List(a)
+// print(b, a == b)
+// print(List({x: 1, y: 2}))
+// range(3) | map(&n -> n * n) | List() | print
+// ```
+// ```output
+// [1 2] false
+// [x y]
+// [0 1 4]
+// ```
+//
+// @param iter the values to collect.
+func List(iter Iter) List
+
+// `Map(iter)` is a new map of the entries of `iter`, each of them a key and a
+// value; of an entry that has more values, it takes the first two. For a key
+// that is repeated the last value wins. An iterator that gives one value for
+// each entry, such as that of a list, is a fault, and so is `nil`. A `Map` is
+// copied, and the copy is shallow. It closes iter when it returns, also when it
+// fails.
+//
+// ```b3
+// var prices = {tea: 2, cake: 5}
+// print(Map(filter(prices, &name, price -> price < 3)))
+// print(Map(enumerate(["a", "b"])))
+// ```
+// ```output
+// {tea: 2}
+// {[0]: "a", [1]: "b"}
+// ```
+//
+// @param iter the entries to collect.
+func Map(iter Iter) Map
+
+// `Regex(s)` is the regular expression of the pattern `s`, in the syntax that
+// [Regex] describes. A string that is not a valid pattern is a fault, and its
+// message says why.
+//
+// ```b3
+// var word = "cat"
+// var re = Regex("^" + word + "\\d*$")
+// print(re)
+// print(type(re))
+// ```
+// ```output
+// ^cat\d*$
+// Regex
+// ```
+//
+// @param s the pattern to compile.
+func Regex(s Str) Regex
 
 // Returns the arguments of the call that is running, as a list.
 //
@@ -1858,56 +2001,38 @@ func take_until(iter Iter?, fn Callable) Iter
 // @keywords while, leading, prefix
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 
-// Returns the name of the type of a value, as a string.
+// Returns the type of a value.
 //
-// A program compares the name with a string, as in `type(v) == "List"`. The
-// names are those of the types, as the table shows:
+// Types are values, which `==` compares. The types of the language have builtin
+// names, such as `Int`, `List` and `Func`, and those of a package are in the
+// package, such as `time.Time` and `buf.Buffer`. A type is written as the name
+// that a program uses for it. The type of `nil` is `Nil`, and the type of a
+// type is `Type`.
 //
-// | Value | Name |
-// | --- | --- |
-// | `nil` | `"Nil"` |
-// | an `Int` | `"Int"` |
-// | a `Float` | `"Float"` |
-// | `true` and `false` | `"Bool"` |
-// | a string | `"Str"` |
-// | a list | `"List"` |
-// | a map | `"Map"` |
-// | a regular expression | `"Regex"` |
-// | a function, a closure or a builtin | `"Func"` |
-// | an iterator | `"Iter"` |
-// | a reader with no type of its own, such as [io.in] | `"Reader"` |
-// | a writer with no type of its own, such as [io.out] | `"Writer"` |
-// | a [time.Time] | `"time.Time"` |
-// | a [time.Duration] | `"time.Duration"` |
-// | a [time.Location] | `"time.Location"` |
-// | a [file.File] | `"file.File"` |
-// | a [buf.Buffer] | `"buf.Buffer"` |
-// | an [accum.Accum] | `"accum.Accum"` |
-// | an [exec.Process] | `"exec.Process"` |
-// | an error | the name of its error type, such as `"error.NotFound"` |
-// | an error type, such as [error.Error] | `"Type"` |
-//
-// An error type that [error.new] made has no name: the name of its errors is
-// the call that made it, such as `error.new("network failure")`.
+// Every iterator has the type `Iter`. A reader that has no type of its own,
+// such as [io.in], has the type `Reader`, and such a writer, such as [io.out],
+// the type `Writer`. An error has its error type, such as `error.NotFound`. An
+// error type that [error.new] made has no name, and is written as the call that
+// made it, such as `error.new("network failure")`.
 //
 // ```b3
-// print(type(1), type(1.5), type(true), type("a"), type(nil))
-// print(type([]), type({}), type(print), type(r`a+`))
-//
 // var v = [1, 2]
-// if type(v) == "List" {
+// if type(v) == List {
 //   print("a list of", len(v))
 // }
+//
+// print(type(1), type(1.5), type("a"), type(nil), type(Int))
+// print(type(print) == Func, type(range(3)) == Iter)
 // ```
 // ```output
-// Int Float Bool Str Nil
-// List Map Func Regex
 // a list of 2
+// Int Float Str Nil Type
+// true true
 // ```
 //
-// @param v the value to name; `nil` is named `"Nil"`.
+// @param v the value whose type is wanted; the type of `nil` is `Nil`.
 // @keywords typeof, kind, class
-func type(v Any?) Str
+func type(v Any?) Type
 
 // Returns the distinct values of iter, as a list.
 //

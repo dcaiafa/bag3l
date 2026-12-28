@@ -405,6 +405,8 @@ func _write_to(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var FileType = _p2.NewType("file.File")
+
 var Exports = _p0.Exports{
 	{N: "create", T: _p0.Func, F: _create},
 	{N: "create_temp", T: _p0.Func, F: _create_temp},
@@ -415,4 +417,5 @@ var Exports = _p0.Exports{
 	{N: "seek", T: _p0.Func, F: _seek},
 	{N: "stat", T: _p0.Func, F: _stat},
 	{N: "write_to", T: _p0.Func, F: _write_to},
+	{N: "File", T: _p0.Value, V: FileType},
 }

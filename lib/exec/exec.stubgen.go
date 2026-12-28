@@ -216,6 +216,8 @@ func _with_stderr(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var ProcessType = _p2.NewType("exec.Process")
+
 var Exports = _p0.Exports{
 	{N: "exec", T: _p0.Func, F: _exec},
 	{N: "read_all", T: _p0.Func, F: _read_all},
@@ -224,4 +226,5 @@ var Exports = _p0.Exports{
 	{N: "with_env", T: _p0.Func, F: _with_env},
 	{N: "with_partial_env", T: _p0.Func, F: _with_partial_env},
 	{N: "with_stderr", T: _p0.Func, F: _with_stderr},
+	{N: "Process", T: _p0.Value, V: ProcessType},
 }

@@ -93,7 +93,7 @@ that is not needed.
 
 | Type | Literals |
 | --- | --- |
-| [nil] | `nil` |
+| [Nil] | `nil` |
 | [Bool] | `true`, `false` |
 | [Int] | `42`, `'a'` (the number of a character) |
 | [Float] | `3.14` |

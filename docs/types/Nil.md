@@ -1,14 +1,14 @@
 ---
-name: nil
+name: Nil
 summary: Stands for no value, as in a missing item or an absent result.
-keywords: ["null", none, nothing, missing, absent, optional, empty]
+keywords: ["nil", "null", none, nothing, missing, absent, optional, empty]
 related: [type, has]
 ---
 
 `nil` is the value that means "no value here". It is the only value of its
-type, written `nil`, and it is the result of looking for something that is not
-there, such as the first item of an empty list. Together with `false`, it is
-what counts as false in a condition.
+type, `Nil`, and it is the result of looking for something that is not there,
+such as the first item of an empty list. Together with `false`, it is what
+counts as false in a condition.
 
 ```b3
 print(nil)

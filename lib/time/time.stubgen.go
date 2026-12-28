@@ -381,6 +381,10 @@ func _utc(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var DurationType = _p2.NewType("time.Duration")
+var LocationType = _p2.NewType("time.Location")
+var TimeType = _p2.NewType("time.Time")
+
 var Exports = _p0.Exports{
 	{N: "fixed_zone", T: _p0.Func, F: _fixed_zone},
 	{N: "format", T: _p0.Func, F: _format},
@@ -395,10 +399,13 @@ var Exports = _p0.Exports{
 	{N: "unix", T: _p0.Func, F: _unix},
 	{N: "unix_nano", T: _p0.Func, F: _unix_nano},
 	{N: "utc", T: _p0.Func, F: _utc},
+	{N: "Duration", T: _p0.Value, V: DurationType},
 	{N: "HOUR", T: _p0.Value, V: NewDuration(_p3.Hour)},
+	{N: "Location", T: _p0.Value, V: LocationType},
 	{N: "MICROSECOND", T: _p0.Value, V: NewDuration(_p3.Microsecond)},
 	{N: "MILLISECOND", T: _p0.Value, V: NewDuration(_p3.Millisecond)},
 	{N: "MINUTE", T: _p0.Value, V: NewDuration(_p3.Minute)},
 	{N: "NANOSECOND", T: _p0.Value, V: NewDuration(_p3.Nanosecond)},
 	{N: "SECOND", T: _p0.Value, V: NewDuration(_p3.Second)},
+	{N: "Time", T: _p0.Value, V: TimeType},
 }

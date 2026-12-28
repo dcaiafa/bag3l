@@ -58,9 +58,6 @@ type Process struct {
 	err error
 }
 
-// ProcessType is the type of a Process.
-var ProcessType = vm.NewType("exec.Process")
-
 var _ io.Reader = (*Process)(nil)
 
 func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
