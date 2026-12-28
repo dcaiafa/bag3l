@@ -123,6 +123,16 @@ func TestIndexLookupFunc(t *testing.T) {
 	}
 }
 
+func TestIndexLookupFuncOfAType(t *testing.T) {
+	prog, ix := indexBuild(t, indexTwoPackageFiles(), "main.b3")
+
+	ref, err := ix.LookupFunc("Int")
+	require.NoError(t, err)
+	indexRequireRef(t, prog, ref)
+	require.True(t, ref.IsNative())
+	require.Same(t, vm.IntType, ref.Native)
+}
+
 func TestIndexLookupFuncNotFound(t *testing.T) {
 	_, ix := indexBuild(t, indexTwoPackageFiles(), "main.b3")
 
@@ -150,8 +160,11 @@ func TestIndexLookupFuncNotFound(t *testing.T) {
 		{"str..to_upper", `no package is called "str."`},
 		{"/.f", `no package is called "/"`},
 
-		// What a package exports that is not a function.
+		// What a package exports that is not a function. A type is one only if it can
+		// be called.
 		{"time.HOUR", "is not a function"},
+		{"time.Time", "is not a function"},
+		{"Iter", "is not a function"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

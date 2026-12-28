@@ -241,16 +241,20 @@ func TestNotBeforeIs(t *testing.T) {
 		print(1 is not bool_type is bool_type)
 	`, params, `true`)
 
-	for _, tc := range []struct{ name, expr string }{
-		{"is", `not v is T`},
-		{"is_not", `not v is not T`},
-		{"operand_in_parentheses", `not (v) is T`},
-		{"negation_in_parentheses", `not (not v) is T`},
-		{"after_and", `v and not v is T`},
+	const (
+		negatedIs    = `write "v is not T" instead of "not v is T"`
+		negatedIsNot = `write "v is T" instead of "not v is not T"`
+	)
+	for _, tc := range []struct{ name, expr, want string }{
+		{"is", `not v is T`, negatedIs},
+		{"is_not", `not v is not T`, negatedIsNot},
+		{"operand_in_parentheses", `not (v) is T`, negatedIs},
+		{"negation_in_parentheses", `not (not v) is T`, negatedIs},
+		{"after_and", `v and not v is T`, negatedIs},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := compile("var v = 1\nvar T = 2\nprint(" + tc.expr + ")")
-			require.ErrorContains(t, err, `write "v is not T" instead of "not v is T"`)
+			require.ErrorContains(t, err, tc.want)
 		})
 	}
 
