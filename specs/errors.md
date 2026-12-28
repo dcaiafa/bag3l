@@ -340,7 +340,7 @@ Each clause of an active `try` is one entry of `frame.tryCatches`
 type tryCatch struct {
 	CatchAddr int
 	typ       *Type // nil: catch-all
-	base      int        // len(frame.tryCatches) before this try pushed its first entry
+	base      int   // len(frame.tryCatches) before this try pushed its first entry
 }
 ```
 

@@ -53,6 +53,34 @@ return a reader.
 
 A file and a buffer are writers as well: see [Writer].
 
+```b3
+import "str"
+
+e`printf "one\ntwo\n"` | str.lines | List | print
+"from a pipe" | e`cat` | read | print
+```
+```output
+[one two]
+from a pipe
+```
+
+In the second line, the value on the left of the pipe is the standard input of
+the command.
+
+`stream` turns each value of an iterator into a line, the text of the value
+followed by a line feed:
+
+```b3
+var r = stream(["x", "y"])
+print(read(r) == "x\ny\n")
+
+print(read(skip(take("abcdef", 4), 1)))
+```
+```output
+true
+bcd
+```
+
 ## `is Reader`
 
 `v is Reader` is true for a reader itself, the values of the table above. A
@@ -86,34 +114,6 @@ a reader of the type buf.Buffer
 a reader of the type Reader
 text
 neither
-```
-
-```b3
-import "str"
-
-e`printf "one\ntwo\n"` | str.lines | List | print
-"from a pipe" | e`cat` | read | print
-```
-```output
-[one two]
-from a pipe
-```
-
-In the second line, the value on the left of the pipe is the standard input of
-the command.
-
-`stream` turns each value of an iterator into a line, the text of the value
-followed by a line feed:
-
-```b3
-var r = stream(["x", "y"])
-print(read(r) == "x\ny\n")
-
-print(read(skip(take("abcdef", 4), 1)))
-```
-```output
-true
-bcd
 ```
 
 ## Reading
