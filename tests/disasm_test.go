@@ -234,7 +234,7 @@ func TestDisassembleGoldenCoversTheInstructionSet(t *testing.T) {
 			"no function of the golden program has a %s: add a statement that compiles to one "+
 				"to testdata/disasm/main.b3", op)
 	}
-	for op := vm.OpUMinus; op <= vm.OpMatch; op++ {
+	for op := vm.OpUMinus; op <= vm.OpIs; op++ {
 		if _, absent := notEmittedOperators[op]; absent {
 			continue
 		}
@@ -633,7 +633,7 @@ func f() {
 				for _, l := range lines {
 					op := l.Instr.Op()
 					switch op {
-					case vm.OpJump, vm.OpJumpIfTrue, vm.OpJumpIfFalse, vm.OpBeginTry, vm.OpBeginTryOf, vm.OpEndTry:
+					case vm.OpJump, vm.OpJumpIfTrue, vm.OpJumpIfFalse, vm.OpBeginTry, vm.OpBeginTryIs, vm.OpEndTry:
 					default:
 						continue
 					}
@@ -641,7 +641,7 @@ func f() {
 					require.GreaterOrEqual(t, disasmTarget(l), 0, desc)
 					require.Less(t, disasmTarget(l), len(lines), desc)
 					want := fmt.Sprintf("-> %04x", disasmTarget(l))
-					if op == vm.OpBeginTry || op == vm.OpBeginTryOf {
+					if op == vm.OpBeginTry || op == vm.OpBeginTryIs {
 						// The entry of a catch clause also says how many entries its try
 						// statement pushed before it.
 						want += fmt.Sprintf(", %d", l.Instr.Op2())

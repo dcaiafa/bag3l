@@ -46,7 +46,7 @@ const (
 
 	// shapeTry: op1 is the absolute ip of the catch handler of the clause, as for
 	// shapeJump, and op2 is the number of entries that the try statement has pushed
-	// before this one (BeginTry, BeginTryOf).
+	// before this one (BeginTry, BeginTryIs).
 	shapeTry
 
 	// shapeCall: op1 is narg, with CallExpandFlag set when the last argument is
@@ -153,7 +153,7 @@ var opInfos = [...]opInfo{
 	OpInitLocal:            {"InitLocal", shapeLocal},
 	OpInitLiftedLocal:      {"InitLiftedLocal", shapeLocal},
 	OpInitGlobal:           {"InitGlobal", shapeGlobal},
-	OpBeginTryOf:           {"BeginTryOf", shapeTry},
+	OpBeginTryIs:           {"BeginTryIs", shapeTry},
 	OpMatchList:            {"MatchList", shapeMatch},
 	OpMatchMap:             {"MatchMap", shapeMatch},
 	OpMatchKey:             {"MatchKey", shapeNone},
@@ -198,6 +198,7 @@ var binOpNames = [...]string{
 	OpEq:     "Eq",
 	OpNE:     "NE",
 	OpMatch:  "Match",
+	OpIs:     "Is",
 }
 
 // binOpName returns the name of the operator: the name of its constant without
@@ -340,7 +341,7 @@ func (l DisasmLine) String() string {
 //     value as "<Type>". The literal is looked up in the Deps of fn's package,
 //     by object.
 //   - A jump target is the absolute ip in the format of the ip column, "-> 0042".
-//     The handler of a BeginTry or BeginTryOf is shown the same way, followed by
+//     The handler of a BeginTry or BeginTryIs is shown the same way, followed by
 //     the number of entries that its try statement pushed before it: "-> 0042, 1".
 //   - A call is "narg, nret", followed by "expand" when the last argument is
 //     expanded.

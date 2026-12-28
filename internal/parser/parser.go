@@ -507,13 +507,14 @@ func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, 
 	return clause
 }
 
-func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, of Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
-	// `of` is not a reserved word: the grammar takes an identifier here, as it
-	// does for the `in` of a `for`, and the clause is only valid if it is `of`.
-	if string(of.Str) != "of" {
+func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, word Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
+	// The word is `is`, or `of`, which is not a reserved word: the grammar takes
+	// an identifier for it, as it does for the `in` of a `for`, and any other one
+	// is invalid.
+	if word.Type != IS && string(word.Str) != "of" {
 		p.errLogger.Failf(
-			p.tokenPos(of),
-			"expected \"of\" after the catch variable, found %q", string(of.Str))
+			p.tokenPos(word),
+			"expected \"is\" after the catch variable, found %q", string(word.Str))
 	}
 	catchVar := p.ident(catchVarToken)
 	return ast.CatchClause{
@@ -630,6 +631,9 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 		binExpr.Op = ast.BinOpEq
 	case NE:
 		binExpr.Op = ast.BinOpNE
+	case IS:
+		p.checkIsValue(l)
+		binExpr.Op = ast.BinOpIs
 	case AND:
 		return &ast.AndExpr{Left: l, Right: r}
 	case OR:
@@ -639,6 +643,16 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 	}
 
 	return binExpr
+}
+
+func (p *parser) on_binary_expr__is_not(l ast.Expr, _, _ Token, r ast.Expr) ast.Expr {
+	p.checkIsValue(l)
+
+	// _onBounds only sets the position of the node that an action returns.
+	test := &ast.BinaryExpr{Left: l, Op: ast.BinOpIs, Right: r}
+	test.SetPos(l.Pos())
+
+	return &ast.UnaryExpr{Term: test, Op: ast.UnaryOpNot}
 }
 
 func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
@@ -661,6 +675,7 @@ func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
 	return &ast.UnaryExpr{
 		Term: term,
 		Op:   opType,
+		Bare: true,
 	}
 }
 
@@ -715,6 +730,11 @@ func (p *parser) on_primary_expr__forward(e ast.Expr) ast.Expr {
 }
 
 func (p *parser) on_primary_expr__parenthesis(_ Token, e ast.Expr, _ Token) ast.Expr {
+	// The parentheses have no node of their own, so what they group records it.
+	unary, ok := e.(*ast.UnaryExpr)
+	if ok {
+		unary.Bare = false
+	}
 	return e
 }
 
@@ -1012,6 +1032,15 @@ func (p *parser) literal(t Token) any {
 
 	default:
 		return string(t.Str)
+	}
+}
+
+// checkIsValue reports `not v is T`, where v is the value that `is` tests. It
+// reads as the negation of the test, but `not` binds tighter than `is`.
+func (p *parser) checkIsValue(value ast.Expr) {
+	unary, ok := value.(*ast.UnaryExpr)
+	if ok && unary.Op == ast.UnaryOpNot && unary.Bare {
+		p.errLogger.Failf(unary.Pos(), `write "v is not T" instead of "not v is T"`)
 	}
 }
 

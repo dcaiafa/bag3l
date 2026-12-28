@@ -2,7 +2,7 @@ package vm
 
 // tryCatch is an entry of frame.tryCatches: one catch clause of a try statement
 // that is active in the frame. A statement pushes one entry for each of its
-// clauses (OpBeginTry for a catch-all, OpBeginTryOf for a typed clause), the last
+// clauses (OpBeginTry for a catch-all, OpBeginTryIs for a typed clause), the last
 // clause first, so the entries of a statement are contiguous, the first clause is
 // on top and they share their base.
 type tryCatch struct {

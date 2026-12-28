@@ -193,3 +193,9 @@ func matches(v) {
 		}
 	}
 }
+
+// The operator `is` and its negation. Nothing calls it either.
+func type_tests(v, first, second) {
+	print(v is first)
+	print(v is not second)
+}

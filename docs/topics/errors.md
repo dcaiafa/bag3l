@@ -5,7 +5,7 @@ section: language
 order: 30
 summary: How a program raises errors, catches them by type, and what faults are.
 keywords: [try, catch, throw]
-related: [overview, error, error.new, error.is]
+related: [overview, error, error.new]
 ---
 
 A program can fail in two ways. It can raise an **error**, which the program
@@ -120,9 +120,10 @@ something else
 ```
 
 An error that no clause catches goes on, unchanged, to the enclosing `try`, in
-the same function or in a caller. [error.is] tests what a typed clause tests:
-`error.is(v, T)` is true when `v` is an error whose type is `T` or descends
-from it, and false for any other value, without failing.
+the same function or in a caller. The operator `is` tests what a typed clause
+tests: when `T` is an error type, `v is T` is true when `v` is an error whose
+type is `T` or descends from it, and false for any other value, without failing.
+`v is not T` is its negation.
 
 ```b3
 import "error"
@@ -142,14 +143,14 @@ try {
   work()
 } catch e {
   print("caught:", e.message)
-  print(error.is(e, Low), error.is(e, High))
+  print(e is Low, e is High)
 }
-print(error.is("not an error", error.Error))
+print("not an error" is not error.Error)
 ```
 ```output
 caught: low level failure: disk on fire
 true false
-false
+true
 ```
 
 ## Library errors

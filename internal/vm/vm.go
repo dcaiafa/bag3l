@@ -47,6 +47,10 @@ const (
 	// OpMatch is the test of a value pattern: whether the left operand, the
 	// value, matches the right one, the pattern (specs/match.md, section 4.3).
 	OpMatch
+
+	// OpIs is the operator `is`: whether the left operand is of the type, or has
+	// the capability, that the right one is. The right one must be a type.
+	OpIs
 )
 
 // lengthMatches says whether a list or a map of n elements has the length that a
@@ -1249,7 +1253,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.frame.tryCatches = append(tryCatches,
 				newTryCatch(int(instr.op1), nil, len(tryCatches)-int(instr.op2)))
 
-		case OpBeginTryOf:
+		case OpBeginTryIs:
 			errType, ok := m.co.stack[m.co.sp-1].(*Type)
 			if !ok {
 				return fmt.Errorf("catch: a value of type %v is not an error type",
