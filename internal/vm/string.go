@@ -19,7 +19,7 @@ var (
 func NewString(v string) String { return String{v} }
 
 func (s String) String() string { return s.v }
-func (s String) Type() string   { return "str" }
+func (s String) Type() *Type    { return StrType }
 func (s String) Traits() Traits { return TraitEq }
 func (s String) Len() int       { return len(s.v) }
 
@@ -37,13 +37,13 @@ func (s String) Index(key Value) (Value, bool, error) {
 
 	default:
 		return nil, false, fmt.Errorf(
-			"cannot index str using key of type %v",
+			"cannot index Str using key of type %v",
 			TypeName(key))
 	}
 }
 
 func (s String) SetIndex(key, value Value) error {
-	return fmt.Errorf("cannot modify str")
+	return fmt.Errorf("cannot modify Str")
 }
 
 func (s String) Slice(b, e Value) (Value, error) {
@@ -124,5 +124,5 @@ type stringReader struct {
 }
 
 func (r *stringReader) String() string { return "<reader>" }
-func (r *stringReader) Type() string   { return "reader" }
+func (r *stringReader) Type() *Type    { return ReaderType }
 func (r *stringReader) Traits() Traits { return TraitNone }

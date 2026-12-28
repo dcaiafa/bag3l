@@ -49,16 +49,16 @@ func ilstackSlots(d *watchDebuggee, frame, ref, total int, vars ...dap.Variable)
 // one, and the type starts with the role.
 func ilstackScript(d *watchDebuggee) {
 	ilstackSlots(d, 1, ilstackRefCount, 6,
-		dap.Variable{Name: "5 tmp", Value: `"a b c"`, Type: "tmp str"},
+		dap.Variable{Name: "5 tmp", Value: `"a b c"`, Type: "tmp Str"},
 		dap.Variable{Name: "4 tmp", Value: "func str.fields (native)", Type: "tmp Func"},
 		dap.Variable{Name: "3 tmp", Value: "func len (native)", Type: "tmp Func"},
 		dap.Variable{Name: "2 tmp", Value: "0", Type: "tmp Int"},
 		dap.Variable{Name: "1 local n", Value: "0", Type: "local Int"},
-		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg str"},
+		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg Str"},
 	)
 	ilstackSlots(d, 2, ilstackRefMain, 2,
 		dap.Variable{Name: "1 tmp", Value: "func count (wc.b3:10)", Type: "tmp Func"},
-		dap.Variable{Name: "0 local files", Value: "list(1)", Type: "local list"},
+		dap.Variable{Name: "0 local files", Value: "list(1)", Type: "local List"},
 	)
 	d.setScopes(3, dap.Scope{Name: "Arguments", VariablesReference: ilstackRefNative, NamedVariables: 1})
 }
@@ -158,10 +158,10 @@ func TestILStackExpandsAndEdits(t *testing.T) {
 	d := watchNewDebuggee(t)
 	readOnly := &dap.VariablePresentationHint{Attributes: []string{"readOnly"}}
 	ilstackSlots(d, 1, ilstackRefCount, 4,
-		dap.Variable{Name: "3 tmp", Value: "list(3) [1, 2, 3]", Type: "tmp list", VariablesReference: ilstackRefList, IndexedVariables: 3},
+		dap.Variable{Name: "3 tmp", Value: "list(3) [1, 2, 3]", Type: "tmp List", VariablesReference: ilstackRefList, IndexedVariables: 3},
 		dap.Variable{Name: "2 local total", Value: "box(0)", Type: "local &Int", PresentationHint: readOnly},
 		dap.Variable{Name: "1 local n", Value: "0", Type: "local Int"},
-		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg str"},
+		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg Str"},
 	)
 	d.setChildren(ilstackRefList,
 		dap.Variable{Name: "[0]", Value: "1", Type: "Int"}, dap.Variable{Name: "[1]", Value: "2", Type: "Int"}, dap.Variable{Name: "[2]", Value: "3", Type: "Int"})
@@ -281,12 +281,12 @@ func TestILStackFrames(t *testing.T) {
 	h, d := ilstackNewApp(t)
 	ilstackStop(h)
 	d.setChildren(ilstackRefCount,
-		dap.Variable{Name: "5 tmp", Value: `"a b c"`, Type: "tmp str"},
+		dap.Variable{Name: "5 tmp", Value: `"a b c"`, Type: "tmp Str"},
 		dap.Variable{Name: "4 tmp", Value: "func str.fields (native)", Type: "tmp Func"},
 		dap.Variable{Name: "3 tmp", Value: "func len (native)", Type: "tmp Func"},
 		dap.Variable{Name: "2 tmp", Value: "3", Type: "tmp Int"},
 		dap.Variable{Name: "1 local n", Value: "3", Type: "local Int"},
-		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg str"},
+		dap.Variable{Name: "0 arg path", Value: `"notes.txt"`, Type: "arg Str"},
 	)
 	h.Session.Run()
 	h.Settle()

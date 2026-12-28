@@ -14,11 +14,11 @@ import (
 // classifying a Go error with IOError, ParseError or ContextError, or by wrapping
 // it with vm.WrapError. specs/errors.md says which builtin raises which type.
 var (
-	IOErrorType       = vm.NewErrorType("I/O error", nil)
-	NotFoundErrorType = vm.NewErrorType("not found", IOErrorType)
-	ParseErrorType    = vm.NewErrorType("parse error", nil)
-	ExecErrorType     = vm.NewErrorType("command failed", nil)
-	TimeoutErrorType  = vm.NewErrorType("timeout", nil)
+	IOErrorType       = vm.NewErrorType("error.IO", "I/O error", nil)
+	NotFoundErrorType = vm.NewErrorType("error.NotFound", "not found", IOErrorType)
+	ParseErrorType    = vm.NewErrorType("error.Parse", "parse error", nil)
+	ExecErrorType     = vm.NewErrorType("error.Exec", "command failed", nil)
+	TimeoutErrorType  = vm.NewErrorType("error.Timeout", "timeout", nil)
 )
 
 // IOError returns err as an error.IO, or an error.NotFound when

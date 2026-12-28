@@ -36,7 +36,7 @@ func TestKeywordFuncName(t *testing.T) {
 	t.Run("nil", func(t *testing.T) {
 		res, err := call(t, "type", 1, []vm.Value{nil})
 		require.NoError(t, err)
-		require.Equal(t, []vm.Value{vm.NewString("nil")}, res)
+		require.Equal(t, []vm.Value{vm.NewString("Nil")}, res)
 	})
 
 	t.Run("too_few_args", func(t *testing.T) {

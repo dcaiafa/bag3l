@@ -61,7 +61,7 @@ func main() {
 }
 `
 	env := varsStart(t, src, dbgtest.WithNative("thing", func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-		return []vm.Value{&varsThing{str: "<thing 1>", typ: "thing"}}, nil
+		return []vm.Value{&varsThing{str: "<thing 1>", typ: varsThingType}}, nil
 	}))
 	locals := env.locals()
 
@@ -72,28 +72,28 @@ func main() {
 	}
 	line := func(text string) string { return strconv.Itoa(varsLine(t, src, text)) }
 	rows := []row{
-		{"n", "nil", "nil", false, 0, 0},
+		{"n", "nil", "Nil", false, 0, 0},
 		{"b", "true", "Bool", false, 0, 0},
 		{"i", "42", "Int", false, 0, 0},
-		{"f", "1.5", "float", false, 0, 0},
-		{"w", "3", "float", false, 0, 0},
-		{"s", `"hello"`, "str", false, 0, 0},
-		{"xs", "list(3) [1, 2, 3]", "list", true, 0, 3},
-		{"empty", "list(0)", "list", false, 0, 0},
-		{"m", "map(1) {a: 1}", "map", true, 1, 0},
+		{"f", "1.5", "Float", false, 0, 0},
+		{"w", "3", "Float", false, 0, 0},
+		{"s", `"hello"`, "Str", false, 0, 0},
+		{"xs", "list(3) [1, 2, 3]", "List", true, 0, 3},
+		{"empty", "list(0)", "List", false, 0, 0},
+		{"m", "map(1) {a: 1}", "Map", true, 1, 0},
 		{"captured", "7", "Int", false, 0, 0},
 		{"cl", "func <lambda> (main.b3:" + line("func(z)") + ")", "Func", true, 1, 0},
 		{"plain", "func helper (main.b3:" + line("func helper") + ")", "Func", false, 0, 0},
 		{"nat", "func len (native)", "Func", false, 0, 0},
 		{"pkgnat", "func hex.encode (native)", "Func", false, 0, 0},
 		{"re", "r`^a+$`", "Regex", false, 0, 0},
-		{"err", "boom", "error", true, 3, 0},
+		{"err", "boom", "error.Error", true, 3, 0},
 		{"obj", "thing(<thing 1>)", "thing", false, 0, 0},
-		{"it", "Iterator (open)", "Iterator", false, 0, 0},
+		{"it", "Iterator (open)", "Iter", false, 0, 0},
 		// A generator has its state, its function and its defers (gen_test.go).
-		{"notStarted", "iterator (not started)", "iterator", true, 3, 0},
-		{"suspended", "iterator (suspended at main.b3:" + line("yield 1") + ")", "iterator", true, 3, 0},
-		{"finished", "iterator (finished)", "iterator", true, 3, 0},
+		{"notStarted", "iterator (not started)", "Iter", true, 3, 0},
+		{"suspended", "iterator (suspended at main.b3:" + line("yield 1") + ")", "Iter", true, 3, 0},
+		{"finished", "iterator (finished)", "Iter", true, 3, 0},
 	}
 	for _, r := range rows {
 		v := varsFind(t, locals, r.name)
@@ -132,7 +132,7 @@ func main() {
 	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
 	args := env.vars(frames[1], debugger.ScopeArguments)
 	require.Equal(t, "iterator (running)", args[0].Value)
-	require.Equal(t, "iterator", args[0].Type)
+	require.Equal(t, "Iter", args[0].Type)
 	require.NotZero(t, args[0].Handle, "a running generator has children too (gen_test.go)")
 	env.finish()
 }
@@ -529,6 +529,8 @@ func main() {
 	env.finish()
 }
 
+var varsPausingType = vm.NewType("pausing")
+
 // varsPausingMap is a value that can be indexed, and pauses the program when it is.
 type varsPausingMap struct {
 	holder *varsEngine
@@ -541,7 +543,7 @@ func (p *varsPausingMap) Index(key vm.Value) (vm.Value, bool, error) {
 
 func (p *varsPausingMap) SetIndex(key, value vm.Value) error { return nil }
 func (p *varsPausingMap) String() string                     { return "the map" }
-func (p *varsPausingMap) Type() string                       { return "pausing" }
+func (p *varsPausingMap) Type() *vm.Type                     { return varsPausingType }
 func (p *varsPausingMap) Traits() vm.Traits                  { return vm.TraitNone }
 
 // A string longer than the summary shows has a child, the whole of it, quoted as the
@@ -565,7 +567,7 @@ func main() {
 	require.Zero(t, env.local("short").Handle)
 	v := env.local("long")
 	require.Equal(t, `"`+strings.Repeat("0123456789", 20)+`"… (402 chars)`, v.Value)
-	require.Equal(t, "str", v.Type)
+	require.Equal(t, "Str", v.Type)
 	require.NotZero(t, v.Handle)
 	require.Equal(t, 1, v.NamedCount)
 
@@ -573,7 +575,7 @@ func main() {
 	require.Len(t, full, 1)
 	require.Equal(t, "full", full[0].Name)
 	require.Equal(t, `"`+strings.Repeat("0123456789", 40)+`é\n"`, full[0].Value)
-	require.Equal(t, "str", full[0].Type)
+	require.Equal(t, "Str", full[0].Type)
 	require.Equal(t, debugger.KindField, full[0].Kind)
 	require.True(t, full[0].ReadOnly)
 	require.Zero(t, full[0].Handle)
@@ -657,14 +659,14 @@ func main() {
 	// An error with data: the message, the type, the data and the stack.
 	thrown := env.local("thrown")
 	require.Equal(t, "failed to parse: string is empty", thrown.Value)
-	require.Equal(t, "error", thrown.Type)
+	require.Equal(t, `error.new("failed to parse")`, thrown.Type)
 	require.Equal(t, 4, thrown.NamedCount)
 	fields := env.children(thrown.Handle)
 	require.Equal(t, []string{"message", "type", "data", "stack"}, varsNames(fields))
 	require.Equal(t, `"failed to parse: string is empty"`, fields[0].Value)
-	require.Equal(t, "str", fields[0].Type)
-	require.Equal(t, `error_type("failed to parse")`, fields[1].Value)
-	require.Equal(t, "error_type", fields[1].Type)
+	require.Equal(t, "Str", fields[0].Type)
+	require.Equal(t, `error.new("failed to parse")`, fields[1].Value)
+	require.Equal(t, "Type", fields[1].Type)
 	require.Zero(t, fields[1].Handle, "an error type is a leaf")
 	require.Equal(t, "map(1) {code: 5}", fields[2].Value)
 	require.NotZero(t, fields[2].Handle, "the data can be expanded")
@@ -695,7 +697,7 @@ func main() {
 	require.Equal(t, 3, text.NamedCount)
 	require.Equal(t, []string{"message", "type", "stack"}, varsNames(env.children(text.Handle)))
 	require.Equal(t, `"boom"`, env.child(text, "message").Value)
-	require.Equal(t, `error_type("")`, env.child(text, "type").Value)
+	require.Equal(t, "error.Error", env.child(text, "type").Value)
 
 	// An error that a native function returned, wrapped with the root type, has its text
 	// for the message, the root type and no data, and the native frame in the stack.
@@ -840,10 +842,10 @@ func main() {
 	il := env.vars(env.top(), debugger.ScopeILStack)
 	box := varsFind(t, il, "2 local items")
 	require.Equal(t, "box(list(2) [1, list(2)])", box.Value)
-	require.Equal(t, "local &list", box.Type)
+	require.Equal(t, "local &List", box.Type)
 	content := env.child(box, "value")
 	require.Equal(t, "list(2) [1, list(2)]", content.Value)
-	require.Equal(t, "list", content.Type)
+	require.Equal(t, "List", content.Type)
 	require.Equal(t, debugger.KindField, content.Kind)
 	require.False(t, content.ReadOnly)
 	require.Equal(t, []string{"[0]", "[1]"}, varsNames(env.children(content.Handle)))

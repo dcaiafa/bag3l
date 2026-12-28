@@ -174,7 +174,7 @@ func main() {
 	got := completeAt(t, env, top, "time.HO|")
 	require.Equal(t, []string{"HOUR"}, completionNames(got))
 	require.Equal(t, debugger.CompletionValue, got.Items[0].Kind)
-	require.Equal(t, "duration", got.Items[0].Detail)
+	require.Equal(t, "time.Duration", got.Items[0].Detail)
 	require.Equal(t, debugger.CompletionFunction, completeAt(t, env, top, "time.no|").Items[0].Kind)
 
 	// A map: the keys that are names, by name, with the type of the value.
@@ -183,8 +183,8 @@ func main() {
 	require.Equal(t, 4, got.Start)
 	require.Equal(t, 0, got.Length)
 	require.Equal(t, debugger.CompletionMember, got.Items[0].Kind)
-	require.Equal(t, "str", got.Items[0].Detail)
-	require.Equal(t, "map", got.Items[1].Detail)
+	require.Equal(t, "Str", got.Items[0].Detail)
+	require.Equal(t, "Map", got.Items[1].Detail)
 	require.Equal(t, []string{"host", "port"}, members("cfg.net.|"))
 	require.Equal(t, []string{"port"}, members("cfg.net.p|"))
 	require.Equal(t, []string{"net"}, members("cfg. ne|"))

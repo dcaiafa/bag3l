@@ -107,7 +107,7 @@ func main() {
 	require.Equal(t, "10", variablesNamed(callVariables(t, c, locals.VariablesReference))["a"].Value)
 	resp = callSetVariable(t, c, locals.VariablesReference, "b", `"x\ty\x41"`)
 	require.Equal(t, `"x\tyA"`, resp.(*dap.SetVariableResponse).Body.Value)
-	require.Equal(t, "str", resp.(*dap.SetVariableResponse).Body.Type)
+	require.Equal(t, "Str", resp.(*dap.SetVariableResponse).Body.Type)
 	resp = callSetVariable(t, c, locals.VariablesReference, "b", "-2.5")
 	require.Equal(t, "-2.5", resp.(*dap.SetVariableResponse).Body.Value)
 	resp = callSetVariable(t, c, locals.VariablesReference, "b", "true")

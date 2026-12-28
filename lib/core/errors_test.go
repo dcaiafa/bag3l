@@ -17,7 +17,7 @@ import (
 // requireClassified requires that got is an error of type typ that vm.WrapError
 // made around cause: its message is the text of cause, it has no data, and
 // errors.Is finds cause through it.
-func requireClassified(t *testing.T, got error, typ *vm.ErrorType, cause error) {
+func requireClassified(t *testing.T, got error, typ *vm.Type, cause error) {
 	t.Helper()
 	rerr, ok := got.(*vm.RuntimeError)
 	require.True(t, ok, "got %T, want *vm.RuntimeError", got)
@@ -58,7 +58,7 @@ func TestContextError(t *testing.T) {
 // (found with errors.As, also inside another error), and an error that a helper
 // classified already, even though it wraps an error that the helper would classify.
 func TestHelpersLeaveErrorsAlone(t *testing.T) {
-	fromBag3l := vm.NewError(vm.NewErrorType("t", nil), "detail", nil)
+	fromBag3l := vm.NewError(vm.NewErrorType("", "t", nil), "detail", nil)
 	notExist := &fs.PathError{Op: "open", Path: "missing.txt", Err: fs.ErrNotExist}
 
 	leftAlone := []struct {

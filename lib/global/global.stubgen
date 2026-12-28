@@ -381,8 +381,8 @@ func enumerate(iter Iter) Iter
 // ```
 // ```output
 // true
-// str
-// list
+// Str
+// List
 // ```
 //
 // @param name the name of the variable; empty for the whole environment.
@@ -1860,49 +1860,52 @@ func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 
 // Returns the name of the type of a value, as a string.
 //
-// A program compares the name with a string, as in `type(v) == "list"`. The
-// names are not written in one style, and they are the ones that the table
-// shows:
+// A program compares the name with a string, as in `type(v) == "List"`. The
+// names are those of the types, as the table shows:
 //
 // | Value | Name |
 // | --- | --- |
-// | `nil` | `"nil"` |
+// | `nil` | `"Nil"` |
 // | an `Int` | `"Int"` |
-// | a `Float` | `"float"` |
+// | a `Float` | `"Float"` |
 // | `true` and `false` | `"Bool"` |
-// | a string | `"str"` |
-// | a list | `"list"` |
-// | a map | `"map"` |
+// | a string | `"Str"` |
+// | a list | `"List"` |
+// | a map | `"Map"` |
 // | a regular expression | `"Regex"` |
 // | a function, a closure or a builtin | `"Func"` |
-// | a [time.Time] | `"time"` |
-// | a [time.Duration] | `"duration"` |
-// | a [time.Location] | `"location"` |
-// | a [file.File] | `"File"` |
-// | an [accum.Accum] | `"accum"` |
-// | an [exec.Process] | `"Process"` |
-// | an error that was thrown | `"error"` |
-// | an error type, such as [error.Error] | `"error_type"` |
+// | an iterator | `"Iter"` |
+// | a reader with no type of its own, such as [io.in] | `"Reader"` |
+// | a writer with no type of its own, such as [io.out] | `"Writer"` |
+// | a [time.Time] | `"time.Time"` |
+// | a [time.Duration] | `"time.Duration"` |
+// | a [time.Location] | `"time.Location"` |
+// | a [file.File] | `"file.File"` |
+// | a [buf.Buffer] | `"buf.Buffer"` |
+// | an [accum.Accum] | `"accum.Accum"` |
+// | an [exec.Process] | `"exec.Process"` |
+// | an error | the name of its error type, such as `"error.NotFound"` |
+// | an error type, such as [error.Error] | `"Type"` |
 //
-// Iterators, readers and writers have no single name: it depends on how the
-// value was made, so a program does not compare it.
+// An error type that [error.new] made has no name: the name of its errors is
+// the call that made it, such as `error.new("network failure")`.
 //
 // ```b3
 // print(type(1), type(1.5), type(true), type("a"), type(nil))
 // print(type([]), type({}), type(print), type(r`a+`))
 //
 // var v = [1, 2]
-// if type(v) == "list" {
+// if type(v) == "List" {
 //   print("a list of", len(v))
 // }
 // ```
 // ```output
-// Int float Bool str nil
-// list map Func Regex
+// Int Float Bool Str Nil
+// List Map Func Regex
 // a list of 2
 // ```
 //
-// @param v the value to name; `nil` is named `"nil"`.
+// @param v the value to name; `nil` is named `"Nil"`.
 // @keywords typeof, kind, class
 func type(v Any?) Str
 

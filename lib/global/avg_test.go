@@ -43,14 +43,14 @@ func TestAvg(t *testing.T) {
 		} catch e {
 			print(e.message)
 		}
-	`, `avg: expected Int or Float, got str`)
+	`, `avg: expected Int or Float, got Str`)
 	btesting.RunSubFault(t, `err_reduce_not_num`, `
 		try {
 			reduce(["a"], avg)
 		} catch e {
 			print(e.message)
 		}
-	`, `avg: expected Int or Float, got str`)
+	`, `avg: expected Int or Float, got Str`)
 
 	// A call that matches no form is an argument error, which a try does not
 	// catch.

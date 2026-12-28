@@ -65,10 +65,10 @@ import core "github.com/dcaiafa/bag3l/lib/core"
 // print(e.data.retry)
 // ```
 // ```output
-// error_type
+// Type
 // not ready
 // true
-// error
+// error.new("not ready")
 // not ready: try later
 // true
 // 3
@@ -77,7 +77,7 @@ import core "github.com/dcaiafa/bag3l/lib/core"
 // @see error.new, error.is, topic:errors
 // @keywords exception
 // @typename error_type
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".Type
 
 // Is the root of all error types, the parent that [error.new] gives a type
 // when it is not given one.

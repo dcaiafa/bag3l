@@ -64,7 +64,7 @@ func TestScopeCommands(t *testing.T) {
 	x, y := cmds.Variable{Name: "x", Value: "1", Type: "Int"}, cmds.Variable{Name: "y", Value: "2", Type: "Int"}
 	globals := []cmds.Variable{
 		{Name: "counter", Value: "5", Type: "Int"},
-		{Name: "names", Value: `list(2) ["x", "y"]`, Type: "list", HasChildren: true},
+		{Name: "names", Value: `list(2) ["x", "y"]`, Type: "List", HasChildren: true},
 	}
 
 	tests := []struct {
@@ -118,7 +118,7 @@ func TestScopeCommandsOfOtherFrames(t *testing.T) {
 	require.Equal(t, "Arguments", args.Scope)
 	require.True(t, args.Frame.Native)
 	require.Equal(t, []cmds.Variable{
-		{Name: "arg0", Value: `"tag"`, Type: "str"},
+		{Name: "arg0", Value: `"tag"`, Type: "Str"},
 		{Name: "arg1", Value: "7", Type: "Int"},
 	}, args.Variables)
 	for _, line := range []string{"locals", "captures", "globals", "globals main", "stack", "regs"} {

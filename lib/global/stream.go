@@ -26,7 +26,7 @@ type iterReader struct {
 }
 
 func (r *iterReader) String() string    { return "<reader>" }
-func (r *iterReader) Type() string      { return "reader" }
+func (r *iterReader) Type() *vm.Type    { return vm.ReaderType }
 func (r *iterReader) Traits() vm.Traits { return vm.TraitNone }
 
 func (r *iterReader) Read(b []byte) (int, error) {

@@ -434,14 +434,14 @@ body, at 5 20
 ```
 
 There is no pattern for a type, so a condition with [type] stands for one. The
-names that `type` gives are not written in one style: they are `"Int"`,
-`"float"`, `"str"`, `"list"`, `"map"` and `"Bool"`, among others.
+names that `type` gives are those of the types, such as `"Int"`, `"Float"`,
+`"Str"`, `"List"`, `"Map"` and `"Bool"`.
 
 ```b3
 func describe(v) {
   match v {
     var n when type(n) == "Int" and n > 0 { print("a positive integer:", n) }
-    {var name, ...} when type(name) == "str" { print("named", name) }
+    {var name, ...} when type(name) == "Str" { print("named", name) }
     _ { print("something else") }
   }
 }
@@ -465,10 +465,10 @@ To choose by type alone, match the type itself:
 ```b3
 func kind(v) {
   match type(v) {
-    "Int", "float" { return "a number" }
-    "str" { return "a string" }
+    "Int", "Float" { return "a number" }
+    "Str" { return "a string" }
     "Bool" { return "a boolean" }
-    "list", "map" { return "a collection" }
+    "List", "Map" { return "a collection" }
     _ { return "something else" }
   }
 }

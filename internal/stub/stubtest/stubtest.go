@@ -12,12 +12,15 @@ import (
 
 //go:generate go run ../stubgen stubtest.stubgen
 
+// TokenType is the type of a Token.
+var TokenType = vm.NewType("stubtest.Token")
+
 // Token is a value of a type of its own, with no traits: it is neither iterable
 // nor callable.
 type Token struct{}
 
 func (t *Token) String() string    { return "Token" }
-func (t *Token) Type() string      { return "Token" }
+func (t *Token) Type() *vm.Type    { return TokenType }
 func (t *Token) Traits() vm.Traits { return vm.TraitNone }
 
 // rank is overloaded on a type of its own (Token), on Iter, and on Any? followed

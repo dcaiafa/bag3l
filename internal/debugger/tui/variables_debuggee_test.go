@@ -239,10 +239,10 @@ func variablesScript(d *variablesDebuggee) {
 	param := &dap.VariablePresentationHint{Attributes: []string{dapwire.AttrParam}}
 	readOnly := &dap.VariablePresentationHint{Attributes: []string{"readOnly"}}
 	d.children[variablesRefLocals] = []dap.Variable{
-		{Name: "path", Value: `"notes.txt"`, Type: "str", EvaluateName: "path", PresentationHint: param},
+		{Name: "path", Value: `"notes.txt"`, Type: "Str", EvaluateName: "path", PresentationHint: param},
 		{Name: "n", Value: "0", Type: "Int", EvaluateName: "n"},
-		{Name: "words", Value: "list(5000) [0, 1, 4, 9, 16]", Type: "list", EvaluateName: "words", VariablesReference: variablesRefWords, IndexedVariables: 5000},
-		{Name: "cfg", Value: `map(2) {limit: 10, mode: "fast"}`, Type: "map", EvaluateName: "cfg", VariablesReference: variablesRefCfg, NamedVariables: 2},
+		{Name: "words", Value: "list(5000) [0, 1, 4, 9, 16]", Type: "List", EvaluateName: "words", VariablesReference: variablesRefWords, IndexedVariables: 5000},
+		{Name: "cfg", Value: `map(2) {limit: 10, mode: "fast"}`, Type: "Map", EvaluateName: "cfg", VariablesReference: variablesRefCfg, NamedVariables: 2},
 		{Name: "re", Value: "a+b", Type: "Regex", EvaluateName: "re"},
 	}
 	d.children[variablesRefGlobals] = []dap.Variable{{Name: "limit", Value: "10", Type: "Int", EvaluateName: "limit"}}
@@ -257,7 +257,7 @@ func variablesScript(d *variablesDebuggee) {
 	d.children[variablesRefWords] = words
 	d.children[variablesRefCfg] = []dap.Variable{
 		{Name: "limit", Value: "10", Type: "Int", EvaluateName: `cfg.limit`},
-		{Name: "mode", Value: `"fast"`, Type: "str", EvaluateName: `cfg.mode`},
+		{Name: "mode", Value: `"fast"`, Type: "Str", EvaluateName: `cfg.mode`},
 	}
 	d.children[variablesRefOuter] = []dap.Variable{{Name: "n", Value: "99", Type: "Int", EvaluateName: "n"}}
 }

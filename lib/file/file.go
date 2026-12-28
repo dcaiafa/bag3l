@@ -14,6 +14,9 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen file.stubgen
 
+// FileType is the type of a File.
+var FileType = vm.NewType("file.File")
+
 // File is an open file. It embeds a core.IOFile: its Read, Write, WriteString,
 // ReadFrom and WriteTo return the errors of the file as I/O errors, so every consumer
 // of the file (read, lines, sha1, ...) raises an error.IO without classifying anything.
@@ -32,7 +35,7 @@ var _ /* implements */ core.NativeReader = (*File)(nil)
 var _ /* implements */ core.NativeWriter = (*File)(nil)
 
 func (f *File) String() string    { return fmt.Sprintf("File:%v", f.Name()) }
-func (f *File) Type() string      { return "File" }
+func (f *File) Type() *vm.Type    { return FileType }
 func (f *File) Traits() vm.Traits { return vm.TraitNone }
 
 func (f *File) GetNativeReader() io.Reader {

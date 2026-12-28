@@ -249,7 +249,7 @@ func stringChildren(entry handleEntry, start, count int) []Variable {
 	return pageOf([]Variable{{
 		Name:     "full",
 		Value:    text,
-		Type:     "str",
+		Type:     vm.StrType.String(),
 		Kind:     KindField,
 		ReadOnly: true,
 	}}, start, count)

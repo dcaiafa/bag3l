@@ -12,6 +12,9 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen buf.stubgen
 
+// BufferType is the type of a Buffer.
+var BufferType = vm.NewType("buf.Buffer")
+
 type Buffer struct {
 	core.WriterBase
 	buf *bytes.Buffer
@@ -27,6 +30,10 @@ func (b *Buffer) Len() int {
 
 func (b *Buffer) String() string {
 	return b.buf.String()
+}
+
+func (b *Buffer) Type() *vm.Type {
+	return BufferType
 }
 
 func newBuffer(data string) *Buffer {

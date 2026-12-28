@@ -107,7 +107,7 @@ func TestSetExpression(t *testing.T) {
 	// A value with children has the reference to read them.
 	made := set("cfg.net", `{host: "z"}`)
 	require.Equal(t, `map(1) {host: "z"}`, made.Value)
-	require.Equal(t, "map", made.Type)
+	require.Equal(t, "Map", made.Type)
 	require.Equal(t, 1, made.NamedVariables)
 	require.Equal(t, `"z"`, callVariables(t, s.c, made.VariablesReference)[0].Value)
 
@@ -136,7 +136,7 @@ func TestSetExpression(t *testing.T) {
 		{"x", "1 +", "compile error", dapwire.ErrIDEvalCompile, "1:8: unexpected EOF"},
 		{"nosuch", "1", "compile error", dapwire.ErrIDEvalCompile, `1:1: Symbol "nosuch" not found.`},
 		{"x", "1 / 0", "runtime error", dapwire.ErrIDEvalRuntime, "divide by zero\n <eval>:1  $eval"},
-		{"xs[10]", "1", "runtime error", dapwire.ErrIDEvalRuntime, "cannot index list: index 10 is greater than list size 3\n <eval>:1  $eval"},
+		{"xs[10]", "1", "runtime error", dapwire.ErrIDEvalRuntime, "cannot index List: index 10 is greater than list size 3\n <eval>:1  $eval"},
 	} {
 		failure := callError(t, s.c, setExpressionRequest(s.frame, bad.expression, bad.value, nil))
 		require.Equal(t, bad.text, requireEvalError(t, failure, bad.message, bad.id), "%s = %s", bad.expression, bad.value)

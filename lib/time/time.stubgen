@@ -57,7 +57,7 @@ import gotime "time"
 // true
 // true
 // 1700000090
-// time
+// time.Time
 // ```
 //
 // In a condition a time is true, as is every value except `nil` and `false`,
@@ -115,7 +115,7 @@ type Time Time
 // ```output
 // UTC
 // CEST
-// location
+// time.Location
 // ```
 //
 // @typename location
@@ -172,7 +172,7 @@ type Location *Location
 // true
 // true
 // 250ms
-// duration
+// time.Duration
 // ```
 //
 // @typename duration

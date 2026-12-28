@@ -137,9 +137,9 @@ func TestThrowOfAnotherValueIsAFault(t *testing.T) {
 		value string
 		typ   string
 	}{
-		{"list", `[1, 2]`, "list"},
+		{"list", `[1, 2]`, "List"},
 		{"number", `5`, "Int"},
-		{"nil", `nil`, "nil"},
+		{"nil", `nil`, "Nil"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := run(`
@@ -152,6 +152,19 @@ func TestThrowOfAnotherValueIsAFault(t *testing.T) {
 			require.ErrorContains(t, err,
 				`cannot throw "`+tc.typ+`": throw takes an error or a string`)
 			require.Empty(t, out)
+		})
+	}
+}
+
+// A stack trace names the frame of the call of a type with the text of the type.
+func TestStackNamesTheCallOfAType(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"named", `error.IO(1)`, "<builtin>  error.IO"},
+		{"unnamed", `error.new("parser")(1)`, `<builtin>  error.new("parser")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := run("import \"error\"\n"+tc.src, nil)
+			require.ErrorContains(t, err, tc.want)
 		})
 	}
 }
@@ -193,7 +206,7 @@ func TestErrorWithAListThatContainsItself(t *testing.T) {
 			xs[0] = xs
 			throw xs
 		`, nil)
-		require.ErrorContains(t, err, `cannot throw "list": throw takes an error or a string`)
+		require.ErrorContains(t, err, `cannot throw "List": throw takes an error or a string`)
 	})
 
 	// The fault for a field that an error does not have names the field.
@@ -429,9 +442,9 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		typ  string
 		want string
 	}{
-		{"int", `5`, `catch: "Int" is not an error type`},
-		{"string", `"Parser"`, `catch: "str" is not an error type`},
-		{"nil", `nothing`, `catch: "nil" is not an error type`},
+		{"int", `5`, `catch: a value of type Int is not an error type`},
+		{"string", `"Parser"`, `catch: a value of type Str is not an error type`},
+		{"nil", `nothing`, `catch: a value of type Nil is not an error type`},
 	} {
 		t.Run("not_a_type_"+tc.name, func(t *testing.T) {
 			out, err := run(typedCatchTypes+`
@@ -450,6 +463,21 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 			require.Empty(t, out)
 		})
 	}
+
+	// A type that is not an error type is named. The program gets one from its
+	// host.
+	t.Run("not_an_error_type", func(t *testing.T) {
+		out, err := run(`
+			!param t
+			try {
+				print("body")
+			} catch e of t {
+				print("caught")
+			}
+		`, map[string]vm.Value{"t": vm.IntType})
+		require.ErrorContains(t, err, "catch: Int is not an error type")
+		require.Empty(t, out)
+	})
 
 	// The expressions are evaluated before the entries, so an error that they raise
 	// is not caught by their own try, whatever its clauses.

@@ -14,7 +14,7 @@ func _is(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	switch _a0 := args[0].(type) {
 	case nil, _p2.Value:
 		switch _a1 := args[1].(type) {
-		case *_p2.ErrorType:
+		case *_p2.Type:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
@@ -49,9 +49,9 @@ func _new(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			var _a1 _p2.Value = nil
 			{
 				_ta0 := (_a0).String()
-				var _ta1 *_p2.ErrorType
+				var _ta1 *_p2.Type
 				if _a1 != nil {
-					_ta1 = _a1.(*_p2.ErrorType)
+					_ta1 = _a1.(*_p2.Type)
 				}
 				_r0, err := new0(vm, _ta0, _ta1)
 				if err != nil {
@@ -61,15 +61,15 @@ func _new(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 		}
 		switch _a1 := args[1].(type) {
-		case nil, *_p2.ErrorType:
+		case nil, *_p2.Type:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				_ta0 := (_a0).String()
-				var _ta1 *_p2.ErrorType
+				var _ta1 *_p2.Type
 				if _a1 != nil {
-					_ta1 = _a1.(*_p2.ErrorType)
+					_ta1 = _a1.(*_p2.Type)
 				}
 				_r0, err := new0(vm, _ta0, _ta1)
 				if err != nil {

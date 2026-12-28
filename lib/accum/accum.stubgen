@@ -79,7 +79,7 @@ package "accum"
 // print(type(acc))
 // ```
 // ```output
-// accum
+// accum.Accum
 // ```
 //
 // @typename accum

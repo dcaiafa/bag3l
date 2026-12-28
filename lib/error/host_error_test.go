@@ -41,7 +41,7 @@ func runWithHost(t *testing.T, src string, host export.Exports) (string, error) 
 // A builtin returns an error of a type of its own by returning vm.NewError: the VM
 // raises that error as it is, found with errors.As, and not another around it.
 func TestBuiltinReturnsTypedError(t *testing.T) {
-	hostType := vm.NewErrorType("host failure", nil)
+	hostType := vm.NewErrorType("", "host failure", nil)
 
 	// raised is the error that the last call of host.raise returned.
 	var raised *vm.RuntimeError

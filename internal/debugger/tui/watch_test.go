@@ -37,8 +37,8 @@ func watchFrames() []dap.StackFrame {
 func watchScript(d *watchDebuggee) {
 	d.setResult("n", dap.EvaluateResponseBody{Result: "0", Type: "Int"})
 	d.setResult("len(totals)", dap.EvaluateResponseBody{Result: "3", Type: "Int"})
-	d.setResult("words", dap.EvaluateResponseBody{Result: "list(250)", Type: "list", VariablesReference: watchRefWords, IndexedVariables: 250})
-	d.setResult("cfg", dap.EvaluateResponseBody{Result: "map(2)", Type: "map", VariablesReference: watchRefCfg, NamedVariables: 2})
+	d.setResult("words", dap.EvaluateResponseBody{Result: "list(250)", Type: "List", VariablesReference: watchRefWords, IndexedVariables: 250})
+	d.setResult("cfg", dap.EvaluateResponseBody{Result: "map(2)", Type: "Map", VariablesReference: watchRefCfg, NamedVariables: 2})
 	d.setFailure("1 / 0", dapwire.ErrorDetail{Message: dapwire.MessageEvalRuntime, ID: dapwire.ErrIDEvalRuntime, Format: "divide by zero\n  at count (wc.b3:12)"})
 	// "nosuch" has no result: the debuggee does not compile it.
 
@@ -49,7 +49,7 @@ func watchScript(d *watchDebuggee) {
 	d.setChildren(watchRefWords, words...)
 	d.setChildren(watchRefCfg,
 		dap.Variable{Name: "limit", Value: "10", Type: "Int"},
-		dap.Variable{Name: "mode", Value: `"fast"`, Type: "str"},
+		dap.Variable{Name: "mode", Value: `"fast"`, Type: "Str"},
 		dap.Variable{Name: "pid", Value: "7", Type: "Int", PresentationHint: &dap.VariablePresentationHint{Attributes: []string{"readOnly"}}},
 	)
 }

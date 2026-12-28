@@ -50,5 +50,5 @@ func TestNew(t *testing.T) {
 
 	btesting.RunSubO(t, "string", `
 		print(error.Error, error.new("failed to parse"))
-	`, `error_type("") error_type("failed to parse")`)
+	`, `error.Error error.new("failed to parse")`)
 }

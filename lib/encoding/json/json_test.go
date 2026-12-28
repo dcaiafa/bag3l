@@ -100,7 +100,7 @@ func TestJsonEncodeKeyNotStr(t *testing.T) {
 		{"float", `
 			var v = {}
 			v[1.5] = 2
-		`, object + reject + "float"},
+		`, object + reject + "Float"},
 		{"bool", `
 			var v = {}
 			v[true] = 2
@@ -108,11 +108,11 @@ func TestJsonEncodeKeyNotStr(t *testing.T) {
 		{"nil", `
 			var v = {}
 			v[nil] = 2
-		`, object + reject + "nil"},
+		`, object + reject + "Nil"},
 		{"list", `
 			var v = {}
 			v[[1]] = 2
-		`, object + reject + "list"},
+		`, object + reject + "List"},
 		{"after_str_key", `
 			var v = { a: 1 }
 			v[1] = 2
@@ -258,7 +258,7 @@ type failingReader struct {
 }
 
 func (r *failingReader) String() string    { return "<reader>" }
-func (r *failingReader) Type() string      { return "reader" }
+func (r *failingReader) Type() *vm.Type    { return vm.ReaderType }
 func (r *failingReader) Traits() vm.Traits { return vm.TraitNone }
 
 func (r *failingReader) Read(p []byte) (int, error) {

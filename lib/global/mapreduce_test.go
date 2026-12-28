@@ -149,7 +149,7 @@ bar   4     0.4   40
 		"mapreduce: invalid value: path expression must be a string or a function")
 
 	fault(t, "err_reducers_type", `mapreduce([], ".a", [count])`,
-		"mapreduce: reducers must be a function or a map of functions, got list")
+		"mapreduce: reducers must be a function or a map of functions, got List")
 
 	fault(t, "err_reducers_entry", `mapreduce([], ".a", { cnt: count, bad: 5 })`,
 		"mapreduce: reducers entry bad is not a function, got Int")

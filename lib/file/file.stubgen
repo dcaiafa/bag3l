@@ -30,7 +30,7 @@ package "file"
 // filepath.remove_all(dir)
 // ```
 // ```output
-// File
+// file.File
 // 5
 // ```
 //
@@ -243,7 +243,7 @@ func open(name Str, opt OpenOptions = `nil`) File
 // ```output
 // data.txt 5 false
 // true
-// time
+// time.Time
 // ```
 //
 // @param f the open file to describe.

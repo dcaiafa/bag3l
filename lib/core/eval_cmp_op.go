@@ -17,7 +17,7 @@ func EvalCmpOp(op vm.Op, operand1, operand2 vm.Value) (bool, error) {
 	boolRes, ok := res.(vm.Bool)
 	if !ok {
 		return false, fmt.Errorf(
-			"expected operation to return bool; returned %v instead",
+			"expected operation to return Bool; returned %v instead",
 			vm.TypeName(res))
 	}
 	return boolRes.Bool(), nil

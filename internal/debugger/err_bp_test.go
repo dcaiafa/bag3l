@@ -353,7 +353,7 @@ func main() {
 	require.Equal(t, []string{"$error", "n", "local"}, varsNames(locals))
 	require.Equal(t, map[string]string{"$error": "boom", "n": "21", "local": "42"}, varsValues(locals))
 	dollarError := locals[0]
-	require.Equal(t, "error", dollarError.Type)
+	require.Equal(t, "error.Error", dollarError.Type)
 	require.True(t, dollarError.ReadOnly)
 	children, err := e.Children(dollarError.Handle, 0, 0)
 	require.NoError(t, err)

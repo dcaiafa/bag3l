@@ -334,7 +334,7 @@ func main() {
 	require.Equal(t, "Iterator (open)", open.Value)
 	require.Equal(t, "Iterator (closed)", closed.Value)
 	for _, v := range []debugger.Variable{open, closed} {
-		require.Equal(t, "Iterator", v.Type, v.Name)
+		require.Equal(t, "Iter", v.Type, v.Name)
 		require.Zero(t, v.Handle, v.Name)
 		require.Zero(t, v.NamedCount+v.IndexedCount, v.Name)
 	}

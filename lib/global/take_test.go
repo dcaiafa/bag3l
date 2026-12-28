@@ -1,6 +1,8 @@
 package global_test
 
 import (
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
@@ -25,6 +27,16 @@ func TestTake(t *testing.T) {
 	btesting.RunSubO(t, "reader", `
 		buf.new("abcdef") | take(2) | read | print
 	`, `ab`)
+
+	// What take makes of a reader is a plain reader, whatever the type of the one
+	// that it takes from.
+	btesting.RunSubO(t, "reader_type", fmt.Sprintf(`
+		import "file"
+
+		var f = file.create(%q)
+		print(type(f), type(take(f, 10)))
+		close(f)
+	`, filepath.Join(t.TempDir(), "f.txt")), `file.File Reader`)
 
 	// A string is not iterable: take takes it as a reader.
 	btesting.RunSubO(t, "string", `
