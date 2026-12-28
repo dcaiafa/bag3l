@@ -81,6 +81,41 @@ true
 bcd
 ```
 
+## `is Reader`
+
+`v is Reader` is true for a reader itself, the values of the table above. A
+parameter takes more than that: a `Str` is not a reader, and neither is `nil`.
+So a function that takes either a stream or text can tell which one it got.
+
+A reader made by [io.in], [stream], [take], [io.to_crlf] or [io.from_crlf] has
+the type `Reader`. A file, a buffer and a process have types of their own:
+[file.File], [buf.Buffer] and [exec.Process].
+
+```b3
+import "buf"
+
+func source(v) {
+  if v is Reader {
+    return f"a reader of the type {type(v)}"
+  }
+  if v is Str {
+    return "text"
+  }
+  return "neither"
+}
+
+print(source(buf.Buffer("abc")))
+print(source(stream(["abc"])))
+print(source("abc"))
+print(source(nil))
+```
+```output
+a reader of the type buf.Buffer
+a reader of the type Reader
+text
+neither
+```
+
 ## Reading
 
 [read] returns what a reader holds as a string. `read(r)` reads all of it, and

@@ -1,7 +1,7 @@
 ---
 name: Float
 summary: Holds a number with a fraction, a 64-bit floating point number.
-keywords: [float, double, decimal, real, number, fraction]
+keywords: [float, double, decimal, real, number, fraction, convert, cast]
 related: [float.parse, math.trunc, Int]
 ---
 
@@ -110,35 +110,48 @@ Every `Float` counts as true in a condition, `0.0` included. Only `nil` and
 
 ## Conversions
 
-To get an `Int`, call [Int], which drops the fraction, rounding toward zero.
-[math.trunc] does the same and keeps the type: its result is a `Float`.
+`Float(v)` converts a value to a `Float`:
 
-[float.parse] reads a `Float` from a string. It accepts what a float literal
-does, and also an exponent (`"1e-2"`), `"inf"` and `"NaN"`. A string that has
-spaces around the number, or is not a number, raises an `error.Parse`, which
-`try` can catch; see [topic:errors#library-errors]. A `Float` is written as text
-by [Str], or by an f-string.
+- a `Float` is returned as it is;
+- an `Int` is converted to a `Float`;
+- a `Str` is read as [float.parse] reads it: what a float literal writes, and
+  also an exponent (`"1e-2"`), `"inf"` and `"NaN"`. A string that has spaces
+  around the number, or is not a number, raises an `error.Parse`, which `try`
+  can catch; see [topic:errors#library-errors].
+
+Any other value, `nil` and a `Bool` included, is a fault.
 
 ```b3
-import "float"
-import "math"
 import "error"
 
-print(Int(-3.9))
-print(math.trunc(-3.9))
-print(float.parse("1e-2") * 100)
-print("pi is about " + Str(3.14))
+print(Float(7) / 2)
+print(Float("1e-2") * 100)
 
 try {
-  float.parse("1,5")
+  Float("1,5")
 } catch e is error.Parse {
   print("not a number")
 }
 ```
 ```output
--3
--3
+3.5
 1
-pi is about 3.14
 not a number
+```
+
+The other way, [Int] drops the fraction, rounding toward zero. [math.trunc]
+does the same and keeps the type: its result is a `Float`. A `Float` is written
+as text by [Str], or by an f-string.
+
+```b3
+import "math"
+
+print(Int(-3.9))
+print(math.trunc(-3.9))
+print("pi is about " + Str(3.14))
+```
+```output
+-3
+-3
+pi is about 3.14
 ```

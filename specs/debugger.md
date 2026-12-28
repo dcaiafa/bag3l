@@ -954,7 +954,7 @@ Three independent filters:
   scanning the coroutine's frames, innermost first, for an active catch
   clause that catches the error. It asks the question the unwinder asks
   (`findCatch`): a catch-all clause catches any recoverable error, and a
-  typed clause (`catch e of T`) catches an error whose type is `T` or
+  typed clause (`catch e is T`) catches an error whose type is `T` or
   descends from it, so a `try` none of whose clauses matches does not
   count and the search goes on with the one outside it. Two kinds of entry
   do not count: the implicit `try` the compiler wraps around every `for`
@@ -966,8 +966,8 @@ Three independent filters:
   catch block of the program gets one. A fault does enter the implicit `try`
   of the loops it leaves, to close their iterators, and the handler throws it
   again: the error is the same, and it is not raised a second time.
-- The error is available as `$error` (message, type, data, recoverable
-  flag) until the next resume.
+- The error is available as `$error` (message, data, recoverable flag, and its
+  type) until the next resume.
 - Errors raised inside debugger evaluations never trigger these.
 
 Implementation details (`internal/debugger/err_bp*.go`):
@@ -980,10 +980,11 @@ Implementation details (`internal/debugger/err_bp*.go`):
   them replaces the whole set, works in every state, and applies to the
   next error raised. A detach turns them off with the breakpoints.
 - `$error` is the error value as a `catch` block would get it: its summary
-  is the message and its children are `message`, `type` (when the error has
-  one: an error that is not recoverable has none), `data` (when it carries
-  some) and `stack`. In an expression they are `$error.message`,
-  `$error.type` and `$error.data`. Whether it is recoverable is part of the
+  is the message, its type is its error type, and its children are `message`,
+  `data` (when it carries some) and `stack`. In an expression they are
+  `$error.message` and `$error.data`, and the type is `type($error)`. An error
+  that is not recoverable has no error type: its type is the internal `fault`,
+  and `$error is error.Error` is false. Whether it is recoverable is part of the
   stop's description, not a child. It is read-only. It is listed in the
   Locals of the innermost Bag3l frame of the stopped coroutine, and
   evaluable there and in the native frames above it (the raise site of a
@@ -1080,20 +1081,21 @@ yet is not shown. Native frames have one scope, Arguments.
 
 ### 10.2 Value rendering
 
-| Type | Summary | Children |
+| Value | Summary | Children |
 | --- | --- | --- |
-| nil, bool, int, float | literal | — |
-| str | quoted, escaped; truncated at 200 chars with total length | full text on request |
-| list | `list(len)` + preview | indexed, paged |
-| map | `map(len)` + preview | entries in insertion order; non-string keys shown as `[key]` |
+| `Nil`, `Bool`, `Int`, `Float` | literal | — |
+| `Str` | quoted, escaped; truncated at 200 chars with total length | full text on request |
+| `List` | `list(len)` + preview | indexed, paged |
+| `Map` | `map(len)` + preview | entries in insertion order; non-string keys shown as `[key]` |
 | func / closure | `func name` + declaration position | captures by name |
 | iterator | see section 12 | |
-| error | message | `message`, `type` (when the error has one), `data` (when not nil), raise-site `stack` |
-| error type | its `String()`: `error_type("description")` | — |
+| error | message | `message`, `data` (when not nil), raise-site `stack` |
+| type | its text: `Int`, `time.Time`, `error.NotFound`, or `error.new("description")` for an error type of the program | — |
 | regex | pattern | — |
 | native objects | `String()` and `Type()` | — |
 
-Every value reports its `Type()`. Children are fetched lazily, so cyclic
+Every value reports its type, as that text (`Str`, `time.Time`,
+`error.NotFound` for an error of that type). Children are fetched lazily, so cyclic
 structures are safe. Every variable carries an `evaluateName` that
 re-evaluates to it (`xs[3].name`).
 
@@ -1165,6 +1167,8 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
   identifier only when compiling a debugger expression and only for the
   pseudo-variable names in scope; in ordinary programs it remains the same
   lexical error as before.
+- Types are values, as in a program: `$error is error.IO` tests one, and
+  `type($error)` gives it.
 - A closure captures only what its body references, so a variable of an
   enclosing function that the selected frame's function never mentions is
   not available in that frame.
@@ -2565,12 +2569,12 @@ The kinds of `result` (`Kind()` of the Go type; the type has the members):
 One example of each type (the long ones cut with `…`):
 
 ```
-{"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":8,"function":"count","selected":true,"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"function":"count","file":"wc.b3","line":11,"args":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"source":"  var n = 0"}
+{"type":"stopped","command":"continue","reason":"function breakpoint","coroutine":1,"breakpoints":[1],"frame":{"index":0,"id":8,"function":"count","selected":true,"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"function":"count","file":"wc.b3","line":11,"args":[{"name":"path","value":"\"notes.txt\"","type":"Str"}],"source":"  var n = 0"}
 {"type":"result","command":"break","kind":"breakpoint","breakpoint":{"id":1,"target":{"kind":"function","function":"count"},"enabled":true,"verified":true,"bound":{"file":"wc.b3","line":11,"column":3,"address":"0x0016000001000001"},"inFunction":"count","hits":0}}
-{"type":"result","command":"args","kind":"variables","scope":"Arguments","frame":{…},"variables":[{"name":"path","value":"\"notes.txt\"","type":"str"}],"total":1}
-{"type":"result","command":"print","kind":"value","expr":"path","value":{"value":"\"notes.txt\"","type":"str"}}
-{"type":"result","command":"display","kind":"display","display":{"id":1,"expr":"path","value":"\"notes.txt\"","type":"str"}}
-{"type":"stopped","command":"next","reason":"step","coroutine":1,"frame":{…},"function":"count","file":"wc.b3","line":12,"args":[…],"source":"  for line in file.open(path) | str.lines() {","displays":[{"id":1,"expr":"path","value":"\"notes.txt\"","type":"str"}]}
+{"type":"result","command":"args","kind":"variables","scope":"Arguments","frame":{…},"variables":[{"name":"path","value":"\"notes.txt\"","type":"Str"}],"total":1}
+{"type":"result","command":"print","kind":"value","expr":"path","value":{"value":"\"notes.txt\"","type":"Str"}}
+{"type":"result","command":"display","kind":"display","display":{"id":1,"expr":"path","value":"\"notes.txt\"","type":"Str"}}
+{"type":"stopped","command":"next","reason":"step","coroutine":1,"frame":{…},"function":"count","file":"wc.b3","line":12,"args":[…],"source":"  for line in file.open(path) | str.lines() {","displays":[{"id":1,"expr":"path","value":"\"notes.txt\"","type":"Str"}]}
 {"type":"stopped","command":"finish","reason":"step","coroutine":1,"frame":{…},"ret":[{"name":"$ret[0]","value":"3","type":"Int"}],"function":"main","file":"wc.b3","line":21,"args":[],"source":"  var total = count(notes)"}
 {"type":"output","stream":"stdout","text":"3\n"}
 {"type":"coroutine","event":"exited","id":1}

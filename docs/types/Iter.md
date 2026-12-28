@@ -2,7 +2,7 @@
 name: Iter
 summary: Represents a sequence of values that is produced one at a time, as it is asked for.
 keywords: [iterator, generator, yield, for, loop, pipeline, sequence, lazy, stream]
-related: [range, map, filter, take, first, iterate, next, close, dont_close, List, str.lines]
+related: [Iterable, range, map, filter, take, first, iterate, next, close, dont_close, List, str.lines]
 ---
 
 An iterator is a sequence of values that is produced one at a time, when
@@ -51,6 +51,26 @@ bob 5
 
 [iterate] gives the iterator that a value stands for, so that a program can
 hold it, and [next] takes one value from it.
+
+## `is Iter`
+
+`v is Iter` is true for an iterator only, such as a generator or what [range]
+and [map] return. A parameter takes more than that: a `List` and a `Map` are
+not iterators, and neither is `nil`. To ask whether a `for` loop or an `Iter`
+parameter takes a value, use [Iterable]. A closed iterator is still an `Iter`.
+
+```b3
+var items = [1, 2]
+
+print(items is Iter, iterate(items) is Iter)
+print(range(3) is Iter, type(range(3)) == Iter)
+print(nil is Iter)
+```
+```output
+false true
+true true
+false
+```
 
 ## Generators
 

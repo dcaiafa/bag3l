@@ -1,7 +1,7 @@
 ---
 name: Bool
 summary: Holds a truth value, either true or false.
-keywords: [boolean, true, false, truthy, falsy, truthiness, condition, and, or, not]
+keywords: [boolean, true, false, truthy, falsy, truthiness, condition, and, or, not, convert, cast]
 related: [has, in]
 ---
 

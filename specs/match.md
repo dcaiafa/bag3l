@@ -71,6 +71,8 @@ for line in str.lines(f) {
 - `_` matches anything. As the last clause it is the "default".
 - A **literal** or a **name** is compared with the value. `var name` matches
   anything and declares `name` for the clause.
+- A **type** also matches the values that are of it, and `var name is T` tests
+  the type and declares `name` (`specs/types.md`).
 - `[...]` and `{...}` match a list and a map, with a pattern for each part. They
   describe the whole value, unless they have a `...`, which says that there may
   be more.
@@ -82,10 +84,10 @@ for line in str.lines(f) {
 | --- | --- |
 | D1 | `match` is a statement. It has no value. |
 | D2 | `match` is a reserved word. The builtins with that name are renamed: `str.match` to `str.match_first`, and `path/filepath.match` to `path/filepath.matches` (section 7). |
-| D3 | `when` is not a reserved word. It is recognized by position, as `in` is in `for` and `of` in `catch`. |
+| D3 | `when` is not a reserved word. It is recognized by position, as `in` is in `for`. |
 | D4 | A bare name in a pattern is a value to compare with. Only `var` declares a variable. |
 | D5 | Values are compared with `==`, so `1` matches `1.0`. There is no second notion of equality. |
-| D6 | A regex matches a string that it finds a match in, besides the regex itself. |
+| D6 | A regex matches a string that it finds a match in, besides the regex itself, and a type the values that are of it, besides the type itself. |
 | D7 | List and map patterns are exact. `...` opens them. |
 | D8 | A pattern never faults because of the value that it is given: a value of another type does not match. |
 | D9 | When no clause matches, execution goes on after the `match`. It is not a fault. |
@@ -101,6 +103,7 @@ match_clause  = @list(pattern, ',') match_guard? '{' stmts '}'
 match_guard   = ID expr                               // the ID must be `when`
 
 pattern = 'var' ID
+        | 'var' ID 'is' type_name
         | value_pattern
         | list_pattern
         | map_pattern
@@ -110,6 +113,7 @@ value_pattern = pattern_name | '-'? NUMBER | CHAR | string_literal | regex
               | '(' expr ')'
 pattern_name  = ID                                    // `_` is the wildcard
               | pattern_name '.' ID
+type_name     = pattern_name | '(' expr ')'
 
 list_pattern       = '[' list_pattern_elems? ']'
 list_pattern_elems = @list(list_pattern_elem, comma_semicolon) comma_semicolon?
@@ -120,6 +124,7 @@ map_pattern_elems = @list(map_pattern_elem, comma_semicolon) comma_semicolon?
 map_pattern_elem  = id_or_keyword ':' pattern
                   | '[' expr ']' ':' pattern
                   | 'var' ID
+                  | 'var' ID 'is' type_name
                   | '...'
 ```
 
@@ -161,12 +166,21 @@ value when the `match` is in a loop.
 `var _` is the same as `_`. Declaring a name twice in one pattern is the usual
 compile error for a name that is already in the scope.
 
+`var name is T` matches when `v is T` (`specs/types.md` section 4), and declares
+`name` with `v`. It tests only what `is` does: unlike the value pattern `T`, it
+does not match the type `T` itself. `T` is a name or an expression in
+parentheses, evaluated each time the pattern is tried, before `name` is
+declared, so it cannot see the variable. A `T` that is not a type is a fault, as
+for the operator, whatever the value is, and `var name is nil` is a syntax
+error. It does not match everything (D10), and `var _ is T` declares nothing.
+
 ### 4.3 Values
 
 A value pattern is an expression. A value `v` matches the value `p` of the
 pattern when either:
 
 - `v == p`; or
+- `p` is a type and `v is p` (`specs/types.md` section 4); or
 - `p` is a [Regex], `v` is a [Str], and `p` matches somewhere in `v`, as in
   `str.match_first`. `^` and `$` anchor it.
 
@@ -175,6 +189,7 @@ pattern when either:
 | literal | `1`, `-1.5`, `'a'`, `"text"`, `f"{prefix}.txt"`, `true`, `nil` |
 | regex | `` r`^v\d+$` `` |
 | name | `limit`, `time.SECOND`, `config.mode` |
+| type | `Int`, `error.IO`, `time.Time`, `Iterable` |
 | any other expression, in parentheses | `(limit * 2)`, `(modes[0])`, `(f(x))` |
 
 `==` is false, never a fault, for values of different types (D8), and it gives
@@ -186,10 +201,17 @@ patterns the meaning that it has everywhere else:
   pattern `p` matches that very list, while the pattern `[1, 2]` matches any
   list of 1 and 2.
 
-The regex rule adds to `==` and takes nothing from it: a `Regex` is never equal
-to a `Str`, so without the rule such a pattern could not match a string at all.
-It follows from the value and not from the syntax, so a regex in a variable
-works like a literal.
+The rules of types and of regexes add to `==` and take nothing from it: a type
+still matches itself, and a `Regex` is never equal to a `Str`, so without its
+rule such a pattern could not match a string at all. They follow from the value
+and not from the syntax, so a type or a regex in a variable works like one that
+is written in the pattern. So `match v { Int { } }` takes the values of the type,
+and `match type(v) { Int { } }` asks for the exact type: `error.IO` there does
+not match the type of a `NotFound` error. The clauses are tried in order, so a
+type has to come before its parent, and before a capability that it has.
+
+When `type` is the builtin, a string literal as a pattern of `match type(x)` is
+a compile error (`specs/types.md` section 8): it could never match.
 
 The expression is evaluated each time the pattern is tried, and only then. It
 can fail as anywhere else: the pattern `config.mode` is a fault when `config`
@@ -224,7 +246,7 @@ which shares nothing with the one that was matched. The `...` goes after the
 name, as in `[rest..., 1]`. A pattern with two rests is a compile error.
 
 Only a `List` matches. An iterator does not, because looking at its values
-would consume them: match the result of `list.into(it)`.
+would consume them: match the result of `List(it)`.
 
 ### 4.5 Maps: `{key: p, ...}`
 
@@ -237,6 +259,7 @@ other keys. `{}` matches only the empty map, and `{...}` any map.
 | `name: p` | the key `"name"` has a value that matches `p` |
 | `[expr]: p` | the same for the key that is the value of `expr` |
 | `var name` | short for `name: var name` |
+| `var name is T` | short for `name: var name is T` |
 | `...` | there may be other keys |
 
 - The keys are written as in a map literal.
@@ -254,7 +277,7 @@ like, and one rule serves lists and maps. The price is a `...` in most patterns
 for records that come from outside, such as decoded JSON.
 
 Only a `Map` matches. Errors, times, files and other values with fields do
-not: match one of their fields, as in `match e.type`.
+not: match their type, as in `error.IO`, or one of their fields.
 
 ### 4.6 Several patterns
 
@@ -279,16 +302,14 @@ any expression and sees the variables of the pattern. It is evaluated only
 after a pattern matched, once for the clause. When it is false, the `match` goes
 on to the next clause, not to the next pattern of the same clause.
 
-Guards also stand for what the patterns lack, such as types and ranges:
+Guards also stand for what the patterns lack, such as ranges:
 
 ```
 match value {
-  var n when type(n) == "Int" and n > 0 { ... }
-  {var name, ...} when type(name) == "str" { ... }
+  var n is Int when n > 0 { ... }
+  {var id, ...} when id >= 100 and id < 200 { ... }
 }
 ```
-
-To choose by type alone, match the type: `match type(v) { "Int", "float" { ... } }`.
 
 ## 5. Semantics
 
@@ -328,8 +349,8 @@ Further rules:
 ### 6.1 Parser
 
 `lexer.lox` gets `MATCH = 'match'`, `parser.lox` the grammar of section 3, and
-`parser.go` the actions. As `on_catch_clause__typed` does for `of`, the action
-of `match_guard` checks the identifier: `expected "when" or "{" after the
+`parser.go` the actions. As `on_catch_clause__typed` does for its word, the
+action of `match_guard` checks the identifier: `expected "when" or "{" after the
 pattern, found "..."`. The action of `pattern_name` turns `_` alone into the
 wildcard. In `_.x` it leaves a `SimpleRef` to `_`, which already fails with `_
 cannot be used as a value`.
@@ -356,8 +377,8 @@ type MatchClause struct { // implements Scope
 	Block    *StmtBlock
 }
 
-// Pattern is a WildcardPattern, BindPattern, ValuePattern, ListPattern or
-// MapPattern.
+// Pattern is a WildcardPattern, BindPattern, TypedPattern, ValuePattern,
+// ListPattern or MapPattern.
 type Pattern interface {
 	AST
 
@@ -424,6 +445,7 @@ its own level and `w` the one of the next level:
 | --- | --- |
 | `_` | none: whatever loads the value for a pattern leaves the load out |
 | `var x` | the store of a new variable, as in `catchBlock` |
+| `var x is T` | `StoreLocal v; LoadLocal v; <T>; EvalBinOp Is; JumpIfFalse fail; LoadLocal v; <var x>`; for `var _ is T` only `<T>; EvalBinOp Is; JumpIfFalse fail` |
 | value | `<expr>; EvalBinOp Match; JumpIfFalse fail` |
 | list | `StoreLocal v; LoadLocal v; MatchList n, open; JumpIfFalse fail`, then for each element `LoadLocal v; <index>; LoadIndex; <pattern>` |
 | map | `StoreLocal v; LoadLocal v; MatchMap n, open; JumpIfFalse fail`, then for each key `LoadLocal v; <key>; MatchKey; StoreLocal w; JumpIfFalse fail; LoadLocal w; <pattern>` |
@@ -446,7 +468,7 @@ The new operations of the VM:
 | `OpMatchList` | `op1` = n, `op2` = open (0 or 1) | Pops a value, pushes whether it is a `*List` with exactly n elements, or at least n if open |
 | `OpMatchMap` | the same | The same for a `*Map` and its number of keys |
 | `OpMatchKey` | | Pops a `*Map` and a key; pushes a `Bool`, whether the key is there, and on top of it the value, or nil |
-| `OpMatch` (an `Op` of `OpEvalBinOp`) | | Section 4.3: `==`, or a regex on the right that matches a string on the left |
+| `OpMatch` (an `Op` of `OpEvalBinOp`) | | Section 4.3: `==`, a type on the right that the left is of, or a regex on the right that matches a string on the left |
 
 `OpMatchKey` pushes two values because a missing key and a key with nil have to
 be told apart, which an optional `OpLoadIndex` cannot do. The value is on top so
@@ -567,11 +589,6 @@ Each of these can be added later without changing what is specified here.
 - **The groups of a regex.** A clause that needs them calls `str.match_first`
   in its block. A pattern after the regex for the list that `match_first` gives,
   as in `` r`^(\w+)=(.*)$` [_, var k, var v] ``, would fit.
-- **Type patterns**, such as `var n of ...`, in the image of `catch e of T`. The
-  types of values are not values in Bag3l (`type` gives a string), so what
-  follows `of` is a question of its own. Guards do it meanwhile. The same goes
-  for matching an error together with its descendants: that is what `catch e of
-  T` does.
 - **Alternatives inside a pattern**, as in `["ls" or "list", var dir]`.
 - **A name for a value that is also matched further**, as `@` gives in Rust.
 - **The rest of a map**, `{var name, var others...}`.

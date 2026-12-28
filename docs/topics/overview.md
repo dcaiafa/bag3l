@@ -4,8 +4,8 @@ title: Language overview
 section: language
 order: 10
 summary: What Bag3l is for, and a tour of the whole language with an example of each part.
-keywords: [language, tour, tutorial, introduction, syntax, script form, package form, main, ternary, lambda, f-string, "!param", "!flag", and, break, continue, defer, else, "false", for, func, if, import, "nil", not, or, return, "true", var, while, yield]
-related: [errors, match, Any, Str, List, Map, Callable, Iter, Reader, exec, str, list, maps, file]
+keywords: [language, tour, tutorial, introduction, syntax, script form, package form, main, ternary, lambda, f-string, "!param", "!flag", and, break, continue, defer, else, "false", for, func, if, import, is, "nil", not, or, return, "true", var, while, yield]
+related: [errors, match, Type, Any, Str, List, Map, Callable, Iter, Reader, exec, str, list, maps, file]
 ---
 
 Bag3l is a scripting language for the space between the shell and Python. It
@@ -101,7 +101,7 @@ that is not needed.
 | [List] | `[1, 2]` |
 | [Map] | `{name: "Ada"}` |
 | [Regex] | `` r`[a-z]+` `` |
-| [Callable] | `func(x) { ... }`, `&x -> x + 1` |
+| [Func] | `func(x) { ... }`, `&x -> x + 1` |
 
 ## Strings
 
@@ -171,6 +171,30 @@ A variable refers to a list or a map, so assigning one to another variable does
 not copy it, and `==` tells whether two are the very same one. [deep_equal]
 compares their contents. See [List] and [Map].
 
+## Types
+
+Every value has a type, and a type is a value too: `type(v)` returns the type of
+`v`, and `Int`, `Str`, `List` and the other names in the table above are the
+types. `v is T` tests a value against a type, and `v is not T` is its negation.
+Calling a type converts a value to it, or makes a new value: `Int("42")`,
+`List(range(3))`. A `match` chooses by type, and a `catch` takes errors by
+type.
+
+```b3
+var n = Int("42")
+
+print(n + 1, type(n))
+print(n is Int, n is not Str, type(n) == Float)
+print(List(range(3)))
+```
+```output
+43 Int
+true true false
+[0 1 2]
+```
+
+[Type] has all the types, and what each test tells.
+
 ## Operators
 
 From the ones that bind most tightly to the ones that bind least:
@@ -181,7 +205,7 @@ From the ones that bind most tightly to the ones that bind least:
 | `*` `/` | multiply, divide |
 | `+` `-` | add (or join strings), subtract |
 | `\|` | pass a value to a function (see [pipelines][topic:overview#iterators-and-pipelines]) |
-| `==` `!=` `<` `<=` `>` `>=` | compare |
+| `==` `!=` `<` `<=` `>` `>=` `is` `is not` | compare, test the type |
 | `and` | both |
 | `or` | either |
 | `c ?? a : b` | `a` when `c` is true, `b` otherwise |
@@ -586,6 +610,7 @@ that is not given has its default value, or `nil` if it has none, and
 | `n += 1`, `n++` | update; also `-=`, `*=`, `/=`, `--` |
 | `if c { } else if d { } else { }` | condition |
 | `match v { 1, 2 { }; [var x, ...] { }; _ { } }` | run the first clause that matches |
+| `match v { Int { }; var s is Str { } }` | choose by type, and name the value |
 | `while c { }` | loop |
 | `for x in v { }`, `for k, v in m { }` | loop over a list, a map or an iterator |
 | `break`, `continue` | leave a loop, go on to its next value |
@@ -597,6 +622,8 @@ that is not given has its default value, or `nil` if it has none, and
 | `throw e` | raise an error |
 | `try { } catch e is T { } catch e { }` | handle errors |
 | `c ?? a : b` | ternary |
+| `v is T`, `v is not T` | test the type of a value |
+| `Int(v)`, `Str(v)`, `List(it)` | convert to a type |
 | `v \| f(x)`, `v \| .name` | pipeline |
 | `v[i]`, `v[-1]`, `v[a:b]` | index, slice |
 | `m.key`, `m["key"]`, `m.key?` | read a key; `?` gives `nil` when it is missing |
@@ -619,6 +646,10 @@ that is not given has its default value, or `nil` if it has none, and
 | `&&`, `\|\|` and `!` | `and`, `or` and `not` |
 | `not a == b` to negate the comparison | it is `(not a) == b` |
 | `"n = " + 1` to work | convert with [Str], as in `Str(1)`, or use an f-string |
+| `int(v)` or `parseInt(v)` to convert | call the type, which is capitalized: `Int(v)`, `Float(v)`, `Str(v)` |
+| `type(v)` to be a name, as in `"int"` | it is a type: `type(v) == Int`, or `v is Int` |
+| `v is nil` to test for nil | `is` takes a type: `v == nil`, or `v is Nil` |
+| `not v is T` to negate the test | `v is not T` |
 | `[1] == [1]` to be true | it compares identity; use [deep_equal] |
 | `m.missing` to give `nil` | it is a fault; `m.missing?` gives `nil` |
 | `m.keys()` or `s.upper()` | values have no methods; use the packages, as in `str.to_upper(s)` |

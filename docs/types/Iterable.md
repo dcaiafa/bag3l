@@ -18,19 +18,52 @@ as an empty sequence. A string and a reader are not iterables either:
 A parameter written [Iter] in a signature takes any iterable, and [iterate]
 gives the iterator that an iterable stands for.
 
-## The type
+## Testing for one
 
 No value has the type `Iterable`: `type` gives `List`, `Map` or `Iter` for an
-iterable. `Iterable` is a type that names what values can do, and not what they
-are.
+iterable. `Iterable` is a type that names what values can do, and `v is
+Iterable` tells whether `v` is one of them, which is the question to ask whether
+a `for` loop, an `Iter` parameter or [iterate] takes `v`, `nil` apart.
 
 ```b3
 var items = [1, 2]
 
-print(type(items), type(items) == Iterable)
-print(type(iterate(items)))
+print(type(items), items is Iterable)
+print(iterate(items) is Iterable, {a: 1} is Iterable)
+print("ab" is Iterable, nil is Iterable)
 ```
 ```output
-List false
-Iter
+List true
+true true
+false false
+```
+
+## Iterable and Iter
+
+Every iterator is an `Iterable`, but not every iterable is an [Iter]: `[1, 2]
+is Iter` is false. The difference matters to a function that goes over its
+argument twice. A `List` or a `Map` gives a new iterator each time, and an
+iterator only itself, which is used up after the first pass. Such a function
+can collect an iterator first:
+
+```b3
+func twice(v) {
+  if v is Iter {
+    v = List(v)
+  }
+  for x in v {
+    print(x)
+  }
+  for x in v {
+    print(x)
+  }
+}
+
+twice(range(2))
+```
+```output
+0
+1
+0
+1
 ```

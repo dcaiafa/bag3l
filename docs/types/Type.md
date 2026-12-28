@@ -1,8 +1,8 @@
 ---
 name: Type
-summary: Represents a type, which is a value that a program compares, looks up and calls.
-keywords: [types, class, kind, typeof, parent]
-related: [type, Any, Nil, Callable, error.new]
+summary: Represents a type, which is a value that a program tests other values against, and calls.
+keywords: [types, class, kind, typeof, instanceof, parent, convert, conversion, "is", isinstance, "type of"]
+related: [type, match, Any, Nil, Iterable, Callable, error.new]
 ---
 
 A type is a value. [type] returns the type of a value, and the names of the
@@ -27,12 +27,129 @@ Int Type Type
 The types of the language are builtins, which need no import: [Nil], [Bool],
 [Int], [Float], [Str], [List], [Map], [Regex], [Func], `Type`, [Iter],
 [Reader], [Writer], [Iterable] and [Callable]. No value has the type `Iterable`
-or `Callable`. Packages have types of their own, such as [time.Time] and
-[buf.Buffer], and the package [error] has the error types of the library. `Any`,
-which signatures use, is not a type: see [Any].
+or `Callable`. Packages have types of their own: [accum.Accum], [buf.Buffer],
+[exec.Process], [file.File], [time.Time], [time.Duration] and [time.Location],
+and the package [error] has the error types of the library. `Any`, which
+signatures use, is not a type: see [Any].
 
 As with any builtin, a program can declare a variable with the name of a type,
 which hides the type, and cannot assign to the builtin.
+
+## Testing a value
+
+`v is T` tells whether `v` is a `T`, and `v is not T` is its negation. Both give
+a `Bool`. `v is T` is true when the type of `v` is `T` or, for an error, descends
+from `T`, and when `T` is a capability that `v` has (see below).
+
+```b3
+func describe(v) {
+  if v is Int or v is Float {
+    return "a number"
+  }
+  if v is not Str {
+    return f"something else: {type(v)}"
+  }
+  return "text"
+}
+
+print(describe(1.5))
+print(describe("tea"))
+print(describe([1]))
+```
+```output
+a number
+text
+something else: List
+```
+
+The right side is a name such as `Int` or `time.Time`, an index, a call or any
+expression in parentheses. It has to give a type: anything else is a fault,
+whatever `v` is. So `v is nil` is a fault, and not a test that is false: write
+`v == nil` or `v is Nil`.
+
+`is` has the precedence of the comparisons, and associates to the left: `a + b
+is Int` tests the sum, and `a != v is Int` is `(a != v) is Int`. Since `not`
+binds more tightly than `is`, `not v is T` is an error that the compiler
+reports: write `v is not T`.
+
+## The exact type
+
+`type(v) == T` asks whether `T` is the exact type of `v`. It differs from `v is
+T` for an error whose type descends from `T`, and for a capability, which most
+of the values that have it do not have as their type.
+
+```b3
+import "buf"
+import "error"
+
+var e = error.NotFound()
+var b = buf.Buffer()
+
+print(e is error.IO, type(e) == error.IO)
+print(b is Reader, type(b) == Reader)
+```
+```output
+true false
+true false
+```
+
+A type is not its name: comparing `type(v)` with a string, as in `type(v) ==
+"Int"`, is an error that the compiler reports.
+
+## Capabilities
+
+Five types test what a value can do, and not only what its type is:
+
+| Type | `v is T` is true for |
+| --- | --- |
+| [Iter] | iterators |
+| [Iterable] | lists, maps and iterators |
+| [Reader] | files, processes, buffers, and the readers whose type is `Reader`, such as `io.in()` and `stream(it)` |
+| [Writer] | files, buffers, `io.out()`, `io.err()`, and what [io.from_crlf] makes of a writer |
+| [Callable] | functions, the types that can be called, files, buffers, `io.out()`, and what [io.from_crlf] makes of a writer |
+
+A capability is about the kind of value and not its state: a file that was
+opened only for reading is a `Writer`, and a closed iterator is an `Iter`. `nil`
+has none. A parameter written with one of these names can take more than the
+values that have the capability, as the page of each says.
+
+```b3
+print([1, 2] is Iterable, [1, 2] is Iter, iterate([1, 2]) is Iter)
+print("tea" is Reader, stream(["tea"]) is Reader)
+print(print is Callable, Int is Callable, Nil is Callable)
+```
+```output
+true false true
+false true
+true true false
+```
+
+## Patterns
+
+In a [match][topic:match], a pattern that is a type matches the values that are
+of that type, and `var n is T` also names the value. A `catch` clause selects
+errors by type as well: see [topic:errors#catching-errors].
+
+```b3
+func kind(v) {
+  match v {
+    Int, Float { return "a number" }
+    var s is Str { return "text of " + Str(len(s)) + " bytes" }
+    _ { return "something else" }
+  }
+}
+
+print(kind(1))
+print(kind("tea"))
+print(kind(nil))
+```
+```output
+a number
+text of 3 bytes
+something else
+```
+
+[topic:match#types] has the rules.
 
 ## Comparing
 
@@ -113,8 +230,8 @@ A call of a type converts a value to the type, or makes a new value of it:
 | `accum.Accum()` | a new accumulator |
 | `T(detail, data)` | an error, for an error type `T`; both arguments can be left out |
 
-The page of each type says which values its call takes. A call of any other
-type is a fault, as in `type time.Time cannot be called`.
+The page of each type says which values its call takes. No other type can be
+called: a call of one is a fault, as in `type time.Time cannot be called`.
 
 A type that can be called goes where a function does:
 

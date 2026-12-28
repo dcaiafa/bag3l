@@ -4,8 +4,8 @@ title: Errors, try and catch
 section: language
 order: 30
 summary: How a program raises errors, catches them by type, and what faults are.
-keywords: [try, catch, throw]
-related: [overview, error, error.new]
+keywords: [try, catch, throw, exception]
+related: [overview, Type, match, error, error.new]
 ---
 
 A program can fail in two ways. It can raise an **error**, which the program
@@ -15,8 +15,9 @@ errors that a program creates itself.
 
 ## Error types
 
-An **error type** is a value that [error.new] creates. It takes a description,
-which is a string, and optionally a parent type.
+An **error type** is a [Type] that stands for a kind of error. [error.new]
+creates one from a description, which is a string, and optionally a parent
+type.
 
 ```b3
 import "error"
@@ -84,8 +85,10 @@ A `try` statement runs a block. When the block raises an error, the `catch`
 clauses that follow it are tried in order, and the first one that fits runs,
 with the error in its variable. `catch e is T` catches an error whose type is
 `T` or descends from `T`. `catch e`, or just `catch`, catches every error, and
-so does `catch e is error.Error`, since every type descends from it. A `catch`
-starts on the same line as the `}` that ends the block before it.
+so does `catch e is error.Error`, since every type descends from it. A clause
+only names what it catches: there is no `catch e is not T`. `T` is evaluated
+when the `try` is entered, and a `T` that is not an error type is a fault. A
+`catch` starts on the same line as the `}` that ends the block before it.
 
 ```b3
 import "error"
@@ -119,10 +122,16 @@ something else
 ```
 
 An error that no clause catches goes on, unchanged, to the enclosing `try`, in
-the same function or in a caller. The operator `is` tests what a typed clause
-tests: when `T` is an error type, `v is T` is true when `v` is an error whose
-type is `T` or descends from it, and false for any other value, without failing.
-`v is not T` is its negation.
+the same function or in a caller.
+
+## Testing the type of an error
+
+The operator `is` tests what a typed clause tests: when `T` is an error type,
+`v is T` is true when `v` is an error whose type is `T` or descends from it, and
+false for any other value, without failing. `v is not T` is its negation.
+`type(e) == T` is true only when `T` is the type of `e` itself. [Type] has the
+rest of `is`, and a `match` can select errors by their types too: see
+[topic:match#types].
 
 ```b3
 import "error"
@@ -142,13 +151,13 @@ try {
   work()
 } catch e {
   print("caught:", e.message)
-  print(e is Low, e is High)
+  print(e is Low, e is High, type(e) == error.Error)
 }
 print("not an error" is not error.Error)
 ```
 ```output
 caught: low level failure: disk on fire
-true false
+true false false
 true
 ```
 

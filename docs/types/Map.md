@@ -1,7 +1,7 @@
 ---
 name: Map
 summary: Holds key-value pairs that a program can look up, add, change and remove.
-keywords: [dictionary, object, hash, table, record]
+keywords: [dictionary, object, hash, table, record, convert, tomap]
 related: [maps, len, has, deep_equal]
 ---
 
@@ -178,8 +178,8 @@ a
 
 A variable holds a reference to a map, not a copy of it. Assigning a map to
 another variable, or passing it to a function, gives the same map, and a change
-made through one name shows through the others. [maps.clone] makes a copy of
-the pairs.
+made through one name shows through the others. `Map(m)` and [maps.clone] make
+a copy of the pairs, which is shallow: the values are shared with the original.
 
 ## Equality
 
@@ -209,7 +209,9 @@ true
 
 [maps.update] adds the pairs of another map to a map, and replaces the values
 of the keys that they share. [maps.union] does the same on a copy and leaves
-its argument alone. [maps.make] builds a map from an iterator.
+its argument alone. `Map(iter)` collects an iterator that gives a key and a
+value at a time, and [maps.make] makes a set of the values of an iterator, or a
+map of the pairs that a function gives for them.
 
 ```b3
 import "maps"

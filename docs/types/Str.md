@@ -1,7 +1,7 @@
 ---
 name: Str
 summary: Holds text as an immutable sequence of bytes, usually UTF-8.
-keywords: [string, text]
+keywords: [string, text, convert, "to string", tostring, format, stringify]
 related: [str]
 ---
 

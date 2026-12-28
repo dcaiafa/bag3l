@@ -1,7 +1,7 @@
 ---
 name: List
 summary: Holds an ordered sequence of values that a program can change.
-keywords: [array, sequence, vector]
+keywords: [array, sequence, vector, collect, convert, tolist, to_list, materialize]
 related: [list, len, sort, deep_equal, enumerate]
 ---
 
@@ -140,7 +140,8 @@ print(a)
 A variable holds a reference to a list, not a copy of it. Assigning a list to
 another variable, or passing it to a function, gives the same list: a change
 made through one name shows through the others. The same goes for a list that
-is inside another list or a map.
+is inside another list or a map. `List(l)` makes a copy of the list `l`, which
+is shallow: what is inside it is shared with the original.
 
 ## Equality
 
