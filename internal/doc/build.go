@@ -42,7 +42,10 @@ type Example struct {
 // Build derives what section 4.4 of specs/docs.md says: the owner of every type
 // (the declaration of a type that refers to the type of another package is not
 // an entity), the id of every type that a signature names, the functions that
-// each type takes (TakenBy), and the Members of each package. It resolves every
+// each type takes (TakenBy), and the Members of each package. A constructor is
+// no entity of its own: its overloads and errors are those of its type, which
+// for a type of the language (a constant of global whose type is Type, and that
+// is no entity either) is the builtin type of its page. It resolves every
 // link, @see, related and @error type to a canonical id (section 7.1), and it
 // reports what that finds wrong, the packages and entities that have one id, and
 // the duplicate topics and keywords.
@@ -64,7 +67,7 @@ func Build(root string) (*model.Docs, []Diag) {
 
 // Examples returns every b3 code block of the documentation d, each with the id
 // of what it belongs to: the ones of the doc of the packages, then the ones of
-// the doc of the entities (for a function, then the ones of the notes of its
+// the doc of the entities (each followed by the ones of the notes of its
 // overloads) and then the ones of the doc of the topics, each in the order of
 // the model. It is a function, and not a method of model.Docs, because a
 // package cannot add a method to the type of another (section 4.4 of
@@ -126,10 +129,13 @@ func (r *buildRun) Run() (*model.Docs, []Diag) {
 	d.Entities = append(d.Entities, types.Owned()...)
 	d.Entities = append(d.Entities, r.loadTypePages(files.Types)...)
 	d.Topics = r.loadTopics(files.Topics)
+	// The types are resolved while every constructor of global is still in its
+	// package, which is what says what the names in its signatures stand for.
+	r.resolveTypes(d, types)
+	r.joinLanguageTypes(d)
 	buildSortModel(d)
 
 	index := newBuildIndex(d)
-	r.resolveTypes(d, types)
 	buildTakenBy(d, index)
 	buildMembers(d)
 	r.resolveLinks(d, index)
@@ -295,17 +301,15 @@ func (r *buildRun) loadTypePages(files []string) []*model.Entity {
 // type, type or struct has.
 func (r *buildRun) resolveTypes(d *model.Docs, types *buildTypes) {
 	for _, e := range d.Entities {
-		switch e.Kind {
-		case model.KindConst, model.KindField:
+		if e.Kind == model.KindConst || e.Kind == model.KindField {
 			r.resolveType(types, e.Package, e.Source, e.Type, e.ID)
-		case model.KindFunc:
-			for _, o := range e.Overloads {
-				for _, p := range o.Params {
-					r.resolveType(types, e.Package, o.Source, p.Type, "the parameter "+p.Name+" of "+o.Signature)
-				}
-				for _, ret := range o.Returns {
-					r.resolveType(types, e.Package, o.Source, ret, "the returns of "+o.Signature)
-				}
+		}
+		for _, o := range e.Overloads {
+			for _, p := range o.Params {
+				r.resolveType(types, e.Package, o.Source, p.Type, "the parameter "+p.Name+" of "+o.Signature)
+			}
+			for _, ret := range o.Returns {
+				r.resolveType(types, e.Package, o.Source, ret, "the returns of "+o.Signature)
 			}
 		}
 	}
@@ -317,6 +321,51 @@ func (r *buildRun) resolveType(types *buildTypes, pkg string, pos model.Source, 
 	if !types.Resolve(pkg, ref) {
 		r.errorf(pos, "unknown type %s in %s: it is not a builtin type, and the spec declares no type or struct of that name", ref.Type, what)
 	}
+}
+
+// joinLanguageTypes makes one entity of each type of the language: the builtin
+// type of its page, which takes the overloads and the errors of its constructor,
+// while the constant and the constructor stop being entities. A type that has no
+// page is reported, and gets an empty one, so that what names it is not wrong
+// too.
+func (r *buildRun) joinLanguageTypes(d *model.Docs) {
+	pages := make(map[string]*model.Entity) // By id, which is the name of the type.
+	for _, e := range d.Entities {
+		if e.Kind == model.KindBuiltinType {
+			pages[e.ID] = e
+		}
+	}
+
+	constants := make(map[*model.Entity]bool)
+	joined := make(map[string]*model.Entity) // The pages, by the id of the constant.
+	var missing []*model.Entity
+	for _, c := range d.Entities {
+		if c.Kind != model.KindConst || !buildIsLanguageType(c.Package, c.Type) {
+			continue
+		}
+		page := pages[c.Name]
+		if page == nil {
+			r.errorf(c.Source, "the type %s has no page: write docs/types/%s.md", c.Name, c.Name)
+			page = &model.Entity{ID: c.Name, Kind: model.KindBuiltinType, Name: c.Name, Doc: []*model.Block{}, Source: c.Source}
+			missing = append(missing, page)
+		}
+		constants[c] = true
+		joined[c.ID] = page
+	}
+
+	d.Entities = slices.DeleteFunc(d.Entities, func(e *model.Entity) bool {
+		if constants[e] {
+			return true
+		}
+		page := joined[e.ID]
+		if page == nil || e.Kind != model.KindFunc {
+			return false
+		}
+		page.Overloads = e.Overloads
+		page.Errors = e.Errors
+		return true
+	})
+	d.Entities = append(d.Entities, missing...)
 }
 
 // checkIDs reports the packages and the entities that have the id of an earlier
@@ -392,7 +441,8 @@ func buildSortModel(d *model.Docs) {
 
 // buildTakenBy fills the TakenBy of the types, structs and builtin types of d:
 // the ids of the functions that have an overload whose first parameter is of
-// that type. d.Entities is sorted, so every list is too.
+// that type. A constructor is not one of them. d.Entities is sorted, so every
+// list is too.
 func buildTakenBy(d *model.Docs, index *buildIndex) {
 	for _, f := range d.Entities {
 		if f.Kind != model.KindFunc {

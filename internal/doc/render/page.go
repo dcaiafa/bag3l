@@ -60,11 +60,12 @@ const (
 //     PARAMETERS, RETURNS, ERRORS and OVERLOADS;
 //   - a package (7.2): import "str", or builtins (no import needed) for global,
 //     then CONSTANTS, TYPES and FUNCTIONS, whose names are in one column;
-//   - a type and a builtin value type (7.3): type KEY, then the line type(v) is
-//     "..." when it has a typename, and TAKEN BY, the functions that take it
-//     grouped by package;
+//   - a type and a builtin value type (7.3): type KEY and a signature for each
+//     overload of its constructor, then the line type(v) is "..." when it has a
+//     typename, the sections that a function has for its overloads, and TAKEN
+//     BY, the functions that take it grouped by package;
 //   - a struct (7.4): struct KEY, then FIELDS, each field with its doc, and USED
-//     BY, the functions that have a parameter of its type;
+//     BY, the functions and constructors that have a parameter of its type;
 //   - a field (7.4): KEY and its type, then Field of KEY. after the doc;
 //   - a constant (7.5): const KEY and its type;
 //   - a topic (7.6): its title, then CONTENTS, a key and a title for each of its

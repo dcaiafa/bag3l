@@ -1,0 +1,7 @@
+// Holds the builtins.
+package "global"
+
+const Int Type = `#vm.IntType`
+
+func Int(v Any, base Int) Int
+func Int() Int

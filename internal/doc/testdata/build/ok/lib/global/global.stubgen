@@ -23,3 +23,24 @@ struct PrintTableOptions {
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
 func format_options(opts PrintTableOptions) Str
 func raise(t ErrorType)
+
+const Int Type = `#vm.IntType`
+
+// Returns v as an Int.
+//
+// ```b3
+// print(Int("4"))
+// ```
+func Int(v Any) Int
+
+const List Type = `#vm.ListType`
+
+func List(iter Iterator) List
+
+const Type Type = `#vm.TypeType`
+
+func type(v Any?) Type
+
+// A page has this name, but no constant does: it is an ordinary function.
+
+func Str(v Any?) Str

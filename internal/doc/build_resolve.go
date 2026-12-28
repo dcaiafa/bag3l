@@ -13,7 +13,8 @@ import (
 // specs/docs.md): the links, @see, related and @error.
 
 // buildErrorPackage is the package whose constants are the error types that
-// @error can name, and buildErrorType the type of those constants.
+// @error can name. The type of those constants is buildErrorType or
+// buildTypeType.
 const (
 	buildErrorPackage = "error"
 	buildErrorType    = "error.ErrorType"
@@ -117,7 +118,7 @@ func (r *buildRun) resolveLinks(d *model.Docs, index *buildIndex) {
 		}
 		r.resolveIDs(index, e.See, e.Source, what)
 		for _, x := range e.Errors {
-			r.resolveErrorType(index, e, x)
+			r.resolveErrorType(index, x)
 		}
 	}
 	for _, t := range d.Topics {
@@ -151,18 +152,19 @@ func (r *buildRun) resolveIDs(index *buildIndex, ids []string, pos model.Source,
 	}
 }
 
-// resolveErrorType resolves the type of an @error of e, which has to be a
-// constant of the error package whose type is error.ErrorType.
-func (r *buildRun) resolveErrorType(index *buildIndex, e *model.Entity, x *model.ErrorDoc) {
+// resolveErrorType resolves the type of an @error, which has to be a constant of
+// the error package whose type is that of an error type.
+func (r *buildRun) resolveErrorType(index *buildIndex, x *model.ErrorDoc) {
 	id, err := index.Resolve(x.Type)
 	if err != nil {
-		r.errorf(e.Source, "@error %s does not resolve: %v", x.Type, err)
+		r.errorf(x.Pos, "@error %s does not resolve: %v", x.Type, err)
 		return
 	}
 	c := index.Entity(id)
-	if c == nil || c.Kind != model.KindConst || c.Package != buildErrorPackage || c.Type == nil || c.Type.Type != buildErrorType {
-		r.errorf(e.Source, "@error %s is not an error type: it must be a constant of the %s package whose type is %s",
-			x.Type, buildErrorPackage, buildErrorType)
+	if c == nil || c.Kind != model.KindConst || c.Package != buildErrorPackage || c.Type == nil ||
+		(c.Type.Type != buildTypeType && c.Type.Type != buildErrorType) {
+		r.errorf(x.Pos, "@error %s is not an error type: it must be a constant of the %s package whose type is %s or %s",
+			x.Type, buildErrorPackage, buildTypeType, buildErrorType)
 		return
 	}
 	x.Type = id
@@ -178,7 +180,7 @@ type buildProse struct {
 }
 
 // buildAllProse returns every piece of prose of d, in the order of the model:
-// the packages, then the entities (a function's overloads follow its doc, and a
+// the packages, then the entities (the overloads of one follow its doc, and a
 // parameter's default follows its doc), then the topics.
 func buildAllProse(d *model.Docs) []buildProse {
 	var all []buildProse

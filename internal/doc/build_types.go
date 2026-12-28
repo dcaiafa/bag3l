@@ -21,16 +21,26 @@ const buildLibPrefix = "github.com/dcaiafa/bag3l/lib/"
 // package.
 const buildGlobal = "global"
 
+// buildTypeType is the type of the values that are types.
+const buildTypeType = "Type"
+
 // buildBuiltinTypes are the value types that no package declares, which every
 // signature can name.
 var buildBuiltinTypes = []string{
-	"Any", "Bool", "Callable", "Float", "Int", "Iter", "List", "Map", "Reader", "Regex", "Str", "Writer",
+	"Any", "Bool", "Callable", "Float", "Int", "Iter", "List", "Map", "Reader", "Regex", "Str", buildTypeType, "Writer",
 }
 
 // buildPageTypes are the builtin value types that can have a page in docs/types
-// (C2 of specs/docs.md): the ones that a signature names, and nil, which none
-// does.
-var buildPageTypes = append(slices.Clone(buildBuiltinTypes), "nil")
+// (C2 of specs/docs.md): the ones that a signature names, and the ones that
+// none does.
+var buildPageTypes = slices.Sorted(slices.Values(
+	append(slices.Clone(buildBuiltinTypes), "Func", "Iterable", "Nil", "nil")))
+
+// buildIsLanguageType reports whether a constant of the package pkg whose type
+// is typ is a type of the language, which its page of docs/types documents.
+func buildIsLanguageType(pkg string, typ *model.TypeRef) bool {
+	return pkg == buildGlobal && typ.Type == buildTypeType
+}
 
 // buildGoType is a Go type, as the declarations of types name it.
 type buildGoType struct {

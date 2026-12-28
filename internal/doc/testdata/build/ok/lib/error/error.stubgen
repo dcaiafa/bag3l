@@ -9,4 +9,7 @@ type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
 // Is the error of something that does not exist.
 const NotFound ErrorType = `#core.NotFoundErrorType`
 
+// Is the error of reading and writing.
+const IO Type = `#core.IOErrorType`
+
 func new(description Str, parent ErrorType? = `nil`) ErrorType

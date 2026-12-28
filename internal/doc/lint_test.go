@@ -33,8 +33,11 @@ func TestLintWarnings(t *testing.T) {
 	//     two over the function. Its example is in the note of the second
 	//     overload, which counts as the function's, and it has no warning for it.
 	//   - A documented function with no example.
+	//   - A type with no doc comment whose constructor has a note.
 	//
-	// And the ones that must not have a warning: shown.ok has all it should;
+	// And the ones that must not have a warning: shown.Box and the type Int of
+	// the language have constructors with several parameters, no @param and no
+	// example, which are no functions; shown.ok has all it should;
 	// shown.same has two overloads with a parameter of the same name, which are
 	// one parameter, so it is not a function of several; shown.K is a constant
 	// with no example.
@@ -53,5 +56,6 @@ func TestLintWarnings(t *testing.T) {
 		"lib/shown/shown.stubgen:38: warning: function shown.few has several parameters, and no @param for b, c",
 		"lib/shown/shown.stubgen:41: warning: function shown.overloads has several parameters, and no @param for x, y",
 		"lib/shown/shown.stubgen:59: warning: function shown.bare has no b3 example",
+		"lib/shown/shown.stubgen:71: warning: type shown.Unsaid has no doc comment",
 	}, buildDiagStrings(diags))
 }
