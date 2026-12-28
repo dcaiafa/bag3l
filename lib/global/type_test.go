@@ -97,9 +97,7 @@ func TestTypeOfAPackage(t *testing.T) {
 		typ  string
 		val  string
 	}{
-		{"accum_new", "accum.Accum", `accum.new()`},
 		{"accum", "accum.Accum", `accum.Accum()`},
-		{"buf_new", "buf.Buffer", `buf.new()`},
 		{"buffer", "buf.Buffer", `buf.Buffer()`},
 		{"process", "exec.Process", `exec.exec(["true"])`},
 		{"file", "file.File", fmt.Sprintf(`file.create(%q)`, path)},

@@ -23,7 +23,7 @@ package "float"
 //
 // try {
 //   float.parse(" 1")
-// } catch e of error.Parse {
+// } catch e is error.Parse {
 //   print("not a number")
 // }
 // ```

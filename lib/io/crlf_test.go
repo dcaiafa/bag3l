@@ -19,12 +19,12 @@ func TestFromCRLF(t *testing.T) {
 	run := func(name, input, output string) {
 		btesting.RunSubO(t, name+"-s", `"`+input+`" | io.from_crlf | (&r->"["+r+"]") | print`, "["+output+"]")
 		btesting.RunSubO(t, name+"-r", strings.ReplaceAll(`
-	var b = buf.new()
+	var b = buf.Buffer()
 	$input$ | b
 	print(f"[{b | io.from_crlf | read}]")
 `, `$input$`, `"`+input+`"`), "["+output+"]")
 		btesting.RunSubO(t, name+"-w", strings.ReplaceAll(`
-	var b = buf.new()
+	var b = buf.Buffer()
 	var b2 = b | io.from_crlf
 
 	$input$ | b2
@@ -53,7 +53,7 @@ func TestToCRLF(t *testing.T) {
 	run("cr_end", `abc\ndef\r`, "abc\r\ndef\r")
 
 	btesting.RunSubO(t, "reader", `
-	var b = buf.new()
+	var b = buf.Buffer()
 	"abc\ndef\n" | b
 	b = b | io.to_crlf(true)
 
@@ -75,6 +75,9 @@ func builtin(t *testing.T, exports export.Exports, name string, args ...vm.Value
 
 // The result of from_crlf has the directions of the value that it is made from.
 func TestFromCRLFDirections(t *testing.T) {
+	buffer, err := libbuf.Buffer0(nil, "")
+	require.NoError(t, err)
+
 	cases := []struct {
 		name           string
 		of             vm.Value
@@ -83,7 +86,7 @@ func TestFromCRLFDirections(t *testing.T) {
 	}{
 		{"reader", vm.NewString("").MakeReader(), vm.ReaderType, true, false},
 		{"writer", libio.DefaultOut, vm.WriterType, false, true},
-		{"reader and writer", builtin(t, libbuf.Exports, "new"), vm.ReaderType, true, true},
+		{"reader and writer", buffer, vm.ReaderType, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

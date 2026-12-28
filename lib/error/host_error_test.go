@@ -58,7 +58,7 @@ func TestBuiltinReturnsTypedError(t *testing.T) {
 		try {
 			host.raise()
 		} catch e {
-			print(e.type == host.T, e.message, e.data)
+			print(type(e) == host.T, e.message, e.data)
 		}
 	`, host)
 	require.NoError(t, err)
@@ -92,8 +92,8 @@ func TestBuiltinReturnsWrappedError(t *testing.T) {
 	out, err := runWithHost(t, `
 		try {
 			host.fail()
-		} catch e of error.IO {
-			print(e.type == error.IO, e.message)
+		} catch e is error.IO {
+			print(type(e) == error.IO, e.message)
 		}
 	`, host)
 	require.NoError(t, err)
@@ -118,7 +118,7 @@ func TestBuiltinReturnsPlainError(t *testing.T) {
 		}},
 	}
 
-	for _, clause := range []string{"catch e", "catch e of error.Error", "catch e of error.IO"} {
+	for _, clause := range []string{"catch e", "catch e is error.Error", "catch e is error.IO"} {
 		t.Run(clause, func(t *testing.T) {
 			out, err := runWithHost(t, `
 				try {

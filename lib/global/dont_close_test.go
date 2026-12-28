@@ -11,15 +11,15 @@ func TestDontClose(t *testing.T) {
 	btesting.RunSubO(t, "with", `
 		var it = range(4)
 
-		print(it | dont_close | take(2) | list.into)
-		print(it | list.into)
+		print(it | dont_close | take(2) | List)
+		print(it | List)
 `, `[0 1]
 [2 3]`)
 
 	btesting.RunSubErr(t, "without", `
 		var it = range(4)
 
-		print(it | take(2) | list.into)
-		print(it | list.into)
+		print(it | take(2) | List)
+		print(it | List)
 `, vm.ErrIteratorClosed)
 }

@@ -37,7 +37,7 @@ package "int"
 // @param base the base of the digits, from 2 to 36, or 0 to take it from the
 //   prefix of v.
 // @error error.Parse v is not an integer in that base, or is out of range.
-// @see int.into, float.parse
+// @see Int, float.parse
 // @keywords string, number, atoi, strtol, radix, hex, binary
 func parse(v Str, base Int = `0`) Int
 
@@ -58,7 +58,7 @@ func parse(v Str, base Int = `0`) Int
 //
 // try {
 //   int.into("forty-two")
-// } catch e of error.Parse {
+// } catch e is error.Parse {
 //   print("not a number")
 // }
 // ```

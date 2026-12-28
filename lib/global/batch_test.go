@@ -8,7 +8,7 @@ import (
 
 func TestBatch(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
-		print(list.into(batch(range(5), 2)))
+		print(List(batch(range(5), 2)))
 	`, `[[0 1] [2 3] [4]]`)
 
 	// A size below 1 is a fault, and iter is closed.
@@ -20,7 +20,7 @@ func TestBatch(t *testing.T) {
 					defer func() {
 						print(f"iter_closed={harness.is_iter_closed(it)}")
 					}()
-					print(list.into(batch(it, `+n+`)))
+					print(List(batch(it, `+n+`)))
 				}
 				try {
 					f()

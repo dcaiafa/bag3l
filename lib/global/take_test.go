@@ -25,7 +25,7 @@ func TestTake(t *testing.T) {
 `)
 
 	btesting.RunSubO(t, "reader", `
-		buf.new("abcdef") | take(2) | read | print
+		buf.Buffer("abcdef") | take(2) | read | print
 	`, `ab`)
 
 	// What take makes of a reader is a plain reader, whatever the type of the one
@@ -45,12 +45,12 @@ func TestTake(t *testing.T) {
 
 	// nil is an empty iterator, as it is for every function that iterates.
 	btesting.RunSubO(t, "nil", `
-		print(nil | take(2) | list.into)
+		print(nil | take(2) | List)
 	`, `[]`)
 
 	btesting.RunSubO(t, "empty", `
-		print([] | take(2) | list.into)
-		print(len(buf.new("") | take(2) | read))
+		print([] | take(2) | List)
+		print(len(buf.Buffer("") | take(2) | read))
 		print(len("" | take(2) | read))
 	`, `
 []
@@ -62,16 +62,16 @@ func TestTake(t *testing.T) {
 	// nothing in both (issue #53: a negative count used to take everything
 	// from an iterator).
 	btesting.RunSubO(t, "zero", `
-		print([1, 2, 3] | take(0) | list.into)
-		print(len(buf.new("abc") | take(0) | read))
+		print([1, 2, 3] | take(0) | List)
+		print(len(buf.Buffer("abc") | take(0) | read))
 	`, `
 []
 0
 `)
 
 	btesting.RunSubO(t, "negative", `
-		print([1, 2, 3] | take(-1) | list.into)
-		print(len(buf.new("abc") | take(-1) | read))
+		print([1, 2, 3] | take(-1) | List)
+		print(len(buf.Buffer("abc") | take(-1) | read))
 	`, `
 []
 0

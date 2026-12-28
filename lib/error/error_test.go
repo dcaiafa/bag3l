@@ -54,7 +54,7 @@ func TestErrorFields(t *testing.T) {
 	btesting.RunSubO(t, "type", `
 		var T = error.new("t")
 		var e = T("detail")
-		print(e.type == T, e.type == error.Error)
+		print(type(e) == T, type(e) == error.Error)
 	`, `true false`)
 
 	btesting.RunSubO(t, "data", `
@@ -83,7 +83,7 @@ func TestErrorFields(t *testing.T) {
 			}
 		} catch e {
 			print(e.message)
-			print(e.type == T, e.data.input)
+			print(type(e) == T, e.data.input)
 		}
 	`, `
 failed to parse integer: string is empty
@@ -97,7 +97,7 @@ func TestThrowString(t *testing.T) {
 		try {
 			throw "s"
 		} catch e {
-			print(e.type == error.Error, e.message, e.data == nil)
+			print(type(e) == error.Error, e.message, e.data == nil)
 		}
 	`, `true s true`)
 }

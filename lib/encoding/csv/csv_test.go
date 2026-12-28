@@ -8,7 +8,7 @@ import (
 
 func TestCsvDecode(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b,c\n1,2,3\n" | data
 		for row in data | csv.decode {
 			print(row)
@@ -19,7 +19,7 @@ func TestCsvDecode(t *testing.T) {
 `)
 
 	btesting.RunSubO(t, "columns", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b,c\n1,2,3\n" | data
 		for row in data | csv.decode({columns: [0, 2]}) {
 			print(row)
@@ -37,23 +37,23 @@ func TestCsvDecode(t *testing.T) {
 // threw.
 func TestCsvDecodeErrors(t *testing.T) {
 	btesting.RunSubO(t, "malformed", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b\n1,2,3\n" | data
 		try {
 			for row in data | csv.decode {
 			}
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `record on line 2: wrong number of fields`)
 
 	btesting.RunSubO(t, "missing_column", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b\n1,2\n" | data
 		try {
 			for row in data | csv.decode({columns: [5]}) {
 			}
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `column 5 requested, but csv record has 2 columns`)
@@ -61,12 +61,12 @@ func TestCsvDecodeErrors(t *testing.T) {
 	// A column that the options name wrongly is a mistake of the caller: a fault,
 	// which no clause catches.
 	btesting.RunSubFault(t, "negative_column_is_not_parse_error", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b\n1,2\n" | data
 		try {
 			for row in data | csv.decode({columns: [-1]}) {
 			}
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
 		} catch e {
 			print(e.message)
@@ -74,11 +74,11 @@ func TestCsvDecodeErrors(t *testing.T) {
 	`, `column -1 requested, but csv record has 2 columns`)
 
 	btesting.RunSubFault(t, "columns_not_integers_is_not_parse_error", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"a,b\n" | data
 		try {
 			csv.decode(data, {columns: ["x"]})
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
 		} catch e {
 			print(e.message)
@@ -95,9 +95,9 @@ func TestCsvDecodeErrors(t *testing.T) {
 			for row in csv.decode(stream(gen())) {
 				print(row)
 			}
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
-		} catch e of MyError {
+		} catch e is MyError {
 			print(e.message)
 		}
 	`, `
@@ -108,7 +108,7 @@ my error: boom
 
 func TestCsvEncode(t *testing.T) {
 	btesting.RunSubO(t, "basic", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		[["a", "b", "c"], ["1", "2", "3"]] | csv.encode(data)
 		print(data)
 	`, `
@@ -124,7 +124,7 @@ a,b
 `)
 
 	btesting.RunSubO(t, "nil_field", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		[["a", nil, "c"], [nil, 2, nil]] | csv.encode(data)
 		print(data)
 	`, `

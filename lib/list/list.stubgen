@@ -13,7 +13,7 @@
 //
 // print(a)
 // print(list.find(a, 10))
-// print(list.into(range(3)))
+// print(List(range(3)))
 // ```
 // ```output
 // [1 2 3 10 11]
@@ -21,7 +21,7 @@
 // [0 1 2]
 // ```
 //
-// @see list.append, list.append_iter, list.find, list.into
+// @see list.append, list.append_iter, list.find, List
 // @keywords array, push, add, collect
 package "list"
 
@@ -53,7 +53,7 @@ package "list"
 // @param l the list to change.
 // @param v the values to add, in order.
 // @return `l`, with the values added.
-// @see list.append_iter, list.into
+// @see list.append_iter, List
 // @keywords push, add, extend
 func append(l List, v ...Any) List
 
@@ -88,7 +88,7 @@ func append(l List, v ...Any) List
 // @param l the list to change.
 // @param iter the values to add.
 // @return `l`, with the values added.
-// @see list.append, list.into
+// @see list.append, List
 // @keywords extend, concat, push
 func append_iter(l List, iter Iter) List
 

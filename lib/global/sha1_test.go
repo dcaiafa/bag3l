@@ -13,7 +13,7 @@ func TestSha1(t *testing.T) {
 	`, `a9993e364706816aba3e25717850c26c9cd0d89d`)
 
 	btesting.RunSubO(t, "reader", `
-		print(hex.encode(sha1(buf.new("abc"))))
+		print(hex.encode(sha1(buf.Buffer("abc"))))
 	`, `a9993e364706816aba3e25717850c26c9cd0d89d`)
 
 	// nil is an empty reader, as it is for every function that reads.

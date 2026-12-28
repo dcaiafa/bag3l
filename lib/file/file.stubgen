@@ -23,14 +23,14 @@ package "file"
 // var dir = filepath.mkdir_temp()
 // var f = file.create(filepath.join(dir, "note.txt"))
 //
-// print(type(f))
+// print(f is file.File)
 // print(f("hello"))
 //
 // close(f)
 // filepath.remove_all(dir)
 // ```
 // ```output
-// file.File
+// true
 // 5
 // ```
 //
@@ -189,7 +189,7 @@ func create(name Str) File
 // close(file.open(path, opts))
 // try {
 //   file.open(path, opts)
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("already there")
 // }
 //
@@ -269,7 +269,7 @@ func stat(f File) Map
 //
 // try {
 //   file.stat(filepath.join(dir, "missing.txt"))
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no such file")
 // }
 //
@@ -368,7 +368,7 @@ func seek(f File, offset Int, whence Str = `"set"`) Int
 //
 // try {
 //   file.stat(f)
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("closed")
 // }
 //
@@ -393,15 +393,15 @@ func seek(f File, offset Int, whence Str = `"set"`) Int
 //
 // try {
 //   file.read_all(filepath.join(dir, "missing.txt"))
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no such file")
 // }
 //
 // try {
 //   file.read_all(dir)
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no such file")
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("cannot be read")
 // }
 //
@@ -445,7 +445,7 @@ func read_all(name Str) Str
 // print(file.read_all(to))
 // try {
 //   file.stat(src)
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("source closed")
 // }
 //

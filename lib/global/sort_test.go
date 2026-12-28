@@ -95,14 +95,12 @@ func TestSort(t *testing.T) {
 	// Values that compare equal keep their order. There are enough of them that
 	// an unstable sort does not keep it by chance.
 	btesting.RunSubO(t, "stable", `
-		import "list"
-
 		func data() {
-			return range(30) | map(&i -> { k: i - i / 3 * 3, i: i }) | list.into()
+			return range(30) | map(&i -> { k: i - i / 3 * 3, i: i }) | List()
 		}
 
 		func order(l) {
-			return l | map(&v -> v.i) | list.into()
+			return l | map(&v -> v.i) | List()
 		}
 
 		print(order(sort(data(), ".k")))

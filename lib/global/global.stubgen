@@ -267,9 +267,7 @@ func avg(n Float, rest ...Any) Any
 // iterator closes iter when it ends, and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(batch(range(5), 2)))
+// print(List(batch(range(5), 2)))
 // ```
 // ```output
 // [[0 1] [2 3] [4]]
@@ -468,11 +466,9 @@ func do(iter Iter, fn Callable)
 // still closes itself when it ends. The idea is explained in [Iter].
 //
 // ```b3
-// import "list"
-//
 // var it = range(6)
-// print(list.into(take(dont_close(it), 2)))
-// print(list.into(it))
+// print(List(take(dont_close(it), 2)))
+// print(List(it))
 // ```
 // ```output
 // [0 1]
@@ -542,11 +538,9 @@ func env(name Str = `""`) Any
 // and when test fails.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(filter(range(10), &n -> mod(n, 3) == 0)))
-// print(list.into(filter([0, nil, 3, false, 5], &v -> v)))
-// print(list.into(filter({a: 1, b: 2}, &k, v -> v > 1)))
+// print(List(filter(range(10), &n -> mod(n, 3) == 0)))
+// print(List(filter([0, nil, 3, false, 5], &v -> v)))
+// print(List(filter({a: 1, b: 2}, &k, v -> v > 1)))
 // ```
 // ```output
 // [0 3 6 9]
@@ -601,9 +595,7 @@ func first(iter Iter?) ...Any
 // of, when it ends and when it is closed. `nil` is an empty iterator.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(flatten([[1, 2], 3, [], range(4, 6), nil])))
+// print(List(flatten([[1, 2], 3, [], range(4, 6), nil])))
 // ```
 // ```output
 // [1 2 3 4 5]
@@ -803,8 +795,8 @@ func iterate(iter Iter?) Iter
 // Returns the length of a string, a list or a map.
 //
 // The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6. A
-// `List` has its number of elements, a `Map` its number of pairs, and a buffer
-// from [buf.new] the number of bytes it holds. `nil` has the length 0. Any
+// `List` has its number of elements, a `Map` its number of pairs, and a
+// [buf.Buffer] the number of bytes it holds. `nil` has the length 0. Any
 // other value is a fault, an iterator too: [count] counts the values that an
 // iterator gives.
 //
@@ -858,10 +850,8 @@ func log(args ...Any)
 // and when fn fails. `nil` is an empty iterator.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(map(range(1, 4), &n -> n * n)))
-// print(list.into(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
+// print(List(map(range(1, 4), &n -> n * n)))
+// print(List(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
 // ```
 // ```output
 // [1 4 9]
@@ -1090,10 +1080,8 @@ func min(v Any?, rest ...Any) Any
 // It tells an even number from an odd one, or finds every third:
 //
 // ```b3
-// import "list"
-//
 // var thirds = filter(range(10), &n -> mod(n, 3) == 0)
-// print(list.into(thirds))
+// print(List(thirds))
 // ```
 // ```output
 // [0 3 6 9]
@@ -1386,9 +1374,7 @@ func probe(v Any?, labels ...Any) Any
 // closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | list.into
+// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | List
 // print(doubled)
 // ```
 // ```output
@@ -1432,11 +1418,9 @@ func range(end Int) Iter
 // is greater.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(range(2, 6)))
-// print(list.into(range(6, 2)))
-// print(list.into(range(4, 4)))
+// print(List(range(2, 6)))
+// print(List(range(6, 2)))
+// print(List(range(4, 4)))
 // ```
 // ```output
 // [2 3 4 5]
@@ -1450,10 +1434,8 @@ func range(start Int, end Int) Iter
 // is a fault.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(range(0, 10, 3)))
-// print(list.into(range(10, 0, -4)))
+// print(List(range(0, 10, 3)))
+// print(List(range(10, 0, -4)))
 // ```
 // ```output
 // [0 3 6 9]
@@ -1474,7 +1456,7 @@ func range(start Int, end Int, step Int) Iter
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello,world")
+// var b = buf.Buffer("hello,world")
 // print(read(b, 5))
 // print(read(b, 1))
 // print(read(b))
@@ -1614,10 +1596,8 @@ func shuffle(v Any?) List
 // asked for a value. The result closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip([1, 2, 3, 4, 5], 2)))
-// print(list.into(skip(range(3), 5)))
+// print(List(skip([1, 2, 3, 4, 5], 2)))
+// print(List(skip(range(3), 5)))
 // ```
 // ```output
 // [3 4 5]
@@ -1658,9 +1638,7 @@ func skip(r Reader, n Int) Reader
 // is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// print(List(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
 // ```
 // ```output
 // [2 4]
@@ -1684,9 +1662,7 @@ func skip_until(iter Iter?, fn Callable) Iter
 // result closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
+// print(List(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
 // ```
 // ```output
 // [5 2 4]
@@ -1725,7 +1701,7 @@ func skip_while(iter Iter?, fn Callable) Iter
 //
 // try {
 //   co.run_with_timeout(func() { sleep(5) }, 20 * time.MILLISECOND)
-// } catch e of error.Timeout {
+// } catch e is error.Timeout {
 //   print("timed out")
 // }
 // ```
@@ -1829,11 +1805,10 @@ func sort(v Any?, args ...Any) List
 // error that the iterator raises is raised by the read that reaches it.
 //
 // ```b3
-// import "list"
 // import "str"
 //
 // var r = stream(range(3))
-// print(list.into(str.lines(r)))
+// print(List(str.lines(r)))
 // ```
 // ```output
 // [0 1 2]
@@ -1901,8 +1876,6 @@ func sum(v Any?, rest ...Any) Any
 // keeps them.
 //
 // ```b3
-// import "list"
-//
 // func naturals() {
 //   var n = 1
 //   while true {
@@ -1911,7 +1884,7 @@ func sum(v Any?, rest ...Any) Any
 //   }
 // }
 //
-// print(list.into(take(naturals(), 3)))
+// print(List(take(naturals(), 3)))
 // ```
 // ```output
 // [1 2 3]
@@ -1934,7 +1907,7 @@ func take(iter Iter?, n Int) Iter
 // ```b3
 // import "buf"
 //
-// var b = buf.new("abcdef")
+// var b = buf.Buffer("abcdef")
 // print(read(take(b, 2)))
 // print(read(b))
 // ```
@@ -1955,9 +1928,7 @@ func take(r Reader, n Int) Reader
 // value after the last one, when iter ends, and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// print(List(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
 // ```
 // ```output
 // [1 3 5]
@@ -1982,11 +1953,9 @@ func take_until(iter Iter?, fn Callable) Iter
 // and when it is closed.
 //
 // ```b3
-// import "list"
-//
 // var numbers = [1, 3, 5, 2, 4]
-// print(list.into(take_while(numbers, &n -> n < 4)))
-// print(list.into(take_while(numbers, &n -> n < 4, true)))
+// print(List(take_while(numbers, &n -> n < 4)))
+// print(List(take_while(numbers, &n -> n < 4, true)))
 // ```
 // ```output
 // [1 3]
