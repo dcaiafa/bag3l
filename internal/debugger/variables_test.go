@@ -432,7 +432,7 @@ import "error"
 var shared = [10, 20]
 
 func main() {
-	var cfg = {retries: [1, 2], ["a b"]: {x: [5]}, [7]: nil, match: 3}
+	var cfg = {retries: [1, 2], ["a b"]: {x: [5]}, [7]: nil, match: 3, is: 4}
 	var items = [{name: "n0"}, {name: "n1"}, [3, 4]]
 	var caught = nil
 	try { throw error.Error("detail", {code: 5}) } catch e { caught = e }
@@ -457,6 +457,7 @@ func main() {
 	require.Equal(t, `cfg["a b"].x[0]`, env.child(x, "[0]").EvaluateName)
 	require.Equal(t, "cfg[7]", env.child(cfg, "[7]").EvaluateName)
 	require.Equal(t, `cfg["match"]`, env.child(cfg, "match").EvaluateName)
+	require.Equal(t, `cfg["is"]`, env.child(cfg, "is").EvaluateName)
 
 	items := env.local("items")
 	first := env.child(items, "[0]")
@@ -626,6 +627,50 @@ func main() {
 	// A closure with no captures has no children.
 	require.Zero(t, env.local("none").Handle)
 	env.finish()
+}
+
+// An expression of the debugger tests the error of a stop with `is`. A fault has
+// no error type, so it is not even an error.Error.
+func TestVariablesDollarErrorIs(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		raise  string
+		filter debugger.ErrorFilter
+		want   map[string]string
+	}{
+		{
+			name:   "error",
+			raise:  `throw error.IO("disk full")`,
+			filter: debugger.FilterThrow,
+			want: map[string]string{
+				"$error is error.IO":        "true",
+				"$error is error.Error":     "true",
+				"$error is error.Parse":     "false",
+				"$error is not error.Parse": "true",
+			},
+		},
+		{
+			name:   "fault",
+			raise:  `print(1 / 0)`,
+			filter: debugger.FilterRuntime,
+			want:   map[string]string{"$error is error.Error": "false"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "import \"error\"\nfunc main() {\n" + tc.raise + "\n}\n"
+			s := errbpStart(t, src, false, tc.filter)
+			errbpNextStop(t, s)
+			frame := errbpFrame(t, s.Engine(), 1, 0)
+
+			got := map[string]string{}
+			for expr := range tc.want {
+				v, err := errbpEval(s.Engine(), frame, expr)
+				require.NoError(t, err, expr)
+				got[expr] = v.Value
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
 // An error has its message, its type and its data, when it has them, and the stack of

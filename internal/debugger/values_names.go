@@ -44,7 +44,7 @@ import (
 var keywords = map[string]bool{
 	"and": true, "break": true, "catch": true, "continue": true, "defer": true,
 	"else": true, "false": true, "for": true, "func": true, "if": true,
-	"import": true, "match": true, "nil": true, "not": true, "or": true,
+	"import": true, "is": true, "match": true, "nil": true, "not": true, "or": true,
 	"return": true, "throw": true, "true": true, "try": true, "var": true,
 	"while": true, "yield": true,
 }

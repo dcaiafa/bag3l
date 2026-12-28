@@ -104,6 +104,7 @@ return_stmt = 'return' @list(expr, ',')?
 try_catch_stmt = 'try' '{' stmts '}' catch_clause+
 
 catch_clause = 'catch' ID? '{' stmts '}'
+             | 'catch' ID 'is' expr '{' stmts '}'
              | 'catch' ID ID expr '{' stmts '}'
 
 throw_stmt = 'throw' expr
@@ -139,6 +140,8 @@ binary_expr = unary_expr
             | binary_expr '>=' binary_expr     @left(7) 
             | binary_expr '==' binary_expr     @left(7) 
             | binary_expr '!=' binary_expr     @left(7) 
+            | binary_expr 'is' primary_expr    @left(7)
+            | binary_expr 'is' 'not' primary_expr @left(7)
             | binary_expr 'and' binary_expr    @left(6) 
             | binary_expr 'or' binary_expr     @left(5)
 
@@ -216,6 +219,7 @@ id_or_keyword = ID
               | FUNC
               | IF
               | IMPORT
+              | IS
               | MATCH
               | NIL
               | NOT

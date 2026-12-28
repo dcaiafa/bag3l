@@ -72,11 +72,11 @@ const (
 	OpInitLiftedLocal
 	OpInitGlobal
 
-	// OpBeginTryOf is OpBeginTry for a typed catch clause: it pops the type of
+	// OpBeginTryIs is OpBeginTry for a typed catch clause: it pops the type of
 	// the errors the clause catches, which must be an error type. It comes after
 	// the opcodes that were there before it so that no other opcode's number
 	// changes.
-	OpBeginTryOf
+	OpBeginTryIs
 
 	// OpMatchList, OpMatchMap and OpMatchKey are the tests that the patterns of
 	// a match statement make (specs/match.md, section 6.3). They come right

@@ -23,7 +23,7 @@ type TryCatchStmt struct {
 }
 
 // CatchClause is one catch clause of a try statement, as the parser gives it to
-// NewTryCatchStmt: `catch { ... }`, `catch e { ... }` or `catch e of T { ... }`.
+// NewTryCatchStmt: `catch { ... }`, `catch e { ... }` or `catch e is T { ... }`.
 type CatchClause struct {
 	// Pos is the position of the clause: its `catch`.
 	Pos token.Pos
@@ -79,9 +79,9 @@ func NewImplicitTryCatchStmt(
 // code of the statement is:
 //
 //	<type of clause 1> ... <type of clause n>      the typed clauses only
-//	BeginTry/BeginTryOf  clause n                  one for each clause, last first,
+//	BeginTry/BeginTryIs  clause n                  one for each clause, last first,
 //	...                                            so that the first clause ends
-//	BeginTry/BeginTryOf  clause 1                  up on top of the try entries
+//	BeginTry/BeginTryIs  clause 1                  up on top of the try entries
 //	<try block>
 //	EndTry               end
 //	<clause 1> Jump end
@@ -124,7 +124,7 @@ func (s *TryCatchStmt) RunPass(ctx *Context, pass Pass) {
 			// an error type, so it has the position of the clause.
 			op, pos := vm.OpBeginTry, s.Pos()
 			if !c.IsCatchAll() {
-				op, pos = vm.OpBeginTryOf, c.Pos()
+				op, pos = vm.OpBeginTryIs, c.Pos()
 			}
 			emitter.EmitJump(pos, op, handlers[i], uint16(len(s.clauses)-1-i))
 		}

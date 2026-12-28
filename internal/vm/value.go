@@ -81,8 +81,12 @@ func CoerceToBool(v Value) bool {
 }
 
 func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
-	// This comes before anything else so that no Operable ever sees OpMatch.
-	if op == OpMatch {
+	// These come before anything else so that no Operable ever sees them. They
+	// are the last operators, so that all the others pay for one comparison only.
+	if op >= OpMatch {
+		if op == OpIs {
+			return evalIs(operand1, operand2)
+		}
 		return evalMatch(operand1, operand2)
 	}
 
@@ -127,6 +131,15 @@ func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
 			"operation not supported between %v and %v",
 			TypeName(operand1), TypeName(operand2))
 	}
+}
+
+// evalIs evaluates OpIs.
+func evalIs(value, typ Value) (Value, error) {
+	t, ok := typ.(*Type)
+	if !ok {
+		return nil, fmt.Errorf(`the right side of "is" must be a type, not %v`, TypeName(typ))
+	}
+	return NewBool(t.Is(value)), nil
 }
 
 // evalMatch evaluates OpMatch. The regex rule only adds to ==: a Regex is never

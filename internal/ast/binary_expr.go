@@ -15,6 +15,7 @@ const (
 	BinOpGE
 	BinOpEq
 	BinOpNE
+	BinOpIs
 )
 
 type BinaryExpr struct {
@@ -58,6 +59,8 @@ func binOpAstToRuntime(op Operator) vm.Op {
 		return vm.OpEq
 	case BinOpNE:
 		return vm.OpNE
+	case BinOpIs:
+		return vm.OpIs
 	default:
 		panic("invalid operator")
 	}

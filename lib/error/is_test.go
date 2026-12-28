@@ -16,22 +16,22 @@ func TestIs(t *testing.T) {
 	`
 
 	btesting.RunSubO(t, "same_type_and_ancestors", types+`
-		print(error.is(C(), C), error.is(C(), B), error.is(C(), A), error.is(C(), error.Error))
+		print(C() is C, C() is B, C() is A, C() is error.Error)
 	`, `true true true true`)
 
 	btesting.RunSubO(t, "descendants_are_not_ancestors", types+`
-		print(error.is(A(), B), error.is(B(), C), error.is(error.Error(), A))
+		print(A() is B, B() is C, error.Error() is A)
 	`, `false false false`)
 
 	btesting.RunSubO(t, "unrelated_type", types+`
-		print(error.is(C(), Other), error.is(Other(), A))
+		print(C() is Other, Other() is A)
 	`, `false false`)
 
 	// A value that is not an error is not an error of any type, and that is not
 	// a failure. A type is not an error either.
 	btesting.RunSubO(t, "not_an_error", `
-		print(error.is("text", error.Error), error.is(nil, error.Error), error.is(1, error.Error))
-		print(error.is([1], error.Error), error.is(error.Error, error.Error))
+		print("text" is error.Error, nil is error.Error, 1 is error.Error)
+		print([1] is error.Error, error.Error is error.Error)
 	`, `
 false false false
 false false
@@ -41,7 +41,7 @@ false false
 		try {
 			throw C("detail")
 		} catch e {
-			print(error.is(e, A), error.is(e, Other))
+			print(e is A, e is Other)
 		}
 	`, `true false`)
 }

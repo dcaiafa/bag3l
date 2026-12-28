@@ -24,6 +24,11 @@ type UnaryExpr struct {
 	PosImpl
 	Term Expr
 	Op   UnaryOp
+
+	// Bare is true for an operator that the source writes before its operand with
+	// no parentheses around the two, so that it can be read as applying to more
+	// than it does.
+	Bare bool
 }
 
 func (e *UnaryExpr) isExpr() {}

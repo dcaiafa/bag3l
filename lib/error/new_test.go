@@ -4,6 +4,9 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/export"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNew(t *testing.T) {
@@ -48,7 +51,29 @@ func TestNew(t *testing.T) {
 		print(a == a, a == b)
 	`, `true false`)
 
+	btesting.RunSubO(t, "library_parent", `
+		print(error.new("t", error.NotFound).parent == error.NotFound)
+	`, `true`)
+
 	btesting.RunSubO(t, "string", `
 		print(error.Error, error.new("failed to parse"))
 	`, `error.Error error.new("failed to parse")`)
+}
+
+// A parent that is not an error type is a fault. A program gets such a type from
+// its host here.
+func TestNewWithAParentThatIsNotAnErrorType(t *testing.T) {
+	host := export.Exports{
+		{N: "Int", T: export.Value, V: vm.IntType},
+	}
+
+	out, err := runWithHost(t, `
+		try {
+			error.new("x", host.Int)
+		} catch {
+			print("caught")
+		}
+	`, host)
+	require.ErrorContains(t, err, "error.new: Int is not an error type")
+	require.Empty(t, out)
 }
