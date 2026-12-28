@@ -15,6 +15,12 @@ type SimpleRef struct {
 
 func (r *SimpleRef) isExpr() {}
 
+// Symbol returns what the name stands for, which is nil until the Check pass
+// finds it.
+func (r *SimpleRef) Symbol() symbol.Symbol {
+	return r.sym
+}
+
 func (r *SimpleRef) RunPass(ctx *Context, pass Pass) {
 	switch pass {
 	case Check:

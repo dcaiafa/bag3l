@@ -61,6 +61,9 @@ func (s *MatchStmt) RunPass(ctx *Context, pass Pass) {
 
 	if pass != Emit {
 		RunPassChildren(ctx, s, s.Clauses, pass)
+		if pass == Check {
+			s.checkTypeStrings(ctx)
+		}
 		return
 	}
 
@@ -82,6 +85,19 @@ func (s *MatchStmt) check(ctx *Context) {
 			ctx.Failf(
 				s.Clauses[i].Pos(),
 				"a clause that matches everything must be the last clause of its match")
+		}
+	}
+}
+
+// checkTypeStrings reports the strings that are patterns for the type of a
+// value. The subject must have been checked, for its names to be resolved.
+func (s *MatchStmt) checkTypeStrings(ctx *Context) {
+	for _, c := range s.Clauses {
+		for _, p := range c.Patterns {
+			value, ok := p.(*ValuePattern)
+			if ok {
+				checkTypeString(ctx, s.Subject, value.Expr)
+			}
 		}
 	}
 }

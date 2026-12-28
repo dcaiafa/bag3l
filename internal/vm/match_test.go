@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// OpMatch is == with one addition: a regex pattern matches a string that it
-// finds a match in (specs/match.md, section 4.3).
+// OpMatch is == with two additions: a type pattern matches the values that are of
+// the type, and a regex pattern matches a string that it finds a match in.
 func TestEvalOpMatch(t *testing.T) {
 	regex := func(expr string) *vm.Regex {
 		return vm.NewRegex(regexp.MustCompile(expr))
@@ -19,6 +19,8 @@ func TestEvalOpMatch(t *testing.T) {
 	}
 	sameRegex := regex(`a`)
 	sameList := list()
+	parent := vm.NewErrorType("parent", "a parent", nil)
+	child := vm.NewErrorType("child", "a child", parent)
 
 	tests := []struct {
 		name    string
@@ -41,6 +43,18 @@ func TestEvalOpMatch(t *testing.T) {
 		{"list and itself", sameList, sameList, true},
 		{"list and another with equal elements", list(), list(), false},
 		{"list and int", list(), vm.NewInt(1), false},
+		{"value of the type", vm.NewInt(1), vm.IntType, true},
+		{"error of a descendant", vm.NewError(child, "", nil), parent, true},
+		{"error of a parent", vm.NewError(parent, "", nil), child, false},
+		{"value with the capability", list(), vm.IterableType, true},
+		{"value without the capability", vm.NewInt(1), vm.IterableType, false},
+		{"type and itself", vm.IntType, vm.IntType, true},
+		{"type and the type of types", vm.IntType, vm.TypeType, true},
+		{"type and another type", vm.IntType, vm.StrType, false},
+		{"value of another type", vm.NewInt(1), vm.FloatType, false},
+		{"nil and Nil", nil, vm.NilType, true},
+		{"nil and Int", nil, vm.IntType, false},
+		{"type and a value of it", vm.IntType, vm.NewInt(1), false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,4 +63,10 @@ func TestEvalOpMatch(t *testing.T) {
 			require.Equal(t, vm.NewBool(tc.want), res)
 		})
 	}
+}
+
+// An operator that EvalOp does not know is not taken for another one.
+func TestEvalOpUnknown(t *testing.T) {
+	_, err := vm.EvalOp(vm.OpIs+1, vm.NewInt(1), vm.NewInt(1))
+	require.EqualError(t, err, "operation not supported between Int and Int")
 }
