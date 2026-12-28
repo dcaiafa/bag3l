@@ -24,6 +24,9 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 // list would give its first value on every call, because each call would
 // start a new iterator from it. [iterate] makes the iterator of a list.
 //
+// `Iterator` is only a name of the signatures, which a program cannot use: for
+// the values that it stands for, `v is Iter` is true.
+//
 // ```b3
 // var scores = [10, 20, 30]
 // var it = iterate(scores)

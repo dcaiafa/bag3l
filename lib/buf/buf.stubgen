@@ -32,6 +32,9 @@ package "buf"
 // 7
 // , world
 // ```
+//
+// @see buf.read_from
+// @keywords create, make, string builder, byte buffer
 type Buffer *Buffer
 
 // `buf.Buffer(init)` is a new buffer that holds `init`, and an empty one
