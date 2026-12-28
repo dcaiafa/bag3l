@@ -22,7 +22,8 @@ func (v *Viewer) openOutline() {
 // outlineLayer is the overlay of the outline: a row for each heading of the
 // page, in a frame that is as high as they are, up to the room (section 7.5 of
 // specs/docs-tui.md). Headings of level 1 that follow one another are the
-// signatures of one function, and have one row, that of the first.
+// declaration of one thing, such as the signatures of a function, and have one
+// row, that of the first.
 type outlineLayer struct {
 	theme *theme
 	// headings gives those of the page as it is laid out now, since their lines

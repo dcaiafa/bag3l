@@ -29,37 +29,54 @@ const pageReturnsLabel = "Returns: "
 func pageFunc(p *pass, t lookup.Thing) []Line {
 	f := t.Entity()
 
-	var signatures [][]Span
-	for _, o := range f.Overloads {
-		if o != nil {
-			signatures = append(signatures, pageSignature(p, f, o, Bold))
-		}
-	}
+	signatures := pageSignatures(p, f)
 	if len(signatures) == 0 {
 		// A function has an overload, so this is a model that is not valid.
 		signatures = [][]Span{{newSpan(t.ID(), Bold)}}
 	}
 
 	return pageSkeleton(p, t, pageDeclaration(signatures...), pageHeadOf(t), func() [][]Line {
-		docs := pageSplitDocs(f.Overloads)
-
-		// The prose is laid out in the order of the page, which is the order of its
-		// targets.
-		parameters := pageSection("PARAMETERS", pageRows(p, pageParamRows(docs.Params), pageIndent, pageParamGap))
-		var returns []Line
-		if len(docs.Return) > 0 {
-			returns = pageSection("RETURNS", p.Blocks([]*model.Block{pagePara(docs.Return...)}, pageIndent))
-		}
-		errorRows := make([]pageRow, 0, len(f.Errors))
-		for _, e := range f.Errors {
-			if e != nil {
-				errorRows = append(errorRows, pageRow{Name: e.Type, Link: p.linkTo(e.Type), Text: e.Doc})
-			}
-		}
-		errs := pageSection("ERRORS", pageRows(p, errorRows, pageIndent, pageKeyGap))
-		overloads := pageSection("OVERLOADS", pageOverloads(p, f, docs))
-		return [][]Line{parameters, returns, errs, overloads}
+		return pageCallSections(p, f)
 	})
+}
+
+// pageSignatures returns the signature of each overload of f, in order, as the
+// declaration of a page has it. f is a function, or a type, whose overloads are
+// those of its constructor.
+func pageSignatures(p *pass, f *model.Entity) [][]Span {
+	var signatures [][]Span
+	for _, o := range f.Overloads {
+		if o != nil {
+			signatures = append(signatures, pageSignature(p, f, o, Bold))
+		}
+	}
+	return signatures
+}
+
+// pageCallSections returns what the page of f says about calling it, the
+// sections PARAMETERS, RETURNS, ERRORS and OVERLOADS in that order. A section
+// that has nothing in it is nil, so a thing with no overload and no error has
+// none. It lays out their prose, so it has to be called in the order of the
+// page.
+func pageCallSections(p *pass, f *model.Entity) [][]Line {
+	docs := pageSplitDocs(f.Overloads)
+
+	// The prose is laid out in the order of the page, which is the order of its
+	// targets.
+	parameters := pageSection("PARAMETERS", pageRows(p, pageParamRows(docs.Params), pageIndent, pageParamGap))
+	var returns []Line
+	if len(docs.Return) > 0 {
+		returns = pageSection("RETURNS", p.Blocks([]*model.Block{pagePara(docs.Return...)}, pageIndent))
+	}
+	errorRows := make([]pageRow, 0, len(f.Errors))
+	for _, e := range f.Errors {
+		if e != nil {
+			errorRows = append(errorRows, pageRow{Name: e.Type, Link: p.linkTo(e.Type), Text: e.Doc})
+		}
+	}
+	errs := pageSection("ERRORS", pageRows(p, errorRows, pageIndent, pageKeyGap))
+	overloads := pageSection("OVERLOADS", pageOverloads(p, f, docs))
+	return [][]Line{parameters, returns, errs, overloads}
 }
 
 // pageParamDoc is what the doc of a function says of one parameter (step 4 of

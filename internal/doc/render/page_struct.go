@@ -54,14 +54,15 @@ func pageFields(p *pass, e *model.Entity) []Line {
 
 // pageUsedBy returns the lines of the content of USED BY, with no label (section 7.4
 // of specs/doc_cli.md): the shortest key of each function that has a parameter of the
-// type of the struct t, at pageIndent and in the order of the model, each a link
-// to its function. The overloads of every function are scanned, so a function is
-// listed once, whatever the number of the overloads that take the struct, and
-// whichever parameter it is.
+// type of the struct t, and of each type whose constructor has one, at pageIndent
+// and in the order of the model, each a link to its thing. All the overloads of
+// each are scanned, so it is listed once, whatever the number of the overloads
+// that take the struct, and whichever parameter it is.
 func pageUsedBy(p *pass, t lookup.Thing) []Line {
 	var lines []Line
 	for _, f := range p.index.Things() {
-		if f.Kind() == lookup.KindFunc && pageTakes(f.Entity(), t.ID()) {
+		e := f.Entity()
+		if e != nil && pageTakes(e, t.ID()) {
 			key := newLinkSpan(f.Key(), 0, &Link{ID: f.ID()})
 			lines = append(lines, newLine(false, newSpan(spaces(pageIndent), 0), key))
 		}
@@ -69,8 +70,8 @@ func pageUsedBy(p *pass, t lookup.Thing) []Line {
 	return lines
 }
 
-// pageTakes reports whether an overload of the function f has a parameter of the
-// type with the id.
+// pageTakes reports whether an overload of f, a function or a type with a
+// constructor, has a parameter of the type with the id.
 func pageTakes(f *model.Entity, id string) bool {
 	return slices.ContainsFunc(f.Overloads, func(o *model.Overload) bool {
 		return o != nil && slices.ContainsFunc(o.Params, func(param *model.Param) bool {

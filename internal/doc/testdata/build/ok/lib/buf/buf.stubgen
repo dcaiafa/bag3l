@@ -1,0 +1,24 @@
+// Works with buffers.
+package "buf"
+
+// Holds bytes in memory.
+type Buffer *Buffer
+
+// Makes a buffer that holds init.
+//
+// ```b3
+// import "buf"
+//
+// print(buf.Buffer("a"))
+// ```
+//
+// @param init what the buffer holds at first, see [basics].
+// @return the new buffer.
+// @error error.IO when the bytes cannot be held.
+func Buffer(init Str = `""`) Buffer
+
+// Reads r to its end into the buffer, see [print].
+//
+// @error error.IO when the bytes cannot be held.
+// @error error.NotFound when r is gone.
+func Buffer(r Reader) Buffer

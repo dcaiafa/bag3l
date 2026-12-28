@@ -67,8 +67,8 @@ type Entity struct {
 	Documented bool        `json:"documented"`
 	Summary    string      `json:"summary"`
 	Doc        []*Block    `json:"doc"`
-	Overloads  []*Overload `json:"overloads,omitempty"` // func.
-	Errors     []*ErrorDoc `json:"errors,omitempty"`    // func.
+	Overloads  []*Overload `json:"overloads,omitempty"` // func; type, builtin_type: of the constructor.
+	Errors     []*ErrorDoc `json:"errors,omitempty"`    // As Overloads.
 	Type       *TypeRef    `json:"type,omitempty"`      // const, field.
 	TypeName   string      `json:"typename,omitempty"`  // type: @typename.
 	TakenBy    []string    `json:"taken_by,omitempty"`  // type, struct, builtin_type: function ids.
@@ -79,7 +79,7 @@ type Entity struct {
 	Source     Source      `json:"source"`
 }
 
-// Overload is one signature of a function.
+// Overload is one signature of a function or of the constructor of a type.
 type Overload struct {
 	Signature      string     `json:"signature"` // "replace(s Str, old Regex, rep Str) Str".
 	Params         []*Param   `json:"params"`
@@ -108,10 +108,14 @@ type TypeRef struct {
 	Nullable bool   `json:"nullable"`
 }
 
-// ErrorDoc is an error that a function raises: an @error tag.
+// ErrorDoc is an error that a function or a constructor raises: an @error tag.
+//
+// Pos is the declaration that a problem with the tag is reported at. It is not
+// part of the JSON.
 type ErrorDoc struct {
 	Type string    `json:"type"` // "error.NotFound".
 	Doc  []*Inline `json:"doc"`
+	Pos  Source    `json:"-"`
 }
 
 // Topic is a document about a theme rather than a symbol: a file of

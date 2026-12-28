@@ -1,0 +1,30 @@
+type buf.Buffer
+buf.Buffer(init Str = "") Buffer
+buf.Buffer(r Reader, opts Options) Buffer
+
+    Holds bytes in memory.
+
+PARAMETERS
+    init   what it holds at first.
+    r      what to read, see Errors, try and catch.
+
+RETURNS
+    the new buffer.
+
+ERRORS
+    error.IO  r cannot be read.
+
+OVERLOADS
+    buf.Buffer(init Str = "") Buffer
+
+        Holds a copy of init.
+
+    buf.Buffer(r Reader, opts Options) Buffer
+
+        Reads r to its end, as buf.len counts it.
+
+TAKEN BY
+    buf   len
+
+SEE ALSO
+    errors  Errors, try and catch

@@ -6,15 +6,19 @@ import (
 )
 
 // pageTypeKind lays out the page of the type or the builtin value type t (section
-// 7.3 of specs/doc_cli.md): "type KEY", then the line type(v) is "..." when it has a
-// typename, which is before DEPRECATED: and the summary, and then what every page
-// has (pageSkeleton) with TAKEN BY between the doc and SEE ALSO. The level 2
-// headings of the doc of a builtin value type are labels, as Blocks makes them.
+// 7.3 of specs/doc_cli.md): "type KEY" and the signatures of its constructor,
+// then the line type(v) is "..." when it has a typename, which is before
+// DEPRECATED: and the summary, and then what every page has (pageSkeleton) with
+// these sections between the doc and SEE ALSO: those that the page of a function
+// has for its overloads (pageCallSections), and TAKEN BY. A type with no
+// constructor has no signature and only the last. The level 2 headings of the
+// doc of a builtin value type are labels, as Blocks makes them.
 func pageTypeKind(p *pass, t lookup.Thing) []Line {
 	e := t.Entity()
-	declaration := pageJoin(pageDeclaration([]Span{newSpan("type "+t.Key(), Bold)}), pageTypeName(e))
+	lines := append([][]Span{{newSpan("type "+t.Key(), Bold)}}, pageSignatures(p, e)...)
+	declaration := pageJoin(pageDeclaration(lines...), pageTypeName(e))
 	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
-		return [][]Line{pageSection("TAKEN BY", pageTakenBy(p, e))}
+		return append(pageCallSections(p, e), pageSection("TAKEN BY", pageTakenBy(p, e)))
 	})
 }
 

@@ -1,0 +1,4 @@
+type Int
+Int(v Any) Int
+
+    Holds an integer.

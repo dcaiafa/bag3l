@@ -11,8 +11,8 @@ import (
 )
 
 // Section 4.3 of specs/docs.md says which doc comments can have each tag. There
-// are 8 tags and 7 kinds of doc comment, which are 56 pairs: 26 are allowed and
-// 30 are an error. TestSpecGapsTagsOnKinds checks each one; the pairs that it
+// are 8 tags and 8 kinds of doc comment, which are 64 pairs: 30 are allowed and
+// 34 are an error. TestSpecGapsTagsOnKinds checks each one; the pairs that it
 // allows are written from the table of the design, not from the code.
 
 // gapsTag is a tag: how it is written on a line of a doc comment that is right
@@ -29,10 +29,10 @@ type gapsTag struct {
 var gapsEntityKinds = []string{"package", "func", "const", "type", "struct", "field"}
 
 var gapsTags = []gapsTag{
-	{"param", "@param a the a.", []string{"func", "note"}},
-	{"return", "@return the value.", []string{"func", "note"}},
-	{"error", "@error error.IO when it fails.", []string{"func"}},
-	{"default", "@default a the usual.", []string{"func", "note"}},
+	{"param", "@param a the a.", []string{"func", "note", "constructor"}},
+	{"return", "@return the value.", []string{"func", "note", "constructor"}},
+	{"error", "@error error.IO when it fails.", []string{"func", "constructor"}},
+	{"default", "@default a the usual.", []string{"func", "note", "constructor"}},
 	{"see", "@see p.g", gapsEntityKinds},
 	{"keywords", "@keywords one, two", gapsEntityKinds},
 	{"typename", "@typename t", []string{"type"}},
@@ -41,8 +41,8 @@ var gapsTags = []gapsTag{
 
 // gapsKind is a kind of doc comment: how the message of an error calls what it
 // documents, and a spec in which the doc comment ends with the line TAG, where
-// the tag goes. In the specs of func and note, PARAMS is the parameter list of
-// the function that the comment documents: one parameter, a.
+// the tag goes. In the specs of func, note and constructor, PARAMS is the
+// parameter list of what the comment documents: one parameter, a.
 type gapsKind struct {
 	name   string
 	target string
@@ -71,6 +71,15 @@ func f(a Str) Str
 //
 // TAG
 func f(PARAMS) Str
+`},
+	{"constructor", "the note of a constructor", `package "p"
+
+type T T
+
+// Note.
+//
+// TAG
+func T(PARAMS) T
 `},
 	{"const", "a constant", `package "p"
 
@@ -127,8 +136,8 @@ func TestSpecGapsTagsOnKinds(t *testing.T) {
 		allowed += len(tag.kinds)
 	}
 	require.Len(t, gapsTags, 8)
-	require.Len(t, gapsKinds, 7)
-	require.Equal(t, 26, allowed)
+	require.Len(t, gapsKinds, 8)
+	require.Equal(t, 30, allowed)
 
 	for _, tag := range gapsTags {
 		for _, kind := range gapsKinds {
