@@ -522,7 +522,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 4
 
-- [ ] **T8 Remove the old forms.** Design 3.2, 3.4, 5.3, 7.5, 7.6 and 8.
+- [x] **T8 Remove the old forms.** Design 3.2, 3.4, 5.3, 7.5, 7.6 and 8.
 
   - `int.into`, `str.into`, `list.into`, `regex`, `buf.new` and `accum.new`, with
     their tests; the package `lib/bool`, with its line in `lib.RegisterAll`.
@@ -546,7 +546,7 @@ Rules for every junior (put them in each prompt):
 
   Test: everything, `go test ./...` and with `-tags bag3ldebug`.
 
-- [ ] **T9 User documentation and specs.** Design 1 to 6 and 8. Read
+- [x] **T9 User documentation and specs.** Design 1 to 6 and 8. Read
   `docs/topics/errors.md` first, for the form and the tone, and `specs/docs.md`
   sections 4 and 5 for the rules. Write for a user: no decisions, no history, no
   mention of the old forms.
@@ -726,3 +726,21 @@ Left as they were, because they are older than this project or no spec reaches t
 - `lib/io/crlf_test.go` makes its buffer with `libbuf.Buffer0`: the export `Buffer` is a
   type, and has no function.
 - `docs/topics/match.md` still says that there is no pattern for a type, which T9 changes.
+
+### From T8 and T9
+
+- `bag3l --doc-get is` finds no page, as for `for` and `try`: it takes keys, and no
+  keywords (`specs/doc_cli.md` section 5). It suggests `overview` and `Type`, which are
+  also the first results of `--doc-search is`.
+- `var _ is T` is not the pattern `T`, as design 5.2 said: the pattern also matches the
+  type `T` itself.
+- `type Iterator` of `global.stubgen` stays: it is what the parameter of `next` is
+  called, and a program cannot name it. The type is `Iter`.
+- "Tests" in `CLAUDE.md` says that `TestEveryBuiltinHasAnExample` covers the functions and
+  the constants. It covers the types as well.
+- Messages about the fields of an error give the name of a Go type, as they did before:
+  `RuntimeError does not have field type`.
+- Older than this project, and left: `io.err()` cannot be called (`cannot call "Writer"`),
+  though its documentation says that it works as `io.out` does, and `it()` on an iterator
+  of a builtin that has no more values is the fault `external function was expected to
+  return at least 1 values`.
