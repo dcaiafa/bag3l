@@ -679,3 +679,30 @@ The tech lead writes here what a later task has to know.
   readings are a fault.
 - An error on the right side is named by its type, as every value is in a message:
   `the right side of "is" must be a type, not error.IO`.
+
+### From the review after wave 2
+
+It found no program that worked before and does not now. Fixed: `args()` gave the box
+of a parameter that a closure captured, so `args()[0] is Int` was false; `catch e is
+not T` compiled and always failed when the `try` was entered; the hint for `not v is
+not T` said the opposite of what is meant; the debugger set breakpoints on types that
+cannot be called.
+
+- An iterator can be called: `it()` gives its next value, as `specs/vm.md` says. It is
+  not a `Callable`, and no `Callable` parameter takes it. T9 corrects the end of
+  `docs/types/Callable.md`, which says that such a call is a fault.
+- A `Callable` parameter takes every type, since each is a `Callable` of Go, and a call
+  of one that cannot be called fails later: `map([1], time.Time)` fails at the first
+  value, with `type time.Time cannot be called`.
+
+Left as they were, because they are older than this project or no spec reaches them:
+
+- `next(enumerate(x))`, with one variable or none, ends the process with a Go panic
+  (`enumIter.Next` asks for `nret-1` values).
+- `Int(v)` of a `Float` that an `Int` cannot hold, or that is not a number, gives what the
+  machine gives (`Float.ToInt`), which differs between arm64 and amd64.
+- stubgen: a result `T?` whose Go value is nil becomes a typed nil, which is not the nil
+  of the language; overloads on `Callable` and on `Type` at one position never reach the
+  second; two exports of the same name are accepted, and the last one wins; most errors
+  about a declaration have the position `:0:0`; a constructor works only for a type of the
+  package or one of the language.
