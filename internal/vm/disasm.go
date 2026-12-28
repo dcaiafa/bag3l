@@ -717,7 +717,7 @@ func (d *disassembler) describeLiteral(pkg *CompiledPackage, lit int) string {
 		return d.qualify(pkg, name)
 
 	default:
-		return "<" + v.Type() + ">"
+		return "<" + v.Type().String() + ">"
 	}
 }
 

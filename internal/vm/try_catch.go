@@ -10,14 +10,14 @@ type tryCatch struct {
 	CatchAddr int
 
 	// typ is the type of the errors that the clause catches, nil for a catch-all.
-	typ *ErrorType
+	typ *Type
 
 	// base is len(frame.tryCatches) before the statement pushed its first entry:
 	// the index where its entries start.
 	base int
 }
 
-func newTryCatch(catchAddr int, typ *ErrorType, base int) tryCatch {
+func newTryCatch(catchAddr int, typ *Type, base int) tryCatch {
 	return tryCatch{CatchAddr: catchAddr, typ: typ, base: base}
 }
 

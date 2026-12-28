@@ -19,7 +19,7 @@ package "math"
 // ```output
 // 2
 // -2
-// float
+// Float
 // ```
 //
 // @see int.into
@@ -39,6 +39,6 @@ func trunc(v Float) Float
 // ```
 // ```output
 // 3
-// float
+// Float
 // ```
 func trunc(v Int) Float

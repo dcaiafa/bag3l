@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
@@ -71,18 +72,72 @@ func TestPlainWriterErrorsAreIO(t *testing.T) {
 // errors of their file as error.IO themselves, and the consumers do not classify them.
 func TestStandardStreamErrorsAreIO(t *testing.T) {
 	t.Run("stdin", func(t *testing.T) {
-		name := useClosedFile(t, &libio.DefaultStdin.IOFile)
+		name := useClosedFile(t, libio.DefaultStdin.IOFile())
 		err := run(t, `read(io.in())`, func(m *vm.VM) {})
 		requireIOError(t, err, "read "+name+": file already closed")
 	})
 	t.Run("stdout", func(t *testing.T) {
-		name := useClosedFile(t, &libio.DefaultOut.IOFile)
+		name := useClosedFile(t, libio.DefaultOut.IOFile())
 		err := run(t, `print("x")`, func(m *vm.VM) { libio.SetStdout(m, libio.DefaultOut) })
 		requireIOError(t, err, "write "+name+": file already closed")
 	})
 	t.Run("stderr", func(t *testing.T) {
-		name := useClosedFile(t, &libio.DefaultErr.IOFile)
+		name := useClosedFile(t, libio.DefaultErr.IOFile())
 		err := run(t, `log("x")`, func(m *vm.VM) {})
 		requireIOError(t, err, "write "+name+": file already closed")
 	})
+}
+
+// The standard streams have one direction each.
+func TestStandardStreamsHaveOneDirection(t *testing.T) {
+	require.True(t, vm.ReaderType.Is(libio.DefaultStdin))
+	require.False(t, vm.WriterType.Is(libio.DefaultStdin))
+
+	for _, stream := range []vm.Value{libio.DefaultOut, libio.DefaultErr} {
+		require.True(t, vm.WriterType.Is(stream))
+		require.False(t, vm.ReaderType.Is(stream))
+	}
+}
+
+// writeProbe is a file that is written as the standard output is, and records
+// whether what was written to it went through its own methods.
+type writeProbe struct {
+	core.IOFileWriter
+	used bool
+}
+
+func (p *writeProbe) Write(b []byte) (int, error) {
+	p.used = true
+	return p.IOFileWriter.Write(b)
+}
+
+func (p *writeProbe) ReadFrom(r io.Reader) (int64, error) {
+	p.used = true
+	return p.IOFileWriter.ReadFrom(r)
+}
+
+// A copy from a file to the standard output is left to the *os.File, which can
+// use the kernel for it.
+func TestCopyToStandardOutputIsBetweenFiles(t *testing.T) {
+	out, err := os.CreateTemp(t.TempDir(), "out")
+	require.NoError(t, err)
+	t.Cleanup(func() { out.Close() })
+	original := libio.DefaultOut.IOFile().File
+	libio.DefaultOut.IOFile().File = out
+	t.Cleanup(func() { libio.DefaultOut.IOFile().File = original })
+
+	name := filepath.Join(t.TempDir(), "in")
+	require.NoError(t, os.WriteFile(name, []byte("hello"), 0o600))
+	in, err := os.Open(name)
+	require.NoError(t, err)
+	t.Cleanup(func() { in.Close() })
+
+	probe := &writeProbe{IOFileWriter: libio.DefaultOut.IOFileWriter}
+	_, err = io.Copy(probe, &core.IOFile{File: in})
+	require.NoError(t, err)
+	require.False(t, probe.used)
+
+	written, err := os.ReadFile(out.Name())
+	require.NoError(t, err)
+	require.Equal(t, "hello", string(written))
 }

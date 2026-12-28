@@ -10,6 +10,13 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen time.stubgen
 
+// The types of the values of this package.
+var (
+	TimeType     = vm.NewType("time.Time")
+	DurationType = vm.NewType("time.Duration")
+	LocationType = vm.NewType("time.Location")
+)
+
 type Time struct {
 	time time.Time
 }
@@ -23,7 +30,7 @@ func NewTime(t time.Time) Time {
 func (t Time) Time() time.Time { return t.time }
 
 func (t Time) String() string    { return t.time.String() }
-func (t Time) Type() string      { return "time" }
+func (t Time) Type() *vm.Type    { return TimeType }
 func (t Time) Traits() vm.Traits { return vm.TraitEq }
 
 func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
@@ -35,7 +42,7 @@ func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 				return vm.NewBool(false), nil
 			}
 			return nil, fmt.Errorf(
-				"invalid operation between time and %v",
+				"invalid operation between time.Time and %v",
 				vm.TypeName(operand))
 		}
 
@@ -62,7 +69,7 @@ func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 		operandDur, ok := operand.(Duration)
 		if !ok {
 			return nil, fmt.Errorf(
-				"invalid operation between time and %v",
+				"invalid operation between time.Time and %v",
 				vm.TypeName(operand))
 		}
 		return Time{t.time.Add(operandDur.dur)}, nil
@@ -145,7 +152,7 @@ func NewDuration(dur time.Duration) Duration {
 }
 
 func (d Duration) String() string    { return d.dur.String() }
-func (d Duration) Type() string      { return "duration" }
+func (d Duration) Type() *vm.Type    { return DurationType }
 func (d Duration) Traits() vm.Traits { return vm.TraitEq }
 
 func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
@@ -245,7 +252,7 @@ type Location struct {
 }
 
 func (l *Location) String() string    { return l.Location.String() }
-func (l *Location) Type() string      { return "location" }
+func (l *Location) Type() *vm.Type    { return LocationType }
 func (l *Location) Traits() vm.Traits { return vm.TraitNone }
 
 func fixed_zone0(m *vm.VM, name string, offset int64) (*Location, error) {

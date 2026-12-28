@@ -339,7 +339,7 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpLoadLiteral, uint32(yes), 0), "LoadLiteral", fmt.Sprintf("%d, 0", yes), "true"},
 		{ins(vm.OpLoadLiteral, uint32(no), 0), "LoadLiteral", fmt.Sprintf("%d, 0", no), "false"},
 		{ins(vm.OpLoadLiteral, uint32(nothing), 0), "LoadLiteral", fmt.Sprintf("%d, 0", nothing), "nil"},
-		{ins(vm.OpLoadLiteral, uint32(list), 0), "LoadLiteral", fmt.Sprintf("%d, 0", list), "<list>"},
+		{ins(vm.OpLoadLiteral, uint32(list), 0), "LoadLiteral", fmt.Sprintf("%d, 0", list), "<List>"},
 		// A function is shown by name, with its package when it is another one's. A
 		// native function is shown by the name its package exports it under, which is
 		// what a program calls it, and the name of its Go function (the one a stack

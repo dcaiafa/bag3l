@@ -17,5 +17,5 @@ func TestTrunc(t *testing.T) {
 	btesting.RunSubO(t, "int", `
 		import "math"
 		print(math.trunc(3), type(math.trunc(3)))
-	`, `3 float`)
+	`, `3 Float`)
 }

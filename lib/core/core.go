@@ -26,7 +26,7 @@ func NewWriterBase(w io.Writer) WriterBase {
 }
 
 func (b *WriterBase) String() string    { return "<Writer>" }
-func (b *WriterBase) Type() string      { return "Writer" }
+func (b *WriterBase) Type() *vm.Type    { return vm.WriterType }
 func (b *WriterBase) Traits() vm.Traits { return vm.TraitNone }
 
 var ErrWriterCallUsage = errors.New(

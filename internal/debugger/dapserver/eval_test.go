@@ -140,13 +140,13 @@ func TestEvaluate(t *testing.T) {
 
 	// A value that has no children.
 	require.Equal(t, dap.EvaluateResponseBody{Result: "42", Type: "Int"}, s.evaluate(t, "x + 1"))
-	require.Equal(t, dap.EvaluateResponseBody{Result: `"bag3l!"`, Type: "str"}, s.evaluate(t, `cfg.name + "!"`))
-	require.Equal(t, dap.EvaluateResponseBody{Result: "nil", Type: "nil"}, s.evaluate(t, "nil"))
+	require.Equal(t, dap.EvaluateResponseBody{Result: `"bag3l!"`, Type: "Str"}, s.evaluate(t, `cfg.name + "!"`))
+	require.Equal(t, dap.EvaluateResponseBody{Result: "nil", Type: "Nil"}, s.evaluate(t, "nil"))
 
 	// A value that has: a list is indexed and a map is named, and the reference reads them.
 	xs := s.evaluate(t, "xs")
 	require.Equal(t, "list(3) [10, 20, 30]", xs.Result)
-	require.Equal(t, "list", xs.Type)
+	require.Equal(t, "List", xs.Type)
 	require.Positive(t, xs.VariablesReference)
 	require.Equal(t, 3, xs.IndexedVariables)
 	require.Zero(t, xs.NamedVariables)

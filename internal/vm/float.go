@@ -12,7 +12,7 @@ func NewFloat(v float64) Float { return Float{v} }
 
 func (f Float) Float64() float64 { return f.v }
 func (f Float) String() string   { return strconv.FormatFloat(f.v, 'g', -1, 64) }
-func (f Float) Type() string     { return "float" }
+func (f Float) Type() *Type      { return FloatType }
 func (f Float) Traits() Traits   { return TraitEq }
 
 func (f Float) EvalOp(op Op, operand Value) (Value, error) {

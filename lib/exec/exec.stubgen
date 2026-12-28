@@ -69,7 +69,7 @@ package "exec"
 // }
 // ```
 // ```output
-// Process
+// exec.Process
 // 3
 // exit status 3
 // oops

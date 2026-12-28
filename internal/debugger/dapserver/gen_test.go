@@ -43,7 +43,7 @@ func main() {
 	g := variablesNamed(callVariables(t, c, locals.VariablesReference))["g"]
 	suspended := "suspended at main.b3:" + strconv.Itoa(lineOf(t, src, "yield n"))
 	require.Equal(t, "iterator ("+suspended+")", g.Value)
-	require.Equal(t, "iterator", g.Type)
+	require.Equal(t, "Iter", g.Type)
 	require.Positive(t, g.VariablesReference)
 	require.Equal(t, 4, g.NamedVariables)
 

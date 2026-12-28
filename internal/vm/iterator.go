@@ -72,7 +72,7 @@ var _ Iterator = (*ILIterator)(nil)
 
 func (e *ILIterator) isIterator()    {}
 func (e *ILIterator) String() string { return "<iterator>" }
-func (e *ILIterator) Type() string   { return "iterator" }
+func (e *ILIterator) Type() *Type    { return IterType }
 func (e *ILIterator) Traits() Traits { return TraitNone }
 func (i *ILIterator) IterNRet() int  { return i.iterNRet }
 func (i *ILIterator) IsClosed() bool { return i.closed }
@@ -110,7 +110,7 @@ var _ Iterator = (*NativeIterator)(nil)
 
 func (i *NativeIterator) isIterator()    {}
 func (i *NativeIterator) String() string { return "<Iterator>" }
-func (i *NativeIterator) Type() string   { return "Iterator" }
+func (i *NativeIterator) Type() *Type    { return IterType }
 func (i *NativeIterator) Traits() Traits { return TraitNone }
 func (i *NativeIterator) IterNRet() int  { return i.iterNRet }
 func (i *NativeIterator) IsClosed() bool { return i.closed }

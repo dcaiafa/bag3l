@@ -105,7 +105,7 @@ func TestIOFileCopyBetweenFiles(t *testing.T) {
 // as it is, an error of Bag3l code with its type and a Go error as a plain error.
 func TestIOFileCopyReturnsTheErrorOfTheOtherEnd(t *testing.T) {
 	plain := errors.New("plain")
-	typed := vm.NewError(vm.NewErrorType("typed", nil), "detail", nil)
+	typed := vm.NewError(vm.NewErrorType("", "typed", nil), "detail", nil)
 
 	for _, err := range []error{plain, typed} {
 		// A writer whose Write fails with err, and a reader whose Read does: the two

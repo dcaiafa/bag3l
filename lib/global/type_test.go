@@ -9,9 +9,9 @@ import (
 func TestType(t *testing.T) {
 	btesting.RunSubO(t, "values", `
 		print(type(1), type(1.5), type("s"), type(true), type([]), type({}))
-	`, `Int float str Bool list map`)
+	`, `Int Float Str Bool List Map`)
 
 	btesting.RunSubO(t, "nil", `
 		print(type(nil))
-	`, `nil`)
+	`, `Nil`)
 }

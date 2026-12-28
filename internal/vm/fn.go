@@ -29,7 +29,7 @@ type Fn struct {
 	stmtPos     token.Pos
 }
 
-func (f *Fn) Type() string   { return "Func" }
+func (f *Fn) Type() *Type    { return FuncType }
 func (f *Fn) String() string { return "<func>" }
 func (f *Fn) Traits() Traits { return TraitNone }
 

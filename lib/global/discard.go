@@ -30,7 +30,7 @@ func discard0(m *vm.VM, v vm.Value) error {
 		}
 	} else {
 		return fmt.Errorf(
-			"arg #1 %v is not reader or iter",
+			"arg #1 %v is not Reader or Iter",
 			vm.TypeName(v))
 	}
 

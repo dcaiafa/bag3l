@@ -73,7 +73,7 @@ const (
 	OpInitGlobal
 
 	// OpBeginTryOf is OpBeginTry for a typed catch clause: it pops the type of
-	// the errors the clause catches, which must be an *ErrorType. It comes after
+	// the errors the clause catches, which must be an error type. It comes after
 	// the opcodes that were there before it so that no other opcode's number
 	// changes.
 	OpBeginTryOf

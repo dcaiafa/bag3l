@@ -176,7 +176,7 @@ list(2) ["x", "y"]
 (b3db) print -r "\x1b[31mred\x07"
 red
 (b3db) whatis names
-list
+List
 (b3db) set n = n + 1
 n = 21
 (b3db) frob

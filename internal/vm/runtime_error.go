@@ -26,7 +26,7 @@ type RuntimeError struct {
 	// the message) and its data. WrapError sets errType and data, but not detail:
 	// the message of the error it creates is the text of Err. They are zero for
 	// a fault, whose errType is nil.
-	errType *ErrorType
+	errType *Type
 	detail  string
 	data    Value
 
@@ -45,7 +45,7 @@ var _ error = (*RuntimeError)(nil)
 // A builtin returns an error of a type of its own by returning NewError(t, ...):
 // the VM raises that error as it is, and not another around it (newRuntimeError).
 // Any other error that a builtin returns, one that no type describes, is a fault.
-func NewError(t *ErrorType, detail string, data Value) *RuntimeError {
+func NewError(t *Type, detail string, data Value) *RuntimeError {
 	if t == nil {
 		t = RootErrorType
 	}
@@ -71,7 +71,7 @@ func NewError(t *ErrorType, detail string, data Value) *RuntimeError {
 // sees type t, with the message of the inner error, the stack of the native that
 // wrapped it, and the debugger is told again. A wrapped fault becomes catchable.
 // A builtin that means to pass an error of Bag3l code through returns it as it is.
-func WrapError(t *ErrorType, err error, data Value) *RuntimeError {
+func WrapError(t *Type, err error, data Value) *RuntimeError {
 	if t == nil {
 		t = RootErrorType
 	}
@@ -92,7 +92,7 @@ func (e *RuntimeError) Recoverable() bool {
 
 // ErrType returns the type of the error: the one it was created with (NewError,
 // WrapError), or nil for a fault, which no type describes.
-func (e *RuntimeError) ErrType() *ErrorType {
+func (e *RuntimeError) ErrType() *Type {
 	return e.errType
 }
 
@@ -229,7 +229,7 @@ func CleanupError(err, cleanupErr error) error {
 	return err
 }
 
-// Index serves the fields of an error: message, a string; type, the ErrorType of
+// Index serves the fields of an error: message, a string; type, the error type of
 // the error, which is nil for a fault; and data, the data that the error was
 // created with, or nil. Any other field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
@@ -245,8 +245,8 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	case "type":
 		t := e.ErrType()
 		if t == nil {
-			// An untyped nil: a nil *ErrorType in the interface would not be the
-			// nil of the language.
+			// An untyped nil: a nil *Type in the interface would not be the nil of
+			// the language.
 			return nil, true, nil
 		}
 		return t, true, nil
@@ -264,8 +264,16 @@ func (e *RuntimeError) SetIndex(k, value Value) error {
 }
 
 func (e *RuntimeError) String() string { return e.Error() }
-func (e *RuntimeError) Type() string   { return "error" }
 func (e *RuntimeError) Traits() Traits { return TraitNone }
+
+// Type returns the error type of the error, and for a fault, which has none, an
+// internal type. ErrType tells the two apart.
+func (e *RuntimeError) Type() *Type {
+	if e.errType == nil {
+		return faultType
+	}
+	return e.errType
+}
 
 // Message returns the message of the error, without the stack. When Err is set it
 // is the text of Err, without the stack of a *RuntimeError that Err is or wraps
@@ -278,7 +286,7 @@ func (e *RuntimeError) Message() string {
 	case e.Err != nil:
 		return messageOf(e.Err)
 	case e.errType != nil:
-		return joinMessage(e.errType.desc, e.detail)
+		return joinMessage(e.errType.Desc(), e.detail)
 	default:
 		return "<no message>"
 	}

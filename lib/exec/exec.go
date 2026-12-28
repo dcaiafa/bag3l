@@ -58,6 +58,9 @@ type Process struct {
 	err error
 }
 
+// ProcessType is the type of a Process.
+var ProcessType = vm.NewType("exec.Process")
+
 var _ io.Reader = (*Process)(nil)
 
 func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
@@ -74,7 +77,7 @@ func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
 }
 
 func (p *Process) String() string    { return "Process " + p.cmd.Path }
-func (p *Process) Type() string      { return "Process" }
+func (p *Process) Type() *vm.Type    { return ProcessType }
 func (p *Process) Traits() vm.Traits { return vm.TraitNone }
 
 func (p *Process) SetStderr(w io.Writer) error {
@@ -596,7 +599,7 @@ func exec1(m *vm.VM, stdin vm.Reader, cmd *vm.List) (*Process, error) {
 			cmdArgs = append(cmdArgs, v.String())
 		default:
 			return nil, fmt.Errorf(
-				"command argument allowed types are string, int and float, "+
+				"command argument allowed types are Str, Int and Float, "+
 					"but argument #%v is %v",
 				i+1, vm.TypeName(v))
 		}

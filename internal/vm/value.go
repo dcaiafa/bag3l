@@ -17,7 +17,7 @@ const (
 
 type Value interface {
 	String() string
-	Type() string
+	Type() *Type
 	Traits() Traits
 }
 
@@ -36,11 +36,9 @@ type Closer interface {
 	io.Closer
 }
 
+// TypeName returns the text of the type of v.
 func TypeName(v Value) string {
-	if v == nil {
-		return "nil"
-	}
-	return v.Type()
+	return TypeOf(v).String()
 }
 
 type Callable interface {
@@ -63,7 +61,7 @@ func NewValueRef(ref *Value) ValueRef {
 }
 
 func (r ValueRef) String() string { return "&" + (*r.Ref).String() }
-func (r ValueRef) Type() string   { return "&" + TypeName(*r.Ref) }
+func (r ValueRef) Type() *Type    { return refType }
 func (r ValueRef) Traits() Traits { return TraitNone }
 
 func ToString(v Value) string {
@@ -111,7 +109,7 @@ func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
 			resb, ok := res.(Bool)
 			if !ok {
 				return nil, fmt.Errorf(
-					"evaluation of Eq resulted in %q instead of bool",
+					"evaluation of Eq resulted in %q instead of Bool",
 					TypeName(res))
 			}
 			res = NewBool(!resb.Bool())

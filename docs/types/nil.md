@@ -18,7 +18,7 @@ print(nil or "default")
 ```
 ```output
 <nil>
-nil
+Nil
 true
 default
 ```

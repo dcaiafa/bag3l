@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var blockingCloserType = vm.NewType("closer")
+
 // blockingCloser is a value that the program registers to be closed when the VM
 // shuts down, and whose Close waits for the test. It is how a test holds the VM
 // in the window between the exit of the last coroutine and OnExit: Run closes
@@ -22,7 +24,7 @@ type blockingCloser struct {
 }
 
 func (c *blockingCloser) String() string    { return "closer" }
-func (c *blockingCloser) Type() string      { return "closer" }
+func (c *blockingCloser) Type() *vm.Type    { return blockingCloserType }
 func (c *blockingCloser) Traits() vm.Traits { return vm.TraitNone }
 
 func (c *blockingCloser) Close() error {

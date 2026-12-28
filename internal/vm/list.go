@@ -21,7 +21,7 @@ func NewListWithSlice(s []Value) *List {
 	return &List{list: s}
 }
 
-func (a *List) Type() string   { return "list" }
+func (a *List) Type() *Type    { return ListType }
 func (a *List) Traits() Traits { return TraitNone }
 
 func (a *List) Add(v Value) {
@@ -62,7 +62,7 @@ func (a *List) Index(key Value) (Value, bool, error) {
 
 	default:
 		return nil, false, fmt.Errorf(
-			"cannot index list using key type %v",
+			"cannot index List using key type %v",
 			TypeName(key))
 	}
 }
@@ -71,19 +71,19 @@ func (a *List) SetIndex(key, value Value) error {
 	index, ok := key.(Int)
 	if !ok {
 		return fmt.Errorf(
-			"cannot index list: index must be Int, but it is %v",
+			"cannot index List: index must be Int, but it is %v",
 			TypeName(key))
 	}
 	if index.Int64() < 0 || index.Int64() > math.MaxInt32 {
 		return fmt.Errorf(
-			"cannot index list: invalid index %v",
+			"cannot index List: invalid index %v",
 			index.Int64())
 	}
 
 	i := int(index.Int64())
 	if i >= len(a.list) {
 		return fmt.Errorf(
-			"cannot index list: index %v is greater than list size %v",
+			"cannot index List: index %v is greater than list size %v",
 			i, len(a.list))
 	}
 	a.list[i] = value

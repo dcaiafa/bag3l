@@ -27,7 +27,7 @@ Caught error: bad value, check () at prog.b3:3
 #2  <program>
 bad value
   message = "bad value"
-  type    = error_type("")
+  type    = error.Error
   stack   = stack(3)
 runtime   off
 uncaught  off

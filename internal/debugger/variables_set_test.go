@@ -65,7 +65,7 @@ func main() {
 	require.Equal(t, "p", got.EvaluateName)
 	got = env.set(locals, "plain", varsStr("changed"))
 	require.Equal(t, `"changed"`, got.Value)
-	require.Equal(t, "str", got.Type)
+	require.Equal(t, "Str", got.Type)
 	env.set(locals, "lifted", varsInt(8))
 	env.set(locals, "q", varsInt(20))
 	got = env.set(locals, "args[2]", varsStr("extra!"))
@@ -381,7 +381,7 @@ func main() {
 	refused(long.Handle, "full", debugger.ErrReadOnly)
 	refused(long.Handle, "nosuchchild", debugger.ErrNoSuchChild)
 	err := refused(long.Handle, "[0]", debugger.ErrNotAssignable)
-	require.ErrorContains(t, err, "cannot modify str")
+	require.ErrorContains(t, err, "cannot modify Str")
 
 	// A list refuses an index that is out of range, with the list's own message, and a
 	// name that is not an index is no child.

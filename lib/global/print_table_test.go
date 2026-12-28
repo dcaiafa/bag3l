@@ -58,7 +58,7 @@ a   b
 			} catch e {
 				print("caught")
 			}
-		`, "print_table: expected a Map row, got list")
+		`, "print_table: expected a Map row, got List")
 		if out != "iter_closed=true" {
 			t.Fatalf("unexpected output: %q", out)
 		}
@@ -71,6 +71,6 @@ a   b
 			} catch e {
 				print("caught")
 			}
-		`, "print_table: expected a Map row, got list")
+		`, "print_table: expected a Map row, got List")
 	})
 }

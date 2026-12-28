@@ -1250,10 +1250,13 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 				newTryCatch(int(instr.op1), nil, len(tryCatches)-int(instr.op2)))
 
 		case OpBeginTryOf:
-			errType, ok := m.co.stack[m.co.sp-1].(*ErrorType)
+			errType, ok := m.co.stack[m.co.sp-1].(*Type)
 			if !ok {
-				return fmt.Errorf("catch: %q is not an error type",
+				return fmt.Errorf("catch: a value of type %v is not an error type",
 					TypeName(m.co.stack[m.co.sp-1]))
+			}
+			if !errType.IsErrorType() {
+				return fmt.Errorf("catch: %v is not an error type", errType)
 			}
 			m.co.sp--
 			tryCatches := m.co.frame.tryCatches
@@ -1478,10 +1481,16 @@ func (m *VM) GetFrameInfo(crumb FrameCrumb) FrameInfo {
 		}
 	}
 	if crumb.extFn != nil {
-		// A callable value that is not a function, such as an error type: it
-		// has no name, so the frame is named after the type of the value.
+		// A callable value that is not a function has no name. The frame of the
+		// call of a type is named after the type, and that of any other value,
+		// such as a writer, after the type of the value.
+		name := TypeName(crumb.extFn)
+		t, ok := crumb.extFn.(*Type)
+		if ok {
+			name = t.String()
+		}
 		return FrameInfo{
-			Func: crumb.extFn.Type(),
+			Func: name,
 		}
 	}
 	return FrameInfo{

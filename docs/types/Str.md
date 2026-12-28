@@ -26,7 +26,7 @@ print(s[-1] == 'o')
 print(s[10]?)
 ```
 ```output
-str
+Str
 6
 true
 195
@@ -38,7 +38,7 @@ Indexing a string gives the byte at that position as an `Int`: `s[1]` is the
 first of the two bytes of `é`, and a character literal such as `'h'` is the
 `Int` of its byte. A negative position counts from the end. A position outside
 the string is a fault, unless the index is written `s[i]?`, which gives nil.
-The `type` of a string is `"str"`.
+The `type` of a string is `"Str"`.
 
 ## Slices
 
