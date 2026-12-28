@@ -48,7 +48,8 @@ var names = users | map(&u -> u.name) | List()
 - A **type** is a value. `type(v)` returns the type of `v`, and two types are
   equal only if they are the same type.
 - `v is T` tests whether `v` is a `T`: its type is `T` or descends from it, or
-  `T` is a capability (`Iter`, `Reader`, `Writer`, `Callable`) that `v` has.
+  `T` is a capability (`Iter`, `Iterable`, `Reader`, `Writer`, `Callable`) that
+  `v` has.
 - The types of the language are global names: `Int`, `Str`, `List`, ... The
   types of a package are its members: `time.Time`, `file.File`.
 - An error type is a type like any other. The type of an error is the error type
@@ -63,7 +64,7 @@ var names = users | map(&u -> u.name) | List()
 | D1 | `type(v)` returns a type, never a string. Types compare by identity. |
 | D2 | `type(e)` of an error is its own error type: `type(e) == error.NotFound`. The field `e.type` is removed. |
 | D3 | `is` is an operator, and a reserved word. `v is not T` is its negation. `error.is` is removed. |
-| D4 | `Iter`, `Reader`, `Writer` and `Callable` are types that test a capability. A value has the capability itself: a `List` is not an `Iter`, and a `Str` is not a `Reader`, although parameters of those types accept them. |
+| D4 | `Iter`, `Iterable`, `Reader`, `Writer` and `Callable` are types that test a capability. A value has the capability itself: a `List` is not an `Iter`, and a `Str` is not a `Reader`, although parameters of those types accept them. A `List` is an `Iterable`: a value that an iterator can be made from. |
 | D5 | In a pattern, a type matches the values that are of that type, besides the type itself, as a regex matches strings. `var n is T` tests and binds. |
 | D6 | A typed catch clause is `catch e is T`. `catch e of T` is a syntax error. |
 | D7 | Types are callable where a conversion or a construction makes sense, and calling them is the only way to do it: `int.into`, `str.into`, `bool.into`, `list.into`, `regex`, `buf.new` and `accum.new` are removed. |
@@ -90,7 +91,7 @@ assign to it.
 | `Iter` | every iterator: generators and those of builtins |
 | `Reader` | a reader with no type of its own: `io.in()`, `stream(...)`, `take(r, n)`, `io.to_crlf(r)`, `io.from_crlf(r)` |
 | `Writer` | a writer with no type of its own: `io.out()`, `io.err()`, `io.from_crlf(w)` |
-| `Callable` | nothing: it is only for tests |
+| `Iterable`, `Callable` | nothing: they are only for tests |
 
 `Any`, which signatures use, is not a type value.
 
@@ -167,6 +168,7 @@ and capabilities.
 | | Values that have it |
 | --- | --- |
 | `Iter` | iterators |
+| `Iterable` | lists, maps and iterators |
 | `Reader` | readers: `file.File`, `exec.Process`, `buf.Buffer`, and those whose type is `Reader` |
 | `Writer` | writers: `file.File`, `buf.Buffer`, and those whose type is `Writer` |
 | `Callable` | functions, the types that can be called (section 6), and the writers that can: `file.File`, `buf.Buffer`, `io.from_crlf(w)` |
@@ -178,6 +180,16 @@ A parameter of type `Iter` takes more than iterators: it converts a `List` or a
 `Map`, and a `Reader` parameter converts a `Str`. `is` answers about the value
 itself (D4). It is the useful question for a function that takes text or a
 stream, and it agrees with `type`: `type(range(3)) == Iter`.
+
+`Iterable` is the question about iteration: `v is Iterable` tells that `for` and
+an `Iter` parameter take `v`, and that `iterate(v)` gives an iterator. Every
+`Iter` is an `Iterable`. The difference matters to a function that goes over its
+argument twice: a `List` gives a new iterator each time, and an `Iter` only
+itself.
+
+`nil is Iterable` is false, although `for` takes nil as an empty sequence: nil has
+no capability, and is only a `Nil`. An `Iter` parameter rejects it too, unless it
+is an `Iter?`. A `Str` and a `Reader` are not iterables.
 
 ### 4.2 The reserved word
 
@@ -228,7 +240,8 @@ when n > 0`.
 
 - `T` is evaluated each time the pattern is tried. When it is not a type, that
   is a fault, as for the operator. D8 of `specs/match.md` holds, since the
-  fault does not depend on the value that is matched.
+  fault does not depend on the value that is matched. `var n is nil` is a syntax
+  error, since `nil` is not a name: the pattern is `nil`.
 - It does not match everything, so it need not be in the last clause.
 - `var _ is T` is accepted, and is the same as the pattern `T`.
 - A rest (`var others...`) takes no type.
@@ -241,9 +254,10 @@ catch_clause = 'catch' ID? '{' stmts '}'
 ```
 
 Only the word changes. `T` must be an error type, and is evaluated when the
-`try` is entered, as before; otherwise it is the fault `catch: Int is not an
-error type`. The parser recognizes `catch e of T` to report `write "is" instead
-of "of"`.
+`try` is entered, as before. Otherwise it is a fault: `catch: Int is not an error
+type` for another type, and `catch: a value of type Str is not an error type` for
+a value that is not a type. The parser recognizes `catch e of T` to report
+`write "is" instead of "of"`.
 
 ## 6. Calling a type
 
@@ -334,13 +348,17 @@ type Value interface {
 - `*Type` implements the Go interface `Callable` whether or not it has a
   constructor. The test of the capability `Callable` looks at the constructor, so
   `time.Time is Callable` is false.
+- A frame of a stack trace that is the call of a type has the text of the type
+  (`<builtin>  Int`). Today it has the type of the callable, which would be
+  `Type` for all of them.
 - `ValueRef` never reaches a program. Its `Type()` is an internal type, and the
   debugger writes `&Int` from the type of the content.
 
 ### 7.2 Values that claim too much
 
-The tests of `Iter`, `Reader`, `Writer` and `Callable` are assertions of the Go
-interfaces, and some Go types implement more than the value can do:
+The tests of the capabilities are assertions of the Go interfaces (that of
+`Iterable` takes a `vm.Iterable` or a `vm.Iterator`, since an iterator does not
+implement the former), and some Go types implement more than the value can do:
 
 - `io.in()` and `io.out()` embed a `core.IOFile`, which has both `Read` and
   `Write`, so each would be a `Reader` and a `Writer`. Each must expose only its
@@ -400,11 +418,14 @@ No instruction changes its size or its effect on the stack.
   line `type(v) is "..."` of a type's page: the key of a page is the name of the
   type.
 - The page of a type shows the signatures of its constructor. The `func` in the
-  spec has no entity of its own: `buf.Buffer` is one key.
+  spec has no entity of its own: `buf.Buffer` is one key. A doc comment on it is
+  a note of that signature, as on a later overload of a function (section 4.2 of
+  `specs/docs.md`), and can also have `@error`. Constructors are not listed among
+  the functions that take a type.
 - `docs/types/` documents the types of the language, so their constants in
   `global.stubgen` take no doc comment. `nil.md` becomes `Nil.md`, which keeps
-  `nil` as a keyword; `Func.md` and `Type.md` are new; `Any.md` stays, and says
-  that `Any` is not a value. A test checks that the pages and the exported types
+  `nil` as a keyword; `Func.md`, `Iterable.md` and `Type.md` are new; `Any.md` stays, and
+  says that `Any` is not a value. A test checks that the pages and the exported types
   are the same set.
 - `TestEveryBuiltinHasAnExample` also requires an example for each exported type.
 
@@ -450,23 +471,9 @@ is the builtin. A name that was stored in a variable first is not found.
 - **The `type` attribute of `!param` and `!flag`** (`"int"`, `"[]str"`), which
   has names and syntax of its own.
 
-## 10. Work items
+## 10. Implementation and tests
 
-In order. Each leaves the tests passing.
-
-1. **VM.** `vm.Type`, `Value.Type() *Type` in every value, `TypeOf`, the
-   capability tests, section 7.2. The error types become `*Type`. `type(v)`
-   returns the type, `e.type` goes. The debugger's names and golden files.
-2. **stubgen.** The stub type `Type`, exported types and constructors.
-3. **Library.** The types of `global` and of the packages, the constructors, and
-   the removal of what they replace, in the specs, the docs and the tests.
-4. **`is`.** The reserved word, `OpIs`, `is not`, the error for `not v is T`,
-   `catch e is T`; the removal of `error.is`.
-5. **`match`.** Types as patterns, `var n is T`, the compile errors of section 8.
-6. **Documentation.** Section 7.5; the topics `errors`, `match` and `overview`;
-   `specs/errors.md` (D3, D5, sections 3 to 6), `specs/match.md` (sections 3,
-   4.3, 4.5, 4.7 and 11), `specs/docs.md`, `specs/doc_cli.md`, `specs/vm.md`,
-   `specs/debugger.md`, `internal/stub/README.md` and `CLAUDE.md`.
+`specs/types_plan.md` has the tasks and their order.
 
 Tests, besides those of each function:
 
@@ -479,4 +486,4 @@ Tests, besides those of each function:
 - Each row of section 8: the new form works, and the old one is reported.
 
 The grammar of sections 4 and 5 was tried in a throwaway prototype: `lox`
-generates it without conflicts, and the examples parse as described.
+generates it without conflicts, and the examples run as described.
