@@ -405,7 +405,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 3
 
-- [ ] **T5 `match` with types.** Design 5.1, 5.2 and the last paragraph of 8.
+- [x] **T5 `match` with types.** Design 5.1, 5.2 and the last paragraph of 8.
 
   **Types as patterns.** `evalMatch` (`internal/vm/value.go`): when the pattern is a
   `*Type`, the result is `value == pattern || pattern.Is(value)`. It comes before
@@ -466,7 +466,7 @@ Rules for every junior (put them in each prompt):
 
   Test: `go test ./internal/... ./tests/...`, with and without `-tags bag3ldebug`.
 
-- [ ] **T6 Move `lib/` to the new forms.** Design 8, the table. Nothing changes
+- [x] **T6 Move `lib/` to the new forms.** Design 8, the table. Nothing changes
   its behavior.
 
   In the programs of the tests, in the examples and the prose of the specs, and in
@@ -499,7 +499,7 @@ Rules for every junior (put them in each prompt):
 
   Test: `go test ./lib/... ./internal/doc/...`.
 
-- [ ] **T7 Move the rest to the new forms.** The table and the rules of T6, for
+- [x] **T7 Move the rest to the new forms.** The table and the rules of T6, for
   `docs/`, `tests/`, `internal/`, `bench/` and `cmd/`, without the files of T5.
   `$error.type` in the scripts of the debugger's tests becomes `type($error)`.
 
@@ -706,3 +706,23 @@ Left as they were, because they are older than this project or no spec reaches t
   second; two exports of the same name are accepted, and the last one wins; most errors
   about a declaration have the position `:0:0`; a constructor works only for a type of the
   package or one of the language.
+
+### From T5
+
+- A pattern that is a type and `var n is T` agree with `is` for every value and type of
+  `tests/types_test.go`, which has each value of the language and of the packages.
+- After `var n is` comes a name, a dotted name or an expression in parentheses: `var n is
+  types[0]` is a syntax error, and `var n is (types[0])` is valid.
+- `is` has the precedence of `==`, so `a != v is T` is `(a != v) is T`.
+- The errors about `type(x) == "..."` reach the expressions of the debugger, which run the
+  same passes. A string that is not a literal is not found, as in `type(x) == f"Int"`, nor
+  is a regex as a pattern of `match type(x)`, which matches no type.
+
+### From T6 and T7
+
+- What is left of the old forms is the declarations, the implementation and the tests of
+  the functions that T8 removes, the test of `catch e of T` in `tests/try_catch_test.go`,
+  and the made-up models of `internal/doc/render` and `internal/doc/build_test.go`.
+- `lib/io/crlf_test.go` makes its buffer with `libbuf.Buffer0`: the export `Buffer` is a
+  type, and has no function.
+- `docs/topics/match.md` still says that there is no pattern for a type, which T9 changes.
