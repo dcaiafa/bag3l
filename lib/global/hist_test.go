@@ -49,7 +49,7 @@ func TestHist(t *testing.T) {
 	// accumulator. Driven by hand, as a result can be asked for any number of
 	// times (accum.result).
 	btesting.RunSubO(t, `result_is_a_snapshot`, `
-		var acc = accum.new()
+		var acc = accum.Accum()
 		hist(acc)
 		accum.add(acc, "x")
 		accum.add(acc, "y")

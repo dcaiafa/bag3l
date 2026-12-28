@@ -85,7 +85,7 @@ func replace2(m *vm.VM, s string, old *vm.Regex, rep vm.Callable) (string, error
 		resStr, ok := v[0].(vm.String)
 		if !ok {
 			return "", fmt.Errorf(
-				"replace function must return string; returned %q instead",
+				"replace function must return Str; returned %q instead",
 				vm.TypeName(v[0]))
 		}
 		sb.WriteString(s[last:match[0]])

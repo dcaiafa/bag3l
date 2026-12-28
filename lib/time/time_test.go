@@ -61,7 +61,7 @@ func TestTimeParseError(t *testing.T) {
 	btesting.RunSubO(t, "invalid", `
 		try {
 			time.parse("x")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `parsing time "x" as "2006-01-02T15:04:05Z07:00": cannot parse "x" as "2006"`)

@@ -67,7 +67,7 @@ func TestCloseErrors(t *testing.T) {
 			try {
 				`+tt.call+`
 				print("no error")
-			} catch e of CloseErr {
+			} catch e is CloseErr {
 				print(e.message)
 			}
 		`, tt.out+"close failed: from defer")
@@ -84,7 +84,7 @@ func TestCloseErrorsOwnErrorWins(t *testing.T) {
 			reduce(it, func(acc) {
 				return accum.setup(acc, func(v) { throw OwnError("add") }, & -> nil)
 			})
-		} catch e of OwnError {
+		} catch e is OwnError {
 			print(e.message)
 		}
 		print(f"iter_closed={harness.is_iter_closed(it)}")
@@ -137,7 +137,7 @@ func TestCloseFaultOutranksTheErrorThatIsLeaving(t *testing.T) {
 				try {
 					`+tt.call+`
 					print("no error")
-				} catch e of OwnError {
+				} catch e is OwnError {
 					print("caught", e.message)
 				}
 				print("not reached")
@@ -152,7 +152,7 @@ func TestCloseFaultOutranksTheErrorThatIsLeaving(t *testing.T) {
 				try {
 					`+tt.call+`
 					print("no error")
-				} catch e of OwnError {
+				} catch e is OwnError {
 					print("caught", e.message)
 				}
 			`, `caught own error: fail`)
@@ -189,7 +189,7 @@ func TestFlattenCloseCombinesTheErrorsOfItsTwoIterators(t *testing.T) {
 		try {
 			first(flatten(outer()))
 			print("no error")
-		} catch e of CloseErr {
+		} catch e is CloseErr {
 			print("caught", e.message)
 		}
 		print("not reached")

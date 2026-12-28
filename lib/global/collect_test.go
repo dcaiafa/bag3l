@@ -33,7 +33,7 @@ func TestCollect(t *testing.T) {
 	// accumulator. Driven by hand, as a result can be asked for any number of
 	// times (accum.result).
 	btesting.RunSubO(t, "result_is_a_snapshot", `
-		var acc = accum.new()
+		var acc = accum.Accum()
 		collect(acc)
 		accum.add(acc, 1)
 		accum.add(acc, 2)

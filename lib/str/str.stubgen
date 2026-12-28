@@ -189,11 +189,10 @@ func replace(s Str, old Regex, rep Str) Str
 // is: a `$` in it means nothing. Any other result is a fault.
 //
 // ```b3
-// import "int"
 // import "str"
 //
 // func double(text) {
-//   return f"{int.into(text) * 2}"
+//   return f"{Int(text) * 2}"
 // }
 //
 // print(str.replace("3 apples and 12 pears", r`\d+`, double))
@@ -703,7 +702,7 @@ func into(v Any) Str
 // Returns the elements of iter, written as text and joined with sep between
 // them.
 //
-// Each element is turned into text as [str.into] does it, so the elements need
+// Each element is turned into text as [Str] does it, so the elements need
 // not be strings. A `List` is read in order, and a `Map` is read as its
 // keys. A nil element is written as `<nil>`, as [print] writes it. With no
 // elements the result is an empty string. The
@@ -729,7 +728,7 @@ func into(v Any) Str
 //
 // @param iter the elements to join: an iterator, a `List` or a `Map`.
 // @param sep the text to put between two elements.
-// @see str.split, str.fields, str.into
+// @see str.split, str.fields, Str
 // @keywords concatenate, implode, combine
 func join(iter Iter, sep Str) Str
 
@@ -749,7 +748,7 @@ struct LinesOptions {
   //   for line in str.lines("12345\n123456\n", {max_line_size: 6}) {
   //     print(line)
   //   }
-  // } catch e of error.Parse {
+  // } catch e is error.Parse {
   //   print("a line is too long")
   // }
   // ```
@@ -768,7 +767,7 @@ struct LinesOptions {
   //   var text = str.repeat("a", size) + "\n"
   //   try {
   //     for _ in str.lines(text) {}
-  //   } catch e of error.Parse {
+  //   } catch e is error.Parse {
   //     return false
   //   }
   //   return true
@@ -831,7 +830,7 @@ struct LinesOptions {
 //   try {
 //     file.stat(f)
 //     return false
-//   } catch e of error.IO {
+//   } catch e is error.IO {
 //     return true
 //   }
 // }

@@ -13,7 +13,7 @@ func TestSetWorkdirOfAMissingDirectoryIsNotFound(t *testing.T) {
 	btesting.RunO(t, fmt.Sprintf(`
 		try {
 			os.set_workdir(%q)
-		} catch e of error.NotFound {
+		} catch e is error.NotFound {
 			print(e.message)
 		}
 	`, missing), fmt.Sprintf("chdir %s: no such file or directory", missing))

@@ -39,13 +39,13 @@ func TestPrint(t *testing.T) {
 	btesting.RunSubO(t, "iterator_not_consumed", `
 		var it = range(3)
 		print(it, "x")
-		print(it | list.into)
+		print(it | List)
 	`, `<Iterator> x
 [0 1 2]`)
 
 	// A reader is printed as a value, not copied: use io.out for that.
 	btesting.RunSubO(t, "reader", `
-		var r = ["hello", "world"] | map(str.into) | stream
+		var r = ["hello", "world"] | map(Str) | stream
 		print(r)
 		r | io.out
 	`, `<reader>

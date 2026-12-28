@@ -50,14 +50,14 @@ import gotime "time"
 // print(start < end)
 // print(time.utc(start) == start)
 // print(time.unix(end))
-// print(type(start))
+// print(start is time.Time)
 // ```
 // ```output
 // 1m30s
 // true
 // true
 // 1700000090
-// time.Time
+// true
 // ```
 //
 // In a condition a time is true, as is every value except `nil` and `false`,
@@ -110,12 +110,12 @@ type Time Time
 //
 // print(utc)
 // print(plus2)
-// print(type(plus2))
+// print(plus2 is time.Location)
 // ```
 // ```output
 // UTC
 // CEST
-// time.Location
+// true
 // ```
 //
 // @typename location
@@ -161,7 +161,7 @@ type Location *Location
 // print(d > time.MINUTE)
 // print(-d < 0)
 // print(250 * time.MILLISECOND)
-// print(type(d))
+// print(d is time.Duration)
 // ```
 // ```output
 // 1m30s
@@ -172,7 +172,7 @@ type Location *Location
 // true
 // true
 // 250ms
-// time.Duration
+// true
 // ```
 //
 // @typename duration
@@ -522,7 +522,7 @@ func unix_nano(t Time) Int
 //
 // try {
 //   time.parse("tomorrow", "02 Jan 2006")
-// } catch e of error.Parse {
+// } catch e is error.Parse {
 //   print("not a date")
 // }
 // ```

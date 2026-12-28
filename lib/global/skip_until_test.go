@@ -30,11 +30,11 @@ iter_closed=true
 
 	// nil is an empty iterator, as it is for every function that iterates.
 	btesting.RunSubO(t, "nil", `
-		print(nil | skip_until(&v -> true) | list.into)
+		print(nil | skip_until(&v -> true) | List)
 	`, `[]`)
 
 	btesting.RunSubO(t, "empty", `
-		print([] | skip_until(&v -> true) | list.into)
+		print([] | skip_until(&v -> true) | List)
 	`, `[]`)
 
 	// The third argument used to be ignored.

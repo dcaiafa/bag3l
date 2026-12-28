@@ -14,7 +14,7 @@ func TestStrLinesTooLong(t *testing.T) {
 			for line in "aaaaaaaaaaaaaaaa" | str.lines({max_line_size: 4}) {
 				print(line)
 			}
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `bufio.Scanner: token too long`)

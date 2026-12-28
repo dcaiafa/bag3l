@@ -21,16 +21,16 @@ func TestIterate(t *testing.T) {
 	// A list is iterated from its start by a new iterator on each call.
 	btesting.RunSubO(t, "list", `
 		var l = [1, 2, 3]
-		print(list.into(iterate(l)), list.into(iterate(l)))
+		print(List(iterate(l)), List(iterate(l)))
 	`, `[1 2 3] [1 2 3]`)
 
 	// nil is an empty iterator.
 	btesting.RunSubO(t, "nil", `
-		print(list.into(iterate(nil)))
+		print(List(iterate(nil)))
 	`, `[]`)
 
 	btesting.RunSubO(t, "empty", `
-		print(list.into(iterate([])))
+		print(List(iterate([])))
 	`, `[]`)
 
 	// An iterator that was closed cannot be iterated again. The error is a fault,

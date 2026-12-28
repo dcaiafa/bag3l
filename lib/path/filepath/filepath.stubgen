@@ -659,13 +659,13 @@ func remove_all(path Str)
 //
 // try {
 //   filepath.mkdir(sub)
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("exists")
 // }
 //
 // try {
 //   filepath.mkdir(filepath.join(dir, "x", "y"))
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no parent")
 // }
 //

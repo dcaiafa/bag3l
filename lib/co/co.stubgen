@@ -51,7 +51,7 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 //
 // try {
 //   co.run_with_timeout(slow, 100 * time.MILLISECOND)
-// } catch e of error.Timeout {
+// } catch e is error.Timeout {
 //   print("gave up")
 // }
 // ```

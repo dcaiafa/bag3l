@@ -16,7 +16,11 @@ func TestBoolType(t *testing.T) {
 
 	btesting.RunSubO(t, "true_values", `
 		print(Bool(true), Bool(0), Bool(0.0), Bool(""), Bool([]), Bool({}), Bool(Nil))
-	`, `true true true true true true true`)
+		print(Bool(1), Bool("hello"), Bool([1, 2]))
+	`, `
+true true true true true true true
+true true true
+`)
 
 	btesting.RunSubO(t, "result_is_a_bool", `
 		print(type(Bool(1)) == Bool)
@@ -56,7 +60,7 @@ true
 			try {
 				Int(s)
 				print("no error")
-			} catch e of error.Parse {
+			} catch e is error.Parse {
 				print("parse error")
 			}
 		}
@@ -67,6 +71,15 @@ parse error
 parse error
 parse error
 `)
+
+	// The error says what strconv found wrong with the string.
+	btesting.RunSubO(t, "parse_error_message", `
+		try {
+			Int("x")
+		} catch e is error.Parse {
+			print(e.message)
+		}
+	`, `strconv.ParseInt: parsing "x": invalid syntax`)
 
 	for _, tc := range []struct{ name, value, typ string }{
 		{"bool", `true`, "Bool"},
@@ -112,7 +125,7 @@ NaN NaN
 			try {
 				Float(s)
 				print("no error")
-			} catch e of error.Parse {
+			} catch e is error.Parse {
 				print("parse error")
 			}
 		}
@@ -382,6 +395,15 @@ true
 			print(e.message)
 		}
 	`, "Regex: invalid pattern: error parsing regexp: missing closing ): `(`")
+
+	// The reason comes from the pattern, not from a fixed text.
+	btesting.RunSubFault(t, "invalid_nested_repetition", `
+		try {
+			Regex("a**")
+		} catch e {
+			print(e.message)
+		}
+	`, "Regex: invalid pattern: error parsing regexp: invalid nested repetition operator: `**`")
 
 	btesting.RunSubErr(t, "fault_nil", `Regex(nil)`, stub.ErrInvalidArg)
 	btesting.RunSubErr(t, "fault_regex", `Regex(Regex("a"))`, stub.ErrInvalidArg)

@@ -7,12 +7,12 @@ import (
 )
 
 func TestFlatten(t *testing.T) {
-	btesting.RunSubO(t, "simple", "[[1,2,3],4,[5,6]]|flatten|list.into|print", "[1 2 3 4 5 6]")
-	btesting.RunSubO(t, "empty", "[]|flatten|list.into|print", "[]")
-	btesting.RunSubErr(t, "usage", "123|flatten|list.into|print", nil)
+	btesting.RunSubO(t, "simple", "[[1,2,3],4,[5,6]]|flatten|List|print", "[1 2 3 4 5 6]")
+	btesting.RunSubO(t, "empty", "[]|flatten|List|print", "[]")
+	btesting.RunSubErr(t, "usage", "123|flatten|List|print", nil)
 
 	// nil is an empty iterator, as it is for every function that iterates.
-	btesting.RunSubO(t, "nil", "flatten(nil)|list.into|print", "[]")
+	btesting.RunSubO(t, "nil", "flatten(nil)|List|print", "[]")
 
 	// The input can be an iterator, and so can its elements. Closing the result
 	// closes the input and the element that is being flattened.

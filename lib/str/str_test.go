@@ -65,12 +65,12 @@ func TestStrReplace(t *testing.T) {
 		"var re = r`\\d`"+`
     "abc" | str.replace(re, &m -> "-") | print`, `abc`)
 	btesting.RunSubO(t, "regex_func_throw_stops_calls",
-		"var n = 0; try { str.replace(\"a b c\", regex(`\\w`), func(s) { n = n + 1; throw \"boom\" }) } catch e { print(e.message, n) }",
+		"var n = 0; try { str.replace(\"a b c\", Regex(`\\w`), func(s) { n = n + 1; throw \"boom\" }) } catch e { print(e.message, n) }",
 		`boom 1`)
 	t.Run("regex_func_non_string_stops_calls", func(t *testing.T) {
 		output := btesting.RunFault(t,
-			"str.replace(\"a b c\", regex(`\\w`), func(s) { print(\"called\"); return 1 })",
-			`replace function must return string; returned "Int" instead`)
+			"str.replace(\"a b c\", Regex(`\\w`), func(s) { print(\"called\"); return 1 })",
+			`replace function must return Str; returned "Int" instead`)
 		if strings.TrimSpace(output) != "called" {
 			t.Fatalf("Expected a single call, output: %q", output)
 		}
