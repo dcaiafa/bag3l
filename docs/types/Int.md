@@ -1,8 +1,8 @@
 ---
 name: Int
 summary: Holds a whole number, a signed 64-bit integer.
-keywords: [integer, number, whole number, char, character]
-related: [int.parse, mod]
+keywords: [integer, number, whole number, char, character, convert, cast, truncate, toint]
+related: [int.parse, mod, Float]
 ---
 
 An `Int` is a whole number, such as `42` or `-7`, stored in 64 bits with a sign:

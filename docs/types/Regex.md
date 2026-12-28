@@ -1,7 +1,7 @@
 ---
 name: Regex
 summary: Represents a compiled regular expression that matches text.
-keywords: [regexp, regular expression, pattern, match]
+keywords: [regexp, regular expression, pattern, match, compile]
 related: [str.match_first, str.match_all, str.replace, str.split]
 ---
 

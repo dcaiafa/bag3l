@@ -30,13 +30,13 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `closure.go` | `Closure` — `Fn` bound to a captured environment |
 | `native_fn.go` | `NativeFn` — Go function exposed as a `Callable` value |
 | `iterator.go` | `Iterator`, `ILIterator` (bytecode generator), `NativeIterator` |
-| `value.go` | `Value` interface, `Operable`, `Indexable`, `ValueRef` |
+| `value.go` | `Value` interface, `TypeName`, `Operable`, `Callable`, `Indexable`, `ValueRef` |
+| `type.go` | `Type`, the type of a value and a value itself; the types of the language; `RootErrorType`, `NewType`, `NewErrorType` and `TypeOf`. See "Values" |
 | `bool.go` / `int.go` / `float.go` / `string.go` | Primitive value types |
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
 | `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
 | `runtime_error.go` | `RuntimeError` (the one representation of an error and of a fault), `NewError`, `WrapError`, `Recoverable`, `ErrType`, `IsFault` and `CleanupError` (which of two errors goes on when cleanup code fails while an error is leaving), sentinel errors, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
-| `error_type.go` | `ErrorType`, `RootErrorType` and `NewErrorType`: the error types that the `error` package creates. See "Values" and "Try / catch / throw" |
 | `try_catch.go` | `tryCatch`, the entry of `frame.tryCatches` that each catch clause of an active `try` pushes; `findCatch`, which finds the clause that catches an error and which `resume` and `DebugWillCatch` share; `findImplicitCatch`, which finds the entry of a `for` loop that `resume` offers a fault; and `tryDepth`. See "Try / catch / throw" |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
 | `debug_info.go` | Function debug table (`FnDebugInfo`): kind, extent, parameters, locals with scope ranges, captures; `(*Fn).DebugInfo()`. Also the catch handlers of the compiler's own try blocks, which `DebugWillCatch` and `resume` read |
@@ -303,10 +303,15 @@ Every runtime value implements `Value`:
 ```go
 type Value interface {
     String() string
-    Type() string
+    Type() *Type
     Traits() Traits
 }
 ```
+
+`Type()` returns the type of the value, a package variable (`vm.IntType`,
+`time.TimeType`), so it does not allocate. `TypeOf(v)` is the same with
+`NilType` for nil, which has no methods, and `TypeName(v)` is the text of that
+type, which is how a message names the type of a value.
 
 `Traits` is a small bitset; only `TraitEq` is used today. Types that opt in to
 `TraitEq` (`Int`, `Float`, `String`, `Bool`, plus all numeric/struct types
@@ -361,29 +366,51 @@ The container/collection types:
   if the key is new. `mapIter` walks the list using `GetNext`, which silently
   ends iteration if the current key was deleted mid-loop.
 - `String` — immutable value type wrapping `string`. `SetIndex` always
-  returns an error ("cannot modify str").
+  returns an error ("cannot modify Str").
 
-An **error type** is an `*ErrorType` (`error_type.go`): what `error.new` returns,
-and `error.Error`, which is `RootErrorType` and the ancestor of every other type.
-It has a description and a parent that is fixed when it is created
-(`NewErrorType`; a nil parent is the root), so the types form a tree, and it never
-changes. `IsA(other)` says whether a type is `other` or descends from it. It is a
-`Value` (`Type()` is `error_type`, `String()` is `error_type("<description>")`),
-`Indexable` and `Callable`:
+A **type** is a `*Type` (`type.go`), and a value: what the builtin `type`
+returns, and what a program names `Int` or `time.Time`. Types are compared by
+pointer, and have no `TraitEq`, so `==` is pointer identity. `String()` is the
+name by which a program knows the type; an error type that a program created has
+none, and its text is `error.new("<description>")`. The types of the language are
+variables of `type.go`; those of a package are declared by its generated code.
 
-- `Index` serves the read-only fields `description` and `parent`. `parent` of the
-  root is an untyped nil `Value`: a nil `*ErrorType` inside the interface would not
-  be the nil of the language, and would not compare equal to it. Any other field is
-  an error, and `SetIndex` always fails.
-- `Call` creates an error: `T()`, `T(detail)` or `T(detail, data)` returns
-  `NewError(T, detail, data)`, where `detail` is a string and `data` is any value.
-  A call with other arguments returns a plain error, which is a fault: a call that is
-  wrong is a mistake of the program, and no `try` catches it.
-- It has no `TraitEq`, so `==` is Go interface equality: pointer identity. Two types
-  are the same type only if they are the same value; the description does not
-  identify a type.
+- **Error types** are `RootErrorType`, which is `error.Error`, and what
+  `NewErrorType(name, desc, parent)` returns (a nil parent is the root). Only they
+  have a parent, which is fixed when the type is created, so they form a tree.
+  `IsA(other)` says whether a type is `other` or descends from it.
+- **Capabilities** are `Iter`, `Iterable`, `Reader`, `Writer` and `Callable`. Each
+  has a test that asserts the Go interfaces of a value: `Iterator`; `Iterable` or
+  `Iterator`, since an iterator does not implement the former; `Reader`; `Writer`;
+  and `Callable`, except that a `*Type` is callable only when it is an error type
+  or has a constructor (`CanBeCalled`), although every `*Type` implements
+  `Callable`. `IterType`, `ReaderType` and `WriterType` are also the types of the
+  iterators, and of the readers and writers that have no type of their own. No
+  value has `Iterable` or `Callable` as its type.
+- `Is(v)` is the operator `is`: whether the type of `v` is the type or descends
+  from it, or the type is a capability that `v` has.
 
-The specification is `specs/errors.md`.
+A type is `Indexable` and `Callable`:
+
+- `Index` serves the read-only fields `parent` and, for an error type,
+  `description`. A type with no parent gives an untyped nil `Value`: a nil `*Type`
+  inside the interface would not be the nil of the language, and would not compare
+  equal to it. Any other field is an error, and `SetIndex` always fails.
+- `Call` of an error type creates an error: `T()`, `T(detail)` or
+  `T(detail, data)` returns `NewError(T, detail, data)`, where `detail` is a string
+  and `data` is any value. A call with other arguments returns a plain error, which
+  is a fault: a call that is wrong is a mistake of the program, and no `try`
+  catches it.
+- `Call` of any other type is that of its constructor, a `NativeFunc` that
+  `SetConstructor` sets, once, from an `init` (the generated code of `lib/`), and
+  never on an error type. A type without one cannot be called, which is a fault. A
+  Go program that uses `vm` without `lib/global` has the types of the language, and
+  cannot call them.
+
+Two types never reach a program: `fault`, that of a `*RuntimeError` with no error
+type, and `ref`, that of a `ValueRef`.
+
+The specifications are `specs/types.md` and, for errors, `specs/errors.md`.
 
 ## Instruction format
 
@@ -452,7 +479,7 @@ stack effect of each opcode.
 | `OpInitCallFrame` | number of locals | | The prologue; see "Frames" |
 | `OpMakeIter` | | | Replaces the top with an iterator over it. The compiler does not emit it |
 | `OpBeginTry` | ip of the catch handler | `i`: the entries the same `try` has pushed before this one | Pushes the entry of a catch-all clause, `{handler, nil, len - i}` (`len` before the push). See "Try / catch / throw" |
-| `OpBeginTryOf` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an `*ErrorType` (anything else is the fault `catch: "<type>" is not an error type`), and pushes its entry, `{handler, type, len - i}` |
+| `OpBeginTryIs` | ip of the catch handler | `i`, as for `OpBeginTry` | Pops the type of a typed clause, which must be an error type (anything else is a fault, see "Try / catch / throw"), and pushes its entry, `{handler, type, len - i}` |
 | `OpEndTry` | ip to continue at | | Truncates `tryCatches` to the `base` of the entry on top, which removes the entries of the `try` being left, and jumps |
 | `OpSwap` | distance | | Swaps the top with the value `op1` below it. The compiler does not emit it |
 | `OpThrow` | | | Pops and throws an error, or a string as an error of the root type; any other value is a fault (see "Try / catch / throw") |
@@ -471,13 +498,16 @@ stack effect of each opcode.
 | `OpBreak` | | | A debugger's patch. See "Breakpoints: `OpBreak`" |
 
 The `Op` of an `OpEvalBinOp` is `OpAdd`, `OpSub`, `OpMult`, `OpDiv`, `OpMod`, `OpLT`,
-`OpLE`, `OpGT`, `OpGE`, `OpEq`, `OpNE` or `OpMatch`; `OpUMinus`, the operator of
+`OpLE`, `OpGT`, `OpGE`, `OpEq`, `OpNE`, `OpMatch` or `OpIs`; `OpUMinus`, the operator of
 `OpUnaryMinus`, is not emitted in an `OpEvalBinOp`, and nothing emits `OpMod`: the grammar
 has no operator for it (`mod()` is a function). `OpMatch` is the test of a value pattern
 (`specs/match.md`, section 4.3), with the value on the left and the pattern on the right:
-when the pattern is a `*Regex` and the value a `String`, it is whether the regex matches
-somewhere in the string, and in every other case it is `OpEq`. `EvalOp` decides this before
-anything else, so no `Operable` sees `OpMatch`.
+when the pattern is a `*Type`, it is whether the value is that type or `Is` of it; when the
+pattern is a `*Regex` and the value a `String`, whether the regex matches somewhere in the
+string; and in every other case it is `OpEq`. `OpIs` is the operator `is`, with the value on
+the left and the type on the right: a right operand that is not a `*Type` is a fault.
+`v is not T` compiles to `OpIs` and `OpNot`. `EvalOp` decides both before anything else, so
+no `Operable` sees `OpMatch` or `OpIs`.
 
 The fields are unexported; `Instr.Op()`, `Op1()` and `Op2()` read them, and
 `(*Fn).Instrs()` returns a copy of a function's bytecode, for the debugger and
@@ -503,7 +533,7 @@ then executes the original: see "Breakpoints: `OpBreak`".
 | `*Fn` | New frame with `fn = callable` |
 | `*NativeIterator` | Treated as an external call with no captures |
 | `*ILIterator` | Resumes the generator (see Iterators) |
-| `Callable` | Dispatched through `callExtFn` |
+| `Callable` | Dispatched through `callExtFn`, a `*Type` included |
 | `nil` | `ErrCannotCallNil` |
 | other | error: `cannot call <type>` |
 
@@ -645,23 +675,24 @@ already implement `Iterator`; call `MakeIterator()` for things that implement
 A `try` has one or more catch clauses. A catch-all clause (`catch e { ... }`)
 catches every error that has a type; a fault, which has none, is never offered to a
 clause of the program (see "Errors and faults" below). A typed clause
-(`catch e of T { ... }`) catches an error whose type is `T` or descends from it
-(`ErrorType.IsA`), where `T` is any expression that evaluates to an error type
+(`catch e is T { ... }`) catches an error whose type is `T` or descends from it
+(`Type.IsA`), where `T` is any expression that evaluates to an error type
 (`specs/errors.md`, section 4). Each clause of an active `try` is one entry of the
 frame's `tryCatches` (`try_catch.go`):
 
 ```go
 type tryCatch struct {
-    CatchAddr int        // the handler of the clause
-    typ       *ErrorType // the type it catches; nil for a catch-all
-    base      int        // len(frame.tryCatches) before the try pushed its first entry
+    CatchAddr int   // the handler of the clause
+    typ       *Type // the type it catches; nil for a catch-all
+    base      int   // len(frame.tryCatches) before the try pushed its first entry
 }
 ```
 
-- `OpBeginTry addr, i` pushes the entry of a catch-all clause. `OpBeginTryOf addr, i`
-  pops the type of a typed clause, which must be an `*ErrorType`, and pushes its
-  entry; any other value is a fault, `catch: "<type>" is not an error type`, which no
-  `try` catches. `i` is the number of entries that the same `try` has pushed before
+- `OpBeginTry addr, i` pushes the entry of a catch-all clause. `OpBeginTryIs addr, i`
+  pops the type of a typed clause, which must be an error type, and pushes its
+  entry; any other value is a fault (`catch: Int is not an error type` for another
+  type, `catch: a value of type Str is not an error type` for a value that is not a
+  type), which no `try` catches. `i` is the number of entries that the same `try` has pushed before
   this one, so the entry's `base` is `len(tryCatches) - i`, with `len` taken before the
   push.
 - `OpEndTry addr` truncates `tryCatches` to the `base` of the entry on top, which is
@@ -673,15 +704,15 @@ type tryCatch struct {
   source order by going down from the top. The compiler evaluates the types of the
   typed clauses first, in source order, before any entry of the `try` is active and
   in the scope that encloses the statement, and the begin instructions pop them in the
-  reverse order. `try { B } catch a of T1 { H1 } catch b of T2 { H2 } catch { H3 }`
+  reverse order. `try { B } catch a is T1 { H1 } catch b is T2 { H2 } catch { H3 }`
   compiles to:
 
   ```
       <T1>
       <T2>
       BeginTry    L3, 0     ; last clause first
-      BeginTryOf  L2, 1     ; pops T2
-      BeginTryOf  L1, 2     ; pops T1
+      BeginTryIs  L2, 1     ; pops T2
+      BeginTryIs  L1, 2     ; pops T1
       <B>
       EndTry      end
   L1: <store a> <H1> Jump end
@@ -694,7 +725,7 @@ type tryCatch struct {
   `EndTry` and the handler, as it always did. A clause whose variable is `_`, or that
   has none, pops the error instead of storing it. The statement starts at its first
   instruction, which is the first type expression when there is one, and the
-  `BeginTryOf` of a clause has the position of the clause, so the fault of a type that
+  `BeginTryIs` of a clause has the position of the clause, so the fault of a type that
   is not an error type shows the line of its `catch`.
 - The entries of a generator body travel with it (`iter.tryCatches`). `base` is an
   index into that same slice, so it stays valid across a yield from inside the `try`
@@ -773,10 +804,10 @@ error that has a type, it is the description of the type and the detail joined b
 `": "`, leaving out whichever is empty, and `<no message>` when both are. `Error()` is
 the message followed by the stack.
 
-`Index` serves the read-only fields `message`, `type` (the `*ErrorType`, an untyped nil
-for a fault) and `data`. Any other field is a fault. A program never holds a fault, but
-a debugger does (`$error`), and `error.is($error, error.Error)` is false for one, which
-agrees with no clause catching it.
+`Index` serves the read-only fields `message` and `data`. Any other field is a fault.
+`Type()` is the type of the error, and `fault` for one that has none. A program never
+holds a fault, but a debugger does (`$error`), and `$error is error.Error` is false for
+one, which agrees with no clause catching it.
 
 A builtin returns an error with a type by returning `vm.NewError(t, detail, data)`,
 `vm.WrapError(t, err, data)` or a helper of `lib/core/errors.go`: `newRuntimeError`
@@ -798,7 +829,7 @@ one of the library types `error.IO`, `error.NotFound`, `error.Parse`, `error.Exe
 `error.Timeout`. Everything else is a **fault**, the panic-equivalent: divide by zero,
 "type not indexable", stack overflow, a builtin used wrongly. A fault is a bug or an
 invariant violation that leaves the program in an undefined state, so `try`/`catch`
-deliberately cannot catch it, a catch-all and `catch e of error.Error` included. An
+deliberately cannot catch it, a catch-all and `catch e is error.Error` included. An
 interrupt is a fault as well, so that no clause can swallow it (see "`SignalError`").
 The defers of every frame a fault leaves run, the iterator of every `for` loop it leaves
 is closed (see "The `for` statement has a try block of its own"), and the fault ends the
@@ -1754,7 +1785,10 @@ deadlock.
 records. For Bag3l frames, the source file/line is reconstructed by
 `getLocation(fn, ip)`, which binary-searches `fn.locations` for the largest
 entry with `ip <= currentIp` (none if `ip` is before the first entry or the
-function has no entries). `wrapRuntimeError` captures a stack trace the first
+function has no entries). The frame of a callable that is not Bag3l code is
+`<builtin>` with a name: that of a `NativeFn`, the text of a type for the call
+of that type (`Int`, `buf.Buffer`), and otherwise the type of the callable, such
+as a writer. `wrapRuntimeError` captures a stack trace the first
 time a runtime error is wrapped and reuses it on every re-wrap so the trace
 reflects the throw site, not propagation sites; that first time is also when it
 calls the debugger's `OnError` hook (see "Debugger hooks"). An error injected by
@@ -1937,7 +1971,7 @@ tables.
   mockup, `0014  LoadLocal     0        ; n`, with the ip in lowercase hex.
 - **Operands.** A jump (`Jump`, `JumpIfTrue`, `JumpIfFalse`, `EndTry`) shows its absolute
   target in the format of the ip column, `-> 0042`, with the comment `?` if that is not an
-  ip of the function. `BeginTry` and `BeginTryOf` show the ip of their handler the same
+  ip of the function. `BeginTry` and `BeginTryIs` show the ip of their handler the same
   way and then their second operand, the number of entries that the `try` pushed before
   this one: `-> 0042, 1`. A call shows `narg, nret`, then `expand` when
   `CallExpandFlag` is set. `NewClosure` shows `function literal, captures`, `NewIter`
@@ -2112,7 +2146,7 @@ candidates for fixing rather than as contracts to rely on.
 
 - **An error with a type that a host injects is delivered wherever the coroutine is.**
   `SignalError` with an error that has a type can deliver it between the instructions
-  that push the clauses of one `try` (`OpBeginTry`, `OpBeginTryOf`). Only the clauses
+  that push the clauses of one `try` (`OpBeginTry`, `OpBeginTryIs`). Only the clauses
   pushed so far are tested, and the last clause is pushed first, so a later clause (a
   catch-all, for one) can catch an error that an earlier clause should have. It also
   replaces the error that a frame is returning when it is delivered, and the one that

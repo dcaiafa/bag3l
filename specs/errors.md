@@ -24,33 +24,36 @@ func parse_int(s) {
 
 try {
   parse_int("")
-} catch e of IntParserError {
+} catch e is IntParserError {
   print(e.message)     // failed to parse integer: string is empty
   print(e.data.input)
-} catch e of ParserError {
+} catch e is ParserError {
   ...
-} catch e {            // catch-all: the same as `catch e of error.Error`
+} catch e {            // catch-all: the same as `catch e is error.Error`
   ...
 }
 
 try {
   var text = file.read_all("config.json")
-} catch e of error.NotFound {
+} catch e is error.NotFound {
   ...                  // e.message: open config.json: no such file or directory
 }
 ```
 
-- An **error type** is a value. `error.new(description, parent?)` creates one.
-  Two types are the same type only if they are the same value; the description
-  does not identify a type. Every type descends from the root type,
-  `error.Error`.
+- An **error type** is a type, as `specs/types.md` describes them.
+  `error.new(description, parent?)` creates one. Two types are the same type
+  only if they are the same value; the description does not identify a type.
+  Every error type descends from the root type, `error.Error`.
 - Calling a type creates an **error**: `T()`, `T(detail)` or `T(detail, data)`.
 - `throw` takes an error or a string. `throw "nope"` is `throw
   error.Error("nope")`.
-- `catch e of T` catches an error whose type is `T` or descends from `T`.
-  `catch e` and `catch` catch every error, and so does `catch e of
+- `catch e is T` catches an error whose type is `T` or descends from `T`.
+  `catch e` and `catch` catch every error, and so does `catch e is
   error.Error`. An error that no clause of a `try` catches goes on to the
-  enclosing `try`, unchanged.
+  enclosing `try`, unchanged. The operator `is` applies the test of a typed
+  clause to any value: `e is T`.
+- The type of an error `e` is `type(e)`, and `type(e) == T` is true only when
+  `T` is that type itself.
 - A builtin fails in one of two ways. A failure the program cannot rule out
   beforehand (a missing file, a failed command, malformed input, a timeout) is
   an error of one of the library types of section 5. A builtin used wrongly
@@ -58,7 +61,7 @@ try {
   fails with a **runtime fault**.
 - Runtime faults (divide by zero, nil dereference, a builtin used wrongly,
   stack overflow, Ctrl-C, ...) are not errors in this sense. No clause catches
-  them, `catch e of error.Error` included. They end the program; the defers of
+  them, `catch e is error.Error` included. They end the program; the defers of
   every frame they leave still run, and the iterator of every `for` loop they
   leave is closed.
 
@@ -68,9 +71,9 @@ try {
 | --- | --- |
 | D1 | `throw` accepts an error or a string. A string `s` is thrown as `error.Error(s)`. Any other value is a runtime fault. |
 | D2 | An error has no `error` field. Its message is `e.message`. |
-| D3 | The standard library declares a small set of error types, all in the `error` package: `IO` (with the child `NotFound`), `Parse`, `Exec` and `Timeout` (section 5). Packages declare no types of their own. |
+| D3 | The standard library declares a small set of error types, all in the `error` package: `IO` (with the child `NotFound`), `Parse`, `Exec` and `Timeout` (section 5). Packages declare no error types of their own. |
 | D4 | An error carries optional `data` (any value). There is no cause chaining. |
-| D5 | `of` is not a reserved word. It is recognized by position, as `in` is in `for`. |
+| D5 | A typed clause is `catch e is T`. `is` is a reserved word, and also the operator that applies the test of the clause to a value (`specs/types.md` section 4). |
 | D6 | The types of a `try` are evaluated when the `try` is entered, not when an error arrives (section 4.2). |
 | D7 | An error is catchable if and only if it has a type. There is no other recoverability flag, and no way to make an untyped error catchable (section 6.2). |
 | D8 | In native code, catchable is explicit. A builtin's error is catchable only when the builtin builds it with a type (`vm.NewError`, `vm.WrapError`, or a helper of `lib/core`). A plain Go error is a fault. `vm.MakeNonRecoverableError` is removed. |
@@ -83,19 +86,22 @@ try {
 
 ### 3.1 Types
 
-`error.new(description, parent?)` returns a new type. `description` is a
-string. `parent` is a type; when it is omitted or nil the parent is the root
-type, `error.Error`. The parent is fixed at creation, so the types form a tree
-rooted at `error.Error`.
+`error.new(description, parent?)` returns a new error type, a `Type`.
+`description` is a string. `parent` is an error type; when it is omitted or nil
+the parent is the root type, `error.Error`, and any other value is a runtime
+fault. The parent is fixed at creation, so the error types form a tree rooted at
+`error.Error`.
 
-A type `T` has two read-only fields:
+The text of a type is the name of a library type (`error.NotFound`), and
+`error.new("<description>")` for a type that a program created. An error type
+`T` has two read-only fields:
 
 | Field | Value |
 | --- | --- |
 | `T.description` | the description, a string (`""` for `error.Error`) |
 | `T.parent` | the parent type; nil for `error.Error` |
 
-Types compare by identity: `e.type == ParserError`.
+Types compare by identity: `type(e) == ParserError`.
 
 The library types (section 5) are ordinary types: a program may throw them
 (`throw error.IO("disk full")`) and derive from them
@@ -107,12 +113,11 @@ The library types (section 5) are ordinary types: a program may throw them
 `data` is any value; both are optional. A call with other arguments is a
 runtime fault.
 
-An error `e` has three read-only fields:
+The type of an error `e` is `type(e)`, and `e` has two read-only fields:
 
 | Field | Value |
 | --- | --- |
 | `e.message` | the message, a string (below) |
-| `e.type` | the type of the error |
 | `e.data` | the data it was created with, or nil |
 
 Any other field is a runtime fault.
@@ -149,11 +154,16 @@ with the same stack, and a debugger is not told again (see section 7).
 ```
 try_catch_stmt = 'try' '{' stmts '}' catch_clause+
 catch_clause   = 'catch' ID? '{' stmts '}'            // catch-all
-               | 'catch' ID ID expr '{' stmts '}'     // typed; the second ID must be `of`
+               | 'catch' ID 'is' expr '{' stmts '}'   // typed
 ```
 
 - A typed clause needs a variable. `_` is accepted in both forms and declares
-  nothing: `catch _ of ParserError { ... }`.
+  nothing: `catch _ is ParserError { ... }`.
+- A clause only names what it catches: `catch e is not T`, where `not T` would
+  be the expression, is a compile error, `"is not" is not valid in a catch
+  clause`. `catch e of T` is one too, `write "is" instead of "of"`, and any
+  other word in the place of `is` is reported as `expected "is" after the catch
+  variable`.
 - A catch-all clause must be the last clause of its `try`; otherwise it is a
   compile error. A `try` needs at least one clause and may have only typed
   ones.
@@ -165,8 +175,10 @@ catch_clause   = 'catch' ID? '{' stmts '}'            // catch-all
 
 When execution reaches a `try`, the type expressions of its typed clauses are
 evaluated, in source order, before the `try` block is entered. Each must be an
-error type; anything else is a runtime fault (`catch: "<type>" is not an error
-type`). An error raised while they are evaluated is not caught by this `try`.
+error type; anything else is a runtime fault (`catch: Int is not an error type`
+for another type, and `catch: a value of type Str is not an error type` for a
+value that is not a type). An error raised while they are evaluated is not
+caught by this `try`.
 
 Evaluating at entry (D6) has three consequences that evaluating at catch time
 would not:
@@ -207,14 +219,15 @@ by `lib.RegisterAll` as `error`.
 | --- | --- |
 | `error.Error` | the root type |
 | `error.new(description, parent?)` | a new type (section 3.1) |
-| `error.is(v, T)` | true when `v` is an error whose type is `T` or descends from it; false for any other `v`, without failing. `T` must be a type |
 | `error.IO` | a failure of the file system, the operating system or a stream |
 | `error.NotFound` | child of `IO`: a file or directory that does not exist |
 | `error.Parse` | input that a builtin could not parse |
 | `error.Exec` | an external command that could not start, exited with a non-zero status, or was killed |
 | `error.Timeout` | a deadline passed (`co.run_with_timeout`) |
 
-`error.is` is the test a typed clause applies.
+The test that a typed clause applies is that of the operator `is`: for an
+error type `T`, `v is T` is true when `v` is an error whose type is `T` or
+descends from it, and false for any other `v`, without failing.
 
 The library types:
 
@@ -233,33 +246,14 @@ which type.
 
 ## 6. Implementation
 
-### 6.1 `vm.ErrorType`
+### 6.1 Error types
 
-The type is in `internal/vm/error_type.go`.
-
-```go
-type ErrorType struct {
-	desc   string
-	parent *ErrorType // nil only for RootErrorType
-}
-
-// RootErrorType is error.Error.
-var RootErrorType = &ErrorType{}
-
-func NewErrorType(desc string, parent *ErrorType) *ErrorType // nil parent: RootErrorType
-func (t *ErrorType) Desc() string
-func (t *ErrorType) Parent() *ErrorType
-func (t *ErrorType) IsA(other *ErrorType) bool // t is other or descends from it
-```
-
-It is a `Value` (`Type()` is `"error_type"`, `String()` is
-`error_type("<description>")`, no traits), `Indexable` (`description`,
-`parent`; `SetIndex` fails) and `Callable`. `Call` checks the arguments of
-section 3.2 and returns `NewError(t, detail, data)`. Its argument errors are
-plain errors, so they are faults.
-
-`T.parent` of the root must be an untyped nil `Value`, not a nil `*ErrorType`
-in an interface.
+An error type is a `*vm.Type`, like any other type (`specs/types.md` section
+7.1, `internal/vm/type.go`); `IsErrorType` tells it apart, and `RootErrorType`
+is `error.Error`. Its call checks the arguments of section 3.2 and returns
+`NewError(t, detail, data)`; its argument errors are plain errors, so they are
+faults. `T.parent` of the root is an untyped nil `Value`, not a nil `*Type` in
+an interface.
 
 ### 6.2 `vm.RuntimeError`
 
@@ -274,26 +268,26 @@ type RuntimeError struct {
 	Err   error
 	Stack []FrameInfo
 
-	errType  *ErrorType // nil: a fault
+	errType  *Type // nil: a fault
 	detail   string
 	data     Value
 	injected bool
 }
 
 // NewError returns an error of type t (nil: RootErrorType), with no stack.
-func NewError(t *ErrorType, detail string, data Value) *RuntimeError
+func NewError(t *Type, detail string, data Value) *RuntimeError
 
 // WrapError returns a new error of type t (nil: RootErrorType) around the Go
 // error err, with no stack. Its message is err.Error() (D9), and Unwrap returns
 // err, so errors.Is and errors.As see through it from Go. It always creates a
 // new error, also when err is or wraps a *RuntimeError: see below.
-func WrapError(t *ErrorType, err error, data Value) *RuntimeError
+func WrapError(t *Type, err error, data Value) *RuntimeError
 
 // Recoverable reports whether a try can catch the error: whether it has a type.
 func (e *RuntimeError) Recoverable() bool
 
 // ErrType is the type of the error, nil for a fault.
-func (e *RuntimeError) ErrType() *ErrorType
+func (e *RuntimeError) ErrType() *Type
 func (e *RuntimeError) Data() Value
 ```
 
@@ -304,12 +298,12 @@ is `MakeNonRecoverableError`.
 section 3.2 when only `errType` is set, and `<no message>` otherwise. The text
 of `Err` is `Err.Error()` without the stack of a `*RuntimeError` that `Err` is
 or wraps: the `Error()` of a `*RuntimeError` ends with its stack, and a message
-never has one. `Index` serves `message`, `type` (an untyped nil for a fault)
-and `data`.
+never has one. `Index` serves `message` and `data`. `Type()` is the type of the
+error, and for a fault an internal type whose text is `fault`, while `ErrType()`
+is nil for one.
 
-A program never holds a fault, but a debugger does (`$error`), and
-`error.is($error, error.Error)` is false there, which agrees with no clause
-catching it.
+A program never holds a fault, but a debugger does (`$error`), and `$error is
+error.Error` is false there, which agrees with no clause catching it.
 
 `newRuntimeError(err)` loses its `recoverable` parameter: it returns the
 `*RuntimeError` that `err` is or wraps (`errors.As`), and otherwise a new
@@ -345,7 +339,7 @@ Each clause of an active `try` is one entry of `frame.tryCatches`
 ```go
 type tryCatch struct {
 	CatchAddr int
-	typ       *ErrorType // nil: catch-all
+	typ       *Type // nil: catch-all
 	base      int        // len(frame.tryCatches) before this try pushed its first entry
 }
 ```
@@ -356,21 +350,21 @@ reverse clause order, so the first clause is on top.
 | Opcode | Operands | Effect |
 | --- | --- | --- |
 | `OpBeginTry` | `op1` handler address, `op2` = `i` | push `{op1, nil, len - i}` |
-| `OpBeginTryOf` | same | pop a value, which must be an `*ErrorType` (else the fault of section 4.2); push `{op1, t, len - i}` |
+| `OpBeginTryIs` | same | pop a value, which must be an error type (else the fault of section 4.2); push `{op1, t, len - i}` |
 | `OpEndTry` | `op1` address to continue at | truncate `tryCatches` to the `base` of the entry on top, which is one of its own `try`; jump |
 
 `i` is the number of entries the same `try` has pushed before this one (0 for
 the first instruction), and `len` is `len(frame.tryCatches)` before the push.
 `op2` has 16 bits, so a `try` with more than 65535 clauses is a compile error.
 
-Code for `try { B } catch a of T1 { H1 } catch b of T2 { H2 } catch { H3 }`:
+Code for `try { B } catch a is T1 { H1 } catch b is T2 { H2 } catch { H3 }`:
 
 ```
     <T1>                  ; the types, in source order, before any entry is active
     <T2>
     BeginTry    L3, 0     ; last clause first
-    BeginTryOf  L2, 1     ; pops T2
-    BeginTryOf  L1, 2     ; pops T1
+    BeginTryIs  L2, 1     ; pops T2
+    BeginTryIs  L1, 2     ; pops T1
     <B>
     EndTry      end
 L1: <store a> <H1> Jump end
@@ -387,7 +381,7 @@ it, innermost first, which jumps to the next instruction. One `OpEndTry` removes
 the entries of all the clauses of its `try`. A catch clause needs none for its
 own `try`, whose entries the unwinder has removed.
 
-`computeMaxStack`: `OpBeginTryOf` pops one and visits its handler at depth 1,
+`computeMaxStack`: `OpBeginTryIs` pops one and visits its handler at depth 1,
 like `OpBeginTry`. The disassembly shows both operands of the two
 instructions: `-> 0014, 0`.
 
@@ -464,8 +458,9 @@ iterator whose `next` failed.
 
 ### 6.6 Compiler
 
-- `parser.lox` / `parser.go`: the grammar of section 4.1. The action of the
-  typed clause reports an error when the second `ID` is not `of`.
+- `parser.lox` / `parser.go`: the grammar of section 4.1. The grammar also
+  takes an identifier in the place of `is`, so that the action of the typed
+  clause can report it.
 - `ast.TryCatchStmt` holds a list of clauses, each a `catchBlock` with an
   optional type expression. The type expressions are children of the
   statement, run in every pass before the `try` block, in the scope that
@@ -504,15 +499,15 @@ fine; the outer text is dropped, because the program sees the inner error.
 
 The library types live in `lib/core/errors.go`, with the helpers that
 classify a Go error. `lib/error` exports the types as stubgen constants
-(``const IO ErrorType = `#core.IOErrorType` ``), as it does `error.Error`.
+(``const IO Type = `#core.IOErrorType` ``), as it does `error.Error`.
 
 ```go
 var (
-	IOErrorType       = vm.NewErrorType("I/O error", nil)
-	NotFoundErrorType = vm.NewErrorType("not found", IOErrorType)
-	ParseErrorType    = vm.NewErrorType("parse error", nil)
-	ExecErrorType     = vm.NewErrorType("command failed", nil)
-	TimeoutErrorType  = vm.NewErrorType("timeout", nil)
+	IOErrorType       = vm.NewErrorType("error.IO", "I/O error", nil)
+	NotFoundErrorType = vm.NewErrorType("error.NotFound", "not found", IOErrorType)
+	ParseErrorType    = vm.NewErrorType("error.Parse", "parse error", nil)
+	ExecErrorType     = vm.NewErrorType("error.Exec", "command failed", nil)
+	TimeoutErrorType  = vm.NewErrorType("error.Timeout", "timeout", nil)
 )
 
 // IOError returns err as an error.IO, or an error.NotFound when
@@ -543,7 +538,7 @@ callback that returns the wrong shape, an operator applied to the wrong
 values, a value that cannot be encoded.
 
 Patterns and names written in the program are the caller's: an invalid
-`regex` pattern, an invalid `filepath.matches` glob, an unknown time zone
+`Regex` pattern, an invalid `filepath.matches` glob, an unknown time zone
 (`time.in`, `time.load_location`), `filepath.rel` of unrelated paths and a
 `filepath.mkdir_temp` or `file.create_temp` pattern with a separator are
 faults.
@@ -552,7 +547,7 @@ faults.
 | --- | --- |
 | `error.NotFound` | any `error.IO` below whose Go error is `fs.ErrNotExist` |
 | `error.IO` | `file.create`, `open`, `create_temp`, `stat`, `seek` (the seek itself), `read_all`, `write_to`, `remove`; `filepath.abs`, `eval_symlinks`, `is_dir`, `exists`, `rename`, `ls`, `remove`, `remove_all`, `mkdir`, `mkdir_all`, `mkdir_temp`; `os.home_dir`, `get_workdir`, `set_workdir`, `$home`; the functions of `prompt` when the terminal fails (no terminal, end of input); a failed read or write of a stream (below) |
-| `error.Parse` | `int.parse`, `float.parse`, `int.into` of a string, `json.decode`, `base64.decode` (corrupt input, from a string or a reader), `csv.decode` (malformed input, a record without a requested column), `time.parse`, `str.lines` (a line longer than `max_line_size`) |
+| `error.Parse` | `int.parse`, `float.parse`, `Int` and `Float` of a string, `json.decode`, `base64.decode` (corrupt input, from a string or a reader), `csv.decode` (malformed input, a record without a requested column), `time.parse`, `str.lines` (a line longer than `max_line_size`) |
 | `error.Exec` | a `Process` (`exec.exec`, `$exec`) that cannot start, exits with a non-zero status while it is read, or is killed by a signal it did not send itself; `exec.read_all` for a start failure or a kill (a non-zero exit is its result, not an error, as before) |
 | `error.Timeout` | `sleep` and a read of a `Process` when the deadline of `co.run_with_timeout` passes |
 
@@ -688,11 +683,10 @@ D11 rules out two behaviors of the current natives:
   `SignalError` makes of a plain error (`Injected()`), whatever the filters
   are (`specs/debugger.md` section 9.4). An error with a type that a host
   injects is judged by the filters like any other.
-- An error's summary is its message. Its children are `message`, `type` (when
-  the error has one), `data` (when not nil) and `stack`. An error type is a
-  leaf rendered as its `String()`.
-- Completion of `$error.` and of a caught error offers `message`, `type` and
-  `data`.
+- An error's summary is its message. Its children are `message`, `data` (when
+  not nil) and `stack`; the type that the debugger shows for it is its error
+  type. An error type is a leaf rendered as its `String()`.
+- Completion of `$error.` and of a caught error offers `message` and `data`.
 - The error filters (`runtime`, `uncaught`, `throw`) are described in
   `specs/debugger.md` section 9.4. `uncaught` takes typed clauses into account
   through `DebugWillCatch`.
@@ -735,7 +729,7 @@ these no longer does, and the program ends with the fault:
   `sort`);
 - an operator error raised inside `sum`, `min`, `max` or `sort`;
 - `json.encode` of a value that contains itself, or of NaN or an infinity;
-- an invalid `regex` pattern, `filepath.matches` glob or time zone, and
+- an invalid `Regex` pattern, `filepath.matches` glob or time zone, and
   `filepath.rel`;
 - calling nil, or an iterator that is closed, through a builtin;
 - an interrupt (Ctrl-C).
@@ -821,8 +815,8 @@ directions (1 makes every native error a fault, 3 makes the errors of section
    field), `newRuntimeError` and `wrapRuntimeError` without `recoverable`,
    `SignalError` (6.9). Remove `NonRecoverableError` and
    `MakeNonRecoverableError`; their call sites (`internal/stub`, `ErrStackOverflow`,
-   `ErrIteratorRunning`, `error_type.go`, `debug_eval.go`, `ErrTerminated`,
-   `mod`, `str.repeat`, `int.into`) return plain errors. Update
+   `ErrIteratorRunning`, `type.go`, `debug_eval.go`, `ErrTerminated`,
+   `mod`, `str.repeat`, `Int`) return plain errors. Update
    `DebugWillCatch`, the debugger's `ErrorInfo` and the DAP server for the
    method.
 2. **Library types.** `lib/core/errors.go` (6.7), the constants of
@@ -833,7 +827,7 @@ directions (1 makes every native error a fault, 3 makes the errors of section
 4. **Close errors** (6.10): `core.CloseIter` and its call sites,
    `core.CloseReader`.
 5. **Tests.** Per catchable error of 6.8: a case that catches it with `catch e
-   of <type>` and checks that the message is unchanged. Per former catchable
+   is <type>` and checks that the message is unchanged. Per former catchable
    error of 8.2: a case that `catch e` does not catch. The interrupt test
    (defers run, no clause catches), the host test (a plain error is a fault,
    `WrapError` is caught and `errors.Is` sees through it), the `exec`

@@ -25,6 +25,18 @@ default
 
 `print` and f-strings write `nil` as `<nil>`.
 
+To test for `nil`, compare with it, or test for its type: `v == nil` and `v is
+Nil` say the same.
+
+```b3
+var v
+
+print(v == nil, v is Nil, type(v) == Nil)
+```
+```output
+true true true
+```
+
 ## Where nil comes from
 
 - The literal `nil`, and `return nil`.
@@ -128,6 +140,7 @@ that replaces `nil`, it only chooses by truthiness.
 
 ## Conversions
 
-Most conversions do not take `nil`: [Int], [Float] and the like treat it as a
-fault. [Bool] and [Str] do take it: `Bool(nil)` is `false`, and `Str(nil)` is
-`<nil>`, which is also how an f-string writes it.
+[Bool] and [Str] convert `nil`: `Bool(nil)` is `false`, and `Str(nil)` is
+`<nil>`, which is also how an f-string writes it. The other types that can be
+called have nothing to make of it, so a call such as `Int(nil)` or `List(nil)`
+is a fault. `Nil` itself cannot be called.

@@ -12,10 +12,10 @@ that the reader gives into the destination.
 
 ## Calling a writer
 
-A writer is a function of one argument. The argument is anything that a `Reader`
-parameter accepts, which includes a string, and the call returns the number of
-bytes that it wrote. A call with another number of arguments, or with a value that
-is not a reader, is a fault.
+A writer is a function of one argument, but for that of the standard error. The
+argument is anything that a `Reader` parameter accepts, which includes a string,
+and the call returns the number of bytes that it wrote. A call with another
+number of arguments, or with a value that is not a reader, is a fault.
 
 ```b3
 import "buf"
@@ -40,16 +40,34 @@ A write to a file that fails raises an `error.IO`.
 
 | Value | Made by |
 | --- | --- |
-| a file, as long as it is open for writing | [file.create], [file.open], [file.create_temp] |
+| a file | [file.create], [file.open], [file.create_temp] |
 | a buffer | [buf.Buffer] |
 | the standard output | [io.out] |
 | the standard error | [io.err] |
 | a writer that converts the line endings of another one | [io.from_crlf] |
 
-Where a signature says `Writer`, it takes one of these. [exec.with_stderr] takes
-a writer for the standard error of a process, and [encoding/csv.encode] one for its
-output, which is the standard output when it is left out. A string is not a
-writer: it cannot be written to.
+A file that was opened only for reading is a writer too, and writing to it
+raises an `error.IO`.
+
+`v is Writer` is true for the values of this table, and a parameter written
+`Writer` takes these and no others; one written `Writer?` takes `nil` as well. A
+string can be read and not written to, so it is not a writer:
+
+```b3
+import "buf"
+import "io"
+
+print(buf.Buffer() is Writer, io.err() is Writer, "a" is Writer)
+print(type(buf.Buffer()), type(io.out()))
+```
+```output
+true true false
+buf.Buffer Writer
+```
+
+[exec.with_stderr] takes a writer for the standard error of a process, and
+[encoding/csv.encode] one for its output, which is the standard output when it
+is left out:
 
 ```b3
 import "buf"
@@ -91,7 +109,8 @@ b
 piped
 ```
 
-`io.err` is the same for the standard error.
+[io.err] is the same for the standard error, except that its writer cannot be
+called: `io.err(r)` and `x | io.err` write to it.
 
 ## Writing to a file
 

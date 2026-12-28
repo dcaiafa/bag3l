@@ -5,10 +5,10 @@ keywords: [function, closure, lambda, callback, call, func]
 related: [map, filter, args, narg, do, reduce]
 ---
 
-A callable is a value followed by parentheses: `f(1, 2)`. A function is the
-common one, but not the only one. Where a signature says `Callable`, as the
-`fn` parameter of [map] and [filter] does, it takes any value that can be
-called, and the builtin calls it as it needs to.
+A callable is a value that is followed by parentheses to call it: `f(1, 2)`. A
+function is the common one, but not the only one. Where a signature says
+`Callable`, as the `fn` parameter of [map] and [filter] does, the builtin calls
+the value that it is given as it needs to.
 
 ## Functions
 
@@ -168,4 +168,34 @@ ab
 not found: no such thing
 ```
 
-Calling any other value, a number or a string, is a fault.
+An iterator can be called too: `it()` gives its next value. It is not a
+`Callable`, though, and a parameter written `Callable` does not take it.
+Calling any other value, such as a number, a string or a list, is a fault.
+
+## `is Callable`
+
+`v is Callable` is true for functions, for the types that can be called, and for
+the writers that can: files, buffers, the writer of [io.out] and what
+[io.from_crlf] makes of a writer. A parameter takes more than that: it takes
+every type, also one that cannot be called, such as `time.Time`, and the call
+is a fault when the builtin makes it.
+
+```b3
+import "io"
+import "time"
+
+var values = [print, Int, io.out(), time.Time, io.err(), iterate([1]), "f"]
+
+for v in values {
+  print(v is Callable)
+}
+```
+```output
+true
+true
+true
+false
+false
+false
+false
+```
