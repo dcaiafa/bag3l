@@ -35,7 +35,6 @@ var gapsTags = []gapsTag{
 	{"default", "@default a the usual.", []string{"func", "note", "constructor"}},
 	{"see", "@see p.g", gapsEntityKinds},
 	{"keywords", "@keywords one, two", gapsEntityKinds},
-	{"typename", "@typename t", []string{"type"}},
 	{"deprecated", "@deprecated use g instead.", gapsEntityKinds},
 }
 
@@ -130,14 +129,14 @@ func gapsSpec(kind gapsKind, tag gapsTag) (string, int) {
 // A tag that the doc comment can have gives no diagnostic, and one that it
 // cannot have gives one error, at the line of the tag.
 func TestSpecGapsTagsOnKinds(t *testing.T) {
-	// The table has all the pairs, 26 of them allowed.
+	// The table has all the pairs, 29 of them allowed.
 	allowed := 0
 	for _, tag := range gapsTags {
 		allowed += len(tag.kinds)
 	}
-	require.Len(t, gapsTags, 8)
+	require.Len(t, gapsTags, 7)
 	require.Len(t, gapsKinds, 8)
-	require.Equal(t, 30, allowed)
+	require.Equal(t, 29, allowed)
 
 	for _, tag := range gapsTags {
 		for _, kind := range gapsKinds {

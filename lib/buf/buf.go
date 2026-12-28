@@ -49,10 +49,6 @@ func Buffer0(m *vm.VM, init string) (*Buffer, error) {
 	return newBuffer(init), nil
 }
 
-func new0(m *vm.VM, init string) (*Buffer, error) {
-	return Buffer0(m, init)
-}
-
 func read0(m *vm.VM, r vm.Reader, n int64) (string, error) {
 	r = stub.ReaderOrEmpty(m, r)
 	return core.ReadString(r, n)

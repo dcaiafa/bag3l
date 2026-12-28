@@ -11,8 +11,7 @@ import (
 // $error is the error as the program's own catch block would get it: a *vm.RuntimeError,
 // which the data view shows as any error. Its summary is the message, its type is
 // its error type, or "fault" when it has none, and it has read-only children:
-// message, type when the error has one (an error that is not recoverable has none),
-// data when it carries any, which are also $error.message, $error.type and
+// message and, when it carries any, data, which are also $error.message and
 // $error.data in an expression, and stack, the raise-site stack. The recoverable
 // flag that spec 9.4 lists with them is not a field of an error in the language,
 // and so not of $error: it is ErrorInfo.Recoverable.

@@ -20,7 +20,6 @@ const (
 	tagDefault    = "default"
 	tagSee        = "see"
 	tagKeywords   = "keywords"
-	tagTypename   = "typename"
 	tagDeprecated = "deprecated"
 )
 
@@ -32,7 +31,6 @@ var tagUsage = map[string]string{
 	tagDefault:    "@default NAME TEXT",
 	tagSee:        "@see ID, ID...",
 	tagKeywords:   "@keywords WORD, WORD...",
-	tagTypename:   "@typename NAME",
 	tagDeprecated: "@deprecated TEXT",
 }
 
@@ -81,15 +79,13 @@ func (c commentTarget) Note() bool {
 func tagAllowed(target commentTarget, name string) bool {
 	switch target {
 	case commentFunc:
-		return name != tagTypename
+		return true
 	case commentNote:
 		return name == tagParam || name == tagReturn || name == tagDefault
 	case commentConstructorNote:
 		// A constructor has no doc of its own that could say what it raises.
 		return name == tagError || tagAllowed(commentNote, name)
-	case commentType:
-		return name == tagSee || name == tagKeywords || name == tagDeprecated || name == tagTypename
-	case commentPackage, commentConst, commentStruct, commentField:
+	case commentPackage, commentConst, commentType, commentStruct, commentField:
 		return name == tagSee || name == tagKeywords || name == tagDeprecated
 	}
 	return false
@@ -119,7 +115,6 @@ type commentDoc struct {
 //	@default NAME TEXT      Arg, Inlines
 //	@see ID, ID...          List
 //	@keywords WORD, ...     List
-//	@typename NAME          Arg
 //	@deprecated TEXT        Inlines
 type commentTag struct {
 	Name string // Without the "@".
@@ -175,7 +170,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 		switch {
 		case !known:
 			diags = append(diags, commentError(file, t.Line,
-				"unknown tag @%s: the tags are @param, @return, @error, @default, @see, @keywords, @typename and @deprecated", t.Name))
+				"unknown tag @%s: the tags are @param, @return, @error, @default, @see, @keywords and @deprecated", t.Name))
 			continue
 		case !tagAllowed(target, t.Name):
 			diags = append(diags, commentError(file, t.Line, "@%s cannot be used on %v", t.Name, target))
@@ -376,7 +371,7 @@ func (t *commentTag) Key() string {
 	switch t.Name {
 	case tagParam, tagDefault:
 		return t.Name + " " + t.Arg
-	case tagReturn, tagDeprecated, tagTypename:
+	case tagReturn, tagDeprecated:
 		return t.Name
 	}
 	return ""
@@ -410,11 +405,6 @@ func (t *commentTag) Parse(file string) ([]Diag, bool) {
 			}
 			t.List = append(t.List, item)
 		}
-	case tagTypename:
-		if len(strings.Fields(t.raw)) != 1 {
-			return malformed()
-		}
-		t.Arg = t.raw
 	}
 	return diags, true
 }

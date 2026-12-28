@@ -77,16 +77,9 @@ func TestPageConstructorGolden(t *testing.T) {
 }
 
 // TestPageConstructorDeclaration checks that the signatures of a constructor are
-// part of the declaration of the page, and that the typename of a type follows
-// them.
+// part of the declaration of the page, one blank line before the summary.
 func TestPageConstructorDeclaration(t *testing.T) {
-	docs := pageConstructorDocs()
-	for _, e := range docs.Entities {
-		if e.ID == "buf.Buffer" {
-			e.TypeName = "buffer"
-		}
-	}
-	lines := pageLines(t, docs, 80, "buf.Buffer")
+	lines := pageLines(t, pageConstructorDocs(), 80, "buf.Buffer")
 
 	text := plainText(t, lines)
 	require.True(t, strings.HasPrefix(text,
@@ -94,7 +87,7 @@ func TestPageConstructorDeclaration(t *testing.T) {
 			"buf.Buffer(init Str = \"\") Buffer\n"+
 			"buf.Buffer(r Reader, opts Options) Buffer\n"+
 			"\n"+
-			"    type(v) is \"buffer\"\n"), text)
+			"    Holds bytes in memory.\n"), text)
 	for _, l := range lines[:3] {
 		require.Equal(t, 1, l.Heading)
 		require.False(t, l.Prose)

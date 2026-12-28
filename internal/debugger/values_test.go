@@ -382,11 +382,11 @@ func TestChildCounts(t *testing.T) {
 		{"list", varsList(varsInt(1), varsInt(2), varsInt(3)), 0, 3},
 		{"empty map", vm.NewMap(), 0, 0},
 		{"map", varsMap(varsStr("a"), varsInt(1), varsStr("b"), varsInt(2)), 2, 0},
-		// message and stack; a recoverable error has a type as well, and one with data
-		// has the data.
+		// message and stack, and the data of one that has some, whether it has a type or
+		// not.
 		{"error", &vm.RuntimeError{Err: errors.New("e")}, 2, 0},
-		{"error with a type", vm.NewError(nil, "e", nil), 3, 0},
-		{"error with data", vm.NewError(nil, "e", vm.NewInt(1)), 4, 0},
+		{"error with a type", vm.NewError(nil, "e", nil), 2, 0},
+		{"error with data", vm.NewError(nil, "e", vm.NewInt(1)), 3, 0},
 		{"error type", vm.RootErrorType, 0, 0},
 		{"regex", vm.NewRegex(regexp.MustCompile("a")), 0, 0},
 		{"native", &varsThing{str: "t"}, 0, 0},

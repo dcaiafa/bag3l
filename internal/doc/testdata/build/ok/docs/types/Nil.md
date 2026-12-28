@@ -1,5 +1,5 @@
 ---
-name: nil
+name: Nil
 summary: Stands for the absence of a value.
 ---
 

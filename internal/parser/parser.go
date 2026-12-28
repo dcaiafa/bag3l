@@ -528,15 +528,18 @@ func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, 
 }
 
 func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, word Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
-	// The word is `is`, or `of`, which is not a reserved word: the grammar takes
-	// an identifier for it, as it does for the `in` of a `for`, and any other one
-	// is invalid.
-	if word.Type != IS && string(word.Str) != "of" {
+	// The only valid word is `is`. The grammar also takes an identifier in its
+	// place, as it does for the `in` of a `for`, so that the error can say what
+	// to write. `of` is the word that a program is the most likely to have there,
+	// and it is not a reserved word.
+	switch {
+	case string(word.Str) == "of":
+		p.errLogger.Failf(p.tokenPos(word), `write "is" instead of "of"`)
+	case word.Type != IS:
 		p.errLogger.Failf(
 			p.tokenPos(word),
 			"expected \"is\" after the catch variable, found %q", string(word.Str))
-	}
-	if isBareNot(errType) {
+	case isBareNot(errType):
 		p.errLogger.Failf(errType.Pos(), `"is not" is not valid in a catch clause`)
 	}
 	catchVar := p.ident(catchVarToken)

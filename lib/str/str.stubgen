@@ -670,35 +670,6 @@ func fields(s Str) Any
 // @keywords times, multiply, pad
 func repeat(s Str, n Int) Str
 
-// Returns the text of v, the same that [print] writes for it.
-//
-// A `Str` is returned as it is. An `Int`, a `Float` and a `Bool` give their
-// usual text, such as `42`, `3` for `3.0` and `true`. A list or a map gives the
-// text that [print] writes for a list or a map, with the text of its elements
-// in the same way. A regular expression gives its pattern, and a function or an
-// iterator gives a short name in angle brackets, not its contents.
-//
-// ```b3
-// import "str"
-//
-// print(str.into(42) + "!")
-// print(str.into(3.0))
-// print(str.into(true))
-// print(str.into([1, "a", 2.5]))
-// print(str.into({name: "Ada"}))
-// ```
-// ```output
-// 42!
-// 3
-// true
-// [1 a 2.5]
-// {name: "Ada"}
-// ```
-//
-// @param v the value to turn into text.
-// @keywords string, convert, to string, tostring, format, stringify
-func into(v Any) Str
-
 // Returns the elements of iter, written as text and joined with sep between
 // them.
 //

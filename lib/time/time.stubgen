@@ -89,8 +89,6 @@ import gotime "time"
 // no deadline
 // false
 // ```
-//
-// @typename time
 type Time Time
 
 // Represents a time zone: the rule that tells what date and time of day an
@@ -118,7 +116,6 @@ type Time Time
 // true
 // ```
 //
-// @typename location
 // @see time.load_location, time.fixed_zone, time.in
 // @keywords timezone, zone, tz
 type Location *Location
@@ -175,7 +172,6 @@ type Location *Location
 // true
 // ```
 //
-// @typename duration
 // @see time.SECOND, time.truncate, sleep
 // @keywords interval, timeout, span, elapsed
 type Duration Duration

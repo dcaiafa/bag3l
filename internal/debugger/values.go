@@ -36,7 +36,8 @@ import (
 //	                       Iterator (open) and Iterator (closed) for the native
 //	                       ones
 //	error                  the message, on one line
-//	error type             its String, error_type("description"): a leaf
+//	type                   its text, such as Int, or error.new("description") for
+//	                       an error type of the program: a leaf
 //	regex                  r`pattern`
 //	box (IL stack only)    box(<summary of the content>)
 //	anything else          Type(String()), on one line, such as Duration(1h0m0s)
@@ -126,11 +127,10 @@ func TypeName(v vm.Value) (name string) {
 
 // ChildCounts returns how many children v has, for paging: the named ones and the
 // indexed ones. A list has its elements as indexed children; a map its entries,
-// a closure its captures, an error its message, its type when it has one, its data
-// when it has any, and its stack, a box its content, a string that a summary cuts its
-// full text and a generator its state, its function, its defers and, while it is
-// suspended, its locals (gen_values.go) as named children; any other value has none,
-// a type included.
+// a closure its captures, an error its message, its data when it has any, and its
+// stack, a box its content, a string that a summary cuts its full text and a generator
+// its state, its function, its defers and, while it is suspended, its locals
+// (gen_values.go) as named children; any other value has none, a type included.
 func ChildCounts(v vm.Value) (named, indexed int) {
 	kind, ok := containerKind(v)
 	if !ok {

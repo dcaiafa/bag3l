@@ -270,14 +270,16 @@ func TestIsIsReserved(t *testing.T) {
 		print({is: 1}["is"])
 	`, `1`)
 
-	for _, tc := range []struct{ name, src string }{
-		{"variable", `var is = 1`},
-		{"member", "var m = {}\nprint(m.is)"},
-		{"parameter", `func f(is) { }`},
+	for _, tc := range []struct{ name, src, pos string }{
+		{"variable", `var is = 1`, "1:5"},
+		{"member", "var m = {}\nprint(m.is)", "2:9"},
+		{"member_of_a_package", "import \"error\"\nprint(error.is(1, error.IO))", "2:13"},
+		{"function", `func is(v) { }`, "1:6"},
+		{"parameter", `func f(is) { }`, "1:8"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := compile(tc.src)
-			require.ErrorContains(t, err, "unexpected IS")
+			require.EqualError(t, err, "main.b3:"+tc.pos+": unexpected IS")
 		})
 	}
 }

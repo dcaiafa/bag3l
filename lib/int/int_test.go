@@ -37,18 +37,3 @@ func TestIntParse(t *testing.T) {
 		}
 	`, `strconv.ParseInt: parsing "42": invalid base 1`)
 }
-
-func TestIntInto(t *testing.T) {
-	btesting.RunSubO(t, "int", `int.into(42) | print`, `42`)
-	btesting.RunSubO(t, "float", `int.into(3.7) | print`, `3`)
-	btesting.RunSubErr(t, "string", `int.into("hello")`, nil)
-	btesting.RunSubErr(t, "bool", `int.into(true)`, nil)
-
-	btesting.RunSubO(t, "string_is_parse_error", `
-		try {
-			int.into("x")
-		} catch e of error.Parse {
-			print(e.message)
-		}
-	`, `strconv.ParseInt: parsing "x": invalid syntax`)
-}

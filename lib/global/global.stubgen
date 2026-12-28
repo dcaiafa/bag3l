@@ -1505,31 +1505,6 @@ func read(r Reader?, n Int = `-1`) Str
 // @keywords fold, aggregate, accumulate
 func reduce(iter Iter?, reducer Callable) Any
 
-// Compiles a string into a regular expression.
-//
-// It is for a pattern that is only known while the program runs; a pattern that
-// is written in the program is a regex literal, ``r`\d+` ``, which needs no
-// doubled backslashes. The pattern is in the syntax that [Regex] describes. A
-// string that is not a valid pattern is a fault, and its message says why.
-//
-// ```b3
-// import "str"
-//
-// var sep = ","
-// var re = regex("\\s*" + sep + "\\s*")
-//
-// print(re)
-// print(str.split("a, b ,c", re))
-// ```
-// ```output
-// \s*,\s*
-// [a b c]
-// ```
-//
-// @see str.match_first, str.split
-// @keywords regexp, regular expression, pattern, compile
-func regex(s Str) Regex
-
 // Returns the SHA-1 digest of what a reader gives.
 //
 // It reads `r` to its end, as a string, a file or any other reader allows. It

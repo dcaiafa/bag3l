@@ -81,8 +81,6 @@ package "accum"
 // ```output
 // accum.Accum
 // ```
-//
-// @typename accum
 type Accum *Accum
 
 // `accum.Accum()` is a new accumulator that is not set up: a reducer, or
@@ -101,29 +99,6 @@ type Accum *Accum
 // 12
 // ```
 func Accum() Accum
-
-// Returns a new accumulator that is not set up.
-//
-// Adding a value to it or asking it for a result fails until a reducer, or
-// [accum.setup], sets it up. A program that drives an accumulator by hand
-// makes one with `new`, gives it to a reducer, then calls [accum.add] and
-// [accum.result]; [reduce] and [mapreduce] do all of that themselves.
-//
-// ```b3
-// import "accum"
-//
-// var acc = accum.new()
-// sum(acc)
-// accum.add(acc, 5)
-// accum.add(acc, 7)
-// print(accum.result(acc))
-// ```
-// ```output
-// 12
-// ```
-//
-// @see accum.setup
-func new() Accum
 
 // Sets up acc with the functions that add a value and that give the result.
 //

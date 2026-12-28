@@ -3,6 +3,7 @@ package global
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -114,7 +115,13 @@ func Map0(m *vm.VM, iter vm.Iterator) (_ *vm.Map, err error) {
 	}
 }
 
-// Regex0 is Regex(s): the regex of the pattern s.
+// Regex0 is Regex(s): the regex of the pattern s. A pattern that is not valid is
+// a fault.
 func Regex0(m *vm.VM, s string) (*vm.Regex, error) {
-	return compileRegex("Regex", s)
+	re, err := regexp.Compile(s)
+	if err != nil {
+		return nil, fmt.Errorf("Regex: invalid pattern: %w", err)
+	}
+
+	return vm.NewRegex(re), nil
 }

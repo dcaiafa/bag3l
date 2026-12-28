@@ -286,8 +286,6 @@ func (l *specLoader) entityTag(e *model.Entity, t *commentTag) {
 		e.Keywords = append(e.Keywords, t.List...)
 	case tagDeprecated:
 		e.Deprecated = t.Inlines
-	case tagTypename:
-		e.TypeName = t.Arg
 	}
 }
 

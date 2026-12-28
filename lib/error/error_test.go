@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
 )
 
 // The message of an error is the description of its type and its detail joined by
@@ -89,6 +91,27 @@ func TestErrorFields(t *testing.T) {
 failed to parse integer: string is empty
 true x
 `)
+}
+
+// The type of an error is what type gives, and not a field of the error: reading
+// one that is called type is a fault, as reading any unknown field is.
+func TestErrorHasNoTypeField(t *testing.T) {
+	prog := btesting.CompileSource(t, `
+		try {
+			try {
+				throw "boom"
+			} catch e {
+				print(e.type)
+			}
+		} catch {
+			print("caught")
+		}
+	`)
+
+	err := vm.NewVM(prog).Run(nil)
+	require.True(t, vm.IsFault(err))
+	require.ErrorContains(t, err, "RuntimeError does not have field type\n")
+	require.ErrorContains(t, err, "main.b3:6  ")
 }
 
 // throw "s" is throw error.Error("s").

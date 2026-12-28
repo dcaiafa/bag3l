@@ -24,7 +24,7 @@ import (
 //	                                       literal
 //	a map entry, an int, float, bool or    parent[5], parent[-5], parent[1.5],
 //	nil key                                parent[true], parent[nil]
-//	a field of an error                    parent.message, parent.type, parent.data
+//	a field of an error                    parent.message, parent.data
 //	anything else                          "": an extra argument (the function
 //	                                       args() reads the arguments of the
 //	                                       function that calls it, and an

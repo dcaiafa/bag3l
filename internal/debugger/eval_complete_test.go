@@ -194,8 +194,8 @@ func main() {
 	require.Equal(t, []string{"a"}, members("loop"+strings.Repeat(".a", 300)+".|"))
 	require.Empty(t, members("loop"+strings.Repeat(".a", 600)+".|"))
 
-	// An error has the fields message, type and data.
-	require.Equal(t, []string{"data", "message", "type"}, members("err.|"))
+	// An error has the fields message and data.
+	require.Equal(t, []string{"data", "message"}, members("err.|"))
 	require.Equal(t, []string{"message"}, members("err.m|"))
 	require.Empty(t, members("err.x|"))
 

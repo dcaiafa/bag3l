@@ -38,11 +38,10 @@ func pageKindsField(pkg, owner, name, typ, summary string) *model.Entity {
 	return e
 }
 
-// pageKindsType returns the type pkg.name, with a typename and the ids of the
-// functions that take it.
-func pageKindsType(pkg, name, typename, summary string, takenBy ...string) *model.Entity {
+// pageKindsType returns the type pkg.name, with the ids of the functions that
+// take it.
+func pageKindsType(pkg, name, summary string, takenBy ...string) *model.Entity {
 	e := pageEntity(pkg+"."+name, model.KindType, pkg, name, summary)
-	e.TypeName = typename
 	e.TakenBy = takenBy
 	return e
 }
@@ -70,8 +69,8 @@ func pageKindsHeading(level int, anchor, title string) *model.Block {
 //
 //   - the packages time, which has constants, types and functions, and global, the
 //     builtins;
-//   - the type time.Time, with a typename and a TAKEN BY of two packages that is
-//     long enough to wrap, and the builtin value type Str, whose doc has headings;
+//   - the type time.Time, with a TAKEN BY of two packages that is long enough to
+//     wrap, and the builtin value type Str, whose doc has headings;
 //   - the struct str.LinesOptions, whose fields have docs and one of them a link
 //     with a text of its own; the field global.PrintTableOptions.padding of a struct
 //     of global; the constant time.HOUR;
@@ -132,7 +131,7 @@ func pageKindsDocs() *model.Docs {
 	hour.Doc = []*model.Block{outputBlock("import \"time\"\n\nprint(time.HOUR)\nprint(36 * time.HOUR)", "1h0m0s\n36h0m0s")}
 	hour.See = []string{"time.MINUTE", "time.Duration"}
 
-	timeType := pageKindsType("time", "Time", "time", "Holds a point in time, with nanosecond precision.",
+	timeType := pageKindsType("time", "Time", "Holds a point in time, with nanosecond precision.",
 		"global.sleep_until", "time.add", "time.after", "time.before", "time.format", "time.in", "time.local",
 		"time.to_map", "time.unix", "time.unix_nano", "time.utc")
 	timeType.Doc = []*model.Block{
@@ -158,7 +157,7 @@ func pageKindsDocs() *model.Docs {
 		pageKindsFunc("error", "is", "Reports whether a value is an error of a type, or of one that descends from it.", "Any"),
 		pageKindsFunc("error", "new", "Creates a new error type, a child of the type that is given.", "Str"),
 
-		pageKindsType("global", "Iterator", "", "Represents an iterator: a sequence of values that is produced one at a time.", "global.next"),
+		pageKindsType("global", "Iterator", "Represents an iterator: a sequence of values that is produced one at a time.", "global.next"),
 		pageKindsStruct("global", "PrintTableOptions", "Holds the options of print_table.", "minwidth", "padding"),
 		pageKindsField("global", "PrintTableOptions", "minwidth", "Int", "Sets the least width of a column, in characters."),
 		padding,
@@ -180,9 +179,9 @@ func pageKindsDocs() *model.Docs {
 			pageOverload("Iter", pageParam("s", "Str"), pageDerived(pageParam("opts", "str.LinesOptions"), "nil"))),
 		pageKindsFunc("str", "to_upper", "Returns s with every letter mapped to its upper case.", "Str"),
 
-		pageKindsType("time", "Duration", "duration", "Represents a length of time, with nanosecond precision."),
+		pageKindsType("time", "Duration", "Represents a length of time, with nanosecond precision."),
 		hour,
-		pageKindsType("time", "Location", "location", "Represents a time zone."),
+		pageKindsType("time", "Location", "Represents a time zone."),
 		pageKindsConst("time", "MICROSECOND", "time.Duration", "Is the duration of one microsecond, 1000 nanoseconds."),
 		pageKindsConst("time", "MINUTE", "time.Duration", "Is the duration of one minute, 60 seconds."),
 		timeType,
@@ -245,8 +244,8 @@ func pageKindsDocs() *model.Docs {
 // has none, or the text of another, is seen:
 //
 //   - HEADER is a constant;
-//   - Node is a type with a typename, taken by children and encode: its TAKEN BY has
-//     one row, the package, whose key has the "/";
+//   - Node is a type, taken by children and encode: its TAKEN BY has one row, the
+//     package, whose key has the "/";
 //   - DecodeOptions is a struct with a field that is deprecated, strict, and one that
 //     is not; strict has a doc and a see, so that its page has a SEE ALSO;
 //   - decode has two overloads, and only the second takes DecodeOptions: it is one row
@@ -269,7 +268,7 @@ func pageKindsXML() (*model.Package, []*model.Entity) {
 	header := pageKindsConst("encoding/xml", "HEADER", "Str", "Is the declaration that starts an XML document.")
 	header.Deprecated = deprecated("Leave it out: encode writes none.")
 
-	node := pageKindsType("encoding/xml", "Node", "node", "Holds an element of an XML document, with its attributes and its children.",
+	node := pageKindsType("encoding/xml", "Node", "Holds an element of an XML document, with its attributes and its children.",
 		"encoding/xml.children", "encoding/xml.encode")
 	node.Deprecated = deprecated("Use a Map, which encoding/json.decode returns, instead.")
 

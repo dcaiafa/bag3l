@@ -17,16 +17,10 @@ func TestRuntimeErrorType(t *testing.T) {
 	require.True(t, vm.NewError(typ, "", nil).Recoverable())
 	require.True(t, vm.WrapError(typ, errors.New("x"), nil).Recoverable())
 
-	// An error with no type is a fault: not recoverable, whatever Err is. Its
-	// field "type" is the nil of the language: an untyped nil, not a nil
-	// *ErrorType inside the interface.
+	// An error with no type is a fault: not recoverable, whatever Err is.
 	fault := &vm.RuntimeError{Err: errors.New("x")}
 	require.Nil(t, fault.ErrType())
 	require.False(t, fault.Recoverable())
-	v, ok, err := fault.Index(vm.NewString("type"))
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.True(t, v == nil)
 }
 
 // WrapError makes an error of the type around the Go error: the message is the text

@@ -1,7 +1,6 @@
 // Package error is the bag3l package "error": the error types that a program
 // creates, and those that the library raises. Its Go name is the name of the
-// bag3l package, as in lib/bool and lib/int, so lib.RegisterAll imports it under
-// an alias.
+// bag3l package, as in lib/int, so lib.RegisterAll imports it under an alias.
 package error
 
 //go:generate go run ../../internal/stub/stubgen error.stubgen

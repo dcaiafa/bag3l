@@ -2,7 +2,6 @@ package list
 
 import (
 	"github.com/dcaiafa/bag3l/internal/vm"
-	"github.com/dcaiafa/bag3l/lib/global"
 )
 
 //go:generate go run ../../internal/stub/stubgen list.stubgen
@@ -34,8 +33,4 @@ func find0(m *vm.VM, l *vm.List, v vm.Value) (vm.Value, error) {
 		return nil, nil
 	}
 	return vm.NewInt(int64(ndx)), nil
-}
-
-func into0(m *vm.VM, v vm.Iterator) (*vm.List, error) {
-	return global.List0(m, v)
 }

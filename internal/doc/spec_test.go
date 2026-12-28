@@ -81,8 +81,6 @@ package "p"
 import gotime "time"
 
 // Is a point in time.
-//
-// @typename time
 type Time Time
 
 // Refers to the type of another package.
@@ -408,9 +406,8 @@ func TestLoadSpecDeclarations(t *testing.T) {
 	time := specEntity(t, spec, "p.Time")
 	require.Equal(t, model.KindType, time.Kind)
 	require.Equal(t, "Time", time.Name)
-	require.Equal(t, "time", time.TypeName)
 	require.Equal(t, "Is a point in time.", time.Summary)
-	require.Equal(t, model.Source{File: specFile, Line: 11}, time.Source)
+	require.Equal(t, model.Source{File: specFile, Line: 9}, time.Source)
 
 	hour := specEntity(t, spec, "p.HOUR")
 	require.Equal(t, model.KindConst, hour.Kind)
@@ -440,7 +437,7 @@ func TestLoadSpecDeclarations(t *testing.T) {
 	require.Equal(t, "Accum", accum.Name)
 	require.Equal(t, "github.com/dcaiafa/bag3l/lib/accum", accum.GoPkg)
 	require.Equal(t, "Accum", accum.GoName)
-	require.Equal(t, model.Source{File: specFile, Line: 14}, accum.Pos)
+	require.Equal(t, model.Source{File: specFile, Line: 12}, accum.Pos)
 	require.Equal(t, "p.Accum", accum.Entity.ID)
 	require.Equal(t, model.KindType, accum.Entity.Kind)
 	require.True(t, accum.Entity.Documented)
@@ -485,14 +482,12 @@ func TestLoadSpecErrors(t *testing.T) {
 		{"param_on_a_const", "package \"p\"\n\n// A constant.\n//\n// @param x nope\nconst C Int = \"1\"\n", 5, "@param cannot be used on a constant"},
 		{"error_on_a_type", "package \"p\"\n\n// A type.\n//\n// @error error.IO nope\ntype T T\n", 5, "@error cannot be used on a type"},
 		{"error_on_a_field", "package \"p\"\n\nstruct S {\n  // A field.\n  //\n  // @error error.IO nope\n  a Int\n}\n", 6, "@error cannot be used on a struct field"},
-		{"typename_on_a_func", "package \"p\"\n\n// A function.\n//\n// @typename f\nfunc f()\n", 5, "@typename cannot be used on a function"},
-		{"typename_on_a_struct", "package \"p\"\n\n// A struct.\n//\n// @typename S\nstruct S {\n  a Int\n}\n", 5, "@typename cannot be used on a struct"},
+		{"typename_is_no_tag", "package \"p\"\n\n// A type.\n//\n// @typename T\ntype T T\n", 5, "unknown tag @typename: the tags are @param, @return, @error, @default, @see, @keywords and @deprecated"},
 		{"param_on_a_package", "// Works.\n//\n// @param x nope\npackage \"p\"\n", 3, "@param cannot be used on a package"},
 		{"see_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @see p.f\nfunc f(a Str)\n", 8, "@see cannot be used on the note of an overload"},
 		{"error_on_a_note", "package \"p\"\n\n// Doc.\nfunc f(a Int)\n\n// Note.\n//\n// @error error.IO nope\nfunc f(a Str)\n", 8, "@error cannot be used on the note of an overload"},
 		{"param_given_twice", "package \"p\"\n\n// Doc.\n//\n// @param a one.\n// @param a two.\nfunc f(a Int)\n", 6, "@param a is given twice"},
 		{"deprecated_given_twice", "package \"p\"\n\n// Doc.\n//\n// @deprecated old.\n// @deprecated older.\nfunc f()\n", 6, "@deprecated is given twice"},
-		{"typename_given_twice", "package \"p\"\n\n// Doc.\n//\n// @typename t\n// @typename u\ntype T T\n", 6, "@typename is given twice"},
 		{"default_given_twice", "package \"p\"\n\n// Doc.\n//\n// @default a one\n// @default a two\nfunc f(a Int = \"1.5\")\n", 6, "@default a is given twice"},
 		{"param_names_no_parameter", "package \"p\"\n\n// Doc.\n//\n// @param z nope\nfunc f(a Int)\nfunc f(a Str)\n", 5, "no overload has a parameter z"},
 		// A note's @param is for its overload only, though another has the parameter.

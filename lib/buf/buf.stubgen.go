@@ -81,37 +81,6 @@ func _len(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _new(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) == 0 {
-		var _a0 _p2.String = _p2.NewString("")
-		{
-			_ta0 := (_a0).String()
-			_r0, err := new0(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	}
-	switch _a0 := args[0].(type) {
-	case _p2.String:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := (_a0).String()
-			_r0, err := new0(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	default:
-		return nil, _p1.InvalidArg(args, 0)
-	}
-}
 func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -270,7 +239,6 @@ func init() {
 var Exports = _p0.Exports{
 	{N: "cap", T: _p0.Func, F: _cap},
 	{N: "len", T: _p0.Func, F: _len},
-	{N: "new", T: _p0.Func, F: _new},
 	{N: "read", T: _p0.Func, F: _read},
 	{N: "read_byte", T: _p0.Func, F: _read_byte},
 	{N: "read_from", T: _p0.Func, F: _read_from},

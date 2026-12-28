@@ -70,7 +70,6 @@ type Entity struct {
 	Overloads  []*Overload `json:"overloads,omitempty"` // func; type, builtin_type: of the constructor.
 	Errors     []*ErrorDoc `json:"errors,omitempty"`    // As Overloads.
 	Type       *TypeRef    `json:"type,omitempty"`      // const, field.
-	TypeName   string      `json:"typename,omitempty"`  // type: @typename.
 	TakenBy    []string    `json:"taken_by,omitempty"`  // type, struct, builtin_type: function ids.
 	Fields     []string    `json:"fields,omitempty"`    // struct: field entity ids, in declaration order.
 	See        []string    `json:"see,omitempty"`

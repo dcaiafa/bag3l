@@ -7,29 +7,17 @@ import (
 
 // pageTypeKind lays out the page of the type or the builtin value type t (section
 // 7.3 of specs/doc_cli.md): "type KEY" and the signatures of its constructor,
-// then the line type(v) is "..." when it has a typename, which is before
-// DEPRECATED: and the summary, and then what every page has (pageSkeleton) with
-// these sections between the doc and SEE ALSO: those that the page of a function
-// has for its overloads (pageCallSections), and TAKEN BY. A type with no
-// constructor has no signature and only the last. The level 2 headings of the
-// doc of a builtin value type are labels, as Blocks makes them.
+// and then what every page has (pageSkeleton) with these sections between the doc
+// and SEE ALSO: those that the page of a function has for its overloads
+// (pageCallSections), and TAKEN BY. A type with no constructor has no signature
+// and only the last. The level 2 headings of the doc of a builtin value type are
+// labels, as Blocks makes them.
 func pageTypeKind(p *pass, t lookup.Thing) []Line {
 	e := t.Entity()
 	lines := append([][]Span{{newSpan("type "+t.Key(), Bold)}}, pageSignatures(p, e)...)
-	declaration := pageJoin(pageDeclaration(lines...), pageTypeName(e))
-	return pageSkeleton(p, t, declaration, pageHeadOf(t), func() [][]Line {
+	return pageSkeleton(p, t, pageDeclaration(lines...), pageHeadOf(t), func() [][]Line {
 		return append(pageCallSections(p, e), pageSection("TAKEN BY", pageTakenBy(p, e)))
 	})
-}
-
-// pageTypeName returns the line type(v) is "..." of a type (section 7.3 of
-// specs/doc_cli.md): its typename at pageIndent, plain and not Prose. A thing that
-// has no typename has no line.
-func pageTypeName(e *model.Entity) []Line {
-	if e.TypeName == "" {
-		return nil
-	}
-	return []Line{newLine(false, newSpan(spaces(pageIndent)+`type(v) is "`+e.TypeName+`"`, 0))}
 }
 
 // pageTakenBy returns the lines of the content of TAKEN BY, with no label (section

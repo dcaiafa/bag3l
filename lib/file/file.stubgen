@@ -33,8 +33,6 @@ package "file"
 // true
 // 5
 // ```
-//
-// @typename File
 type File *File
 
 // Holds the options of [file.open].

@@ -5,7 +5,8 @@
 // package creates the types of a program with [error.new], and holds the types
 // that the library raises: [error.IO], [error.NotFound], [error.Parse],
 // [error.Exec] and [error.Timeout], under the root [error.Error]. The operator
-// `is` tests an error against a type: `e is error.IO`.
+// `is` tests an error against a type: `e is error.IO`. The fields of an error,
+// `message` and `data`, cannot be assigned.
 //
 // ```b3
 // import "error"
@@ -28,56 +29,6 @@ package "error"
 
 import vm "github.com/dcaiafa/bag3l/internal/vm"
 import core "github.com/dcaiafa/bag3l/lib/core"
-
-// Represents a kind of error, which a program creates errors of.
-//
-// An error type is a value that `try` and `catch` compare errors with: `catch
-// e is T` catches the errors of type `T` and of the types that descend from
-// it. The types form a tree, whose root is [error.Error], and two types are the
-// same type only if they are the same value, whatever their descriptions say.
-// [error.new] creates a type, and the library has types of its own, such as
-// [error.IO].
-//
-// A type has two fields, which a program reads and cannot assign: `description`
-// is its text, a string, and `parent` is the type that it descends from, which
-// is nil for [error.Error] only.
-//
-// Calling a type creates an error: `T()`, `T(detail)` or `T(detail, data)`,
-// where `detail` is a string and `data` is any value. Nothing is raised until
-// the program throws the error. An error has two fields, which also cannot be
-// assigned: `message` is the description of the type and the detail joined by
-// a colon, leaving out whichever is empty, and `data` is the value that it was
-// created with, or nil. Its type is `type(e)`. [topic:errors] has the rest.
-//
-// ```b3
-// import "error"
-//
-// var NotReady = error.new("not ready", error.Timeout)
-//
-// print(type(NotReady))
-// print(NotReady.description)
-// print(NotReady.parent == error.Timeout)
-//
-// var e = NotReady("try later", {retry: 3})
-// print(type(e))
-// print(e.message)
-// print(type(e) == NotReady)
-// print(e.data.retry)
-// ```
-// ```output
-// Type
-// not ready
-// true
-// error.new("not ready")
-// not ready: try later
-// true
-// 3
-// ```
-//
-// @see error.new, topic:errors
-// @keywords exception
-// @typename error_type
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".Type
 
 // Is the root of all error types, the parent that [error.new] gives a type
 // when it is not given one.
@@ -117,8 +68,8 @@ type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".Type
 // true
 // ```
 //
-// @see error.ErrorType, error.new, topic:errors#catching-errors
-const Error ErrorType = `#vm.RootErrorType`
+// @see Type, error.new, topic:errors#catching-errors
+const Error Type = `#vm.RootErrorType`
 
 // Is the type of the errors where the file system, the operating system or a
 // stream fails.
@@ -161,7 +112,7 @@ const Error ErrorType = `#vm.RootErrorType`
 //
 // @see error.NotFound, topic:errors#library-errors
 // @keywords file, disk, stream
-const IO ErrorType = `#core.IOErrorType`
+const IO Type = `#core.IOErrorType`
 
 // Is the type of the errors where a file or a directory does not exist.
 //
@@ -202,7 +153,7 @@ const IO ErrorType = `#core.IOErrorType`
 //
 // @see error.IO, topic:errors#library-errors
 // @keywords missing, file, directory, does not exist
-const NotFound ErrorType = `#core.NotFoundErrorType`
+const NotFound Type = `#core.NotFoundErrorType`
 
 // Is the type of the errors where a builtin cannot parse its input.
 //
@@ -231,7 +182,7 @@ const NotFound ErrorType = `#core.NotFoundErrorType`
 //
 // @see topic:errors#library-errors
 // @keywords malformed, invalid input, syntax
-const Parse ErrorType = `#core.ParseErrorType`
+const Parse Type = `#core.ParseErrorType`
 
 // Is the type of the errors where an external command fails.
 //
@@ -256,7 +207,7 @@ const Parse ErrorType = `#core.ParseErrorType`
 //
 // @see exec.exec, topic:errors#library-errors
 // @keywords command, process, exit status, subprocess
-const Exec ErrorType = `#core.ExecErrorType`
+const Exec Type = `#core.ExecErrorType`
 
 // Is the type of the errors where a deadline passes.
 //
@@ -282,7 +233,7 @@ const Exec ErrorType = `#core.ExecErrorType`
 //
 // @see co.run_with_timeout, topic:errors#library-errors
 // @keywords deadline, timeout, time out
-const Timeout ErrorType = `#core.TimeoutErrorType`
+const Timeout Type = `#core.TimeoutErrorType`
 
 // Creates a new error type, a child of the type that is given.
 //
@@ -321,6 +272,6 @@ const Timeout ErrorType = `#core.TimeoutErrorType`
 //   errors.
 // @param parent the type that the new one descends from; the root,
 //   [error.Error], when it is omitted or nil.
-// @see error.ErrorType, topic:errors#error-types
+// @see Type, topic:errors#error-types
 // @keywords create, define, exception
-func new(description Str, parent ErrorType? = `nil`) ErrorType
+func new(description Str, parent Type? = `nil`) Type

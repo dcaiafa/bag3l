@@ -3,13 +3,13 @@ package "error"
 
 import core "github.com/dcaiafa/bag3l/lib/core"
 
-// Is the type of the errors that a program catches.
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+// Holds where the errors of a program were raised.
+type Trace *"github.com/dcaiafa/bag3l/internal/vm".Trace
 
 // Is the error of something that does not exist.
-const NotFound ErrorType = `#core.NotFoundErrorType`
+const NotFound Type = `#core.NotFoundErrorType`
 
 // Is the error of reading and writing.
 const IO Type = `#core.IOErrorType`
 
-func new(description Str, parent ErrorType? = `nil`) ErrorType
+func new(description Str, parent Type? = `nil`) Type

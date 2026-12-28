@@ -181,13 +181,6 @@ func TestStrRepeat(t *testing.T) {
 	btesting.RunSubO(t, "zero", `"ab" | str.repeat(0) | print`, ``)
 }
 
-func TestStrInto(t *testing.T) {
-	btesting.RunSubO(t, "int", `str.into(42) | print`, `42`)
-	btesting.RunSubO(t, "bool", `str.into(true) | print`, `true`)
-	btesting.RunSubO(t, "float", `str.into(3.14) | print`, `3.14`)
-	btesting.RunSubO(t, "string", `str.into("hello") | print`, `hello`)
-}
-
 func TestStrJoin(t *testing.T) {
 	btesting.RunSubO(t, "basic", `str.join(["a", 1, true], ",") | print`, `a,1,true`)
 	btesting.RunSubO(t, "nil_element", `str.join([nil], ",") | print`, `<nil>`)

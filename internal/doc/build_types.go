@@ -34,7 +34,7 @@ var buildBuiltinTypes = []string{
 // (C2 of specs/docs.md): the ones that a signature names, and the ones that
 // none does.
 var buildPageTypes = slices.Sorted(slices.Values(
-	append(slices.Clone(buildBuiltinTypes), "Func", "Iterable", "Nil", "nil")))
+	append(slices.Clone(buildBuiltinTypes), "Func", "Iterable", "Nil")))
 
 // buildIsLanguageType reports whether a constant of the package pkg whose type
 // is typ is a type of the language, which its page of docs/types documents.
