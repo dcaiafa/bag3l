@@ -8,7 +8,8 @@ This plan is for a `go-tech-lead` agent, which gives each task to a
 
 ## 1. State
 
-Done, on the branch `types`: the design. Nothing is implemented.
+Done, on the branch `types`: the design, and the tasks that are ticked in
+section 3. Section 6 has what they left for the next ones.
 
 The approach of T1, T3, T4 and T5 has run in a throwaway prototype, which is not
 in the repository. It showed that:
@@ -215,7 +216,7 @@ Rules for every junior (put them in each prompt):
 
   Test: everything, `go test ./...` and with `-tags bag3ldebug`.
 
-- [ ] **T2 Documentation tools: constructors and the pages of types.** Design
+- [x] **T2 Documentation tools: constructors and the pages of types.** Design
   7.5. All in `internal/doc`. It must work with the specs as they are now and as
   T3 makes them, so each rule below adds to what is accepted. Read
   `specs/docs.md` sections 4 and 7, and `specs/doc_cli.md` section 7, first.
@@ -609,3 +610,22 @@ Besides the general rules of the tech lead, stop and ask the user when:
 ## 6. Notes from the tasks
 
 The tech lead writes here what a later task has to know.
+
+### From T2
+
+- Every `const X Type` of `global` needs its page: `the type X has no page: write
+  docs/types/X.md`. So `Nil.md`, `Func.md`, `Iterable.md` and `Type.md` come with the
+  constants, and the links to `[nil]` change in the same commit.
+- These constants, and the constructors of the types of the language, are not in
+  the model that `doc.Build` returns. The test that compares the pages with the
+  constants reads them with `doc.LoadSpec`, whose `Spec.Entities` has them.
+- Every doc comment on a constructor is a note of its overload. It takes `@param`,
+  `@return`, `@default` and `@error`; any other tag is an error, so the keywords and
+  the see-alsos go on the comment of the type, or in its page. Its prose is under
+  `OVERLOADS`, with the signature again, also when there is one overload. A note
+  that has only tags makes no such section.
+- An example in the note of a constructor is one of the type: its `Where` is `Int`
+  or `buf.Buffer`. A link is `[Int]` or `[buf.Buffer]`; `[global.Int]` does not
+  resolve.
+- `bag3l --doc-get builtins` does not list the types of the language, since their
+  pages belong to no package. The home page of the viewer does.
