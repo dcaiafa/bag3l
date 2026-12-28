@@ -105,7 +105,7 @@ Rules for every junior (put them in each prompt):
 
 ### Wave 1
 
-- [ ] **T1 VM: `vm.Type`, and `Value.Type()` returns it.** Design 3.3, 4.1, 7.1
+- [x] **T1 VM: `vm.Type`, and `Value.Type()` returns it.** Design 3.3, 4.1, 7.1
   and 7.2: give the junior these sections whole. It is one task because the
   interface changes for every value at once.
 
@@ -610,6 +610,29 @@ Besides the general rules of the tech lead, stop and ask the user when:
 ## 6. Notes from the tasks
 
 The tech lead writes here what a later task has to know.
+
+### From T1
+
+- `io.from_crlf` gives one of three Go types, and not of two as design 7.2 says. Of
+  a value that is a reader and a writer (a `buf.Buffer`, a `file.File`) the result is
+  both, since its documentation promises that it can be read and called to write, and
+  programs do it. Its type is `Reader`, and it is a `Writer` and a `Callable` too. The
+  table of T5 has a row for each of the three. T9 corrects design 3.1, 4.1 and 7.2.
+- `io.out()` is a `Callable`, which the table of design 4.1 does not list: the
+  standard output that `bag3l`, the tests and the debugger install is a
+  `core.WriterBase`, and `io.out()("x")` works and is documented. `io.err()` is not
+  one, and never was. The table of T5 says so, and T9 adds `io.out()` to the design.
+- `(*vm.Type).CanBeCalled()` is the test of the capability `Callable` for a type.
+  `vm.NativeFunc` is the signature of a constructor.
+- The types that T3 replaces with generated ones are `accum.AccumType`,
+  `buf.BufferType`, `exec.ProcessType`, `file.FileType`, `time.TimeType`,
+  `time.DurationType`, `time.LocationType` and `stubtest.TokenType`.
+- `error.new(description, parent)` takes any `*vm.Type` as a parent now, and types
+  become names in T3. So the check of T8 that the parent is an error type, `error.new:
+  Int is not an error type`, comes forward to T4.
+- Two messages still spell a type by hand: `the index of a list is an int`
+  (`internal/debugger/data_bp_target.go`), which T7 changes to `an Int`, and `replace
+  function must return string` (`lib/str/str.go`), which T6 changes to `Str`.
 
 ### From T2
 
