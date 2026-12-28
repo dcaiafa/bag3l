@@ -336,7 +336,7 @@ Rules for every junior (put them in each prompt):
   Test: `go test ./internal/stub/... ./internal/doc/... ./lib/... ./tests/...
   ./cmd/bag3l`.
 
-- [ ] **T4 The operator `is`, and `catch e is T`.** Design 4 and 5.3.
+- [x] **T4 The operator `is`, and `catch e is T`.** Design 4 and 5.3.
 
   **VM.** The operator `OpIs`, the last of the enum `Op`, after `OpMatch`. `EvalOp`
   handles it before anything else: the right operand has to be a `*Type`,
@@ -652,3 +652,16 @@ The tech lead writes here what a later task has to know.
   resolve.
 - `bag3l --doc-get builtins` does not list the types of the language, since their
   pages belong to no package. The home page of the viewer does.
+
+### From T4
+
+- `ast.UnaryExpr` has the field `Bare`, which parentheses clear: it tells the `not v is
+  T` that is an error from the valid `(not v) is T`.
+- `EvalOp` takes any operator after `OpMatch` that is not `OpIs` for `OpMatch`. T5
+  makes that branch a switch, with the error of the others for an unknown one.
+- The production `'catch' ID ID expr` stays in T8, to report `of`. The test of `of` is
+  `catch of of of` in `tests/try_catch_test.go`.
+- The right side of `is` is a primary expression, so `x is T * 2` is `(x is T) * 2`. Both
+  readings are a fault.
+- An error on the right side is named by its type, as every value is in a message:
+  `the right side of "is" must be a type, not error.IO`.
