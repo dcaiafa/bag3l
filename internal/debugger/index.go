@@ -244,8 +244,8 @@ type indexSymbol struct {
 }
 
 // newIndexSymbol classifies what the package exports at a literal: a function of
-// Bag3l, a native function (a Callable that is not a Bag3l function), or another
-// value. A function of Bag3l counts only at the literal where the index has it,
+// Bag3l, a native function (a Callable that is not a Bag3l function, which a type
+// that can be called is too), or another value. A function of Bag3l counts only at the literal where the index has it,
 // which is the only one that FnAt finds: a function that the package lists under a
 // literal of another package, or a second time, is not a function here.
 func newIndexSymbol(pkg *indexPackage, literal int) indexSymbol {
@@ -256,6 +256,11 @@ func newIndexSymbol(pkg *indexPackage, literal int) indexSymbol {
 	switch v := pkg.Pkg.Literals[literal].(type) {
 	case *vm.Fn:
 		sym.Fn = pkg.Fns[literal]
+	case *vm.Type:
+		// Every type is a Callable of Go, and only some can be called.
+		if v.CanBeCalled() {
+			sym.Native = v
+		}
 	case vm.Callable:
 		sym.Native = v
 	}

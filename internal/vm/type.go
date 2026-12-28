@@ -100,10 +100,13 @@ func TypeOf(v Value) *Type {
 }
 
 // SetConstructor makes a call of t call fn. It panics if t has a constructor
-// already. It is meant to be called from an init function: a constructor refers
-// to functions that refer to the type, which in the initializer of the type
-// could be an initialization cycle.
+// already, or is an error type, whose call makes an error. It is meant to be
+// called from an init function: a constructor refers to functions that refer to
+// the type, which in the initializer of the type could be an initialization cycle.
 func (t *Type) SetConstructor(fn NativeFunc) {
+	if t.isErr {
+		panic(fmt.Sprintf("vm: error type %v cannot have a constructor", t))
+	}
 	if t.ctor != nil {
 		panic(fmt.Sprintf("vm: type %v has a constructor already", t))
 	}

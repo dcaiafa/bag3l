@@ -160,6 +160,9 @@ func TestTypeCall(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, []vm.Value{vm.NewInt(7)}, got)
 		require.Panics(t, func() { typ.SetConstructor(ctor) })
+
+		errType := vm.NewErrorType("", "failed", nil)
+		require.Panics(t, func() { errType.SetConstructor(ctor) })
 	})
 
 	t.Run("error type", func(t *testing.T) {

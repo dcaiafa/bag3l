@@ -257,7 +257,8 @@ Only the word changes. `T` must be an error type, and is evaluated when the
 `try` is entered, as before. Otherwise it is a fault: `catch: Int is not an error
 type` for another type, and `catch: a value of type Str is not an error type` for
 a value that is not a type. The parser recognizes `catch e of T` to report
-`write "is" instead of "of"`.
+`write "is" instead of "of"`, and `catch e is not T`, where `not T` would be the
+expression, to report `"is not" is not valid in a catch clause`.
 
 ## 6. Calling a type
 

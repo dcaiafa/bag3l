@@ -539,6 +539,17 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 		require.ErrorContains(t, err, `main.b3:4:14: expected "is" after the catch variable, found "from"`)
 	})
 
+	t.Run("is_not", func(t *testing.T) {
+		_, err := compile(`
+			try {
+				print(1)
+			} catch e is not error.Error {
+				print(2)
+			}
+		`)
+		require.ErrorContains(t, err, `main.b3:4:17: "is not" is not valid in a catch clause`)
+	})
+
 	t.Run("catch_all_is_not_last", func(t *testing.T) {
 		_, err := compile(`
 			try {

@@ -516,6 +516,9 @@ func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, word
 			p.tokenPos(word),
 			"expected \"is\" after the catch variable, found %q", string(word.Str))
 	}
+	if isBareNot(errType) {
+		p.errLogger.Failf(errType.Pos(), `"is not" is not valid in a catch clause`)
+	}
 	catchVar := p.ident(catchVarToken)
 	return ast.CatchClause{
 		Pos:   p.tokenPos(catchKw),
@@ -632,7 +635,7 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 	case NE:
 		binExpr.Op = ast.BinOpNE
 	case IS:
-		p.checkIsValue(l)
+		p.checkIsValue(l, "is", "is not")
 		binExpr.Op = ast.BinOpIs
 	case AND:
 		return &ast.AndExpr{Left: l, Right: r}
@@ -646,7 +649,7 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 }
 
 func (p *parser) on_binary_expr__is_not(l ast.Expr, _, _ Token, r ast.Expr) ast.Expr {
-	p.checkIsValue(l)
+	p.checkIsValue(l, "is not", "is")
 
 	// _onBounds only sets the position of the node that an action returns.
 	test := &ast.BinaryExpr{Left: l, Op: ast.BinOpIs, Right: r}
@@ -1035,13 +1038,20 @@ func (p *parser) literal(t Token) any {
 	}
 }
 
-// checkIsValue reports `not v is T`, where v is the value that `is` tests. It
-// reads as the negation of the test, but `not` binds tighter than `is`.
-func (p *parser) checkIsValue(value ast.Expr) {
-	unary, ok := value.(*ast.UnaryExpr)
-	if ok && unary.Op == ast.UnaryOpNot && unary.Bare {
-		p.errLogger.Failf(unary.Pos(), `write "v is not T" instead of "not v is T"`)
+// checkIsValue reports `not v is T`, where v is the value that op, `is` or `is
+// not`, tests. It reads as the negation of the test, which is the operator
+// negated, but `not` binds tighter than `is`.
+func (p *parser) checkIsValue(value ast.Expr, op, negated string) {
+	if isBareNot(value) {
+		p.errLogger.Failf(
+			value.Pos(), `write "v %s T" instead of "not v %s T"`, negated, op)
 	}
+}
+
+// isBareNot reports whether expr is `not x`, with no parentheses around it.
+func isBareNot(expr ast.Expr) bool {
+	unary, ok := expr.(*ast.UnaryExpr)
+	return ok && unary.Op == ast.UnaryOpNot && unary.Bare
 }
 
 // namePattern returns the pattern of `var name`, which is the wildcard if the
