@@ -23,7 +23,7 @@ func main() {
   var it = gen()
   var started = next(it)
   var fresh = gen()
-  var re = regex("a+b")
+  var re = Regex("a+b")
   var e
   try {
     throw error.Error("detail", [1, 2])
@@ -31,7 +31,7 @@ func main() {
     e = err
   }
   var dur = 1500 * time.MILLISECOND
-  var b = buf.new("hi")
+  var b = buf.Buffer("hi")
   var nothing = nil
   print(n)
 }

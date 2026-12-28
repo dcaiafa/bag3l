@@ -15,7 +15,7 @@ func TestTryCatch(t *testing.T) {
 	print(1)
 	try {
 		print(2)
-		int.into("x")
+		Int("x")
 		print(3)
 	} catch {
 		print(4)
@@ -31,7 +31,7 @@ func TestTryCatch(t *testing.T) {
 	RunSubO(t, "diff_frame", `
 	func g() {
 		print("g1")
-		int.into("x")
+		Int("x")
 		print("g2")
 	}
 	func f() {
@@ -245,7 +245,7 @@ func TestTypedCatch(t *testing.T) {
 		try {
 			throw IntParser("x")
 		} catch e is Parser {
-			print("caught", e.message, e.type == IntParser)
+			print("caught", e.message, type(e) == IntParser)
 		}
 	`, `caught int parser: x true`)
 
@@ -394,7 +394,7 @@ outer int parser: x
 				print("wrong")
 			}
 		} catch e {
-			print("outer", e.message, e.type == error.Error)
+			print("outer", e.message, type(e) == error.Error)
 		}
 	`, `outer plain true`)
 

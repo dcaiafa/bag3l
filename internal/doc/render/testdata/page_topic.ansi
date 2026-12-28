@@ -34,14 +34,14 @@
 
     [1mTyped clauses[0m
 
-    The clause catch e of T catches an error whose type is T or descends from T,
+    The clause catch e is T catches an error whose type is T or descends from T,
     and the first clause that fits runs.
 
         [1;35mimport[0m [32m"error"[0m
 
         [1;35mtry[0m {
           [1;35mthrow[0m error.IO([32m"disk full"[0m)
-        } [1;35mcatch[0m e of error.IO {
+        } [1;35mcatch[0m e [1;35mis[0m error.IO {
           print(e.message)
         }
 

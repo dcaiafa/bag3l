@@ -501,7 +501,7 @@ func (e *Engine) watchTargetOfListText(l *vm.List, key vm.Value, text string) (W
 	}
 	k, ok := key.(vm.Int)
 	if !ok {
-		return WatchTarget{}, notWatchable("the index of a list is an int, and it is a %s in %s", TypeName(key), text)
+		return WatchTarget{}, notWatchable("the index of a list is an Int, and it is a %s in %s", TypeName(key), text)
 	}
 	i := k.Int64()
 	if i < 0 {

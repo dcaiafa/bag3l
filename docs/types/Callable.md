@@ -17,8 +17,6 @@ There are three ways to write a function. A `func` statement gives it a name, a
 starts with `&`, is a short function whose body is one expression:
 
 ```b3
-import "list"
-
 func add(a, b) {
   return a + b
 }
@@ -33,7 +31,7 @@ print(add(1, 2))
 print(double(4))
 print(triple(4))
 print(sum2(1, 2))
-print(list.into(map([1, 2], triple)))
+print(List(map([1, 2], triple)))
 print(type(add), type(double), type(triple), type(len))
 ```
 ```output
@@ -130,12 +128,10 @@ the iterator gives at a time. A `Map` gives a key and a value, so a lambda that
 takes two parameters can read both:
 
 ```b3
-import "list"
-
 var scores = {ann: 3, bob: 5}
 var lines = scores | map(&name, n -> f"{name}={n}")
-print(list.into(lines))
-print(range(3) | map(&n -> n + 1) | list.into)
+print(List(lines))
+print(range(3) | map(&n -> n + 1) | List)
 ```
 ```output
 [ann=3 bob=5]
@@ -158,10 +154,9 @@ A function is not the only value that can be called:
 ```b3
 import "buf"
 import "error"
-import "list"
 
-var out = buf.new()
-print(list.into(map(["a", "b"], out)))
+var out = buf.Buffer()
+print(List(map(["a", "b"], out)))
 print(read(out))
 
 var NotFound = error.new("not found")
