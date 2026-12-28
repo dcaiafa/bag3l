@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -1432,13 +1433,22 @@ func (m *VM) GetCallerNArg() int {
 	return m.co.callStack[len(m.co.callStack)-2].nArg
 }
 
+// GetCallerArgs returns the arguments of the function that called the native
+// function that is running, in a new slice. A parameter that a closure captured is
+// in a box, which never leaves the VM: its value is returned, as it is now.
 func (m *VM) GetCallerArgs() []Value {
 	if len(m.co.callStack) < 2 {
 		return nil
 	}
 	f := m.co.callStack[len(m.co.callStack)-2]
 	base := f.bp - f.argSlots
-	args := m.co.stack[base : base+f.nArg]
+	args := slices.Clone(m.co.stack[base : base+f.nArg])
+	for i, arg := range args {
+		ref, ok := arg.(ValueRef)
+		if ok {
+			args[i] = *ref.Ref
+		}
+	}
 	return args
 }
 
