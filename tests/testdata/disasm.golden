@@ -890,19 +890,19 @@ func 35 typed_tries (func)
 0018  Ret           0
 
 func 37 matches (func)
-      -- main.b3:179
-0000  InitCallFrame 8
-      -- main.b3:180:2 stmt
-0001  NewInt        10
       -- main.b3:180
-0002  StoreLocal    0        ; limit
+0000  InitCallFrame 9
       -- main.b3:181:2 stmt
-0003  LoadArg       0        ; v
+0001  NewInt        10
       -- main.b3:181
-0004  StoreLocal    1        ; $local1
-      -- main.b3:182:3 stmt
-0005  LoadLocal     1        ; $local1
+0002  StoreLocal    0        ; limit
+      -- main.b3:182:2 stmt
+0003  LoadArg       0        ; v
       -- main.b3:182
+0004  StoreLocal    1        ; $local1
+      -- main.b3:183:3 stmt
+0005  LoadLocal     1        ; $local1
+      -- main.b3:183
 0006  StoreLocal    2        ; $local2
 0007  LoadLocal     2        ; $local2
 0008  MatchList     2
@@ -917,16 +917,16 @@ func 37 matches (func)
 0011  NewInt        1
 0012  LoadIndex
 0013  StoreLocal    4        ; second
-      -- main.b3:183:4 stmt
+      -- main.b3:184:4 stmt
 0014  LoadLiteral   4, 1     ; print
-      -- main.b3:183
+      -- main.b3:184
 0015  LoadLocal     4        ; second
 0016  Call          1, 0
-      -- main.b3:182
-0017  Jump          -> 0057
-      -- main.b3:185:3 stmt
+      -- main.b3:183
+0017  Jump          -> 006b
+      -- main.b3:186:3 stmt
 0018  LoadLocal     1        ; $local1
-      -- main.b3:185
+      -- main.b3:186
 0019  StoreLocal    2        ; $local2
 001a  LoadLocal     2        ; $local2
 001b  MatchList     2, open
@@ -952,16 +952,16 @@ func 37 matches (func)
 002f  NewInt        0
 0030  EvalBinOp     GT
 0031  JumpIfFalse   -> 0036
-      -- main.b3:186:4 stmt
+      -- main.b3:187:4 stmt
 0032  LoadLiteral   4, 1     ; print
-      -- main.b3:186
+      -- main.b3:187
 0033  LoadLocal     6        ; others
 0034  Call          1, 0
-      -- main.b3:185
-0035  Jump          -> 0057
-      -- main.b3:188:3 stmt
+      -- main.b3:186
+0035  Jump          -> 006b
+      -- main.b3:189:3 stmt
 0036  LoadLocal     1        ; $local1
-      -- main.b3:188
+      -- main.b3:189
 0037  StoreLocal    2        ; $local2
 0038  LoadLocal     2        ; $local2
 0039  MatchMap      2, open
@@ -978,16 +978,16 @@ func 37 matches (func)
 0044  MatchKey
 0045  Pop           1
 0046  JumpIfFalse   -> 004b
-      -- main.b3:189:4 stmt
+      -- main.b3:190:4 stmt
 0047  LoadLiteral   4, 1     ; print
-      -- main.b3:189
+      -- main.b3:190
 0048  LoadLocal     7        ; k
 0049  Call          1, 0
-      -- main.b3:188
-004a  Jump          -> 0057
-      -- main.b3:191:3 stmt
+      -- main.b3:189
+004a  Jump          -> 006b
+      -- main.b3:192:3 stmt
 004b  LoadLocal     1        ; $local1
-      -- main.b3:191
+      -- main.b3:192
 004c  LoadLiteral   69, 0    ; <Regex>
 004d  EvalBinOp     Match
 004e  JumpIfFalse   -> 0050
@@ -995,34 +995,64 @@ func 37 matches (func)
 0050  LoadLocal     1        ; $local1
 0051  LoadLocal     0        ; limit
 0052  EvalBinOp     Match
-0053  JumpIfFalse   -> 0057
-      -- main.b3:192:4 stmt
+0053  JumpIfFalse   -> 0058
+      -- main.b3:193:4 stmt
 0054  LoadLiteral   4, 1     ; print
-      -- main.b3:192
+      -- main.b3:193
 0055  LoadLiteral   55, 0    ; "fine"
 0056  Call          1, 0
-      -- main.b3:179
-0057  Ret           0
+      -- main.b3:192
+0057  Jump          -> 006b
+      -- main.b3:195:3 stmt
+0058  LoadLocal     1        ; $local1
+      -- main.b3:195
+0059  LoadArg       1        ; kind
+005a  EvalBinOp     Match
+005b  JumpIfFalse   -> 0060
+      -- main.b3:196:4 stmt
+005c  LoadLiteral   4, 1     ; print
+      -- main.b3:196
+005d  LoadLiteral   55, 0    ; "fine"
+005e  Call          1, 0
+      -- main.b3:195
+005f  Jump          -> 006b
+      -- main.b3:198:3 stmt
+0060  LoadLocal     1        ; $local1
+      -- main.b3:198
+0061  StoreLocal    2        ; $local2
+0062  LoadLocal     2        ; $local2
+0063  LoadArg       1        ; kind
+0064  EvalBinOp     Is
+0065  JumpIfFalse   -> 006b
+0066  LoadLocal     2        ; $local2
+0067  StoreLocal    8        ; n
+      -- main.b3:199:4 stmt
+0068  LoadLiteral   4, 1     ; print
+      -- main.b3:199
+0069  LoadLocal     8        ; n
+006a  Call          1, 0
+      -- main.b3:180
+006b  Ret           0
 
 func 39 type_tests (func)
-      -- main.b3:198
+      -- main.b3:205
 0000  InitCallFrame 0
-      -- main.b3:199:2 stmt
+      -- main.b3:206:2 stmt
 0001  LoadLiteral   4, 1     ; print
-      -- main.b3:199
+      -- main.b3:206
 0002  LoadArg       0        ; v
 0003  LoadArg       1        ; first
 0004  EvalBinOp     Is
 0005  Call          1, 0
-      -- main.b3:200:2 stmt
+      -- main.b3:207:2 stmt
 0006  LoadLiteral   4, 1     ; print
-      -- main.b3:200
+      -- main.b3:207
 0007  LoadArg       0        ; v
 0008  LoadArg       2        ; second
 0009  EvalBinOp     Is
 000a  Not
 000b  Call          1, 0
-      -- main.b3:198
+      -- main.b3:205
 000c  Ret           0
 
 func 41 $init (pkgMain)

@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -271,91 +273,164 @@ func TestMatchCompileErrors(t *testing.T) {
 }
 
 // Each value is matched against patterns that have to accept it and patterns
-// that have to reject it, none of which faults (specs/match.md, D8).
+// that have to reject it, none of which faults (specs/match.md, D8). Each is also
+// matched against every type of the language, and types lists those that it
+// matches.
 func TestMatchPatterns(t *testing.T) {
+	allTypes := []string{
+		"Nil", "Bool", "Int", "Float", "Str", "List", "Map", "Regex", "Func",
+		"Type", "Iter", "Reader", "Writer", "Iterable", "Callable",
+	}
+
 	rows := []struct {
 		value string
+		types []string
 		yes   []string
 		no    []string
 	}{
 		{
 			value: `nil`,
+			types: []string{"Nil"},
 			yes:   []string{`nil`},
 			no:    []string{`false`, `0`, `""`, `[]`, `{}`, `[...]`, `{...}`, "r`a`"},
 		},
 		{
 			value: `false`,
+			types: []string{"Bool"},
 			yes:   []string{`false`},
 			no:    []string{`nil`, `true`, `0`},
 		},
 		{
 			value: `1`,
-			yes:   []string{`1`, `1.0`, `(2 - 1)`},
-			no:    []string{`-1`, `"1"`, `true`, `[1]`, "r`1`"},
+			types: []string{"Int"},
+			yes:   []string{`1`, `1.0`, `(2 - 1)`, `(Int)`},
+			no:    []string{`-1`, `"1"`, `true`, `[1]`, "r`1`", `(Str)`},
 		},
 		{
 			value: `-1.5`,
+			types: []string{"Float"},
 			yes:   []string{`-1.5`},
 			no:    []string{`1.5`},
 		},
 		{
 			value: `97`,
+			types: []string{"Int"},
 			yes:   []string{`'a'`},
 			no:    []string{`"a"`},
 		},
 		{
 			value: `"v12"`,
+			types: []string{"Str"},
 			yes:   []string{`"v12"`, "r`^v\\d+$`", "r`1`", `f"v{12}"`},
 			no:    []string{"r`^\\d`", `["v12"]`},
 		},
 		{
 			value: `[]`,
+			types: []string{"List", "Iterable"},
 			yes:   []string{`[]`, `[...]`},
 			no:    []string{`{}`, `[_]`, `[_, ...]`, `nil`},
 		},
 		{
 			value: `[1, 2]`,
+			types: []string{"List", "Iterable"},
 			yes: []string{
 				`[1, 2]`, `[_, 2]`, `[1, ...]`, `[..., 2]`, `[1, ..., 2]`,
-				`[1, 2, ...]`,
+				`[1, 2, ...]`, `[Int, Int]`,
 			},
-			no: []string{`[1]`, `[2, 1]`, `[1, 2, _]`, `[1, ..., _, 2]`},
+			no: []string{`[1]`, `[2, 1]`, `[1, 2, _]`, `[1, ..., _, 2]`, `[Int, Str]`},
 		},
 		{
 			value: `{}`,
+			types: []string{"Map", "Iterable"},
 			yes:   []string{`{}`, `{...}`},
 			no:    []string{`[]`, `{a: _}`, `{a: _, ...}`},
 		},
 		{
 			value: `{a: nil}`,
+			types: []string{"Map", "Iterable"},
 			yes:   []string{`{a: nil}`, `{a: _}`, `{["a"]: nil}`},
 			no:    []string{`{}`, `{a: 1}`, `{b: nil}`, `{a: _, b: _}`},
 		},
 		{
 			value: `{a: 1, b: 2}`,
-			yes:   []string{`{b: 2, a: 1}`, `{a: 1, ...}`, `{..., b: _}`},
-			no:    []string{`{a: 1}`, `{a: 2, ...}`, `{c: _, ...}`},
+			types: []string{"Map", "Iterable"},
+			yes:   []string{`{b: 2, a: 1}`, `{a: 1, ...}`, `{..., b: _}`, `{a: Int, b: Int}`},
+			no:    []string{`{a: 1}`, `{a: 2, ...}`, `{c: _, ...}`, `{a: Str, ...}`},
 		},
 		{
 			value: `{[1]: 2}`,
+			types: []string{"Map", "Iterable"},
 			yes:   []string{`{[1]: 2}`, `{[1]: 2.0}`},
 			no:    []string{`{[1.0]: 2}`},
 		},
 		{
 			value: `[{a: [1, 2]}, 3]`,
+			types: []string{"List", "Iterable"},
 			yes:   []string{`[{a: [_, 2]}, 3]`, `[{a: [1, ...], ...}, _]`},
 			no:    []string{`[{a: [2, _]}, 3]`},
 		},
 		{
 			value: `print`,
+			types: []string{"Func", "Callable"},
 			yes:   []string{`print`},
 			no:    []string{`nil`, `1`, `[...]`, `{...}`},
+		},
+		{
+			value: `[1, "a", nil]`,
+			types: []string{"List", "Iterable"},
+			yes:   []string{`[Int, Str, ...]`, `[Int, Str, Nil]`},
+			no:    []string{`[Str, ...]`, `[Int, Str]`},
+		},
+		{
+			value: "r`a`",
+			types: []string{"Regex"},
+			no:    []string{"r`a`", `"a"`},
+		},
+		{
+			value: `1.5`,
+			types: []string{"Float"},
+			yes:   []string{`1.5`},
+		},
+		{
+			value: `func() {}`,
+			types: []string{"Func", "Callable"},
+		},
+		{
+			value: `range(3)`,
+			types: []string{"Iter", "Iterable"},
+			no:    []string{`[...]`},
+		},
+		{
+			value: `(func() { yield 1 })()`,
+			types: []string{"Iter", "Iterable"},
+		},
+		{
+			// A type matches the pattern of itself, which it is not a value of.
+			value: `Int`,
+			types: []string{"Int", "Type", "Callable"},
+			yes:   []string{`Int`, `Type`},
+			no:    []string{`Str`},
+		},
+		{
+			value: `Str`,
+			types: []string{"Str", "Type", "Callable"},
+		},
+		{
+			value: `error.IO`,
+			types: []string{"Type", "Callable"},
+			yes:   []string{`error.IO`},
+			no:    []string{`error.Error`, `error.NotFound`},
+		},
+		{
+			value: `error.NotFound()`,
+			yes:   []string{`error.NotFound`, `error.IO`, `error.Error`},
+			no:    []string{`error.Parse`, `{...}`},
 		},
 	}
 
 	for _, row := range rows {
 		prog := func(pattern string) string {
-			return "match " + row.value + " { " + pattern +
+			return `import "error"; match ` + row.value + " { " + pattern +
 				` { print("yes") }; _ { print("no") } }`
 		}
 		for _, pattern := range row.yes {
@@ -364,11 +439,18 @@ func TestMatchPatterns(t *testing.T) {
 		for _, pattern := range row.no {
 			RunSubO(t, row.value+" does not match "+pattern, prog(pattern), "no")
 		}
+		for _, typ := range allTypes {
+			if slices.Contains(row.types, typ) {
+				RunSubO(t, row.value+" matches "+typ, prog(typ), "yes")
+			} else {
+				RunSubO(t, row.value+" does not match "+typ, prog(typ), "no")
+			}
+		}
 
 		// A clause that matches everything has to be the last one, so the
 		// wildcard is alone.
 		RunSubO(t, row.value+" matches _",
-			"match "+row.value+` { _ { print("yes") } }`, "yes")
+			`import "error"; match `+row.value+` { _ { print("yes") } }`, "yes")
 	}
 }
 
@@ -1034,4 +1116,541 @@ func TestMatchSyntax(t *testing.T) {
 	RunSubO(t, "the smallest integer is a pattern",
 		`match 1 { -9223372036854775808 { }; _ { print("ok") } }`,
 		"ok")
+}
+
+func TestMatchTypes(t *testing.T) {
+	RunSubO(t, "a type in a variable or in parentheses", `
+		var types = [Int, Str]
+		var t = Float
+		for v in [1, "a", 1.5, Float, nil] {
+			match v {
+				(types[0]) { print("first") }
+				(types[1]) { print("second") }
+				t          { print("t") }
+				_          { print("none") }
+			}
+		}
+	`, "first\nsecond\nt\nt\nnone")
+
+	RunSubO(t, "the type of a value is matched exactly", `
+		for v in [1, 1.0] {
+			match type(v) {
+				Int { print("Int") }
+				_   { print("another") }
+			}
+		}
+	`, "Int\nanother")
+
+	RunSubO(t, "the first of an error type and its parent wins", `
+		import "error"
+
+		for v in [error.NotFound(), error.IO()] {
+			match v {
+				error.NotFound { print("NotFound") }
+				error.IO       { print("IO") }
+			}
+			match v {
+				error.IO       { print("IO") }
+				error.NotFound { print("NotFound") }
+			}
+		}
+	`, "NotFound\nIO\nIO\nIO")
+
+	RunSubO(t, "the first of two capabilities wins", `
+		func gen() { yield 1 }
+		for v in [gen(), [1]] {
+			match v {
+				Iter     { print("Iter") }
+				Iterable { print("Iterable") }
+			}
+			match v {
+				Iterable { print("Iterable") }
+				Iter     { print("Iter") }
+			}
+		}
+	`, "Iter\nIterable\nIterable\nIterable")
+}
+
+func TestMatchTypedBindings(t *testing.T) {
+	RunSubO(t, "at the top, before other clauses and as the last", `
+		for v in [1, "a", 1.5] {
+			match v {
+				var n is Int { print("Int", n) }
+				var s is Str { print("Str", s) }
+			}
+			match v {
+				var n is Str { print("Str", n) }
+				_            { print("another") }
+			}
+		}
+	`, "Int 1\nanother\nStr a\nStr a\nanother")
+
+	RunSubO(t, "in a list", `
+		for v in [[1, "a"], [1, 2], ["a", "b"]] {
+			match v {
+				[var a is Int, var b is Str] { print(a, b) }
+				_                            { print("no match") }
+			}
+		}
+	`, "1 a\nno match\nno match")
+
+	RunSubO(t, "in a map, in both forms", `
+		for v in [{name: "a", age: 1}, {name: 2, age: 1}, {name: "a", age: "1"}] {
+			match v {
+				{var name is Str, age: var a is Int} { print(name, a) }
+				_                                    { print("no match") }
+			}
+		}
+	`, "a 1\nno match\nno match")
+
+	RunSubO(t, "a map element with a type needs its key", `
+		for v in [{name: nil}, {}] {
+			match v {
+				{var name is Nil} { print("bound", name) }
+				_                 { print("no match") }
+			}
+		}
+	`, "bound <nil>\nno match")
+
+	RunSubO(t, "under two levels", `
+		for v in [[{pos: [1, 2.5]}], [{pos: [1, 2]}]] {
+			match v {
+				[{pos: [var x is Int, var y is Float]}] { print(x, y) }
+				_                                      { print("no match") }
+			}
+		}
+	`, "1 2.5\nno match")
+
+	RunSubO(t, "with a guard", `
+		for v in [3, -3, "a"] {
+			match v {
+				var n is Int when n > 0 { print("positive", n) }
+				var n is Int            { print("other", n) }
+				_                       { print("no match") }
+			}
+		}
+	`, "positive 3\nother -3\nno match")
+
+	RunSubO(t, "a closure keeps the value of its iteration", `
+		var fs = []
+		for v in [1, "a", 2] {
+			match v {
+				var k is Int { list.append(fs, &-> k) }
+			}
+		}
+		for f in fs {
+			print(f())
+		}
+	`, "1\n2")
+
+	RunSubO(t, "var _ declares nothing", `
+		for v in [[1, 2], [1, "a"]] {
+			match v {
+				[var _ is Int, var _ is Int] { print("two ints") }
+				_                            { print("no match") }
+			}
+		}
+		for v in [1, "a", 1.5] {
+			match v {
+				var _ is Int, var _ is Str { print("Int or Str") }
+				_                          { print("another") }
+			}
+		}
+	`, "two ints\nno match\nInt or Str\nInt or Str\nanother")
+
+	RunSubO(t, "var _ in a map has the key _", `
+		for v in [{_: 1}, {a: 1}, {}] {
+			match v {
+				{var _ is Int} { print("matched") }
+				_              { print("no match") }
+			}
+		}
+	`, "matched\nno match\nno match")
+
+	RunSubO(t, "a type in parentheses and a dotted name", `
+		import "error"
+
+		var types = {num: Int}
+		for v in [1, error.NotFound(), "a"] {
+			match v {
+				var n is (types.num)   { print("num", n) }
+				var e is error.IO      { print("io", type(e)) }
+				var s is (false ?? Int : Str) { print("str", s) }
+			}
+		}
+	`, "num 1\nio error.NotFound\nstr a")
+
+	RunSubO(t, "a line breaks after is", `
+		match 1 {
+			var n is
+			Int { print("Int", n) }
+		}
+	`, "Int 1")
+
+	RunSubO(t, "a variable can be the type of a later one", `
+		match [Int, 1] {
+			[var t is Type, var v is t] { print(t, v) }
+		}
+	`, "Int 1")
+
+	RunSubO(t, "the type does not see the variable", `
+		var x = Int
+		match 1 {
+			var x is x { print("bound", x) }
+			_          { print("no match") }
+		}
+		print(x)
+	`, "bound 1\nInt")
+
+	// The names that are not in the pattern keep their values, whatever part of a
+	// pattern fails.
+	RunSubO(t, "a nested pattern that fails halfway", `
+		var values = [
+			[1, {b: "x"}, []],
+			["1", {b: "x"}, []],
+			[1, {b: 2}, []],
+			[1, {}, []],
+			[1, 5, []],
+			[1, {b: "x"}, 3],
+			[1, {b: "x"}],
+			7,
+			{k: [1, {m: 2, n: "y"}], z: 3},
+			{k: [1, {m: 2, n: 0}], z: 3},
+			{k: [1, {m: "2", n: "y"}], z: 3},
+			{k: ["1", {m: 2, n: "y"}], z: 3},
+			{k: [1, {m: 2, n: "y"}], z: "3"},
+		]
+		var count = 0
+		for v in values {
+			var label = "value"
+			match v {
+				[var a is Int, {b: var c is Str, ...}, var d is List] {
+					print(label, count, "list", a, c, d)
+				}
+				{k: [var _ is Int, {m: var m is Int, n: var _ is Str}], var z is Int} {
+					print(label, count, "map", m, z)
+				}
+				_ { print(label, count, "no match") }
+			}
+			count = count + 1
+		}
+		print(count)
+	`, `
+value 0 list 1 x []
+value 1 no match
+value 2 no match
+value 3 no match
+value 4 no match
+value 5 no match
+value 6 no match
+value 7 no match
+value 8 map 2 3
+value 9 no match
+value 10 no match
+value 11 no match
+value 12 no match
+13
+	`)
+
+	// The function prints when it runs.
+	const funcs = `
+		func typ(n) {
+			print("type", n)
+			return Int
+		}
+	`
+
+	RunSubO(t, "the type is evaluated each time the pattern is tried", funcs+`
+		for v in [[1, 2], ["a", 2], [1, "b"]] {
+			match v {
+				[var a is (typ(1)), var b is (typ(2))] { print("ints", a, b) }
+				[_, var b is (typ(3))]                 { print("second", b) }
+				_                                      { print("none") }
+			}
+		}
+	`, `
+type 1
+type 2
+ints 1 2
+type 1
+type 3
+second 2
+type 1
+type 2
+type 3
+none
+	`)
+
+	RunSubO(t, "the type is not evaluated after a part that fails", funcs+`
+		match [2, 5] {
+			[1, var b is (typ(0))] { print("matched", b) }
+			_                      { print("no match") }
+		}
+	`, "no match")
+}
+
+// The type of `var n is T` must be a type, whatever the value is. Anything else
+// is a fault, which no clause catches.
+func TestMatchTypeThatIsNotAType(t *testing.T) {
+	values := []string{
+		`nil`, `true`, `1`, `"Str"`, `[1]`, `{a: 1}`, `Str`, `range(1)`,
+		`func() {}`, `error.IO()`,
+	}
+	for _, value := range values {
+		t.Run(value, func(t *testing.T) {
+			out, err := run(`
+				import "error"
+
+				try {
+					match `+value+` {
+						var n is ("Str") { print("matched", n) }
+						_              { print("no match") }
+					}
+				} catch e is error.Error {
+					print("caught")
+				} catch {
+					print("caught")
+				}
+			`, nil)
+			require.ErrorContains(t, err,
+				`the right side of "is" must be a type, not Str`)
+			require.True(t, vm.IsFault(err))
+			require.Empty(t, out)
+		})
+	}
+
+	tests := []struct {
+		name string
+		prog string
+		typ  string
+	}{
+		{"var _", `match 1 { var _ is (1) { } }`, "Int"},
+		{"nil in parentheses", `match nil { var n is (nil) { } }`, "Nil"},
+		{"in a list", `match [1] { [var n is (true)] { } }`, "Bool"},
+		{"in a map", `match {a: 1} { {var a is ([])} { } }`, "List"},
+		{"under a key", `match {a: 1} { {a: var n is (1.5)} { } }`, "Float"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := run(test.prog, nil)
+			require.ErrorContains(t, err,
+				`the right side of "is" must be a type, not `+test.typ)
+			require.True(t, vm.IsFault(err))
+		})
+	}
+}
+
+func TestMatchTypedBindingCompileErrors(t *testing.T) {
+	errorTests := []struct {
+		name string
+		prog string
+		err  string
+	}{
+		{
+			"nil is not a name",
+			`match 1 { var n is nil { } }`,
+			"main.b3:1:20: unexpected NIL",
+		},
+		{
+			"negated",
+			`match 1 { var n is not Int { } }`,
+			"main.b3:1:20: unexpected NOT",
+		},
+		{
+			"the type does not see the variable",
+			`match 1 { var x is x { } }`,
+			`main.b3:1:20: Symbol "x" not found.`,
+		},
+		{
+			"several patterns",
+			`match 1 { var a is Int, var b is Str { } }`,
+			"main.b3:1:15: a clause with several patterns cannot declare variables",
+		},
+		{
+			"variable twice",
+			`match 1 { [var a is Int, var a is Int] { } }`,
+			`main.b3:1:30: there is already something named "a" in the current scope`,
+		},
+		{
+			"rest with a type",
+			`match 1 { [var a... is Int] { } }`,
+			"main.b3:1:21: unexpected IS",
+		},
+		{
+			"wildcard as a type",
+			`match 1 { var n is _ { } }`,
+			"main.b3:1:20: _ cannot be used as a value",
+		},
+	}
+	for _, test := range errorTests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := compile(test.prog)
+			require.ErrorContains(t, err, test.err)
+		})
+	}
+}
+
+// A type is never equal to a string, so the compiler reports the comparisons of
+// the result of `type` with one, which would be quietly false.
+func TestTypeComparedWithString(t *testing.T) {
+	const prefix = "type returns a type, not a string"
+
+	names := []struct {
+		typ     string
+		strings []string
+	}{
+		{"Nil", []string{"Nil", "nil"}},
+		{"Bool", []string{"Bool"}},
+		{"Int", []string{"Int"}},
+		{"Float", []string{"Float", "float"}},
+		{"Str", []string{"Str", "str"}},
+		{"List", []string{"List", "list"}},
+		{"Map", []string{"Map", "map"}},
+		{"Regex", []string{"Regex"}},
+		{"Func", []string{"Func"}},
+		{"Type", []string{"Type", "error_type"}},
+		{"Iter", []string{"Iter", "iterator", "Iterator"}},
+		{"Reader", []string{"Reader", "reader"}},
+		{"Writer", []string{"Writer"}},
+	}
+	for _, name := range names {
+		for _, str := range name.strings {
+			t.Run(str, func(t *testing.T) {
+				_, err := compile(fmt.Sprintf("var x = 1\nprint(type(x) == %q)", str))
+				require.EqualError(t, err, fmt.Sprintf(
+					`main.b3:2:18: %s: compare with %s, or write "x is %s"`,
+					prefix, name.typ, name.typ))
+			})
+		}
+	}
+
+	for _, str := range []string{"Iterable", "Callable", "buf.Buffer", "LIST", ""} {
+		t.Run("other string "+str, func(t *testing.T) {
+			_, err := compile(fmt.Sprintf("print(type(1) == %q)", str))
+			require.EqualError(t, err, "main.b3:1:18: "+prefix)
+		})
+	}
+
+	const list = `: compare with List, or write "x is List"`
+	forms := []struct {
+		name string
+		prog string
+		pos  string
+	}{
+		{"equal", `print(type(1) == "list")`, "1:18"},
+		{"not equal", `print(type(1) != "list")`, "1:18"},
+		{"string first", `print("list" == type(1))`, "1:7"},
+		{"string first, not equal", `print("list" != type(1))`, "1:7"},
+		{"parentheses", `print((type(1)) == "list")`, "1:20"},
+		{"raw string", "print(type(1) == `list`)", "1:18"},
+		{"in a condition", `if type(1) == "list" { }`, "1:15"},
+		{"in a lambda", `var f = &x -> type(x) == "list"`, "1:26"},
+		{"in a function of a package", "func main() {\n\tprint(type(1) == \"list\")\n}", "2:19"},
+		{"in a guard", `match 1 { var x when type(x) == "list" { } }`, "1:33"},
+		{"after the scope of a variable named type", "if true {\n\tvar type = 1\n}\nprint(type(1) == \"list\")", "4:18"},
+		{"pattern", `match type(1) { "list" { } }`, "1:17"},
+		{"second pattern", `match type(1) { Int, "list" { } }`, "1:22"},
+		{"pattern of a later clause", `match type(1) { Int { }; "list" { } }`, "1:26"},
+		{"pattern in parentheses", `match type(1) { ("list") { } }`, "1:18"},
+		{"subject in parentheses", `match (type(1)) { "list" { } }`, "1:19"},
+		{"pattern with a guard", `match type(1) { "list" when true { } }`, "1:17"},
+	}
+	for _, form := range forms {
+		t.Run(form.name, func(t *testing.T) {
+			_, err := compile(form.prog)
+			require.EqualError(t, err, "main.b3:"+form.pos+": "+prefix+list)
+		})
+	}
+
+	t.Run("one error for each pattern", func(t *testing.T) {
+		output := captureStderr(t, func() {
+			_, err := compile("match type(1) {\n" +
+				"\t\"Int\", \"float\" { }\n" +
+				"\t\"whatever\" { }\n" +
+				"}")
+			require.Error(t, err)
+		})
+		require.Equal(t,
+			"main.b3:2:2: "+prefix+`: compare with Int, or write "x is Int"`+"\n"+
+				"main.b3:2:9: "+prefix+`: compare with Float, or write "x is Float"`+"\n"+
+				"main.b3:3:2: "+prefix+"\n",
+			output)
+	})
+}
+
+// Only a comparison of the result of a call of the builtin `type` is reported.
+func TestTypeComparedWithStringIsNotReported(t *testing.T) {
+	RunSubO(t, "a function of the program", `
+		func type(v) {
+			return "list"
+		}
+		print(type(1) == "list", "list" != type(1))
+		match type(1) {
+			"list" { print("matched") }
+		}
+	`, "true false\nmatched")
+
+	RunSubO(t, "a variable of the program", `
+		var type = &v -> "list"
+		print(type(1) == "list")
+		var f = func() {
+			return type(1) == "list"
+		}
+		print(f())
+	`, "true\ntrue")
+
+	RunSubO(t, "a parameter", `
+		func f(type) {
+			match type(1) {
+				"list" { print("matched") }
+			}
+			return type(1) == "list"
+		}
+		print(f(&v -> "list"))
+	`, "matched\ntrue")
+
+	RunSubO(t, "a variable of a block", `
+		if true {
+			var type = &v -> "list"
+			print(type(1) == "list")
+		}
+	`, "true")
+
+	RunSubO(t, "a pipe", `
+		print(1 | type() == "Int", (1 | type) == "Int")
+		match 1 | type() {
+			"Int" { print("matched") }
+			_     { print("no match") }
+		}
+	`, "false false\nno match")
+
+	RunSubO(t, "a result kept in a variable", `
+		var t = type(1)
+		print(t == "Int")
+		match t {
+			"Int" { print("matched") }
+			_     { print("no match") }
+		}
+	`, "false\nno match")
+
+	RunSubO(t, "a string inside a pattern", `
+		match type(1) {
+			["Int"], {a: "Int"} { print("matched") }
+			_                   { print("no match") }
+		}
+	`, "no match")
+
+	RunSubO(t, "no string", `
+		match type(1) {
+			Int { print("matched") }
+		}
+		print(type(1) == Int, Str(type(1)) == "Int")
+	`, "matched\ntrue true")
+
+	RunSubO(t, "a string compared with another value", `
+		match 1 {
+			"Int" { print("matched") }
+			_     { print("no match") }
+		}
+	`, "no match")
 }

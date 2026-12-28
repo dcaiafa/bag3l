@@ -370,6 +370,10 @@ func (p *parser) on_pattern__var(_, name Token) ast.Pattern {
 	return p.namePattern(name)
 }
 
+func (p *parser) on_pattern__var_is(_, name, _ Token, typ ast.Expr) ast.Pattern {
+	return &ast.TypedPattern{Name: p.namePattern(name), Type: typ}
+}
+
 func (p *parser) on_pattern(pattern ast.Pattern) ast.Pattern {
 	return pattern
 }
@@ -420,6 +424,14 @@ func (p *parser) on_pattern_name__member(target ast.Expr, _ Token, member Token)
 	}
 }
 
+func (p *parser) on_type_name__name(e ast.Expr) ast.Expr {
+	return e
+}
+
+func (p *parser) on_type_name__parenthesis(_ Token, e ast.Expr, _ Token) ast.Expr {
+	return e
+}
+
 func (p *parser) on_list_pattern(_ Token, elems []*ast.ListPatternElem, _ Token) ast.Pattern {
 	return &ast.ListPattern{Elems: elems}
 }
@@ -460,6 +472,14 @@ func (p *parser) on_map_pattern_elem__expr(_ Token, key ast.Expr, _, _ Token, va
 
 func (p *parser) on_map_pattern_elem__var(_, name Token) *ast.MapPatternElem {
 	return &ast.MapPatternElem{Name: string(name.Str), Value: p.namePattern(name)}
+}
+
+func (p *parser) on_map_pattern_elem__var_is(_, name, _ Token, typ ast.Expr) *ast.MapPatternElem {
+	// _onBounds only sets the position of the node that an action returns.
+	value := &ast.TypedPattern{Name: p.namePattern(name), Type: typ}
+	value.SetPos(p.tokenPos(name))
+
+	return &ast.MapPatternElem{Name: string(name.Str), Value: value}
 }
 
 func (p *parser) on_map_pattern_elem__rest(_ Token) *ast.MapPatternElem {

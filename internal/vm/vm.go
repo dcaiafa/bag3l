@@ -46,7 +46,9 @@ const (
 	OpNE
 
 	// OpMatch is the test of a value pattern: whether the left operand, the
-	// value, matches the right one, the pattern (specs/match.md, section 4.3).
+	// value, matches the right one, the pattern: whether they are equal, the
+	// pattern is a type that the value is of, or it is a regex that finds a match
+	// in the value.
 	OpMatch
 
 	// OpIs is the operator `is`: whether the left operand is of the type, or has

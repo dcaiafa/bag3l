@@ -67,6 +67,7 @@ match_clause  = @list(pattern, ',') match_guard? '{' stmts '}'
 match_guard   = ID expr
 
 pattern = 'var' ID
+        | 'var' ID 'is' type_name
         | value_pattern
         | list_pattern
         | map_pattern
@@ -83,6 +84,9 @@ value_pattern = pattern_name
 pattern_name  = ID
               | pattern_name '.' ID
 
+type_name = pattern_name
+          | '(' expr ')'
+
 list_pattern       = '[' list_pattern_elems? ']'
 list_pattern_elems = @list(list_pattern_elem, comma_semicolon) comma_semicolon?
 list_pattern_elem  = pattern
@@ -94,6 +98,7 @@ map_pattern_elems = @list(map_pattern_elem, comma_semicolon) comma_semicolon?
 map_pattern_elem  = id_or_keyword ':' pattern
                   | '[' expr ']' ':' pattern
                   | 'var' ID
+                  | 'var' ID 'is' type_name
                   | '...'
 
 func_stmt = 'func' ID '(' param_list? ')' '{' stmts '}'

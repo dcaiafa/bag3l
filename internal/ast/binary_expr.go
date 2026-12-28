@@ -32,6 +32,13 @@ func (e *BinaryExpr) RunPass(ctx *Context, pass Pass) {
 	ctx.RunPassChild(e, e.Right, pass)
 
 	switch pass {
+	case Check:
+		// The names are only resolved once the operands have been checked.
+		if e.Op == BinOpEq || e.Op == BinOpNE {
+			checkTypeString(ctx, e.Left, e.Right)
+			checkTypeString(ctx, e.Right, e.Left)
+		}
+
 	case Emit:
 		ctx.Emitter().Emit(e.Pos(), vm.OpEvalBinOp, uint32(binOpAstToRuntime(e.Op)), 0)
 	}

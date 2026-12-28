@@ -10,8 +10,8 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-// Pattern is a WildcardPattern, BindPattern, ValuePattern, ListPattern or
-// MapPattern.
+// Pattern is a WildcardPattern, BindPattern, TypedPattern, ValuePattern,
+// ListPattern or MapPattern.
 //
 // A pattern takes part in every pass but Emit, in which its statement calls
 // EmitMatch instead of RunPass.
@@ -38,6 +38,7 @@ type Pattern interface {
 var (
 	_ Pattern = (*WildcardPattern)(nil)
 	_ Pattern = (*BindPattern)(nil)
+	_ Pattern = (*TypedPattern)(nil)
 	_ Pattern = (*ValuePattern)(nil)
 	_ Pattern = (*ListPattern)(nil)
 	_ Pattern = (*MapPattern)(nil)
@@ -102,8 +103,63 @@ func (p *BindPattern) EmitMatch(ctx *Context, _ []int, _ *vm.Label) {
 	declareLocal(ctx.Emitter(), p.sym)
 }
 
-// ValuePattern matches the values that are equal to the value of its expression,
-// and, if that is a regex, the strings that the regex finds a match in.
+// TypedPattern is `var name is T`: it matches the values that are a T, and
+// declares the variable with them. T is any expression, and one whose value is
+// not a type is a fault, as it is for the operator `is`.
+type TypedPattern struct {
+	PosImpl
+	Name Pattern // a BindPattern, or a WildcardPattern for `var _`
+	Type Expr
+}
+
+func (p *TypedPattern) MatchesAll() bool { return false }
+
+func (p *TypedPattern) FirstBinding() *BindPattern { return p.Name.FirstBinding() }
+
+// NumSlots asks for the local that keeps the value, which the test consumes, for
+// the variable.
+func (p *TypedPattern) NumSlots() int { return 1 }
+
+func (p *TypedPattern) RunPass(ctx *Context, pass Pass) {
+	if pass == Emit {
+		panic("not reached")
+	}
+	// The expression goes first, so that it does not see the variable.
+	ctx.RunPassChild(p, p.Type, pass)
+	ctx.RunPassChild(p, p.Name, pass)
+}
+
+func (p *TypedPattern) EmitMatch(ctx *Context, slots []int, fail *vm.Label) {
+	// A wildcard declares nothing, so there is no value to keep.
+	_, wildcard := p.Name.(*WildcardPattern)
+	if wildcard {
+		p.emitTest(ctx, fail)
+		return
+	}
+
+	emitter := ctx.Emitter()
+	value := uint32(slots[0])
+
+	emitter.Emit(p.Pos(), vm.OpStoreLocal, value, 0)
+	emitter.Emit(p.Pos(), vm.OpLoadLocal, value, 0)
+	p.emitTest(ctx, fail)
+	emitter.Emit(p.Pos(), vm.OpLoadLocal, value, 0)
+	p.Name.EmitMatch(ctx, slots[1:], fail)
+}
+
+// emitTest emits the test of the type of the value on top of the operand stack,
+// which it pops.
+func (p *TypedPattern) emitTest(ctx *Context, fail *vm.Label) {
+	ctx.RunPassChild(p, p.Type, Emit)
+
+	emitter := ctx.Emitter()
+	emitter.Emit(p.Pos(), vm.OpEvalBinOp, uint32(vm.OpIs), 0)
+	emitter.EmitJump(p.Pos(), vm.OpJumpIfFalse, fail, 0)
+}
+
+// ValuePattern matches the values that are equal to the value of its expression.
+// If that is a type, it also matches the values that are of the type, and if it
+// is a regex, the strings that the regex finds a match in.
 type ValuePattern struct {
 	PosImpl
 	Expr Expr
@@ -125,8 +181,8 @@ func (p *ValuePattern) RunPass(ctx *Context, pass Pass) {
 func (p *ValuePattern) EmitMatch(ctx *Context, _ []int, fail *vm.Label) {
 	ctx.RunPassChild(p, p.Expr, Emit)
 
-	// A literal is never a regex, which is a node of its own, so equality is all
-	// that there is to test, and it is the cheaper operator.
+	// The value of a literal is never a type, and a regex is a node of its own, so
+	// equality is all that there is to test, and it is the cheaper operator.
 	op := vm.OpMatch
 	if literalOf(p.Expr) != nil {
 		op = vm.OpEq
