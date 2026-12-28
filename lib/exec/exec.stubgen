@@ -75,7 +75,6 @@ package "exec"
 // oops
 // ```
 //
-// @typename Process
 // @see exec.read_all
 type Process *Process
 

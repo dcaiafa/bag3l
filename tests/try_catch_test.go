@@ -539,6 +539,23 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 		require.ErrorContains(t, err, `main.b3:4:14: expected "is" after the catch variable, found "from"`)
 	})
 
+	// The error is the one about `of`, whatever the rest of the clause is.
+	for _, tc := range []struct{ name, clause, pos string }{
+		{"of", `catch e of error.Error`, "3:11"},
+		{"of_not", `catch e of not error.Error`, "3:11"},
+		{"of_of_of", `catch of of of`, "3:12"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			output := captureStderr(t, func() {
+				_, err = compile("try {\n\tprint(1)\n} " + tc.clause + " {\n}")
+			})
+			want := "main.b3:" + tc.pos + `: write "is" instead of "of"`
+			require.EqualError(t, err, want)
+			require.Equal(t, want+"\n", output)
+		})
+	}
+
 	t.Run("is_not", func(t *testing.T) {
 		_, err := compile(`
 			try {
@@ -700,8 +717,8 @@ caught int parser: after
 `)
 }
 
-// `of` is recognized by its position in a catch clause, where it says what `is`
-// says. It is not a reserved word.
+// `of` is recognized by its position in a catch clause, to say that `is` goes
+// there. It is not a reserved word.
 func TestOfIsNotReserved(t *testing.T) {
 	RunSubO(t, "variable_parameter_and_field", `
 		var of = 1
@@ -720,12 +737,12 @@ func TestOfIsNotReserved(t *testing.T) {
 		}
 	`, `x`)
 
-	// The variable, the keyword and the type are all called `of`.
+	// The variable and the type are both called `of`.
 	RunSubO(t, "typed_clause", typedCatchTypes+`
 		var of = Parser
 		try {
 			throw IntParser("x")
-		} catch of of of {
+		} catch of is of {
 			print(of.message)
 		}
 	`, `int parser: x`)

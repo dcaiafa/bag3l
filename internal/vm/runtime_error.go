@@ -229,9 +229,8 @@ func CleanupError(err, cleanupErr error) error {
 	return err
 }
 
-// Index serves the fields of an error: message, a string; type, the error type of
-// the error, which is nil for a fault; and data, the data that the error was
-// created with, or nil. Any other field is an error.
+// Index serves the fields of an error: message, a string, and data, the data that
+// the error was created with, or nil. Any other field is an error.
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	name, ok := k.(String)
 	if !ok {
@@ -241,15 +240,6 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	switch name.String() {
 	case "message":
 		return NewString(e.Message()), true, nil
-
-	case "type":
-		t := e.ErrType()
-		if t == nil {
-			// An untyped nil: a nil *Type in the interface would not be the nil of
-			// the language.
-			return nil, true, nil
-		}
-		return t, true, nil
 
 	case "data":
 		return e.data, true, nil

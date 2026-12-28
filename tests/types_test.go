@@ -178,3 +178,30 @@ func TestTypesOfValues(t *testing.T) {
 		})
 	}
 }
+
+// A program that names a builtin that converts or constructs a value, where
+// calling the type does it, is told that there is no such builtin.
+func TestNoBuiltinBesidesTheTypeConverts(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"int_into", "import \"int\"\nprint(int.into(\"1\"))",
+			"main.b3:2:7: into not declared by package int"},
+		{"str_into", "import \"str\"\nprint(str.into(1))",
+			"main.b3:2:7: into not declared by package str"},
+		{"list_into", "import \"list\"\nprint(list.into(range(3)))",
+			"main.b3:2:7: into not declared by package list"},
+		// The package has no position: it is not found before any of its names is.
+		{"bool_into", "import \"bool\"\nprint(bool.into(1))",
+			`couldn't find module for package "bool"`},
+		{"regex", `print(regex("a"))`,
+			`main.b3:1:7: Symbol "regex" not found.`},
+		{"buf_new", "import \"buf\"\nprint(buf.new(\"a\"))",
+			"main.b3:2:7: new not declared by package buf"},
+		{"accum_new", "import \"accum\"\nprint(accum.new())",
+			"main.b3:2:7: new not declared by package accum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := compile(tc.src)
+			require.EqualError(t, err, tc.want)
+		})
+	}
+}

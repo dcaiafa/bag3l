@@ -18,5 +18,7 @@ func f(x Int) Str
 
 // Returns nothing.
 //
-// @error global.Oops it is a constant of another package.
+// @error c.Oops it is a constant of another package.
 func h()
+
+const Oops Type = `nil`

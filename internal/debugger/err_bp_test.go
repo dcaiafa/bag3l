@@ -317,9 +317,9 @@ func main() {
 
 // The stop is at the raise site: the failing frame is the innermost, at the statement
 // that raised the error, and its parameters and locals are readable, with $error at
-// the top of the Locals scope. $error is the error, whose children are its message,
-// its type and the raise-site stack, and is read-only. It is there until the program
-// runs again.
+// the top of the Locals scope. $error is the error, whose children are its message
+// and the raise-site stack, and is read-only. It is there until the program runs
+// again.
 func TestErrorStopLocalsAndDollarError(t *testing.T) {
 	const src = `
 func fail(n) {
@@ -357,7 +357,7 @@ func main() {
 	require.True(t, dollarError.ReadOnly)
 	children, err := e.Children(dollarError.Handle, 0, 0)
 	require.NoError(t, err)
-	require.Equal(t, []string{"message", "type", "stack"}, varsNames(children))
+	require.Equal(t, []string{"message", "stack"}, varsNames(children))
 	require.Equal(t, `"boom"`, varsFind(t, children, "message").Value)
 	require.Equal(t, "stack(3)", varsFind(t, children, "stack").Value)
 
@@ -367,9 +367,14 @@ func main() {
 	v, err = errbpEval(e, frames[0], `f"{$error.message} {n}"`)
 	require.NoError(t, err)
 	require.Equal(t, `"boom 21"`, v.Value)
+	v, err = errbpEval(e, frames[0], "type($error)")
+	require.NoError(t, err)
+	require.Equal(t, "error.Error", v.Value)
+	_, err = errbpEval(e, frames[0], "$error.type")
+	require.ErrorContains(t, err, "RuntimeError does not have field type")
 	completions, err := e.Complete(context.Background(), frames[0].ID, "$error.", len("$error."))
 	require.NoError(t, err)
-	require.Equal(t, []string{"data", "message", "type"}, completionNames(completions))
+	require.Equal(t, []string{"data", "message"}, completionNames(completions))
 	require.Error(t, e.Assign(context.Background(), frames[0].ID, "$error", "1"), "$error is read-only")
 	_, err = errbpEval(e, frames[1], "$error")
 	require.Error(t, err, "only the frame of the failing call has it")

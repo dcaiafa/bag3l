@@ -1,5 +1,3 @@
 package "error"
 
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
-
 const Plain Str = `"plain"`

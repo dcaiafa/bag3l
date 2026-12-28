@@ -61,9 +61,8 @@ const (
 //   - a package (7.2): import "str", or builtins (no import needed) for global,
 //     then CONSTANTS, TYPES and FUNCTIONS, whose names are in one column;
 //   - a type and a builtin value type (7.3): type KEY and a signature for each
-//     overload of its constructor, then the line type(v) is "..." when it has a
-//     typename, the sections that a function has for its overloads, and TAKEN
-//     BY, the functions that take it grouped by package;
+//     overload of its constructor, then the sections that a function has for its
+//     overloads, and TAKEN BY, the functions that take it grouped by package;
 //   - a struct (7.4): struct KEY, then FIELDS, each field with its doc, and USED
 //     BY, the functions and constructors that have a parameter of its type;
 //   - a field (7.4): KEY and its type, then Field of KEY. after the doc;
@@ -155,8 +154,8 @@ func pageHeadOf(t lookup.Thing) pageHead {
 // doc), the sections that the kind adds, and SEE ALSO, one blank line apart.
 //
 // The declaration is what starts the page: the lines of pageDeclaration, and what
-// a kind puts between them and the head, joined with pageJoin (the line type(v) is
-// of a type, and CONTENTS of a topic).
+// a kind puts between them and the head, joined with pageJoin (CONTENTS of a
+// topic).
 //
 // The prose of the page is laid out in the order that it is printed in, with the
 // pass p, so that SEE ALSO can list the targets of its links in that order and each

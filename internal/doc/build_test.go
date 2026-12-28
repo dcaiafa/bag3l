@@ -140,7 +140,7 @@ func TestBuildPackages(t *testing.T) {
 	require.Equal(t, []string{"file.File", "file.OpenOptions", "file.open", "file.read_all", "file.stat"}, members["file"])
 	// The types that a package owns are its members, the ones that refer to
 	// another package's are not.
-	require.Equal(t, []string{"error.ErrorType", "error.IO", "error.NotFound", "error.new"}, members["error"])
+	require.Equal(t, []string{"error.IO", "error.NotFound", "error.Trace", "error.new"}, members["error"])
 	// A constructor is not a member: its type is.
 	require.Equal(t, []string{"buf.Buffer"}, members["buf"])
 	require.Equal(t, []string{"list.Cursor", "list.sort"}, members["list"])
@@ -159,7 +159,7 @@ func TestBuildTypeOwners(t *testing.T) {
 	// The entities, sorted by id, tell who owns each type:
 	//   - accum.Accum: global re-declares it (its Go type is in lib/accum), and
 	//     is not an owner.
-	//   - error.ErrorType and list.Cursor: a Go type outside lib that global
+	//   - error.Trace and list.Cursor: a Go type outside lib that global
 	//     declares too; the package that is not global owns it, whether it comes
 	//     before global (error) or after it (list).
 	//   - global.Iterator: only global declares it, since lib/intrinsic is not a
@@ -168,7 +168,7 @@ func TestBuildTypeOwners(t *testing.T) {
 	//     by that Go type. The owner is found by the Go type, not by the name:
 	//     File is not F, and not fileHandle.
 	//   - buf.Buffer: its constructor is no entity.
-	//   - Int, List, Str, Type and nil: the pages of docs/types, which are for
+	//   - Int, List, Nil, Str and Type: the pages of docs/types, which are for
 	//     builtin value types. Int, List and Type are types of the language, so
 	//     the constants of global and their constructors are no entities. Str
 	//     has no constant, so global.Str is an ordinary function.
@@ -177,28 +177,26 @@ func TestBuildTypeOwners(t *testing.T) {
 		ids = append(ids, e.ID)
 	}
 	require.Equal(t, []string{
-		"Int", "List", "Str", "Type",
+		"Int", "List", "Nil", "Str", "Type",
 		"accum.Accum", "accum.add", "accum.new",
 		"bare.ping",
 		"buf.Buffer",
 		"encoding/json.decode",
-		"error.ErrorType", "error.IO", "error.NotFound", "error.new",
+		"error.IO", "error.NotFound", "error.Trace", "error.new",
 		"file.File", "file.OpenOptions", "file.OpenOptions.read", "file.OpenOptions.write",
 		"file.open", "file.read_all", "file.stat",
 		"global.Iterator", "global.PrintTableOptions", "global.PrintTableOptions.alignright", "global.Str",
 		"global.advance", "global.avg", "global.flush", "global.format_options", "global.list", "global.next",
 		"global.print", "global.print_table", "global.raise", "global.type",
 		"list.Cursor", "list.sort",
-		"nil",
 		"str.replace", "str.to_upper",
 	}, ids)
 
 	// The doc comment of the declaration of an owner is the entity's.
-	e := buildEntity(t, d, "error.ErrorType")
+	e := buildEntity(t, d, "error.Trace")
 	require.Equal(t, model.KindType, e.Kind)
 	require.True(t, e.Documented)
-	require.Equal(t, "Is the type of the errors that a program catches.", e.Summary)
-	require.Equal(t, "File", buildEntity(t, d, "file.File").TypeName)
+	require.Equal(t, "Holds where the errors of a program were raised.", e.Summary)
 }
 
 func TestBuildTypeIDs(t *testing.T) {
@@ -213,14 +211,14 @@ func TestBuildTypeIDs(t *testing.T) {
 		// A type that global owns, and a variadic return.
 		{"global.next", []string{"iter global.Iterator -> ...Any"}},
 		// A Go type outside lib that global declares and another package owns.
-		{"global.raise", []string{"t error.ErrorType ->"}},
+		{"global.raise", []string{"t error.Trace ->"}},
 		{"global.advance", []string{"c list.Cursor ->"}},
 		// A type that refers to another package's by its Go type, with a name
 		// (F) that is neither the owner's (File) nor the Go type's (fileHandle).
 		{"global.flush", []string{"f file.File ->"}},
 		// A struct; a nullable; a builtin type stays as it is.
 		{"file.open", []string{"name Str, opt file.OpenOptions -> file.File"}},
-		{"error.new", []string{"description Str, parent error.ErrorType? -> error.ErrorType"}},
+		{"error.new", []string{"description Str, parent Type? -> Type"}},
 		{"global.list", []string{"iter Iter? -> List"}},
 		// The constructors of a type of a package and of types of the language,
 		// whose names are those of the spec that declares them.
@@ -245,10 +243,10 @@ func TestBuildTypeIDs(t *testing.T) {
 	// The signature keeps the names as the spec writes them.
 	avg := buildEntity(t, d, "global.avg")
 	require.Equal(t, "avg(acc Accum) Accum", avg.Overloads[0].Signature)
-	require.Equal(t, "new(description Str, parent ErrorType?) ErrorType", buildEntity(t, d, "error.new").Overloads[0].Signature)
+	require.Equal(t, "new(description Str, parent Type?) Type", buildEntity(t, d, "error.new").Overloads[0].Signature)
 
 	// The type of a constant and of a field.
-	require.Equal(t, &model.TypeRef{Type: "error.ErrorType"}, buildEntity(t, d, "error.NotFound").Type)
+	require.Equal(t, &model.TypeRef{Type: "Type"}, buildEntity(t, d, "error.NotFound").Type)
 	require.Equal(t, &model.TypeRef{Type: "Bool"}, buildEntity(t, d, "file.OpenOptions.read").Type)
 }
 
@@ -265,7 +263,7 @@ func TestBuildTakenBy(t *testing.T) {
 		// A type that is the first parameter of a function that global
 		// declares, and one that it owns.
 		{"accum.Accum", []string{"accum.add", "global.avg"}},
-		{"error.ErrorType", []string{"global.raise"}},
+		{"error.Trace", []string{"global.raise"}},
 		{"list.Cursor", []string{"global.advance"}},
 		{"global.Iterator", []string{"global.next"}},
 		// A struct. file.open takes its options second.
@@ -407,7 +405,7 @@ func TestBuildResolvesIDs(t *testing.T) {
 	// The types of the constants that an @error names: the two that an error
 	// type has.
 	require.Equal(t, "Type", buildEntity(t, d, "error.IO").Type.Type)
-	require.Equal(t, "error.ErrorType", buildEntity(t, d, "error.NotFound").Type.Type)
+	require.Equal(t, "Type", buildEntity(t, d, "error.NotFound").Type.Type)
 	// The @see of a package.
 	require.Equal(t, []string{"global.list", "topic:basics"}, buildPackage(t, d, "list").See)
 	// The related key of a topic, where print is the builtin though a topic has
@@ -455,9 +453,9 @@ const (
 	buildNoSuch       = "no package, entity or topic has that id"
 	buildStray        = "a Markdown file of docs/ must be in docs/topics/ (a topic) or in docs/types/ (a builtin type)"
 	buildUnknownType  = ": it is not a builtin type, and the spec declares no type or struct of that name"
-	buildNotErrorType = "it must be a constant of the error package whose type is Type or error.ErrorType"
+	buildNotErrorType = "it must be a constant of the error package whose type is Type"
 	buildNotPageType  = "File is not a builtin value type, and docs/types has pages for those only: " +
-		"Any, Bool, Callable, Float, Func, Int, Iter, Iterable, List, Map, Nil, Reader, Regex, Str, Type, Writer, nil"
+		"Any, Bool, Callable, Float, Func, Int, Iter, Iterable, List, Map, Nil, Reader, Regex, Str, Type, Writer"
 )
 
 func TestBuildErrors(t *testing.T) {
@@ -484,9 +482,9 @@ func TestBuildErrors(t *testing.T) {
 	//   - a link, a @see and an @error that resolve to nothing, a link with an
 	//     anchor to something that is not a topic, and to a topic that has no
 	//     such heading, a @deprecated of a package; and an @error that is not a
-	//     constant of the error package that is of the type error.ErrorType: a
-	//     function, a constant of another type, and a constant of that type that
-	//     is of another package;
+	//     constant of the error package that is of the type Type: a function, a
+	//     constant of another type, and a constant of that type that is of
+	//     another package;
 	//   - in a constructor: a tag that a note does not have, a @param that names
 	//     no parameter, a default that cannot be derived, an unknown type, and an
 	//     @error that resolves to nothing, each at the line of the overload; and
@@ -523,7 +521,7 @@ func TestBuildErrors(t *testing.T) {
 		"lib/c/c.stubgen:16: error: @error c.f is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error error.Plain is not an error type: " + buildNotErrorType,
 		"lib/c/c.stubgen:16: error: @error nosuch.Err does not resolve: " + buildNoSuch,
-		"lib/c/c.stubgen:22: error: @error global.Oops is not an error type: " + buildNotErrorType,
+		"lib/c/c.stubgen:22: error: @error c.Oops is not an error type: " + buildNotErrorType,
 		"lib/c/more.stubgen:1: error: the package c is also declared in lib/c/c.stubgen",
 		"lib/d/d.stubgen:9: error: @see cannot be used on the note of a constructor",
 		"lib/d/d.stubgen:10: error: @param y: T(x Str) T has no parameter y",
@@ -535,10 +533,10 @@ func TestBuildErrors(t *testing.T) {
 		"lib/d/d.stubgen:17: error: @error nosuch.Err does not resolve: " + buildNoSuch,
 		"lib/d/d.stubgen:24: error: d.S is also the id of the struct declared at lib/d/d.stubgen:20",
 		"lib/global/global.stubgen:4: error: the type Widget is documented where it is owned, in a.Widget: remove this doc comment",
-		"lib/global/global.stubgen:11: error: the type Int is documented in docs/types/Int.md",
-		"lib/global/global.stubgen:14: error: unknown type Foo in the parameter v of Int(v Foo) Int" + buildUnknownType,
-		"lib/global/global.stubgen:14: error: @error nosuch.Int does not resolve: " + buildNoSuch,
-		"lib/global/global.stubgen:16: error: the type Str has no page: write docs/types/Str.md",
+		"lib/global/global.stubgen:7: error: the type Int is documented in docs/types/Int.md",
+		"lib/global/global.stubgen:10: error: unknown type Foo in the parameter v of Int(v Foo) Int" + buildUnknownType,
+		"lib/global/global.stubgen:10: error: @error nosuch.Int does not resolve: " + buildNoSuch,
+		"lib/global/global.stubgen:12: error: the type Str has no page: write docs/types/Str.md",
 	}, buildDiagStrings(diags))
 
 	// The list above is every diagnostic: with an error there is no warning,

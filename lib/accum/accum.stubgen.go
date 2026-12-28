@@ -50,20 +50,6 @@ func _add(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _new(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) > 0 {
-		return nil, _p1.ErrTooManyArgs
-	}
-	{
-		_r0, err := new0(vm)
-		if err != nil {
-			return nil, err
-		}
-		return []_p2.Value{_r0}, nil
-	}
-}
 func _pick(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -160,7 +146,6 @@ func init() {
 
 var Exports = _p0.Exports{
 	{N: "add", T: _p0.Func, F: _add},
-	{N: "new", T: _p0.Func, F: _new},
 	{N: "pick", T: _p0.Func, F: _pick},
 	{N: "result", T: _p0.Func, F: _result},
 	{N: "setup", T: _p0.Func, F: _setup},

@@ -151,29 +151,23 @@ func captureName(infos []vm.CaptureInfo, i int) string {
 // on which of them the error has.
 const (
 	errorMessageOrdinal = iota
-	errorTypeOrdinal
 	errorDataOrdinal
 	errorStackOrdinal
 )
 
 // errorChildNames returns the names of the children of an error, in order: message,
-// type if the error has one, data if it carries any, and stack. The first three are
-// the fields of the error in the language (RuntimeError.Index), and stack is the
-// debugger's own.
+// data if it carries any, and stack. The first two are the fields of the error in the
+// language (RuntimeError.Index), and stack is the debugger's own.
 func errorChildNames(re *vm.RuntimeError) []string {
 	names := []string{"message"}
-	if re.ErrType() != nil {
-		names = append(names, "type")
-	}
 	if re.Data() != nil {
 		names = append(names, "data")
 	}
 	return append(names, "stack")
 }
 
-// errorChildren returns a page of the fields of an error: message, type if the error
-// has one, data if it carries any, and stack, the raise-site stack. They are
-// read-only.
+// errorChildren returns a page of the fields of an error: message, data if it carries
+// any, and stack, the raise-site stack. They are read-only.
 func (e *Engine) errorChildren(h Handle, entry handleEntry, start, count int, f ValueFormat) []Variable {
 	re := entry.Value.(*vm.RuntimeError)
 
@@ -184,10 +178,6 @@ func (e *Engine) errorChildren(h Handle, entry handleEntry, start, count int, f 
 	}
 
 	vars := []Variable{field(errorMessageOrdinal, "message", vm.NewString(re.Message()))}
-	errType := re.ErrType()
-	if errType != nil {
-		vars = append(vars, field(errorTypeOrdinal, "type", errType))
-	}
 	if re.Data() != nil {
 		vars = append(vars, field(errorDataOrdinal, "data", re.Data()))
 	}

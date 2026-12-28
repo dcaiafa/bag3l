@@ -13,12 +13,8 @@ import (
 // specs/docs.md): the links, @see, related and @error.
 
 // buildErrorPackage is the package whose constants are the error types that
-// @error can name. The type of those constants is buildErrorType or
-// buildTypeType.
-const (
-	buildErrorPackage = "error"
-	buildErrorType    = "error.ErrorType"
-)
+// @error can name. The type of those constants is buildTypeType.
+const buildErrorPackage = "error"
 
 // buildIndex finds what a link points to: a package, an entity or a topic.
 type buildIndex struct {
@@ -162,9 +158,9 @@ func (r *buildRun) resolveErrorType(index *buildIndex, x *model.ErrorDoc) {
 	}
 	c := index.Entity(id)
 	if c == nil || c.Kind != model.KindConst || c.Package != buildErrorPackage || c.Type == nil ||
-		(c.Type.Type != buildTypeType && c.Type.Type != buildErrorType) {
-		r.errorf(x.Pos, "@error %s is not an error type: it must be a constant of the %s package whose type is %s or %s",
-			x.Type, buildErrorPackage, buildTypeType, buildErrorType)
+		c.Type.Type != buildTypeType {
+		r.errorf(x.Pos, "@error %s is not an error type: it must be a constant of the %s package whose type is %s",
+			x.Type, buildErrorPackage, buildTypeType)
 		return
 	}
 	x.Type = id

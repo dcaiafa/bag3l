@@ -6,7 +6,6 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
-	"github.com/dcaiafa/bag3l/lib/global"
 )
 
 //go:generate go run ../../internal/stub/stubgen int.stubgen
@@ -29,8 +28,4 @@ func parse0(m *vm.VM, v string, base int64) (int64, error) {
 		return 0, core.ParseError(err)
 	}
 	return n, nil
-}
-
-func into0(m *vm.VM, v vm.Value) (int64, error) {
-	return global.Int0(m, v)
 }

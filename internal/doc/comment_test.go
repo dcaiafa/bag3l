@@ -149,7 +149,7 @@ func TestCommentMisplacedTags(t *testing.T) {
 // at its line (the comment starts on line 3 of the file), as in the prose: a tag
 // starts right after the "// ". It is not part of the text of the tag before it.
 func TestCommentIndentedTag(t *testing.T) {
-	names := []string{"param", "return", "error", "default", "see", "keywords", "typename", "deprecated"}
+	names := []string{"param", "return", "error", "default", "see", "keywords", "deprecated"}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			src := commentSrc("Returns x.\n@param a the a.\n  @" + name + " b the b.")

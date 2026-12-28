@@ -21,7 +21,7 @@ func pageKindsPage(t *testing.T, width int, id string) []render.Line {
 // plain at the width of 80, against its golden file. The golden files are read next
 // to the examples of sections 7.2 to 7.6 of specs/doc_cli.md: the two packages (time,
 // whose names are in one column across its constants, types and functions, and
-// global), a type with a typename and a TAKEN BY of two packages that wraps, a
+// global), a type with a TAKEN BY of two packages that wraps, a
 // builtin value type whose doc has headings of level 2, a struct, a field, a
 // constant, a topic with headings of levels 2 and 3, and one of its sections that
 // holds two of level 3. Of the topic installing, whose headings are in the items of a
@@ -114,8 +114,8 @@ func TestPageKindsDeclarations(t *testing.T) {
 
 // TestPageKindsStyles checks that what a page adds to its prose has no style, but
 // the declaration and the labels, which are bold (section 6.2), and which lines are
-// Prose: the rows that hold wrapped text are, and the line type(v) is, a name and
-// a type under FIELDS, and a key under USED BY are not.
+// Prose: the rows that hold wrapped text are, and a name and a type under FIELDS,
+// and a key under USED BY are not.
 func TestPageKindsStyles(t *testing.T) {
 	tests := []struct {
 		id     string
@@ -124,7 +124,6 @@ func TestPageKindsStyles(t *testing.T) {
 		prose  bool
 	}{
 		{"time.Time", "TAKEN BY", true, false},
-		{"time.Time", `    type(v) is "time"`, false, false},
 		{"time.Time", "    builtins  ", false, true},
 		{"str.LinesOptions", "FIELDS", true, false},
 		{"str.LinesOptions", "    keep_ends Bool", false, false},
@@ -249,8 +248,7 @@ func TestPageKindsSectionHasNoSeeAlso(t *testing.T) {
 // TestPageKindsDeprecated checks the pages of the things of encoding/xml, which are
 // deprecated, against their golden files, plain at the width of 80. DEPRECATED: and its
 // text come after the declaration of a package, a type, a struct, a constant and a field,
-// and in the entry of a field under FIELDS; in a type, after the line type(v) is
-// (section 7 of specs/doc_cli.md). The pages show as well, for encoding/xml:
+// and in the entry of a field under FIELDS (section 7 of specs/doc_cli.md). The pages show as well, for encoding/xml:
 //
 //   - a function with two overloads is one row of its package, and the import has the
 //     whole id (section 7.2);

@@ -100,29 +100,6 @@ func cap(b Buffer) Int
 // @keywords length, size, count, bytes
 func len(b Buffer) Int
 
-// Creates a buffer, empty or holding init.
-//
-// The bytes of init are the first that the buffer gives when it is read, and
-// what is written to the buffer later goes after them.
-//
-// ```b3
-// import "buf"
-//
-// var b = buf.new("one")
-// b("two")
-// print(read(b))
-// print(len(buf.new()))
-// ```
-// ```output
-// onetwo
-// 0
-// ```
-//
-// @param init the text that the buffer starts with.
-// @see buf.read_from
-// @keywords create, make, string builder, byte buffer
-func new(init Str = `""`) Buffer
-
 // Reads from a reader and returns what it read as a string.
 //
 // It does what the builtin [read] does, for any reader and not only for a

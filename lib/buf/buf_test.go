@@ -18,17 +18,6 @@ world
 	`)
 }
 
-func TestNew(t *testing.T) {
-	btesting.RunSubO(t, "empty", `
-		print(buf.len(buf.new()))
-	`, `0`)
-
-	btesting.RunSubO(t, "init", `
-		var b = buf.new("hello")
-		print(buf.len(b), b)
-	`, `5 hello`)
-}
-
 func TestRead(t *testing.T) {
 	btesting.RunSubO(t, "all", `
 		var s = buf.read(buf.Buffer("hello world"))

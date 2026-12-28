@@ -132,10 +132,6 @@ func Accum0(m *vm.VM) (*Accum, error) {
 	return New(), nil
 }
 
-func new0(m *vm.VM) (*Accum, error) {
-	return Accum0(m)
-}
-
 // setup0 implements accum.setup(acc, on_add, on_result). What on_add returns is
 // ignored, so it is called for no results, and on_result is called for one.
 func setup0(
