@@ -96,7 +96,7 @@ print(a[4:1])
 
 [list.append] adds elements at the end of the list, [list.append_iter] adds
 what an iterator produces, and both return the list that they changed.
-[list.find] gives the position of an element, or nil. [list.into] collects an
+[list.find] gives the position of an element, or nil. `List(iter)` collects an
 iterator into a new list.
 
 ```b3

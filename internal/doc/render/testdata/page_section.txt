@@ -5,14 +5,14 @@ Errors, try and catch › Catching errors
 
     Typed clauses
 
-    The clause catch e of T catches an error whose type is T or descends from T,
+    The clause catch e is T catches an error whose type is T or descends from T,
     and the first clause that fits runs.
 
         import "error"
 
         try {
           throw error.IO("disk full")
-        } catch e of error.IO {
+        } catch e is error.IO {
           print(e.message)
         }
 

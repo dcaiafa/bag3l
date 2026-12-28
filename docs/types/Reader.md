@@ -24,12 +24,11 @@ Any other value is a fault. That includes a `List` and an iterator: [stream]
 makes a reader of an iterator.
 
 ```b3
-import "list"
 import "str"
 
 print(read("hello world", 5))
 print(read(nil) == "")
-print(list.into(str.lines("a\nb\nc")))
+print(List(str.lines("a\nb\nc")))
 ```
 ```output
 hello
@@ -42,7 +41,7 @@ true
 | Value | Made by |
 | --- | --- |
 | a file | [file.open], [file.create], [file.create_temp] |
-| a buffer | [buf.new] |
+| a buffer | [buf.Buffer] |
 | a process, which gives its standard output | [exec.exec], and the exec literals, such as ``e`echo hi` `` |
 | the standard input | [io.in] |
 | the lines of an iterator, one value to a line | [stream] |
@@ -55,10 +54,9 @@ return a reader.
 A file and a buffer are writers as well: see [Writer].
 
 ```b3
-import "list"
 import "str"
 
-e`printf "one\ntwo\n"` | str.lines | list.into | print
+e`printf "one\ntwo\n"` | str.lines | List | print
 "from a pipe" | e`cat` | read | print
 ```
 ```output
@@ -104,7 +102,7 @@ func is_closed(f) {
   try {
     file.stat(f)
     return false
-  } catch e of error.IO {
+  } catch e is error.IO {
     return true
   }
 }

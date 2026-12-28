@@ -100,9 +100,9 @@ func TestBreakContinueLeaveTheTry(t *testing.T) {
 						i = i + 1
 						try {
 							`+leave+`
-						} catch e of A {
+						} catch e is A {
 							print("caught by the A clause")
-						} catch e of B {
+						} catch e is B {
 							print("caught by the B clause")
 						} catch e {
 							print("caught by the catch-all clause")
@@ -187,7 +187,7 @@ func TestBreakContinueLeaveTheTry(t *testing.T) {
 						try {
 							try {
 								throw "first"
-							} catch e of A {
+							} catch e is A {
 							} catch e {
 								try {
 									`+leave+`

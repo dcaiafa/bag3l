@@ -428,7 +428,7 @@ func main() {
 		"len(xs)":   "not a variable",
 		"xs[0] = 2": "not a variable",
 		"xs[-9]":    "out of range",
-		`xs["a"]`:   "an int",
+		`xs["a"]`:   "an Int",
 		"nothing.k": "nil",
 		"":          "no expression",
 	} {

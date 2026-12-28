@@ -2261,7 +2261,7 @@ func TestInspectTryDepthAndPendingDefers(t *testing.T) {
 				for v in [1] {
 					inner()
 				}
-			} catch e of error.Error {
+			} catch e is error.Error {
 			} catch e {
 			}
 		}

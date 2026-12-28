@@ -70,16 +70,14 @@ in two.
 ## Concatenation
 
 `+` joins two strings. Both sides have to be strings: adding a string and a
-number is a fault. Convert the number with [str.into], or build the string with
+number is a fault. Convert the number with `Str(v)`, or build the string with
 an f-string, which puts the value of each `{expression}` in the text:
 
 ```b3
-import "str"
-
 var name = "world"
 
 print("hello, " + name)
-print("n = " + str.into(42))
+print("n = " + Str(42))
 print(f"{name} has {len(name)} letters")
 ```
 ```output

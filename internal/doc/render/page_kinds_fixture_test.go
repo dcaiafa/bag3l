@@ -113,7 +113,7 @@ func pageKindsDocs() *model.Docs {
 			refInline("error.Parse", textInline("parse error")), textInline(" when it reaches a line that is not shorter."),
 		),
 		outputBlock("import \"error\"\nimport \"str\"\n\ntry {\n  for line in str.lines(\"12345\\n123456\\n\", {max_line_size: 6}) {\n"+
-			"    print(line)\n  }\n} catch e of error.Parse {\n  print(\"a line is too long\")\n}", "12345\na line is too long"),
+			"    print(line)\n  }\n} catch e is error.Parse {\n  print(\"a line is too long\")\n}", "12345\na line is too long"),
 	}
 	linesOptions := pageKindsStruct("str", "LinesOptions", "Holds the options of str.lines.", "max_line_size", "keep_ends")
 	linesOptions.Doc = []*model.Block{paraBlock(
@@ -336,8 +336,8 @@ func pageKindsErrors() *model.Topic {
 			pageKindsHeading(2, "catching-errors", "Catching errors"),
 			textBlock("A try statement runs a block. When the block raises an error, the catch clauses that follow it are tried in order."),
 			pageKindsHeading(3, "typed-clauses", "Typed clauses"),
-			textBlock("The clause catch e of T catches an error whose type is T or descends from T, and the first clause that fits runs."),
-			outputBlock("import \"error\"\n\ntry {\n  throw error.IO(\"disk full\")\n} catch e of error.IO {\n  print(e.message)\n}", "I/O error: disk full"),
+			textBlock("The clause catch e is T catches an error whose type is T or descends from T, and the first clause that fits runs."),
+			outputBlock("import \"error\"\n\ntry {\n  throw error.IO(\"disk full\")\n} catch e is error.IO {\n  print(e.message)\n}", "I/O error: disk full"),
 			pageKindsHeading(3, "the-last-resort", "The last resort"),
 			textBlock("A catch with no type catches every error, so it comes after the clauses that have one."),
 			pageKindsHeading(2, "faults", "Faults"),

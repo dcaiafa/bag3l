@@ -5,7 +5,7 @@ section: language
 order: 20
 summary: How a program compares a value with patterns, and takes lists and maps apart with them.
 keywords: [match, when, switch, case, pattern, pattern matching, destructuring]
-related: [overview, Regex, List, Map, type, str.match_first, list.into]
+related: [overview, Regex, List, Map, type, str.match_first]
 ---
 
 `match` compares a value with a series of patterns, and runs the block of the
@@ -293,8 +293,8 @@ original as it was.
 given is `nil`, so to match it with `[]`, give it an empty list as its default:
 `!param args = [] {type: "[]str"}`.
 
-An iterator does not match a list pattern. Collect it first with [list.into],
-as in `match list.into(it) { ... }`.
+An iterator does not match a list pattern. Collect it first with [List],
+as in `match List(it) { ... }`.
 
 ## Maps
 
@@ -373,7 +373,8 @@ no email key
 ```
 
 Only a map matches a map pattern. Errors, times and files have fields but are not
-maps: match one of their fields instead, as in `match e.type { ... }`.
+maps: match one of their fields instead, or their type, as in
+`match type(e) { ... }`.
 
 `match` is a reserved word, so a key with that name is read as `m["match"]`, and
 not as `m.match`. It can still be written `{match: 1}`.

@@ -476,7 +476,7 @@ func TestEvaluateResultsAreBounded(t *testing.T) {
 	full := callVariables(t, s.c, long.VariablesReference)
 	require.Equal(t, "full", full[0].Name)
 
-	big := s.evaluate(t, "list.into(range(20000))")
+	big := s.evaluate(t, "List(range(20000))")
 	require.Less(t, len(big.Result), 100)
 	require.Equal(t, 20000, big.IndexedVariables)
 	all := callVariables(t, s.c, big.VariablesReference, func(a *dap.VariablesArguments) { a.Count = 1 << 30 })

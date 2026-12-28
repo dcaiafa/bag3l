@@ -9,7 +9,7 @@ next
 next
 # Step into the same kind of call: the callback is entered, a frame deeper than the one that
 # stepped, with the native function's frames under it. Step out of it: double is called again
-# for the other two elements, which does not stop the step. It ends after list.into has
+# for the other two elements, which does not stop the step. It ends after List has
 # returned, in the middle of the statement of line 13, and has no $ret.
 step
 finish

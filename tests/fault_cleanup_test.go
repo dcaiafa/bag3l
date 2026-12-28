@@ -107,7 +107,7 @@ func TestFaultInNestedLoopsClosesTheInnerIteratorFirst(t *testing.T) {
 func TestFaultIsNotCaughtByATryAroundALoop(t *testing.T) {
 	clauses := []struct{ name, clause string }{
 		{"catch_all", `catch e {`},
-		{"catch_error", `catch e of error.Error {`},
+		{"catch_error", `catch e is error.Error {`},
 	}
 	for _, c := range clauses {
 		t.Run("inside_"+c.name, func(t *testing.T) {

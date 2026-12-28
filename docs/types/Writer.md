@@ -2,7 +2,7 @@
 name: Writer
 summary: Represents a destination of bytes that a program writes to, such as a file or the standard output.
 keywords: [output, stdout, stderr, write, sink, file, buffer]
-related: [io.out, io.err, buf.new, file.create, file.File, buf.Buffer, exec.with_stderr, encoding/csv.encode]
+related: [io.out, io.err, file.create, file.File, buf.Buffer, exec.with_stderr, encoding/csv.encode]
 ---
 
 A writer is a destination of bytes: a file, a buffer in memory, the standard
@@ -20,7 +20,7 @@ is not a reader, is a fault.
 ```b3
 import "buf"
 
-var b = buf.new()
+var b = buf.Buffer()
 print(b("hello "))
 print(b(stream(["a", "b"])))
 
@@ -41,7 +41,7 @@ A write to a file that fails raises an `error.IO`.
 | Value | Made by |
 | --- | --- |
 | a file, as long as it is open for writing | [file.create], [file.open], [file.create_temp] |
-| a buffer | [buf.new] |
+| a buffer | [buf.Buffer] |
 | the standard output | [io.out] |
 | the standard error | [io.err] |
 | a writer that converts the line endings of another one | [io.from_crlf] |
@@ -56,7 +56,7 @@ import "buf"
 import "encoding/csv"
 import "str"
 
-var out = buf.new()
+var out = buf.Buffer()
 csv.encode([["name", "n"], ["ann", 3]], out)
 
 for line in str.lines(out) {
@@ -128,7 +128,7 @@ buffer, instead of leaving it with the program's own:
 import "buf"
 import "exec"
 
-var errors = buf.new()
+var errors = buf.Buffer()
 var p = exec.exec(["sh", "-c", "echo oops >&2; echo fine"])
 print(read(exec.with_stderr(p, errors)) == "fine\n")
 print(read(errors) == "oops\n")

@@ -2,7 +2,7 @@
 name: Float
 summary: Holds a number with a fraction, a 64-bit floating point number.
 keywords: [float, double, decimal, real, number, fraction]
-related: [float.parse, math.trunc, int.into]
+related: [float.parse, math.trunc, Int]
 ---
 
 A `Float` is a number with a fraction, such as `3.14` or `-0.5`. It is a 64-bit
@@ -110,30 +110,28 @@ Every `Float` counts as true in a condition, `0.0` included. Only `nil` and
 
 ## Conversions
 
-To get an `Int`, [int.into] drops the fraction, rounding toward zero.
+To get an `Int`, call [Int], which drops the fraction, rounding toward zero.
 [math.trunc] does the same and keeps the type: its result is a `Float`.
 
 [float.parse] reads a `Float` from a string. It accepts what a float literal
 does, and also an exponent (`"1e-2"`), `"inf"` and `"NaN"`. A string that has
 spaces around the number, or is not a number, raises an `error.Parse`, which
 `try` can catch; see [topic:errors#library-errors]. A `Float` is written as text
-by [str.into], or by an f-string.
+by [Str], or by an f-string.
 
 ```b3
 import "float"
-import "int"
 import "math"
 import "error"
-import "str"
 
-print(int.into(-3.9))
+print(Int(-3.9))
 print(math.trunc(-3.9))
 print(float.parse("1e-2") * 100)
-print("pi is about " + str.into(3.14))
+print("pi is about " + Str(3.14))
 
 try {
   float.parse("1,5")
-} catch e of error.Parse {
+} catch e is error.Parse {
   print("not a number")
 }
 ```

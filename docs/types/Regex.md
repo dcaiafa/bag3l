@@ -2,13 +2,13 @@
 name: Regex
 summary: Represents a compiled regular expression that matches text.
 keywords: [regexp, regular expression, pattern, match]
-related: [regex, str.match_first, str.match_all, str.replace, str.split]
+related: [str.match_first, str.match_all, str.replace, str.split]
 ---
 
 A `Regex` is a regular expression: a pattern that describes the text to look
 for. A program writes one as a literal, or builds it from a string with
-[regex], and gives it to the functions of [str] that search, replace and split
-text.
+`Regex(s)`, and gives it to the functions of [str] that search, replace and
+split text.
 
 ## Literals
 
@@ -37,7 +37,7 @@ Lovelace, Ada
 
 ## Building a regex from a string
 
-When a pattern is only known while the program runs, [regex] compiles a
+When a pattern is only known while the program runs, `Regex(s)` compiles a
 string. A string that is not a valid pattern is a fault. Printing a regex shows
 its pattern.
 
@@ -45,7 +45,7 @@ its pattern.
 import "str"
 
 var word = "cat"
-var re = regex("^" + word + "\\d*$")
+var re = Regex("^" + word + "\\d*$")
 
 print(re)
 print(str.match_first("cat42", re))
@@ -103,9 +103,9 @@ were compiled from the same pattern are not. A regex has no length, no
 elements and no fields, and cannot be added to a string.
 
 ```b3
-var a = regex("a+")
+var a = Regex("a+")
 
-print(a == regex("a+"))
+print(a == Regex("a+"))
 print(a == a)
 ```
 ```output

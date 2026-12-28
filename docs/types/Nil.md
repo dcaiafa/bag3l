@@ -128,5 +128,6 @@ that replaces `nil`, it only chooses by truthiness.
 
 ## Conversions
 
-Most conversions do not take `nil`: [str.into], [int.into] and the like treat it
-as a fault. In an f-string it is written as `<nil>`.
+Most conversions do not take `nil`: [Int], [Float] and the like treat it as a
+fault. [Bool] and [Str] do take it: `Bool(nil)` is `false`, and `Str(nil)` is
+`<nil>`, which is also how an f-string writes it.

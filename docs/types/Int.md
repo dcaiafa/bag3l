@@ -2,7 +2,7 @@
 name: Int
 summary: Holds a whole number, a signed 64-bit integer.
 keywords: [integer, number, whole number, char, character]
-related: [int.into, int.parse, mod]
+related: [int.parse, mod]
 ---
 
 An `Int` is a whole number, such as `42` or `-7`, stored in 64 bits with a sign:
@@ -138,7 +138,7 @@ if 0 {
 
 ## Conversions
 
-[int.into] converts a value to an `Int`:
+`Int(v)` converts a value to an `Int`:
 
 - an `Int` is returned as it is;
 - a `Float` loses its fraction, rounding toward zero: `3.9` gives `3` and `-3.9`
@@ -150,16 +150,15 @@ if 0 {
 Any other value, `nil` and a `Bool` included, is a fault.
 
 ```b3
-import "int"
 import "error"
 
-print(int.into(3.9))
-print(int.into("42"))
-print(int.into("0x1f"))
+print(Int(3.9))
+print(Int("42"))
+print(Int("0x1f"))
 
 try {
-  int.into("forty-two")
-} catch e of error.Parse {
+  Int("forty-two")
+} catch e is error.Parse {
   print("not a number")
 }
 ```
@@ -170,15 +169,13 @@ try {
 not a number
 ```
 
-To turn an `Int` into text, use [str.into], or put it in an f-string, where a
+To turn an `Int` into text, use [Str], or put it in an f-string, where a
 format after the value sets how it is written:
 
 ```b3
-import "str"
-
 var n = 255
 
-print("n = " + str.into(n))
+print("n = " + Str(n))
 print(f"{n} is {n%x} in hex, {n%08b} in binary")
 ```
 ```output

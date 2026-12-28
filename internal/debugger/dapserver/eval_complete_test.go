@@ -123,7 +123,7 @@ func TestCompletions(t *testing.T) {
 	require.Equal(t, []string{"block", "nap", "tick"}, labelsOf(items))
 	require.Equal(t, dap.CompletionItemType("function"), items[0].Type)
 	require.Equal(t, []string{"to_upper"}, labelsOf(s.complete(t, "str.to_u")))
-	require.Contains(t, labelsOf(s.complete(t, "list.")), "into")
+	require.Contains(t, labelsOf(s.complete(t, "list.")), "append")
 
 	// A position that has nothing to offer: after something that is not a name, or a path
 	// that names nothing, or a value that has no members.
