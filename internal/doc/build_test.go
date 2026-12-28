@@ -402,8 +402,7 @@ func TestBuildResolvesIDs(t *testing.T) {
 	// @error.
 	require.Len(t, read.Errors, 1)
 	require.Equal(t, "error.NotFound", read.Errors[0].Type)
-	// The types of the constants that an @error names: the two that an error
-	// type has.
+	// The type of the constants that an @error names.
 	require.Equal(t, "Type", buildEntity(t, d, "error.IO").Type.Type)
 	require.Equal(t, "Type", buildEntity(t, d, "error.NotFound").Type.Type)
 	// The @see of a package.

@@ -1,8 +1,8 @@
-// Works with lists: adds elements, finds one, and collects an iterator.
+// Works with lists: adds elements, and finds the position of an element.
 //
 // The functions that add elements change the list that they are given, and
 // return it. The lists themselves, with their literals, indexes and slices, are
-// described in [List].
+// described in [List], which also makes one of an iterator.
 //
 // ```b3
 // import "list"

@@ -21,13 +21,12 @@ func pageKindsPage(t *testing.T, width int, id string) []render.Line {
 // plain at the width of 80, against its golden file. The golden files are read next
 // to the examples of sections 7.2 to 7.6 of specs/doc_cli.md: the two packages (time,
 // whose names are in one column across its constants, types and functions, and
-// global), a type with a TAKEN BY of two packages that wraps, a
-// builtin value type whose doc has headings of level 2, a struct, a field, a
-// constant, a topic with headings of levels 2 and 3, and one of its sections that
-// holds two of level 3. Of the topic installing, whose headings are in the items of a
-// list as well and go down to level 4: the topic, with its contents at three levels;
-// the section that holds the list, which prints it whole; and a section whose item
-// holds a list of its own.
+// global), a type with a TAKEN BY of two packages that wraps, a builtin value type
+// whose doc has headings of level 2, a struct, a field, a constant, a topic with
+// headings of levels 2 and 3, and one of its sections that holds two of level 3. Of
+// the topic installing, whose headings are in the items of a list as well and go down
+// to level 4: the topic, with its contents at three levels; the section that holds the
+// list, which prints it whole; and a section whose item holds a list of its own.
 func TestPageKindsGolden(t *testing.T) {
 	tests := []struct{ id, golden string }{
 		{"time", "page_package.txt"},
@@ -248,7 +247,8 @@ func TestPageKindsSectionHasNoSeeAlso(t *testing.T) {
 // TestPageKindsDeprecated checks the pages of the things of encoding/xml, which are
 // deprecated, against their golden files, plain at the width of 80. DEPRECATED: and its
 // text come after the declaration of a package, a type, a struct, a constant and a field,
-// and in the entry of a field under FIELDS (section 7 of specs/doc_cli.md). The pages show as well, for encoding/xml:
+// and in the entry of a field under FIELDS (section 7 of specs/doc_cli.md). The pages
+// show as well, for encoding/xml:
 //
 //   - a function with two overloads is one row of its package, and the import has the
 //     whole id (section 7.2);

@@ -244,8 +244,8 @@ func pageKindsDocs() *model.Docs {
 // has none, or the text of another, is seen:
 //
 //   - HEADER is a constant;
-//   - Node is a type, taken by children and encode: its TAKEN BY has
-//     one row, the package, whose key has the "/";
+//   - Node is a type, taken by children and encode: its TAKEN BY has one row, the
+//     package, whose key has the "/";
 //   - DecodeOptions is a struct with a field that is deprecated, strict, and one that
 //     is not; strict has a doc and a see, so that its page has a SEE ALSO;
 //   - decode has two overloads, and only the second takes DecodeOptions: it is one row
