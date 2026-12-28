@@ -2,12 +2,15 @@ package doc_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/doc"
 	"github.com/dcaiafa/bag3l/internal/doc/model"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,4 +53,44 @@ func TestEveryBuiltinHasAnExample(t *testing.T) {
 		}
 	}
 	require.Emptyf(t, missing, "no b3 example in the doc comment uses:\n%s", strings.Join(missing, "\n"))
+}
+
+// TestTypePagesMatchTheTypesOfTheLanguage requires that the pages of docs/types,
+// but that of Any, which is not a type, and the constants of type Type that
+// global declares are the same set. The constants take no doc comment, so
+// nothing but their names ties them to their pages.
+func TestTypePagesMatchTheTypesOfTheLanguage(t *testing.T) {
+	const file = "lib/global/global.stubgen"
+
+	src, err := os.ReadFile(filepath.Join("../..", file))
+	require.NoError(t, err)
+	spec, _ := doc.LoadSpec(file, "global", src)
+
+	var constants []string
+	for _, e := range spec.Entities {
+		if e.Kind == model.KindConst && e.Type.Type == "Type" {
+			constants = append(constants, e.Name)
+		}
+	}
+
+	entries, err := os.ReadDir("../../docs/types")
+	require.NoError(t, err)
+	var pages []string
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".md")
+		if ok && name != "Any" {
+			pages = append(pages, name)
+		}
+	}
+
+	require.NotEmpty(t, constants)
+	for _, name := range constants {
+		assert.Containsf(t, pages, name,
+			"%s declares the type %s, which has no page docs/types/%s.md", file, name, name)
+	}
+	for _, name := range pages {
+		assert.Containsf(t, constants, name,
+			"docs/types/%s.md is the page of no type: %s has no constant %s of type Type",
+			name, file, name)
+	}
 }

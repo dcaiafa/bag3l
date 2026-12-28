@@ -38,7 +38,7 @@ Indexing a string gives the byte at that position as an `Int`: `s[1]` is the
 first of the two bytes of `é`, and a character literal such as `'h'` is the
 `Int` of its byte. A negative position counts from the end. A position outside
 the string is a fault, unless the index is written `s[i]?`, which gives nil.
-The `type` of a string is `"Str"`.
+`type` gives `Str` for a string.
 
 ## Slices
 

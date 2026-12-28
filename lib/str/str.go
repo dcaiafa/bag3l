@@ -10,6 +10,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
+	"github.com/dcaiafa/bag3l/lib/global"
 )
 
 //go:generate go run ../../internal/stub/stubgen str.stubgen
@@ -213,10 +214,7 @@ func repeat0(m *vm.VM, s string, n int64) (string, error) {
 }
 
 func into0(m *vm.VM, v vm.Value) (string, error) {
-	if v == nil {
-		return "<nil>", nil
-	}
-	return v.String(), nil
+	return global.Str0(m, v)
 }
 
 func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {

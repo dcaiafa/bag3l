@@ -85,6 +85,23 @@ package "accum"
 // @typename accum
 type Accum *Accum
 
+// `accum.Accum()` is a new accumulator that is not set up: a reducer, or
+// [accum.setup], sets it up before it takes values.
+//
+// ```b3
+// import "accum"
+//
+// var acc = accum.Accum()
+// sum(acc)
+// accum.add(acc, 5)
+// accum.add(acc, 7)
+// print(accum.result(acc))
+// ```
+// ```output
+// 12
+// ```
+func Accum() Accum
+
 // Returns a new accumulator that is not set up.
 //
 // Adding a value to it or asking it for a result fails until a reducer, or

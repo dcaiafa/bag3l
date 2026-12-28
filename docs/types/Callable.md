@@ -45,7 +45,7 @@ print(type(add), type(double), type(triple), type(len))
 Func Func Func Func
 ```
 
-The builtins are functions too, so `type` gives `"Func"` for them as well, and a
+The builtins are functions too, so `type` gives [Func] for them as well, and a
 program can pass one where it passes its own: `map(["ab", "c"], len)`. A lambda
 as a step of a pipeline is written in parentheses.
 
@@ -146,9 +146,11 @@ print(range(3) | map(&n -> n + 1) | list.into)
 
 A function is not the only value that can be called:
 
-- A [Writer] is called with a reader, and writes what the reader gives. A
-  buffer or a file can be passed as the callback of `map`, which then writes
-  each value to it, because a writer is a callable.
+- A [Writer], such as a buffer or a file, is called with a reader, and writes
+  what the reader gives. A buffer or a file can be passed as the callback of
+  `map`, which then writes each value to it, because it is a callable.
+- A type such as `Int` or [buf.Buffer] converts a value, or makes a new one,
+  when it is called: `map(["1", "2"], Int)`. See [Type].
 - An error type, such as the result of [error.new], creates an error when it is
   called, with a detail string and, if the program wants one, a value:
   `NotFound("no such thing")`.

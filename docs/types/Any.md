@@ -5,9 +5,10 @@ keywords: [any, anything, nullable, optional, nil]
 related: [type, len, has]
 ---
 
-`Any` is not a type of value. It appears in the signatures of the builtins, and
-it means that the parameter takes a value of any type: [list.find], declared
-as `func find(l List, v Any) Any`, looks for any value `v` in a list.
+`Any` is not a value, nor the type of one: a program cannot name it. It appears
+in the signatures of the builtins, and it means that the parameter takes a value
+of any type: [list.find], declared as `func find(l List, v Any) Any`, looks for
+any value `v` in a list.
 
 ## Nil
 
@@ -53,9 +54,11 @@ These are the builtin value types, and `Any` is every one of them:
   writes to, such as a file.
 - [Callable] is anything a program can call, such as a function.
 - [Regex] is a compiled regular expression.
-- [nil] is the absence of a value, the only value of its type.
+- [Func] is a function.
+- [Type] is a type, such as `Int`.
+- [Nil] is the type of `nil`, the absence of a value.
 
 `Any` also covers the types that packages declare, such as [file.File] and
 [time.Time].
 
-[type] gives the name of the type of a value as a string.
+[type] returns the type of a value, which is a value as well.

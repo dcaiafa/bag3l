@@ -4,6 +4,35 @@ import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
 
+func _Token(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) == 0 {
+		{
+			_r0, err := Token0(vm)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := Token1(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _rank(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -145,7 +174,7 @@ func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			if err != nil {
 				return nil, err
 			}
-			return []_p2.Value{_p2.NewString(_r0)}, nil
+			return []_p2.Value{_r0}, nil
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
@@ -175,6 +204,12 @@ func _upper(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var TokenType = _p2.NewType("stubtest.Token")
+
+func init() {
+	TokenType.SetConstructor(_Token)
+}
+
 var Exports = _p0.Exports{
 	{N: "rank", T: _p0.Func, F: _rank},
 	{N: "repeat", T: _p0.Func, F: _repeat},
@@ -182,4 +217,5 @@ var Exports = _p0.Exports{
 	{N: "three", T: _p0.Func, F: _three},
 	{N: "type", T: _p0.Func, F: _type},
 	{N: "upper", T: _p0.Func, F: _upper},
+	{N: "Token", T: _p0.Value, V: TokenType},
 }

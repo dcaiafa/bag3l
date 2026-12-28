@@ -31,10 +31,19 @@ type Analysis struct {
 	types        map[string]Type
 	funcs        map[string]*Func
 	structs      map[string]*Struct
-	consts       map[string]string
+	consts       map[string]constant
 	addedImports map[ /*alias*/ string] /*import*/ string
 	imports      []string
 	importMap    map[ /*package*/ string] /*alias*/ string
+}
+
+// typeTypeName is the stubgen name of the type of the values that are types.
+const typeTypeName = "Type"
+
+// constant is a `const` declaration.
+type constant struct {
+	typeName string
+	expr     string
 }
 
 func NewAnalysis() *Analysis {
@@ -42,7 +51,7 @@ func NewAnalysis() *Analysis {
 		types:        make(map[string]Type),
 		funcs:        make(map[string]*Func),
 		structs:      make(map[string]*Struct),
-		consts:       make(map[string]string),
+		consts:       make(map[string]constant),
 		addedImports: make(map[string]string),
 	}
 
@@ -62,6 +71,7 @@ func NewAnalysis() *Analysis {
 		{"Reader", "Reader", false},
 		{"Regex", "Regex", true},
 		{"Str", "String", false},
+		{typeTypeName, "Type", true},
 		{"Writer", "Writer", false},
 	}
 
@@ -95,8 +105,8 @@ func (a *Analysis) AddImport(alias string, imp string) error {
 	return nil
 }
 
-func (a *Analysis) AddConst(name string, expr string) {
-	a.consts[name] = expr
+func (a *Analysis) AddConst(name, typeName, expr string) {
+	a.consts[name] = constant{typeName: typeName, expr: expr}
 }
 
 func (a *Analysis) AddGoType(typ Type) error {
@@ -120,6 +130,21 @@ func (a *Analysis) AddFunc(fun *Func) error {
 	}
 	a.funcs[fun.Name] = fun
 	return nil
+}
+
+// IsConstructor reports whether a function called name is the constructor of a
+// type rather than a function of the package: whether name is that of a type
+// that the package exports, or of a constant of type Type.
+func (a *Analysis) IsConstructor(name string) bool {
+	return a.exportsType(name) || a.consts[name].typeName == typeTypeName
+}
+
+// exportsType reports whether the package exports a type called name: whether a
+// `type` declares it for a Go type of the package. A type of another package
+// only refers to it, and a struct is what a Map converts to.
+func (a *Analysis) exportsType(name string) bool {
+	typ, ok := a.types[name]
+	return ok && typ.GoType.Package == "" && !typ.GoType.Struct
 }
 
 func (a *Analysis) AddStruct(st *Struct) error {
@@ -188,24 +213,70 @@ func (a *Analysis) Emit(w *bytes.Buffer) {
 		a.emitFunc(w, fn)
 	}
 
-	constNames := make([]string, 0, len(a.consts))
-	for constName := range a.consts {
-		constNames = append(constNames, constName)
+	// values are the exports that are not functions: the constants and the
+	// types, with the Go expression of each.
+	values := make(map[string]string)
+	for constName, c := range a.consts {
+		constExpr, err := a.expr(c.expr)
+		if err != nil {
+			panic(err)
+		}
+		values[constName] = constExpr
 	}
-	sort.Strings(constNames)
+
+	typeNames := make([]string, 0, len(a.types))
+	for typeName := range a.types {
+		if a.exportsType(typeName) {
+			typeNames = append(typeNames, typeName)
+		}
+	}
+	sort.Strings(typeNames)
+
+	if len(typeNames) > 0 {
+		fmt.Fprintf(w, "\n")
+	}
+	for _, typeName := range typeNames {
+		goVar := typeName + "Type"
+		fmt.Fprintf(w, "var %s = %s.NewType(%q)\n",
+			goVar, a.vmAlias(), a.goPkg+"."+typeName)
+		values[typeName] = goVar
+	}
+
+	// The constructors are set in init, and not where the types are declared,
+	// because a constructor can refer to its type, which would be an
+	// initialization cycle.
+	var constructorNames []string
+	for _, funcName := range funcNames {
+		if a.IsConstructor(funcName) {
+			constructorNames = append(constructorNames, funcName)
+		}
+	}
+	if len(constructorNames) > 0 {
+		fmt.Fprintf(w, "\nfunc init() {\n")
+		for _, name := range constructorNames {
+			fmt.Fprintf(w, "  %s.SetConstructor(_%s)\n", values[name], name)
+		}
+		fmt.Fprintf(w, "}\n")
+	}
+
+	valueNames := make([]string, 0, len(values))
+	for valueName := range values {
+		valueNames = append(valueNames, valueName)
+	}
+	sort.Strings(valueNames)
 
 	exportAlias := a.importMap[exportPackage]
 	fmt.Fprintf(w, "\n")
 	fmt.Fprintf(w, "var Exports = %s.Exports{\n", exportAlias)
 	for _, funcName := range funcNames {
+		if a.IsConstructor(funcName) {
+			continue
+		}
 		fmt.Fprintf(w, "  {N: %q, T: %s.Func, F: _%s},\n", funcName, exportAlias, funcName)
 	}
-	for _, constName := range constNames {
-		constExpr, err := a.expr(a.consts[constName])
-		if err != nil {
-			panic(err)
-		}
-		fmt.Fprintf(w, "  {N: %q, T: %s.Value, V: %s},\n", constName, exportAlias, constExpr)
+	for _, valueName := range valueNames {
+		fmt.Fprintf(w, "  {N: %q, T: %s.Value, V: %s},\n",
+			valueName, exportAlias, values[valueName])
 	}
 	fmt.Fprintf(w, "}\n")
 }

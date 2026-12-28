@@ -1,6 +1,9 @@
 package list
 
-import "github.com/dcaiafa/bag3l/internal/vm"
+import (
+	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/global"
+)
 
 //go:generate go run ../../internal/stub/stubgen list.stubgen
 
@@ -34,16 +37,5 @@ func find0(m *vm.VM, l *vm.List, v vm.Value) (vm.Value, error) {
 }
 
 func into0(m *vm.VM, v vm.Iterator) (*vm.List, error) {
-	list := vm.NewList()
-	for {
-		vals, err := m.IterNext(v, 1)
-		if err != nil {
-			return nil, err
-		}
-		if vals == nil {
-			break
-		}
-		list.Add(vals[0])
-	}
-	return list, nil
+	return global.List0(m, v)
 }

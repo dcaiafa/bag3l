@@ -132,3 +132,30 @@ func TestSetupNilFunction(t *testing.T) {
 	require.Panics(t, func() { accum.New().Setup(nil, result) })
 	require.Panics(t, func() { accum.New().Setup(add, nil) })
 }
+
+func TestAccumConstructor(t *testing.T) {
+	// The accumulator is blank, as that of new is, so a reducer sets it up.
+	btesting.RunSubO(t, "set_up_by_a_reducer", `
+		var acc = accum.Accum()
+		print(type(acc) == accum.Accum)
+		sum(acc)
+		accum.add(acc, 2)
+		accum.add(acc, 3)
+		print(accum.result(acc))
+	`, `
+true
+5
+`)
+
+	btesting.RunSubFault(t, "not_set_up", `
+		try {
+			accum.add(accum.Accum(), 1)
+		} catch {
+			print("caught")
+		}
+	`, accum.ErrNotSetUp.Error())
+
+	btesting.RunSubFault(t, "fault_arg", `
+		accum.Accum(1)
+	`, "too many arguments")
+}

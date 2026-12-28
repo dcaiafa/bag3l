@@ -192,3 +192,32 @@ func TestUnreadByte(t *testing.T) {
 		buf.unread_byte(buf.new())
 	`, nil)
 }
+
+func TestBuffer(t *testing.T) {
+	btesting.RunSubO(t, "empty", `
+		var b = buf.Buffer()
+		print(type(b) == buf.Buffer, len(b))
+	`, `true 0`)
+
+	btesting.RunSubO(t, "init", `
+		var b = buf.Buffer("hello")
+		b(" world")
+		print(len(b), b)
+	`, `11 hello world`)
+
+	btesting.RunSubFault(t, "fault_int", `
+		try {
+			buf.Buffer(1)
+		} catch {
+			print("caught")
+		}
+	`, "invalid argument at index 0")
+
+	btesting.RunSubFault(t, "fault_nil", `
+		buf.Buffer(nil)
+	`, "invalid argument at index 0")
+
+	btesting.RunSubFault(t, "fault_two_args", `
+		buf.Buffer("a", "b")
+	`, "too many arguments")
+}

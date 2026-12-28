@@ -21,9 +21,6 @@ var ErrNotSetUp = errors.New("accumulator is not set up")
 // up. It is a plain error, so a fault: a try does not catch it.
 var ErrAlreadySetUp = errors.New("accumulator is already set up")
 
-// AccumType is the type of an Accum.
-var AccumType = vm.NewType("accum.Accum")
-
 // Accum is the accumulator that a reducer sets up and that reduce and
 // mapreduce drive. Values are added to it one at a time, and it gives a result
 // on request; asking for the result does not end the accumulation. It is a
@@ -130,8 +127,13 @@ func newReducer(setup func(m *vm.VM, acc *Accum) error) vm.Callable {
 	})
 }
 
-func new0(m *vm.VM) (*Accum, error) {
+// Accum0 is the constructor of the type Accum.
+func Accum0(m *vm.VM) (*Accum, error) {
 	return New(), nil
+}
+
+func new0(m *vm.VM) (*Accum, error) {
+	return Accum0(m)
 }
 
 // setup0 implements accum.setup(acc, on_add, on_result). What on_add returns is

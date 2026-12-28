@@ -2,6 +2,8 @@ package "stubtest"
 
 type Token *Token
 
+func Token() Token
+func Token(text Str) Token
 func rank(t Token) Str
 func rank(iter Iter) Str
 func rank(v Any?, rest ...Any) Str
@@ -9,5 +11,5 @@ func repeat(v Str) ...Any
 func shape(n Int) Int
 func shape(s Str) ...Any
 func three() ...Any
-func type(v Any?) Str
+func type(v Any?) Type
 func upper(s Str) Str

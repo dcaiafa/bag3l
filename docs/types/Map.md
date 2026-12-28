@@ -19,7 +19,7 @@ has the key `"name"`, and even a word of the language such as `for` or `if` can
 be written this way. To use the value of an expression as the key, write it in
 brackets: `[key]: value`. This is also how to write a key that is not a name,
 such as a number or a string with a space. A literal can span several lines,
-with a comma after the last pair. The `type` of a map is `"Map"`.
+with a comma after the last pair. `type` gives `Map` for a map.
 
 ```b3
 var key = "role"

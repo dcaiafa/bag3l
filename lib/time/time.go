@@ -10,13 +10,6 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen time.stubgen
 
-// The types of the values of this package.
-var (
-	TimeType     = vm.NewType("time.Time")
-	DurationType = vm.NewType("time.Duration")
-	LocationType = vm.NewType("time.Location")
-)
-
 type Time struct {
 	time time.Time
 }
