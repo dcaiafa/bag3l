@@ -101,7 +101,7 @@ is refused, and `EvalOp` writes the fault.
 `Int` and `Float` share one function, `evalNumbers`: two `Int` give `evalInts`, an `Int`
 and a `Float` give `evalFloats`, in either order, and anything else is refused, also for
 `==`. A `Duration` takes, on either side, what `EvalOp` and `FallbackEvalOp` take today,
-and `0 == d` too, which is new (design 14.1).
+and a zero `Int` for `==` too, which is new on both sides (P10).
 
 ### P3. Text
 
@@ -172,6 +172,12 @@ anything is written.
 Those of design 14.1, and `discard("abc")` (P9), `io.from_crlf(w)(r)` closes `r` (P5),
 `l[1:nil]` is `l[1:]` (P4), and the texts of P2 and P4. Anything else that a test shows
 is a mistake.
+
+One addition, which the user approved after T3: for the zero duration `d`, `d == 0` is true
+too. Design 14.1 takes for granted that it is true today, and it is false: for `==`,
+`Duration.EvalOp` compares `d == operand`, the identity of Go, and not the two lengths. So
+`d == 0` and `0 == d` go from false to true, `!=` follows, and the zero duration matches the
+pattern `0`. A comparison with any other `Int` stays false.
 
 ## How to run this
 
@@ -355,9 +361,9 @@ what each operator does today for every pair of builtin types, so that a change 
 3. A fault ends the program, so each combination that fails needs a program of its own.
    Those that give a value can share one program, which prints a line for each. Use the
    helper `run` of `tests/util_test.go`, and parallel subtests.
-4. Two rows are known to be wrong and will change: `0 == d` and `d == 0` for the zero
-   duration `d` differ. Put them in the table as they are today, next to each other,
-   with a comment that they should agree.
+4. Two pairs are known to be wrong and will change: `0 == d` and `d == 0` are both false
+   for the zero duration `d`, and both will be true. The table lists the pairs that are
+   equal, so neither is in it: a comment where they will go says so.
 5. Check only that a fault is one (`vm.IsFault`), and not its text.
 6. `bench/ops.b3`: a loop that adds, subtracts and compares `time.Duration` values,
    about 2 seconds long on this machine, with a comment like those of the other programs
@@ -500,9 +506,9 @@ adds those of the library. Nothing reads them yet, but for the tests.
 2. `Op` of `Time` and of `Duration` get `(left, right)`, of which either can be the one
    of the type. An operand that they do not take is `vm.ErrOperationNotSupported`, for
    `==` too. `Duration` takes `n * d`, and a zero `Int` on either side for the operators
-   that take it today, `==` included. `mod(0, d)` is refused, as today. The methods
-   `EvalOp` and `FallbackEvalOp` keep their results, and share code with the functions
-   where that is simple.
+   that take it today and for `==`, which does not (P10). `mod(0, d)` is refused, as
+   today. The methods `EvalOp` and `FallbackEvalOp` keep their results, `d == 0` being
+   false among them, and share code with the functions where that is simple.
 3. `io.ReadWriter`: rename `fromCRLFReaderWriter` to `ReadWriter`, declare `type
    ReadWriter *ReadWriter` in `io.stubgen`, and run `go generate ./lib/io/`. Its `Type()`
    is `ReadWriterType`. Its table: `Call` with `vm.CallWriter`, `Reader`, `IsReader`,
@@ -532,7 +538,7 @@ the left and on the right, a zero on each side, and an operand of another type.
 - **Files:** `internal/vm/{value,type,vm,iterator,reader,object,traits_builtin}.go` and
   the tests of the package; `lib/core/eval_cmp_op.go`,
   `lib/global/{deep_equal,sort,stat,sum,mod}.go` and their tests;
-  `tests/{types,iter,operators}_test.go`; `docs/types/Callable.md` (its examples)
+  `tests/{types,iter,operators,match}_test.go`; `docs/types/Callable.md` (its examples)
 - **Design refs:** Design 11 whole, 13.1, 13.2; P1 to P4, P6
 
 **Context.** Every builtin type has its table (`Type.traits`). The interpreter still
@@ -573,8 +579,9 @@ taken before it.
 
 **Done when.**
 
-- `tests/operators_test.go` passes with one change: `0 == d` is true for the zero
-  duration.
+- `tests/operators_test.go` passes with two rows added, at the comment that says where:
+  `0 == d` and `d == 0` are true for the zero duration (P10). A new case in
+  `tests/match_test.go` matches it with the pattern `0`.
 - `tests/types_test.go` passes with one change: a type that cannot be called is
   `Callable`. A new test takes the values of its rows that have the same type, and
   checks that they have the same capabilities.
@@ -923,8 +930,9 @@ transcript shows a value and its payload. The tests of `internal/debugger/...` a
    they use. One sentence each.
 3. `specs/types.md`: sections 11 to 13 describe what the code does. Remove "designed, not
    implemented" and section 14.2, move what 14.1 lists into the sections that it names
-   (3.1, 4.1, 6, 7.1, 7.2, D10), and add P2 to P9 where they belong. The tables of tests
-   of 10 and 14.3 become one, with the files that exist.
+   (3.1, 4.1, 6, 7.1, 7.2, D10), and add P2 to P9 where they belong. Of a duration, say
+   what it is in the end: a zero `Int` is equal to the zero duration, on either side. The
+   tables of tests of 10 and 14.3 become one, with the files that exist.
 4. `specs/vm.md`: the file map, "Values", the instructions that changed, "Calling
    convention", `OpMakeIter`, `OnNativeCall`, and the quirk about `Bool.EvalOp`, which is
    gone. `specs/match.md`: the note on `eq` at D8. `specs/accum.md`: `vm.Callable` is
@@ -969,13 +977,6 @@ Besides the general rules of the tech lead, stop and ask the user when:
 
 The tech lead writes here what a later task has to know.
 
-- **`d == 0`, for T6 and T7.** T3 and design 14.1 take for granted that `d == 0` is true today
-  for the zero duration `d`, and that only `0 == d` is false. Both are false: for `==`,
-  `Duration.EvalOp` compares `d == operand`, the identity of Go. Both become true, as design
-  14.1 says of the end state. So the `Op` of `Duration` gives true for both (T6), and T7 adds
-  the two rows to `tests/operators_test.go`, at the comment that says where, instead of
-  changing one. In a `match`, the pattern `0` matches the zero duration too, since a value
-  is compared with `==`.
 - **Iterators, for T7 and T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and
   becomes the fault of `it()`; T2 removed its test. After the end, the first `next(it)` gives
   nil and false and closes the iterator, and the one after it is `ErrIteratorClosed`.
