@@ -89,7 +89,14 @@ func (a *List) SetIndex(key, value Value) error {
 	return nil
 }
 
+// Slice returns the elements of the list from the index b up to the index e,
+// which a nil e puts at the end of the list and a negative one counts back from
+// it. The two lists share their storage.
 func (a *List) Slice(b, e Value) (Value, error) {
+	if e == nil {
+		e = NewInt(int64(len(a.list)))
+	}
+
 	bi, ok := b.(Int)
 	ei, ok2 := e.(Int)
 	if !ok || !ok2 {

@@ -64,4 +64,21 @@ func TestStringSlice(t *testing.T) {
 	RunSubErr(t, "err_negative_start", `
 		print("hello"[-1:])
 	`, nil)
+
+	RunSubO(t, "nil_end", `
+		var n
+		print("hello"[1:nil])
+		print("hello"[1:n])
+	`, `
+ello
+ello
+`)
+
+	RunSubErrO(t, "nil_begin_is_a_fault", `
+		try {
+			print("hello"[nil:2])
+		} catch e {
+			print("caught")
+		}
+	`, "", nil)
 }

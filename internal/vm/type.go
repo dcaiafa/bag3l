@@ -24,6 +24,9 @@ type Type struct {
 	desc   string           // error types only
 	test   func(Value) bool // capabilities only
 	ctor   NativeFunc       // nil: there is no constructor
+
+	traits    Traits // the operations of the values, all nil for a type with none
+	hasTraits bool   // SetTraits has been called
 }
 
 var (
@@ -83,7 +86,9 @@ func NewErrorType(name, desc string, parent *Type) *Type {
 	if parent == nil {
 		parent = RootErrorType
 	}
-	return &Type{name: name, desc: desc, parent: parent, isErr: true}
+	t := &Type{name: name, desc: desc, parent: parent, isErr: true}
+	t.SetTraits(errorTraits())
+	return t
 }
 
 func newCapability(name string, test func(Value) bool) *Type {
@@ -240,7 +245,6 @@ func isIter(v Value) bool {
 	return ok
 }
 
-// isIterable is not IsIterable, which is true for nil: nil has no capability.
 func isIterable(v Value) bool {
 	switch v.(type) {
 	case Iterable, Iterator:

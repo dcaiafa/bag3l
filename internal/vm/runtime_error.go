@@ -346,6 +346,7 @@ func (e *RuntimeError) Unwrap() error {
 var ErrCannotCallNil = errors.New("cannot evaluate function call because target is nil")
 var ErrIsNotIterable = errors.New("is not iterable")
 var ErrIsNotReadable = errors.New("is not readable")
+var ErrIsNotWritable = errors.New("is not writable")
 var ErrDivideByZero = errors.New("divide by zero")
 
 // ErrStackOverflow is returned when a coroutine exhausts its operand stack or
