@@ -24,15 +24,14 @@ var ErrAlreadySetUp = errors.New("accumulator is already set up")
 // Accum is the accumulator that a reducer sets up and that reduce and
 // mapreduce drive. Values are added to it one at a time, and it gives a result
 // on request; asking for the result does not end the accumulation. It is a
-// vm.Value with no traits: neither iterable nor callable.
+// vm.Value that is neither iterable nor callable.
 type Accum struct {
 	add    func(m *vm.VM, v vm.Value) error
 	result func(m *vm.VM) (vm.Value, error)
 }
 
-func (a *Accum) String() string    { return "<accum>" }
-func (a *Accum) Type() *vm.Type    { return AccumType }
-func (a *Accum) Traits() vm.Traits { return vm.TraitNone }
+func (a *Accum) String() string { return "<accum>" }
+func (a *Accum) Type() *vm.Type { return AccumType }
 
 // New returns a blank accumulator: one that is not set up.
 func New() *Accum {

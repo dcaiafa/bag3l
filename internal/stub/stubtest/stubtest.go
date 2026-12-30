@@ -12,15 +12,14 @@ import (
 
 //go:generate go run ../stubgen stubtest.stubgen
 
-// Token is a value of a type of its own, with no traits: it is neither iterable
-// nor callable. Text is what its constructor was given.
+// Token is a value of a type of its own that is neither iterable nor callable.
+// Text is what its constructor was given.
 type Token struct {
 	Text string
 }
 
-func (t *Token) String() string    { return "Token" }
-func (t *Token) Type() *vm.Type    { return TokenType }
-func (t *Token) Traits() vm.Traits { return vm.TraitNone }
+func (t *Token) String() string { return "Token" }
+func (t *Token) Type() *vm.Type { return TokenType }
 
 // Token0 and Token1 are the constructor of the type Token.
 func Token0(m *vm.VM) (*Token, error) {

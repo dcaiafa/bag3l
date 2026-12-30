@@ -15,7 +15,6 @@ type typeTestWriter struct{}
 
 func (w *typeTestWriter) String() string              { return "<writer>" }
 func (w *typeTestWriter) Type() *vm.Type              { return typeTestWriterType }
-func (w *typeTestWriter) Traits() vm.Traits           { return vm.TraitNone }
 func (w *typeTestWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func TestTypeString(t *testing.T) {

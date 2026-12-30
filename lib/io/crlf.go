@@ -74,9 +74,8 @@ func newFromCRLFReader(r io.Reader) *fromCRLFReader {
 	return c
 }
 
-func (c *fromCRLFReader) String() string    { return "<from_crlf>" }
-func (c *fromCRLFReader) Type() *vm.Type    { return vm.ReaderType }
-func (c *fromCRLFReader) Traits() vm.Traits { return vm.TraitNone }
+func (c *fromCRLFReader) String() string { return "<from_crlf>" }
+func (c *fromCRLFReader) Type() *vm.Type { return vm.ReaderType }
 
 func (c *fromCRLFReader) Read(buf []byte) (int, error) {
 	n := 0
@@ -112,9 +111,8 @@ func newFromCRLFWriter(w io.Writer) *fromCRLFWriter {
 	return c
 }
 
-func (c *fromCRLFWriter) String() string    { return "<from_crlf>" }
-func (c *fromCRLFWriter) Type() *vm.Type    { return vm.WriterType }
-func (c *fromCRLFWriter) Traits() vm.Traits { return vm.TraitNone }
+func (c *fromCRLFWriter) String() string { return "<from_crlf>" }
+func (c *fromCRLFWriter) Type() *vm.Type { return vm.WriterType }
 
 func (c *fromCRLFWriter) Write(buf []byte) (int, error) {
 	n := 0
@@ -175,9 +173,8 @@ func newFromCRLFReaderWriter(r io.Reader, w io.Writer) *fromCRLFReaderWriter {
 	}
 }
 
-func (c *fromCRLFReaderWriter) String() string    { return c.fromCRLFReader.String() }
-func (c *fromCRLFReaderWriter) Type() *vm.Type    { return vm.ReaderType }
-func (c *fromCRLFReaderWriter) Traits() vm.Traits { return vm.TraitNone }
+func (c *fromCRLFReaderWriter) String() string { return c.fromCRLFReader.String() }
+func (c *fromCRLFReaderWriter) Type() *vm.Type { return vm.ReaderType }
 
 // Close closes the value that is read and written, which is one, once.
 func (c *fromCRLFReaderWriter) Close() error {
@@ -203,9 +200,8 @@ func newToCRLFReader(r io.Reader) *toCRLFReader {
 	return c
 }
 
-func (c *toCRLFReader) String() string    { return "<to_crlf_reader>" }
-func (c *toCRLFReader) Type() *vm.Type    { return vm.ReaderType }
-func (c *toCRLFReader) Traits() vm.Traits { return vm.TraitNone }
+func (c *toCRLFReader) String() string { return "<to_crlf_reader>" }
+func (c *toCRLFReader) Type() *vm.Type { return vm.ReaderType }
 
 func (c *toCRLFReader) Read(buf []byte) (int, error) {
 	n := 0

@@ -194,11 +194,11 @@ func sameSeen(a, b seenValue) bool {
 }
 
 // sameValue reports whether two values are the same for a watchpoint (spec 9.5): the
-// language's == for the types that have it (the TraitEq ones: ints, floats, bools,
-// strings, times and durations), and identity for every other: a list or a map is the
-// same value as long as it is the same object, whatever it holds now. A write of a value
-// equal to what was there is not a change, and neither is a NaN replaced by a NaN, which
-// would else be a change at every look.
+// language's == for the values that have it (those that are a vm.Operable: ints, floats,
+// bools, strings, times and durations), and identity for every other: a list or a map is
+// the same value as long as it is the same object, whatever it holds now. A write of a
+// value equal to what was there is not a change, and neither is a NaN replaced by a NaN,
+// which would else be a change at every look.
 //
 // It never panics, and it calls no code of the program. The scalars of the VM are
 // compared here, as their EvalOp does; any other type that has == asks its own EvalOp,
@@ -258,15 +258,13 @@ func sameOther(a, b vm.Value) (same bool) {
 			same = true
 		}
 	}()
-	if a.Traits()&vm.TraitEq != 0 {
-		op, ok := a.(vm.Operable)
-		if ok {
-			res, err := op.EvalOp(vm.OpEq, b)
-			if err == nil {
-				eq, isBool := res.(vm.Bool)
-				if isBool {
-					return eq.Bool()
-				}
+	op, ok := a.(vm.Operable)
+	if ok {
+		res, err := op.EvalOp(vm.OpEq, b)
+		if err == nil {
+			eq, isBool := res.(vm.Bool)
+			if isBool {
+				return eq.Bool()
 			}
 		}
 	}

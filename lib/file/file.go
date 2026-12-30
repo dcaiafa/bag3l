@@ -31,9 +31,8 @@ var _ /* implements */ vm.Callable = (*File)(nil)
 var _ /* implements */ core.NativeReader = (*File)(nil)
 var _ /* implements */ core.NativeWriter = (*File)(nil)
 
-func (f *File) String() string    { return fmt.Sprintf("File:%v", f.Name()) }
-func (f *File) Type() *vm.Type    { return FileType }
-func (f *File) Traits() vm.Traits { return vm.TraitNone }
+func (f *File) String() string { return fmt.Sprintf("File:%v", f.Name()) }
+func (f *File) Type() *vm.Type { return FileType }
 
 func (f *File) GetNativeReader() io.Reader {
 	return f.File

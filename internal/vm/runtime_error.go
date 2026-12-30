@@ -258,7 +258,6 @@ func (e *RuntimeError) SetIndex(k, value Value) error {
 }
 
 func (e *RuntimeError) String() string { return e.Error() }
-func (e *RuntimeError) Traits() Traits { return TraitNone }
 
 // Type returns the error type of the error, and for a fault, which has none, an
 // internal type. ErrType tells the two apart.

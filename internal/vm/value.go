@@ -8,17 +8,9 @@ import (
 
 var ErrOperationNotSupported = errors.New("operation not supported")
 
-type Traits uint32
-
-const (
-	TraitNone Traits = 0
-	TraitEq   Traits = 1 << iota
-)
-
 type Value interface {
 	String() string
 	Type() *Type
-	Traits() Traits
 }
 
 type Operable interface {
@@ -65,7 +57,6 @@ func NewValueRef(ref *Value) ValueRef {
 
 func (r ValueRef) String() string { return "&" + (*r.Ref).String() }
 func (r ValueRef) Type() *Type    { return refType }
-func (r ValueRef) Traits() Traits { return TraitNone }
 
 func ToString(v Value) string {
 	if v == nil {
@@ -97,15 +88,14 @@ func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
 		}
 	}
 
-	if operand1 != nil &&
-		(operand2 != nil || op == OpUMinus) &&
-		(operand1.Traits()&TraitEq != 0) {
+	operable, isOperable := operand1.(Operable)
+	if isOperable && (operand2 != nil || op == OpUMinus) {
 		opWasNE := false
 		if op == OpNE {
 			opWasNE = true
 			op = OpEq
 		}
-		res, err := operand1.(Operable).EvalOp(op, operand2)
+		res, err := operable.EvalOp(op, operand2)
 		if err != nil {
 			if errors.Is(err, ErrOperationNotSupported) {
 				if fallback, ok := operand2.(FallbackEvaluator); ok {

@@ -14,10 +14,9 @@ type NativeFunc = func(m *VM, args []Value, nRet int) ([]Value, error)
 // test what a value can do and not only what its type is. No value has Iterable
 // or Callable as its type.
 //
-// It is a Value (Type is TypeType, no traits), Indexable (the read-only fields
-// parent and, for an error type, description) and Callable, which does not mean
-// that the call succeeds: only an error type or a type with a constructor can be
-// called.
+// It is a Value (Type is TypeType), Indexable (the read-only fields parent and,
+// for an error type, description) and Callable, which does not mean that the
+// call succeeds: only an error type or a type with a constructor can be called.
 type Type struct {
 	name   string           // "" for an error type that a program creates
 	parent *Type            // error types only
@@ -161,8 +160,7 @@ func (t *Type) String() string {
 	return t.name
 }
 
-func (t *Type) Type() *Type    { return TypeType }
-func (t *Type) Traits() Traits { return TraitNone }
+func (t *Type) Type() *Type { return TypeType }
 
 // Index serves the fields parent, the parent type, which is nil for a type that
 // has none, and, for an error type, description, a string. Any other field is an

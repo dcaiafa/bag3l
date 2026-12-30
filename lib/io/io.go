@@ -19,7 +19,6 @@ type stdinWrapper struct {
 
 func (w *stdinWrapper) String() string             { return "<Reader>" }
 func (w *stdinWrapper) Type() *vm.Type             { return vm.ReaderType }
-func (w *stdinWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdinWrapper) GetNativeReader() io.Reader { return w.IOFile().File }
 
 var DefaultStdin = &stdinWrapper{
@@ -32,7 +31,6 @@ type stdoutWrapper struct {
 
 func (w *stdoutWrapper) String() string             { return "<Writer>" }
 func (w *stdoutWrapper) Type() *vm.Type             { return vm.WriterType }
-func (w *stdoutWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.IOFile().File }
 
 func (w *stdoutWrapper) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {

@@ -50,8 +50,7 @@ func NewMapWithCapacity(c int) *Map {
 	}
 }
 
-func (o *Map) Type() *Type    { return MapType }
-func (o *Map) Traits() Traits { return TraitNone }
+func (o *Map) Type() *Type { return MapType }
 
 func (o *Map) Len() int {
 	return len(o.data)
