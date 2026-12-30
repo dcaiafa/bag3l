@@ -81,3 +81,34 @@ func TestArrayCycle(t *testing.T) {
 {x: [1 a], y: [1 a]}
 `)
 }
+
+func TestArraySlice(t *testing.T) {
+	RunSubO(t, "omitted_bounds", `
+		var a = [1, 2, 3]
+		print(a[1:])
+		print(a[:2])
+		print(a[:])
+	`, `
+[2 3]
+[1 2]
+[1 2 3]
+`)
+
+	RunSubO(t, "nil_end", `
+		var a = [1, 2, 3]
+		var n
+		print(a[1:nil])
+		print(a[1:n])
+	`, `
+[2 3]
+[2 3]
+`)
+
+	RunSubErrO(t, "nil_begin_is_a_fault", `
+		try {
+			print([1, 2, 3][nil:2])
+		} catch e {
+			print("caught")
+		}
+	`, "", nil)
+}

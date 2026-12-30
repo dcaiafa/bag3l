@@ -23,7 +23,7 @@ func (e *SliceExpr) RunPass(ctx *Context, pass Pass) {
 	if e.End != nil {
 		ctx.RunPassChild(e, e.End, pass)
 	} else if pass == Emit {
-		ctx.Emitter().Emit(e.Pos(), vm.OpNewInt, 0xFFFFFFFF, 0)
+		ctx.Emitter().Emit(e.Pos(), vm.OpNil, 0, 0)
 	}
 
 	switch pass {

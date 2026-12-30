@@ -45,7 +45,13 @@ func (s String) SetIndex(key, value Value) error {
 	return fmt.Errorf("cannot modify Str")
 }
 
+// Slice returns the bytes of s from the index b up to the index e, which a nil e
+// puts at the end of s and a negative one counts back from it.
 func (s String) Slice(b, e Value) (Value, error) {
+	if e == nil {
+		e = NewInt(int64(len(s.v)))
+	}
+
 	bi, ok := b.(Int)
 	ei, ok2 := e.(Int)
 	if !ok || !ok2 {
@@ -86,19 +92,26 @@ func (s String) EvalOp(op Op, operand Value) (Value, error) {
 		return nil, ErrOperationNotSupported
 	}
 
+	return evalStrs(op, s, operandStr)
+}
+
+// evalStrs evaluates a binary operator of two Strs.
+func evalStrs(op Op, l, r String) (Value, error) {
 	switch op {
 	case OpAdd:
-		return NewString(s.v + operandStr.String()), nil
+		return NewString(l.String() + r.String()), nil
 	case OpLT:
-		return NewBool(s.v < operandStr.String()), nil
+		return NewBool(l.String() < r.String()), nil
 	case OpLE:
-		return NewBool(s.v <= operandStr.String()), nil
+		return NewBool(l.String() <= r.String()), nil
 	case OpGT:
-		return NewBool(s.v > operandStr.String()), nil
+		return NewBool(l.String() > r.String()), nil
 	case OpGE:
-		return NewBool(s.v >= operandStr.String()), nil
+		return NewBool(l.String() >= r.String()), nil
 	case OpEq:
-		return NewBool(s.v == operandStr.String()), nil
+		return NewBool(l.String() == r.String()), nil
+	case OpNE:
+		return NewBool(l.String() != r.String()), nil
 	default:
 		return nil, ErrOperationNotSupported
 	}

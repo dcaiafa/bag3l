@@ -31,28 +31,35 @@ func (f Float) EvalOp(op Op, operand Value) (Value, error) {
 		}
 	}
 
+	return evalFloats(op, f, operandFloat)
+}
+
+// evalFloats evaluates a binary operator of two Floats.
+func evalFloats(op Op, l, r Float) (Value, error) {
 	switch op {
 	case OpAdd:
-		return NewFloat(f.v + operandFloat.Float64()), nil
+		return NewFloat(l.Float64() + r.Float64()), nil
 	case OpSub:
-		return NewFloat(f.v - operandFloat.Float64()), nil
+		return NewFloat(l.Float64() - r.Float64()), nil
 	case OpMult:
-		return NewFloat(f.v * operandFloat.Float64()), nil
+		return NewFloat(l.Float64() * r.Float64()), nil
 	case OpDiv:
-		if operandFloat.Float64() == 0 {
+		if r.Float64() == 0 {
 			return nil, ErrDivideByZero
 		}
-		return NewFloat(f.v / operandFloat.Float64()), nil
+		return NewFloat(l.Float64() / r.Float64()), nil
 	case OpLT:
-		return NewBool(f.v < operandFloat.Float64()), nil
+		return NewBool(l.Float64() < r.Float64()), nil
 	case OpLE:
-		return NewBool(f.v <= operandFloat.Float64()), nil
+		return NewBool(l.Float64() <= r.Float64()), nil
 	case OpGT:
-		return NewBool(f.v > operandFloat.Float64()), nil
+		return NewBool(l.Float64() > r.Float64()), nil
 	case OpGE:
-		return NewBool(f.v >= operandFloat.Float64()), nil
+		return NewBool(l.Float64() >= r.Float64()), nil
 	case OpEq:
-		return NewBool(f.v == operandFloat.Float64()), nil
+		return NewBool(l.Float64() == r.Float64()), nil
+	case OpNE:
+		return NewBool(l.Float64() != r.Float64()), nil
 	default:
 		return nil, ErrOperationNotSupported
 	}

@@ -733,7 +733,7 @@ func 29 containers (func)
 0030  LoadArg       1        ; l
       -- main.b3:145
 0031  NewInt        1
-0032  NewInt        4294967295
+0032  Nil
 0033  Slice
 0034  StoreLocal    7        ; tail
       -- main.b3:146:2 stmt
