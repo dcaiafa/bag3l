@@ -16,6 +16,11 @@ type Time struct {
 
 var _ /* implements */ vm.Value = Time{}
 
+func init() {
+	TimeType.SetTraits(vm.Traits{Op: timeOp})
+	DurationType.SetTraits(vm.Traits{Op: durationOp})
+}
+
 func NewTime(t time.Time) Time {
 	return Time{time: t}
 }
@@ -26,49 +31,55 @@ func (t Time) String() string { return t.time.String() }
 func (t Time) Type() *vm.Type { return TimeType }
 
 func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
+	res, err := timeOp(nil, op, t, operand)
+	if err != vm.ErrOperationNotSupported {
+		return res, err
+	}
+
 	switch op {
-	case vm.OpEq, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE:
-		operandTime, ok := operand.(Time)
-		if !ok {
-			if op == vm.OpEq {
-				return vm.NewBool(false), nil
-			}
-			return nil, fmt.Errorf(
-				"invalid operation between time.Time and %v",
-				vm.TypeName(operand))
-		}
-
-		switch op {
-		case vm.OpEq:
-			return vm.NewBool(t.time.Equal(operandTime.time)), nil
-		case vm.OpSub:
-			return Duration{t.time.Sub(operandTime.time)}, nil
-		case vm.OpLT:
-			return vm.NewBool(t.time.Before(operandTime.time)), nil
-		case vm.OpLE:
-			return vm.NewBool(t.time.Before(operandTime.time) ||
-				t.time.Equal(operandTime.time)), nil
-		case vm.OpGT:
-			return vm.NewBool(t.time.After(operandTime.time)), nil
-		case vm.OpGE:
-			return vm.NewBool(t.time.After(operandTime.time) ||
-				t.time.Equal(operandTime.time)), nil
-		default:
-			panic("unreachable")
-		}
-
-	case vm.OpAdd:
-		operandDur, ok := operand.(Duration)
-		if !ok {
-			return nil, fmt.Errorf(
-				"invalid operation between time.Time and %v",
-				vm.TypeName(operand))
-		}
-		return Time{t.time.Add(operandDur.dur)}, nil
-
+	case vm.OpEq:
+		return vm.NewBool(false), nil
+	case vm.OpAdd, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE:
+		return nil, fmt.Errorf(
+			"invalid operation between time.Time and %v",
+			vm.TypeName(operand))
 	default:
+		return nil, err
+	}
+}
+
+// timeOp is the Op of Time. A Time on the left takes a Time for ==, - and the
+// comparisons, and a Duration for +.
+func timeOp(_ *vm.VM, op vm.Op, left, right vm.Value) (vm.Value, error) {
+	l, ok := left.(Time)
+	if !ok {
 		return nil, vm.ErrOperationNotSupported
 	}
+
+	switch r := right.(type) {
+	case Time:
+		switch op {
+		case vm.OpEq:
+			return vm.NewBool(l.time.Equal(r.time)), nil
+		case vm.OpSub:
+			return Duration{l.time.Sub(r.time)}, nil
+		case vm.OpLT:
+			return vm.NewBool(l.time.Before(r.time)), nil
+		case vm.OpLE:
+			return vm.NewBool(l.time.Before(r.time) || l.time.Equal(r.time)), nil
+		case vm.OpGT:
+			return vm.NewBool(l.time.After(r.time)), nil
+		case vm.OpGE:
+			return vm.NewBool(l.time.After(r.time) || l.time.Equal(r.time)), nil
+		}
+
+	case Duration:
+		if op == vm.OpAdd {
+			return Time{l.time.Add(r.dur)}, nil
+		}
+	}
+
+	return nil, vm.ErrOperationNotSupported
 }
 
 func utc0(m *vm.VM, t Time) (Time, error) {
@@ -147,6 +158,40 @@ func (d Duration) String() string { return d.dur.String() }
 func (d Duration) Type() *vm.Type { return DurationType }
 
 func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
+	// Here == is the identity of Go, so not even a zero Int is equal to a
+	// Duration.
+	if op == vm.OpEq {
+		return vm.NewBool(d == operand), nil
+	}
+	return durationLeftOp(op, d, operand)
+}
+
+func (d Duration) FallbackEvalOp(op vm.Op, left vm.Value) (vm.Value, error) {
+	// For the same reason, == with a Duration on the right is not evaluated here.
+	if op == vm.OpEq {
+		return nil, vm.ErrOperationNotSupported
+	}
+	return durationRightOp(op, left, d)
+}
+
+// durationOp is the Op of Duration, which takes the Duration on either side.
+func durationOp(_ *vm.VM, op vm.Op, left, right vm.Value) (vm.Value, error) {
+	l, ok := left.(Duration)
+	if ok {
+		return durationLeftOp(op, l, right)
+	}
+
+	r, ok := right.(Duration)
+	if ok {
+		return durationRightOp(op, left, r)
+	}
+
+	return nil, vm.ErrOperationNotSupported
+}
+
+// durationLeftOp evaluates an operator that has a Duration as its left, or only,
+// operand.
+func durationLeftOp(op vm.Op, d Duration, right vm.Value) (vm.Value, error) {
 	if op == vm.OpUMinus {
 		return Duration{d.dur * -1}, nil
 	}
@@ -156,16 +201,16 @@ func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 		vm.OpGT, vm.OpGE, vm.OpEq, vm.OpMod:
 
 		otherDur := time.Duration(0)
-		operandDur, ok := operand.(Duration)
-		if ok {
-			otherDur = operandDur.dur
-		} else if operandInt, ok := operand.(vm.Int); ok && operandInt.Int64() == 0 {
+		switch right := right.(type) {
+		case Duration:
+			otherDur = right.dur
+		case vm.Int:
 			// Zero is a special case. It is useful to express `dur < 0` without
 			// having to create a duration value for the right side.
-			otherDur = 0
-		} else if op == vm.OpEq {
-			return vm.NewBool(false), nil
-		} else {
+			if right.Int64() != 0 {
+				return nil, vm.ErrOperationNotSupported
+			}
+		default:
 			return nil, vm.ErrOperationNotSupported
 		}
 
@@ -183,7 +228,7 @@ func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 		case vm.OpGE:
 			return vm.NewBool(d.dur >= otherDur), nil
 		case vm.OpEq:
-			return vm.NewBool(d == operand), nil
+			return vm.NewBool(d.dur == otherDur), nil
 		case vm.OpMod:
 			if otherDur == 0 {
 				return nil, vm.ErrDivideByZero
@@ -192,25 +237,25 @@ func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 		}
 
 	case vm.OpMult:
-		operandInt, ok := operand.(vm.Int)
+		rightInt, ok := right.(vm.Int)
 		if !ok {
 			return nil, vm.ErrOperationNotSupported
 		}
-		return Duration{d.dur * time.Duration(operandInt.Int64())}, nil
+		return Duration{d.dur * time.Duration(rightInt.Int64())}, nil
 
 	case vm.OpDiv:
-		switch operand := operand.(type) {
+		switch right := right.(type) {
 		case Duration:
-			if operand.dur == 0 {
+			if right.dur == 0 {
 				return nil, vm.ErrDivideByZero
 			}
-			return vm.NewInt(int64(d.dur / operand.dur)), nil
+			return vm.NewInt(int64(d.dur / right.dur)), nil
 
 		case vm.Int:
-			if operand.Int64() == 0 {
+			if right.Int64() == 0 {
 				return nil, vm.ErrDivideByZero
 			}
-			return Duration{d.dur / time.Duration(operand.Int64())}, nil
+			return Duration{d.dur / time.Duration(right.Int64())}, nil
 
 		default:
 			return nil, vm.ErrOperationNotSupported
@@ -220,7 +265,9 @@ func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 	return nil, vm.ErrOperationNotSupported
 }
 
-func (d Duration) FallbackEvalOp(op vm.Op, left vm.Value) (vm.Value, error) {
+// durationRightOp evaluates an operator that has a Duration as its right operand
+// and a value of another type as its left one.
+func durationRightOp(op vm.Op, left vm.Value, d Duration) (vm.Value, error) {
 	leftInt, ok := left.(vm.Int)
 	if !ok {
 		return nil, vm.ErrOperationNotSupported
@@ -230,10 +277,10 @@ func (d Duration) FallbackEvalOp(op vm.Op, left vm.Value) (vm.Value, error) {
 	case vm.OpMult:
 		return NewDuration(time.Duration(leftInt.Int64()) * d.dur), nil
 
-	case vm.OpAdd, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE:
-		// Zero is a special case on the left too, as it is in EvalOp.
+	case vm.OpAdd, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE, vm.OpEq:
+		// Zero is a special case on the left too.
 		if leftInt.Int64() == 0 {
-			return NewDuration(0).EvalOp(op, d)
+			return durationLeftOp(op, NewDuration(0), d)
 		}
 	}
 	return nil, vm.ErrOperationNotSupported

@@ -76,9 +76,17 @@ func (f *IOFile) ReadFrom(r io.Reader) (int64, error) {
 }
 
 // WriteTo copies the file to w, as ReadFrom copies r to the file: the *os.File does it
-// when w is a file too, and otherwise it is io.Copy over the file stripped of WriteTo,
-// which classifies the errors of its Read and returns the errors of w unchanged.
+// when w, or the writer inside a w that is a WriterBase, is a file too, and otherwise it
+// is io.Copy over the file stripped of WriteTo, which classifies the errors of its Read
+// and returns the errors of the writer unchanged.
 func (f *IOFile) WriteTo(w io.Writer) (int64, error) {
+	// A WriterBase only passes on what it is given, and the writer inside it can
+	// be a file, as in the standard output of the CLI.
+	base, ok := w.(*WriterBase)
+	if ok {
+		w = base.Writer
+	}
+
 	dst, ok := w.(fileStream)
 	if ok {
 		n, err := f.File.WriteTo(dst.ioFile().File)

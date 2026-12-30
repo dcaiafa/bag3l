@@ -455,3 +455,22 @@ func TestWriter(t *testing.T) {
 		require.Equal(t, vm.ErrWriterCallUsage, err)
 	}
 }
+
+func TestCallWriterReturnsTheErrorOfMakeReader(t *testing.T) {
+	typ := vm.NewType("test.Unreadable")
+	typ.SetTraits(vm.Traits{
+		Reader: func(*vm.VM, vm.Value) (vm.Reader, error) {
+			return nil, errors.New("no reader")
+		},
+	})
+	source := &traitsTestStream{typ: typ}
+	// The value is wrapped so that it is not a reader of Go: only its table makes
+	// it readable.
+	value := struct{ vm.Value }{source}
+
+	_, want := vm.MakeReader(nil, value)
+	require.Error(t, want)
+
+	_, err := vm.CallWriter(nil, io.Discard, []vm.Value{value})
+	require.Equal(t, want, err)
+}

@@ -27,6 +27,32 @@ func newFile(f *os.File) *File {
 	return &File{IOFile: core.IOFile{File: f}}
 }
 
+func init() {
+	FileType.SetTraits(vm.Traits{
+		Call:     fileCall,
+		Reader:   fileReader,
+		IsReader: true,
+		Writer:   fileWriter,
+		Close:    fileClose,
+	})
+}
+
+func fileCall(m *vm.VM, v vm.Value, args []vm.Value, nRet int) ([]vm.Value, error) {
+	return v.(*File).Call(m, args, nRet)
+}
+
+func fileReader(_ *vm.VM, v vm.Value) (vm.Reader, error) {
+	return v.(*File), nil
+}
+
+func fileWriter(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+	return v.(*File), nil
+}
+
+func fileClose(_ *vm.VM, v vm.Value) error {
+	return vm.CloseReader(v.(*File))
+}
+
 var _ /* implements */ vm.Callable = (*File)(nil)
 var _ /* implements */ core.NativeReader = (*File)(nil)
 var _ /* implements */ core.NativeWriter = (*File)(nil)
@@ -47,9 +73,14 @@ func (f *File) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 		return nil, core.ErrWriterCallUsage
 	}
 
+	// A nil is the empty reader, although it is not readable.
+	if args[0] != nil && !vm.IsReadable(args[0]) {
+		return nil, core.ErrWriterCallUsage
+	}
+
 	reader, err := vm.MakeReader(m, args[0])
 	if err != nil {
-		return nil, core.ErrWriterCallUsage
+		return nil, err
 	}
 
 	n, err := io.Copy(f, reader)

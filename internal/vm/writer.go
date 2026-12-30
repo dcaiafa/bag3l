@@ -28,14 +28,21 @@ func MakeWriter(m *VM, v Value) (Writer, error) {
 
 // CallWriter is the call of a writer value, out(r): it copies the reader that is the
 // only argument to w, closes it, and returns the number of bytes that were copied.
+// An argument that is not readable is ErrWriterCallUsage, and the error of making
+// the reader of one that is readable is returned as it is.
 func CallWriter(m *VM, w io.Writer, args []Value) ([]Value, error) {
 	if len(args) != 1 {
 		return nil, ErrWriterCallUsage
 	}
 
+	// A nil is the empty reader, although it is not readable.
+	if args[0] != nil && !IsReadable(args[0]) {
+		return nil, ErrWriterCallUsage
+	}
+
 	reader, err := MakeReader(m, args[0])
 	if err != nil {
-		return nil, ErrWriterCallUsage
+		return nil, err
 	}
 
 	n, err := io.Copy(w, reader)

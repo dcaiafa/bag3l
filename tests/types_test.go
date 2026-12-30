@@ -49,7 +49,7 @@ func TestTypesOfValues(t *testing.T) {
 		var types = [
 			Nil, Bool, Int, Float, Str, List, Map, Regex, Func, Type,
 			Iter, Reader, Writer, Iterable, Callable,
-			accum.Accum, buf.Buffer, exec.Process, file.File,
+			accum.Accum, buf.Buffer, exec.Process, file.File, io.ReadWriter,
 			time.Time, time.Duration, time.Location,
 			error.Error, error.IO, error.NotFound, error.Parse, error.Exec,
 			error.Timeout,
@@ -153,7 +153,8 @@ func TestTypesOfValues(t *testing.T) {
 		{"from_crlf of a writer", `io.from_crlf(io.out())`, "Writer",
 			[]string{"Writer", "Callable"}},
 		{"from_crlf of a reader and writer", `io.from_crlf(buf.Buffer())`,
-			"Reader", []string{"Reader", "Writer", "Callable"}},
+			"io.ReadWriter",
+			[]string{"io.ReadWriter", "Reader", "Writer", "Callable"}},
 
 		{"buffer", `buf.Buffer()`, "buf.Buffer",
 			[]string{"buf.Buffer", "Reader", "Writer", "Callable"}},
