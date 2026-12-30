@@ -93,19 +93,15 @@ func print_table0(m *vm.VM, iter vm.Iterator, opts *PrintTableOptions) (err erro
 			}
 			for i, k := range headers {
 				v, ok := mrec.Get(k)
-				if ok {
-					if vstr, ok := v.(vm.String); ok {
-						values[i] = vstr
-					} else if str, ok := v.(fmt.Stringer); ok {
-						values[i] = vm.NewString(str.String())
-					} else if v == nil {
-						values[i] = vm.NewString("<nil>")
-					} else {
-						values[i] = vm.NewString("")
-					}
-				} else {
+				if !ok {
 					values[i] = vm.NewString("")
+					continue
 				}
+				text, err := m.ToText(v)
+				if err != nil {
+					return err
+				}
+				values[i] = vm.NewString(text)
 			}
 			writeRecord(values)
 		} else {

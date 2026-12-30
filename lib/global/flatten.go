@@ -45,10 +45,16 @@ func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, err
 		return nil, nil
 	}
 
-	i.second, err = vm.MakeIterator(m, v[0])
-	if err != nil {
+	// A nil is not iterable, but MakeIterator takes it: it adds nothing.
+	if v[0] != nil && !vm.IsIterable(v[0]) {
 		return v, nil
 	}
+
+	second, err := vm.MakeIterator(m, v[0])
+	if err != nil {
+		return nil, vm.CleanupError(err, i.Close(m))
+	}
+	i.second = second
 
 	return i.Next(m, args, nRet)
 }

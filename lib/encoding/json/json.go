@@ -42,7 +42,7 @@ func encode0(m *vm.VM, v vm.Value, opts *EncodeOptions) (string, error) {
 		prefix = opts.Prefix
 	}
 
-	jsonBytes, err := ToJSON(v, prefix, indent)
+	jsonBytes, err := ToJSON(m, v, prefix, indent)
 	if err != nil {
 		return "", err
 	}
@@ -51,7 +51,7 @@ func encode0(m *vm.VM, v vm.Value, opts *EncodeOptions) (string, error) {
 }
 
 func pretty0(m *vm.VM, v vm.Value) (string, error) {
-	jsonBytes, err := ToJSON(v, "", "  ")
+	jsonBytes, err := ToJSON(m, v, "", "  ")
 	if err != nil {
 		return "", err
 	}
@@ -195,9 +195,16 @@ func (p *jsonParser) parseValue() (vm.Value, error) {
 	}
 }
 
-func ToJSON(v vm.Value, prefix, indent string) ([]byte, error) {
-	marshaler := newJSONMarshaler()
+// ToJSON returns the JSON of v. A value that has no JSON form of its own is
+// written as the string of its text, which m gives.
+func ToJSON(m *vm.VM, v vm.Value, prefix, indent string) ([]byte, error) {
+	marshaler := newJSONMarshaler(m)
 	err := marshaler.marshal(v)
+	// The failure to get the text of a value is returned as it is, without the
+	// path to the value that the errors of marshal have.
+	if marshaler.textErr != nil {
+		return nil, marshaler.textErr
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +228,11 @@ func ToJSON(v vm.Value, prefix, indent string) ([]byte, error) {
 var errContainsItself = errors.New("json: cannot encode a value that contains itself")
 
 type jsonMarshaler struct {
+	vm  *vm.VM
 	buf bytes.Buffer
+
+	// textErr is the error that getting the text of a value failed with.
+	textErr error
 
 	// onPath holds the lists and maps that are being written: the ones on the path
 	// from the value that ToJSON was given to the one that marshal is writing. A
@@ -230,8 +241,8 @@ type jsonMarshaler struct {
 	onPath map[vm.Value]bool
 }
 
-func newJSONMarshaler() *jsonMarshaler {
-	return &jsonMarshaler{onPath: make(map[vm.Value]bool)}
+func newJSONMarshaler(m *vm.VM) *jsonMarshaler {
+	return &jsonMarshaler{vm: m, onPath: make(map[vm.Value]bool)}
 }
 
 // enter marks c, a list or a map that marshal is about to write, as being
@@ -302,7 +313,9 @@ func (m *jsonMarshaler) marshal(v vm.Value) error {
 		m.buf.WriteByte('{')
 		var err error
 		var i int
-		v.ForEach(func(k, v vm.Value) bool {
+		// Getting the text of a value can delete the entry that is being written,
+		// and ForEach cannot go on from an entry that was deleted.
+		v.Clone().ForEach(func(k, v vm.Value) bool {
 			if i != 0 {
 				m.buf.WriteByte(',')
 			}
@@ -335,7 +348,12 @@ func (m *jsonMarshaler) marshal(v vm.Value) error {
 		m.buf.WriteByte('}')
 
 	default:
-		b, err := json.Marshal(v.String())
+		text, err := m.vm.ToText(v)
+		if err != nil {
+			m.textErr = err
+			return err
+		}
+		b, err := json.Marshal(text)
 		if err != nil {
 			return err
 		}

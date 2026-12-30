@@ -17,7 +17,11 @@ func TestDiscard(t *testing.T) {
     print("done")
   `, `done`)
 
-	btesting.RunSubErr(t, "discard_invalid_arg", `
-    discard(123)
-  `, nil)
+	btesting.RunSubO(t, "discard_str", `
+    discard("abc")
+    print("done")
+  `, `done`)
+
+	btesting.RunSubFault(t, "discard_invalid_arg", `discard(123)`,
+		"arg #1 Int is not Reader or Iter")
 }

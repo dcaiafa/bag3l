@@ -32,6 +32,17 @@ iter_closed=true
 `, `
 `)
 
+	// The standard output of a test has nothing to close.
+	btesting.RunSubO(t, "close_writer_with_nothing_to_close", `
+		var w = io.out()
+		close(w)
+		close(w)
+		print("done")
+`, `done`)
+
+	btesting.RunSubFault(t, "not_closeable", `close(1)`,
+		"arg #1 Int is not closeable")
+
 	btesting.RunSubO(t, "close_already_closed", `
 		var f = file.create_temp()
 		defer file.remove(f)

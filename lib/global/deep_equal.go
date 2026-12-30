@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 func deep_equal0(m *vm.VM, a, b vm.Value) (bool, error) {
@@ -12,8 +13,7 @@ func deep_equal0(m *vm.VM, a, b vm.Value) (bool, error) {
 		visiting: make(map[vm.Value]bool),
 	}
 
-	equal := ctx.Equal(a, b)
-	return equal, nil
+	return ctx.Equal(a, b)
 }
 
 type deepEqualContext struct {
@@ -21,13 +21,13 @@ type deepEqualContext struct {
 	visiting map[vm.Value]bool
 }
 
-func (e *deepEqualContext) Equal(a, b vm.Value) bool {
+func (e *deepEqualContext) Equal(a, b vm.Value) (bool, error) {
 	if a == b {
-		return true
+		return true, nil
 	}
 
 	if reflect.TypeOf(a) != reflect.TypeOf(b) {
-		return false
+		return false, nil
 	}
 
 	switch a := a.(type) {
@@ -38,62 +38,67 @@ func (e *deepEqualContext) Equal(a, b vm.Value) bool {
 		return e.mapEqual(a, b.(*vm.Map))
 
 	default:
-		res, err := e.m.EvalOp(vm.OpEq, a, b)
-		return err == nil && res == vm.True
+		return core.EvalCmpOp(e.m, vm.OpEq, a, b)
 	}
 }
 
-func (e *deepEqualContext) arrayEqual(a, b *vm.List) bool {
+func (e *deepEqualContext) arrayEqual(a, b *vm.List) (bool, error) {
 	if a.Len() != b.Len() {
-		return false
+		return false, nil
 	}
 
 	if e.visiting[a] {
 		// Cycle detected.
-		return false
+		return false, nil
 	}
 
 	e.visiting[a] = true
 	defer delete(e.visiting, a)
 
-	for i := 0; i < a.Len(); i++ {
+	// An == can change the two lists, so their lengths are asked again for each
+	// element.
+	for i := 0; i < a.Len() && i < b.Len(); i++ {
 		va := a.Get(i)
 		vb := b.Get(i)
 
-		if !e.Equal(va, vb) {
-			return false
+		equal, err := e.Equal(va, vb)
+		if err != nil || !equal {
+			return false, err
 		}
 	}
 
-	return true
+	return a.Len() == b.Len(), nil
 }
 
-func (e *deepEqualContext) mapEqual(a, b *vm.Map) bool {
+func (e *deepEqualContext) mapEqual(a, b *vm.Map) (bool, error) {
 	if a.Len() != b.Len() {
-		return false
+		return false, nil
 	}
 
 	if e.visiting[a] {
 		// Cycle detected.
-		return false
+		return false, nil
 	}
 
 	e.visiting[a] = true
 	defer delete(e.visiting, a)
 
 	isEqual := true
-	a.ForEach(func(k, va vm.Value) bool {
+	var err error
+	// An == can delete the entry that is being compared, and ForEach cannot go on
+	// from an entry that was deleted.
+	a.Clone().ForEach(func(k, va vm.Value) bool {
 		vb, ok := b.Get(k)
 		if !ok {
 			isEqual = false
 			return false
 		}
-		if !e.Equal(va, vb) {
-			isEqual = false
-			return false
-		}
-		return true
+		isEqual, err = e.Equal(va, vb)
+		return isEqual && err == nil
 	})
+	if err != nil {
+		return false, err
+	}
 
-	return isEqual
+	return isEqual && a.Len() == b.Len(), nil
 }
