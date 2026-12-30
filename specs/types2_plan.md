@@ -379,7 +379,7 @@ without `-tags bag3ldebug`, and `RUNS=2 ./bench/run.sh` lists `ops`.
 
 #### T4. `vm.Traits`, and the tables of the types of `vm`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `98670a1`, merged in `13312d7`
 - **Depends on:** T1
 - **Files:** create `internal/vm/traits.go`, `internal/vm/traits_builtin.go`,
   `internal/vm/traits_test.go`; modify `internal/vm/{type,int,float,bool,string,list,iterator,reader,writer,runtime_error}.go`,
@@ -449,7 +449,7 @@ bag3ldebug`.
 
 #### T5. The callee of a native frame is a `vm.Value`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `49edc7b`, merged in `7abd51e`
 - **Depends on:** T1, T2
 - **Files:** `internal/vm/{vm,debug,inspect}.go`;
   `internal/debugger/{engine_hooks,frames_names,index,index_func,native_bp}.go` and the
@@ -980,12 +980,26 @@ The tech lead writes here what a later task has to know.
 - **Iterators, for T7 and T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and
   becomes the fault of `it()`; T2 removed its test. After the end, the first `next(it)` gives
   nil and false and closes the iterator, and the one after it is `ErrIteratorClosed`.
-- **`CallWriter`, for T4 and T7.** P5 wants an error of `MakeReader` for a readable value to be
+- **`CallWriter`, for T6.** P5 wants an error of `MakeReader` for a readable value to be
   returned as it is. `IsReadable` reads the tables, which the types of the library get in T6,
-  so in T4 `vm.CallWriter` still gives `ErrWriterCallUsage` for any error of `MakeReader`, and
-  T7 changes it, in `internal/vm/writer.go`. `out(nil)` keeps working: a nil makes the empty
-  reader, although `IsReadable(nil)` is false.
-- **The end of a rest pattern, for T4.** `emitCollect` in `internal/ast/pattern.go` pushes the
-  same 4294967295 as `SliceExpr`, and says so in its comment. It changes to `OpNil` with it.
+  so the `vm.CallWriter` of T4 gives `ErrWriterCallUsage` for any error of `MakeReader`, and T6
+  gives it its final form, in `internal/vm/writer.go`. `(*File).Call` has a copy of the same
+  check and changes with it. `out(nil)` keeps working: a nil makes the empty reader, although
+  `IsReadable(nil)` is false.
+- **The fast path of files, for T6.** The table of `Writer` gives `CallWriter` the value itself.
+  The standard output of the CLI is a `core.WriterBase` around the file, which hides the
+  `ReadFrom` of the file from `io.Copy`, and the method `Call` of today does not. So
+  `WriterBase` gets a `ReadFrom` that copies to the writer inside it.
 - **Comments, for T7.** Those of `OnNativeCall` in `internal/vm/debug.go` and of `SP` in
   `internal/vm/inspect.go` mention a call of an iterator, `it()`, which T7 removes.
+- **Values of the tests, for T7.** A type that a test makes for a value that the VM uses needs a
+  table as soon as the VM reads them, and not only in T10: `varsPausingType` in
+  `internal/debugger/variables_test.go`, and the one of `internal/vm/type_test.go`.
+- **`csv.encode`, for T9.** It writes the text of any value, as `json.encode` does, and the plan
+  did not name it. It uses `ToText` too, over a copy of the row.
+- **A native as a trait function, for T11.** The depth of the calls is only checked by
+  `OpInitCallFrame`, which a native does not run. `Type("T", {str: Str})` recurses through natives
+  alone, and would exhaust the stack of Go, which ends the process. The functions of
+  `program_type.go` check the depth before they call.
+- **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
+  pattern with no upper bound pushes nil too, as `SliceExpr` does.
