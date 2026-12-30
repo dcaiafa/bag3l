@@ -106,7 +106,7 @@ Five types test what a value can do, and not only what its type is:
 | [Iterable] | lists, maps and iterators |
 | [Reader] | files, processes, buffers, and the readers whose type is `Reader`, such as `io.in()` and `stream(it)` |
 | [Writer] | files, buffers, `io.out()`, `io.err()`, and what [io.from_crlf] makes of a writer |
-| [Callable] | functions, the types that can be called, files, buffers, `io.out()`, and what [io.from_crlf] makes of a writer |
+| [Callable] | functions, types (also those that cannot be called), files, buffers, `io.out()`, `io.err()`, and what [io.from_crlf] makes of a writer |
 
 A capability is about the kind of value and not its state: a file that was
 opened only for reading is a `Writer`, and a closed iterator is an `Iter`. `nil`
@@ -121,7 +121,7 @@ print(print is Callable, Int is Callable, Nil is Callable)
 ```output
 true false true
 false true
-true true false
+true true true
 ```
 
 ## Patterns

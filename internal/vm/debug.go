@@ -179,12 +179,11 @@ type Debugger interface {
 	// the top frame is not a Bag3l function).
 	//
 	// It is called for every call of a native function that goes through the VM's
-	// call path: a call instruction, a call from native code (VM.Call), a call of
-	// a native iterator as a value (`it()`), and a call in a pipeline. It is not
-	// called for the next function of a native iterator that `next`, a `for` loop
-	// or native code (VM.IterNext) advances: the VM calls that function directly.
-	// Nor is it called for the close function of a native iterator, or for the
-	// Close of a Closer at shutdown.
+	// call path: a call instruction, a call from native code (VM.Call), and a
+	// call in a pipeline. It is not called for the next function of a native
+	// iterator that `next`, a `for` loop or native code (VM.IterNext) advances:
+	// the VM calls that function directly. Nor is it called for the close
+	// function of a native iterator, or for the Close of a Closer at shutdown.
 	//
 	// What a hook may do is the same as for OnError, except that it may also
 	// toggle the flag (SetNativeCallHook), which takes effect for the next call.

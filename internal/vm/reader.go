@@ -12,18 +12,17 @@ type Readable interface {
 	MakeReader() Reader
 }
 
-func MakeReader(vm *VM, v Value) (Reader, error) {
+// MakeReader returns a reader of v, which is empty for nil. It fails with
+// ErrIsNotReadable for a value that cannot be read.
+func MakeReader(m *VM, v Value) (Reader, error) {
 	if v == nil {
 		return emptyReader, nil
 	}
-	switch v := v.(type) {
-	case Reader:
-		return v, nil
-	case Readable:
-		return v.MakeReader(), nil
-	default:
+	reader := v.Type().traits.Reader
+	if reader == nil {
 		return nil, fmt.Errorf("type %q %w", TypeName(v), ErrIsNotReadable)
 	}
+	return reader(m, v)
 }
 
 type Reader interface {

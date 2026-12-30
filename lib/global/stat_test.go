@@ -35,7 +35,7 @@ func TestStatIterClosesIteratorOnFailure(t *testing.T) {
 		{"avg", "avg: expected Int or Float, got Map"},
 		{"max", "operation not supported between Map and Int"},
 		{"min", "operation not supported between Map and Int"},
-		{"sum", "operation not supported"},
+		{"sum", "operation not supported between Int and Map"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			out := btesting.RunFault(t, `

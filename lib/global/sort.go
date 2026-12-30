@@ -57,7 +57,7 @@ func (s *sorter) Less(i, j int) bool {
 			}
 
 			if i < len(s.exprs)-1 {
-				areEq, err := core.EvalCmpOp(vm.OpEq, a, b)
+				areEq, err := core.EvalCmpOp(s.m, vm.OpEq, a, b)
 				if err != nil {
 					s.err = err
 					return false
@@ -71,7 +71,7 @@ func (s *sorter) Less(i, j int) bool {
 			if expr.desc {
 				op = vm.OpGT
 			}
-			res, err := core.EvalCmpOp(op, a, b)
+			res, err := core.EvalCmpOp(s.m, op, a, b)
 			if err != nil {
 				s.err = err
 				return false
@@ -105,7 +105,7 @@ func (s *sorter) Less(i, j int) bool {
 		return false
 	}
 
-	res, err := vm.EvalOp(vm.OpLT, a, b)
+	res, err := s.m.EvalOp(vm.OpLT, a, b)
 	if err != nil {
 		s.err = err
 		return false

@@ -168,17 +168,18 @@ ab
 not found: no such thing
 ```
 
-An iterator can be called too: `it()` gives its next value. It is not a
-`Callable`, though, and a parameter written `Callable` does not take it.
-Calling any other value, such as a number, a string or a list, is a fault.
+An iterator is not a `Callable`, so `it()` is a fault: [next] takes its next
+value. Calling any other value, such as a number, a string or a list, is a fault
+too.
 
 ## `is Callable`
 
-`v is Callable` is true for functions, for the types that can be called, and for
-the writers that can: files, buffers, the writers of [io.out] and [io.err] and
-what [io.from_crlf] makes of a writer. A parameter takes more than that: it takes
-every type, also one that cannot be called, such as `time.Time`, and the call
-is a fault when the builtin makes it.
+`v is Callable` is true for functions, for types, and for the writers that can
+be called: files, buffers, the writers of [io.out] and [io.err] and what
+[io.from_crlf] makes of a writer. It does not say that a call succeeds. Every
+type is a `Callable`, also one that cannot be called, such as `time.Time`: a
+parameter written `Callable` takes it, and the call is a fault when the builtin
+makes it.
 
 ```b3
 import "io"
@@ -194,7 +195,7 @@ for v in values {
 true
 true
 true
-false
+true
 true
 false
 false

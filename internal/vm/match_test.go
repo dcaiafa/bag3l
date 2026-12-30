@@ -56,9 +56,10 @@ func TestEvalOpMatch(t *testing.T) {
 		{"nil and Int", nil, vm.IntType, false},
 		{"type and a value of it", vm.IntType, vm.NewInt(1), false},
 	}
+	var m *vm.VM
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res, err := vm.EvalOp(vm.OpMatch, tc.value, tc.pattern)
+			res, err := m.EvalOp(vm.OpMatch, tc.value, tc.pattern)
 			require.NoError(t, err)
 			require.Equal(t, vm.NewBool(tc.want), res)
 		})
@@ -67,6 +68,7 @@ func TestEvalOpMatch(t *testing.T) {
 
 // An operator that EvalOp does not know is not taken for another one.
 func TestEvalOpUnknown(t *testing.T) {
-	_, err := vm.EvalOp(vm.OpIs+1, vm.NewInt(1), vm.NewInt(1))
+	var m *vm.VM
+	_, err := m.EvalOp(vm.OpIs+1, vm.NewInt(1), vm.NewInt(1))
 	require.EqualError(t, err, "operation not supported between Int and Int")
 }
