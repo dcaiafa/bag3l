@@ -154,7 +154,7 @@ func TestSort(t *testing.T) {
 		"expression must start with '.'")
 
 	fault(t, "values_not_comparable", `sort([1, "a"])`,
-		"operation not supported")
+		"operation not supported between Str and Int")
 
 	fault(t, "not_iterable", `sort(5)`,
 		`value of type "Int" is not iterable`)

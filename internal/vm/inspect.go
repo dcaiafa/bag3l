@@ -454,10 +454,8 @@ type DebugFrameInfo struct {
 	// (its BP-ArgSlots), so the callable that the call instruction pushed is the
 	// last slot of the caller's region, a temporary of the caller, and the arguments
 	// belong to the callee. For a frame below the body of a generator it is the sp
-	// that the host had when it resumed the generator, which includes what the
-	// host had pushed for the call: the arguments of `it(x)`, which the generator
-	// ignores, are temporaries of the caller. For a suspended generator it is
-	// the sp saved at the yield.
+	// that the host had when it resumed the generator. For a suspended generator
+	// it is the sp saved at the yield.
 	SP int
 
 	// NArg is the number of arguments the caller passed. It is 0 for a generator

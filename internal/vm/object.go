@@ -155,15 +155,50 @@ type mapFormatter struct {
 	// twice without containing itself is written in full both times.
 	visited map[Value]bool
 	w       *strings.Builder
+
+	// text returns the text of a value that is not a list or a map.
+	text func(v Value) (string, error)
+
+	// runsCode says that text can run code of the program, which can change a map
+	// while it is being written.
+	runsCode bool
+
+	// err is the first error of text, which is not called again after it.
+	err error
 }
 
-func formatMap(v Value) string {
-	of := &mapFormatter{
-		visited: make(map[Value]bool),
-		w:       &strings.Builder{},
+func newMapFormatter(
+	text func(v Value) (string, error),
+	runsCode bool,
+) *mapFormatter {
+	return &mapFormatter{
+		visited:  make(map[Value]bool),
+		w:        &strings.Builder{},
+		text:     text,
+		runsCode: runsCode,
 	}
+}
+
+// formatMap returns the String of v, a list or a map.
+func formatMap(v Value) string {
+	of := newMapFormatter(plainText, false)
 	of.format(v)
 	return of.w.String()
+}
+
+// formatText is the Str of the lists and the maps: the text of each element is
+// the one that ToText gives.
+func formatText(m *VM, v Value) (string, error) {
+	of := newMapFormatter(m.ToText, true)
+	of.format(v)
+	if of.err != nil {
+		return "", of.err
+	}
+	return of.w.String(), nil
+}
+
+func plainText(v Value) (string, error) {
+	return ToString(v), nil
 }
 
 func (of *mapFormatter) format(v Value) {
@@ -188,7 +223,12 @@ func (of *mapFormatter) format(v Value) {
 		defer of.leave(v)
 		of.str("{")
 		first := true
-		v.ForEach(func(k, v Value) bool {
+		entries := v
+		if of.runsCode {
+			// ForEach cannot go on from an entry that was deleted.
+			entries = v.Clone()
+		}
+		entries.ForEach(func(k, v Value) bool {
 			if !first {
 				of.str(", ")
 			} else {
@@ -203,7 +243,7 @@ func (of *mapFormatter) format(v Value) {
 			}
 			of.str(": ")
 			of.format(v)
-			return true
+			return of.err == nil
 		})
 		of.str("}")
 	case *List:
@@ -213,28 +253,41 @@ func (of *mapFormatter) format(v Value) {
 		defer of.leave(v)
 		of.str("[")
 		first := true
-		for i := 0; i < v.Len(); i++ {
+		for i := 0; i < v.Len() && of.err == nil; i++ {
 			if !first {
 				of.str(" ")
 			} else {
 				first = false
 			}
 			// A list writes a string bare, and format quotes it, so format writes
-			// only a list or a map. It cannot leave those to ToString: the String
-			// of one starts a formatter that does not know the lists and maps that
-			// of is writing, and would not see a cycle through them.
+			// only a list or a map. It cannot leave those to text: the text of one
+			// comes from a formatter that does not know the lists and maps that of
+			// is writing, and would not see a cycle through them.
 			switch e := v.Get(i).(type) {
 			case *List, *Map:
 				of.format(e)
 			default:
-				of.str(ToString(e))
+				of.element(e)
 			}
 		}
 		of.str("]")
 
 	default:
-		of.str(ToString(v))
+		of.element(v)
 	}
+}
+
+// element writes the text of v, which is not a list or a map.
+func (of *mapFormatter) element(v Value) {
+	if of.err != nil {
+		return
+	}
+	s, err := of.text(v)
+	if err != nil {
+		of.err = err
+		return
+	}
+	of.str(s)
 }
 
 // enter marks c, a list or a map that format is about to write, as being

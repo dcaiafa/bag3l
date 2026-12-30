@@ -37,9 +37,8 @@ func TestMod(t *testing.T) {
 		}
 	`, vm.ErrOperationNotSupported)
 
-	// The error of mod itself, for an argument that does not support the
-	// operation, has no sentinel: it is checked by its text. It keeps its text,
-	// and a try does not catch it either.
+	// The error for a first argument that has no remainder operation names the
+	// types of both, and a try does not catch it either.
 	runErr := func(t *testing.T, src string) error {
 		t.Helper()
 		m := vm.NewVM(btesting.CompileSource(t, src))
@@ -55,7 +54,7 @@ func TestMod(t *testing.T) {
 				print("caught")
 			}
 		`)
-		require.ErrorContains(t, err, "argument does not support operation")
+		require.ErrorContains(t, err, "operation not supported between Nil and Int")
 	})
 
 	t.Run("not_operable_list", func(t *testing.T) {
@@ -66,6 +65,6 @@ func TestMod(t *testing.T) {
 				print("caught")
 			}
 		`)
-		require.ErrorContains(t, err, "argument does not support operation")
+		require.ErrorContains(t, err, "operation not supported between List and Int")
 	})
 }

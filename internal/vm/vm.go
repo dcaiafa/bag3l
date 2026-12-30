@@ -404,7 +404,7 @@ func (m *VM) UnregisterCloser(c Closer) {
 }
 
 func (m *VM) callExtFn(
-	extFn Callable,
+	extFn Value,
 	caps []ValueRef,
 	narg int,
 	nret int,
@@ -429,7 +429,14 @@ func (m *VM) callExtFn(
 
 	args := m.co.stack[m.co.sp-narg : m.co.sp]
 
-	rets, err := extFn.Call(m, args, nret)
+	var rets []Value
+	// The function of a builtin is called directly, only for speed.
+	nativeFn, ok := extFn.(*NativeFn)
+	if ok {
+		rets, err = nativeFn.Call(m, args, nret)
+	} else {
+		rets, err = extFn.Type().traits.Call(m, extFn, args, nret)
+	}
 	if err != nil {
 		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
@@ -480,30 +487,6 @@ func (m *VM) call(callable Value, narg int, nret int) error {
 		f.nRet = nret
 		return m.runFrame(f)
 
-	case *NativeIterator:
-		return m.callExtFn(callable.extFn, nil, narg, nret)
-
-	case *ILIterator:
-		ok := false
-		if callable.ip != -1 {
-			var err error
-			ok, err = m.resumeILIterator(callable, nret)
-			if err != nil {
-				return err
-			}
-		}
-		if !ok {
-			// Finished, either before this call or during it.
-			if nret > 0 {
-				m.co.stack[m.co.sp] = False
-				for i := 1; i < nret; i++ {
-					m.co.stack[m.co.sp+i] = nil
-				}
-			}
-			m.co.sp += nret
-		}
-		return nil
-
 	case *Fn:
 		f := m.co.NewFrame()
 		f.fn = callable
@@ -512,14 +495,17 @@ func (m *VM) call(callable Value, narg int, nret int) error {
 		f.nRet = nret
 		return m.runFrame(f)
 
-	case Callable:
+	case *NativeFn:
 		return m.callExtFn(callable, nil, narg, nret)
 
+	case nil:
+		return ErrCannotCallNil
+
 	default:
-		if callable == nil {
-			return ErrCannotCallNil
+		if callable.Type().traits.Call == nil {
+			return fmt.Errorf("cannot call %q", TypeName(callable))
 		}
-		return fmt.Errorf("cannot call %q", TypeName(callable))
+		return m.callExtFn(callable, nil, narg, nret)
 	}
 }
 
@@ -1062,10 +1048,12 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.sp++
 
 		case OpEvalBinOp:
+			// The operator of a type can run code, which uses the stack above sp
+			// and can replace the stack: sp stays above the operands until it has
+			// returned, and the result is written to the stack as it is then.
+			// OpUnaryMinus, OpLoadIndex and OpStoreIndex do the same.
 			op := Op(instr.op1)
-			operand1 := m.co.stack[m.co.sp-2]
-			operand2 := m.co.stack[m.co.sp-1]
-			res, err := EvalOp(op, operand1, operand2)
+			res, err := m.EvalOp(op, m.co.stack[m.co.sp-2], m.co.stack[m.co.sp-1])
 			if err != nil {
 				return err
 			}
@@ -1096,8 +1084,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.stack[m.co.sp-1] = NewBool(!CoerceToBool(term))
 
 		case OpUnaryMinus:
-			term := m.co.stack[m.co.sp-1]
-			res, err := EvalOp(OpUMinus, term, nil)
+			res, err := m.EvalOp(OpUMinus, m.co.stack[m.co.sp-1], nil)
 			if err != nil {
 				return err
 			}
@@ -1111,27 +1098,14 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.sp -= 2
 
 		case OpLoadIndex:
-			container := m.co.stack[m.co.sp-2]
-			key := m.co.stack[m.co.sp-1]
-			if container == nil {
-				if instr.op2&OptionalIndexFlag == 0 {
-					return fmt.Errorf("cannot index nil value")
-				}
-				m.co.stack[m.co.sp-2] = nil
-			} else {
-				indexable, ok := container.(Indexable)
-				if !ok {
-					return fmt.Errorf("type %v is not indexable", TypeName(container))
-				}
-				value, ok, err := indexable.Index(key)
-				if err != nil {
-					return err
-				}
-				if !ok && (instr.op2&OptionalIndexFlag == 0) {
-					return fmt.Errorf("cannot index value with key %q", key)
-				}
-				m.co.stack[m.co.sp-2] = value
+			res, err := m.Index(
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1],
+				instr.op2&OptionalIndexFlag != 0)
+			if err != nil {
+				return err
 			}
+			m.co.stack[m.co.sp-2] = res
 			m.co.sp--
 
 		case OpArrayAppendNoPop:
@@ -1192,17 +1166,11 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			*m.co.frame.caps[int(instr.op1)].Ref = m.co.stack[m.co.sp]
 
 		case OpStoreIndex:
-			value := m.co.stack[m.co.sp-3]
-			objRaw := m.co.stack[m.co.sp-2]
-			key := m.co.stack[m.co.sp-1]
-			if objRaw == nil {
-				return fmt.Errorf("cannot assign: value is nil")
-			}
-			indexable, ok := objRaw.(Indexable)
-			if !ok {
-				return fmt.Errorf("type %v is not indexable", TypeName(objRaw))
-			}
-			if err := indexable.SetIndex(key, value); err != nil {
+			err = m.SetIndex(
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1],
+				m.co.stack[m.co.sp-3])
+			if err != nil {
 				return err
 			}
 			m.co.sp -= 3
@@ -1240,18 +1208,22 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 
 		case OpMakeIter:
 			v := m.co.stack[m.co.sp-1]
-			switch v := v.(type) {
+			switch v.(type) {
 			case Iterator:
 				// Ready to go.
-			case Iterable:
-				m.co.stack[m.co.sp-1] = v.MakeIterator()
+			case nil:
+				m.co.stack[m.co.sp-1] = NewIterator(emptyIter, nil, 1)
 			default:
-				if v == nil {
-					m.co.stack[m.co.sp-1] = NewIterator(emptyIter, nil, 1)
-				} else {
+				iterate := v.Type().traits.Iterate
+				if iterate == nil {
 					return fmt.Errorf(
 						"cannot iterate over value of type %q", TypeName(v))
 				}
+				iter, err := iterate(m, v)
+				if err != nil {
+					return err
+				}
+				m.co.stack[m.co.sp-1] = iter
 			}
 
 		case OpBeginTry:
@@ -1311,18 +1283,10 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.frame.defers = append(m.co.frame.defers, deferClosure)
 
 		case OpSlice:
-			target := m.co.stack[m.co.sp-3]
-			begin := m.co.stack[m.co.sp-2]
-			end := m.co.stack[m.co.sp-1]
-
-			sliceable, ok := target.(interface {
-				Slice(begin Value, end Value) (Value, error)
-			})
-			if !ok {
-				return fmt.Errorf("cannot slice %q", TypeName(target))
-			}
-
-			res, err := sliceable.Slice(begin, end)
+			res, err := m.Slice(
+				m.co.stack[m.co.sp-3],
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1])
 			if err != nil {
 				return err
 			}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIter(t *testing.T) {
@@ -336,4 +337,26 @@ body continues A
 2
 deferred
 `, vm.ErrIteratorRunning)
+}
+
+// An iterator cannot be called: next takes its values.
+func TestIterCannotBeCalled(t *testing.T) {
+	for _, tc := range []struct{ name, iter string }{
+		{"generator", `(func() { yield 1 })()`},
+		{"range", `range(3)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := run(`
+				var it = `+tc.iter+`
+				try {
+					it()
+				} catch e {
+					print("caught")
+				}
+			`, nil)
+			require.True(t, vm.IsFault(err), "error: %v", err)
+			require.ErrorContains(t, err, `cannot call "Iter"`)
+			require.Empty(t, output)
+		})
+	}
 }

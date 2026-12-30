@@ -531,6 +531,14 @@ func main() {
 
 var varsPausingType = vm.NewType("pausing")
 
+func init() {
+	varsPausingType.SetTraits(vm.Traits{
+		Index: func(_ *vm.VM, v, key vm.Value) (vm.Value, bool, error) {
+			return v.(*varsPausingMap).Index(key)
+		},
+	})
+}
+
 // varsPausingMap is a value that can be indexed, and pauses the program when it is.
 type varsPausingMap struct {
 	holder *varsEngine

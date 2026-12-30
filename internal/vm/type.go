@@ -11,8 +11,8 @@ type NativeFunc = func(m *VM, args []Value, nRet int) ([]Value, error)
 // The error types, which a program calls to make an error, T(detail, data), form
 // a tree rooted at RootErrorType. No other type has a parent, and the parent of a
 // type is fixed when the type is created. Some types are also capabilities, which
-// test what a value can do and not only what its type is. No value has Iterable
-// or Callable as its type.
+// test what a value can do, by the traits of its type, and not only what its
+// type is. No value has Iterable or Callable as its type.
 //
 // It is a Value (Type is TypeType), Indexable (the read-only fields parent and,
 // for an error type, description) and Callable, which does not mean that the
@@ -22,7 +22,7 @@ type Type struct {
 	parent *Type            // error types only
 	isErr  bool             // RootErrorType or a descendant
 	desc   string           // error types only
-	test   func(Value) bool // capabilities only
+	test   func(*Type) bool // capabilities only
 	ctor   NativeFunc       // nil: there is no constructor
 
 	traits    Traits // the operations of the values, all nil for a type with none
@@ -50,9 +50,10 @@ var (
 )
 
 // The capabilities. IterType, ReaderType and WriterType are also the types of the
-// iterators, and of the readers and writers that have no type of their own.
+// iterators, and of the readers and writers that have no type of their own. Only
+// the values of IterType are iterators, so it has no test.
 var (
-	IterType     = newCapability("Iter", isIter)
+	IterType     = NewType("Iter")
 	IterableType = newCapability("Iterable", isIterable)
 	ReaderType   = newCapability("Reader", isReader)
 	WriterType   = newCapability("Writer", isWriter)
@@ -91,7 +92,7 @@ func NewErrorType(name, desc string, parent *Type) *Type {
 	return t
 }
 
-func newCapability(name string, test func(Value) bool) *Type {
+func newCapability(name string, test func(*Type) bool) *Type {
 	return &Type{name: name, test: test}
 }
 
@@ -133,8 +134,9 @@ func (t *Type) IsErrorType() bool {
 	return t.isErr
 }
 
-// CanBeCalled reports whether a call of t does something: whether it is an error
-// type or has a constructor.
+// CanBeCalled reports whether a call of t can succeed: whether it is an error
+// type or has a constructor. It says nothing about `t is Callable`, which is true
+// for every type.
 func (t *Type) CanBeCalled() bool {
 	return t.isErr || t.ctor != nil
 }
@@ -152,7 +154,8 @@ func (t *Type) IsA(other *Type) bool {
 // Is reports whether v is a t: whether the type of v is t or descends from it,
 // or t is a capability that v has.
 func (t *Type) Is(v Value) bool {
-	return TypeOf(v).IsA(t) || t.test != nil && t.test(v)
+	vt := TypeOf(v)
+	return vt.IsA(t) || t.test != nil && t.test(vt)
 }
 
 // String returns the name by which a program knows the type. An error type that
@@ -240,37 +243,22 @@ func (t *Type) newError(args []Value) ([]Value, error) {
 	return []Value{NewError(t, detail, data)}, nil
 }
 
-func isIter(v Value) bool {
-	_, ok := v.(Iterator)
-	return ok
+func isIterable(t *Type) bool {
+	return t.traits.Iterate != nil
 }
 
-func isIterable(v Value) bool {
-	switch v.(type) {
-	case Iterable, Iterator:
-		return true
-	default:
-		return false
-	}
+// isReader does not hold for a type that a reader can only be made from, such as
+// Str.
+func isReader(t *Type) bool {
+	return t.traits.Reader != nil && t.traits.IsReader
 }
 
-func isReader(v Value) bool {
-	_, ok := v.(Reader)
-	return ok
+func isWriter(t *Type) bool {
+	return t.traits.Writer != nil
 }
 
-func isWriter(v Value) bool {
-	_, ok := v.(Writer)
-	return ok
-}
-
-// isCallable treats a type apart: every type is a Callable of Go, and only some
-// can be called.
-func isCallable(v Value) bool {
-	t, ok := v.(*Type)
-	if ok {
-		return t.CanBeCalled()
-	}
-	_, ok = v.(Callable)
-	return ok
+// isCallable holds for every type, as a value of Type, also for one that cannot
+// be called.
+func isCallable(t *Type) bool {
+	return t.traits.Call != nil
 }

@@ -10,6 +10,14 @@ import (
 
 var typeTestWriterType = vm.NewType("test.Writer")
 
+func init() {
+	typeTestWriterType.SetTraits(vm.Traits{
+		Writer: func(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+			return v.(*typeTestWriter), nil
+		},
+	})
+}
+
 // typeTestWriter is a writer of a type of its own.
 type typeTestWriter struct{}
 
@@ -80,7 +88,7 @@ func TestTypeIs(t *testing.T) {
 		{"reader", reader, []*vm.Type{vm.ReaderType}},
 		{"writer", writer, []*vm.Type{typeTestWriterType, vm.WriterType}},
 		{"function", fn, []*vm.Type{vm.FuncType, vm.CallableType}},
-		{"type", vm.IntType, []*vm.Type{vm.TypeType}},
+		{"type", vm.IntType, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"error type", errType, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"type with a constructor", withCtor, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"error", vm.NewError(errType, "", nil), []*vm.Type{errType, vm.RootErrorType}},

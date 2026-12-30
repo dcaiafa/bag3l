@@ -8,6 +8,7 @@ import (
 
 func deep_equal0(m *vm.VM, a, b vm.Value) (bool, error) {
 	ctx := &deepEqualContext{
+		m:        m,
 		visiting: make(map[vm.Value]bool),
 	}
 
@@ -16,6 +17,7 @@ func deep_equal0(m *vm.VM, a, b vm.Value) (bool, error) {
 }
 
 type deepEqualContext struct {
+	m        *vm.VM
 	visiting map[vm.Value]bool
 }
 
@@ -36,7 +38,7 @@ func (e *deepEqualContext) Equal(a, b vm.Value) bool {
 		return e.mapEqual(a, b.(*vm.Map))
 
 	default:
-		res, err := vm.EvalOp(vm.OpEq, a, b)
+		res, err := e.m.EvalOp(vm.OpEq, a, b)
 		return err == nil && res == vm.True
 	}
 }

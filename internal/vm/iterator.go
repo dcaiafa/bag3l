@@ -7,18 +7,17 @@ type Iterable interface {
 	MakeIterator() Iterator
 }
 
+// MakeIterator returns an iterator over v, which is empty for nil. It fails with
+// ErrIsNotIterable for a value that cannot be iterated over.
 func MakeIterator(m *VM, v Value) (Iterator, error) {
 	if v == nil {
 		return NewIterator(emptyIter, nil, 1), nil
 	}
-	switch i := v.(type) {
-	case Iterator:
-		return i, nil
-	case Iterable:
-		return i.MakeIterator(), nil
-	default:
+	iterate := v.Type().traits.Iterate
+	if iterate == nil {
 		return nil, fmt.Errorf("value of type %q %w", TypeName(v), ErrIsNotIterable)
 	}
+	return iterate(m, v)
 }
 
 type Iterator interface {

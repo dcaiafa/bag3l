@@ -12,7 +12,7 @@ func init() {
 		Op:     strOp,
 	})
 	ListType.SetTraits(Traits{
-		Str:      stringText,
+		Str:      formatText,
 		Index:    listIndex,
 		SetIndex: listSetIndex,
 		Slice:    listSlice,
@@ -20,7 +20,7 @@ func init() {
 		Iterate:  listIterate,
 	})
 	MapType.SetTraits(Traits{
-		Str:      stringText,
+		Str:      formatText,
 		Index:    mapIndex,
 		SetIndex: mapSetIndex,
 		Len:      mapLen,
@@ -115,11 +115,6 @@ func strLen(_ *VM, v Value) (int, error) {
 
 func strReader(_ *VM, v Value) (Reader, error) {
 	return v.(String).MakeReader(), nil
-}
-
-// stringText is the Str of a type whose text is String().
-func stringText(_ *VM, v Value) (string, error) {
-	return v.String(), nil
 }
 
 func listIndex(_ *VM, v, key Value) (Value, bool, error) {

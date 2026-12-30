@@ -187,10 +187,10 @@ var operatorValues = map[string]string{
 	"d0 >= d0":       "true",
 	"epoch >= epoch": "true",
 
-	// The pairs of two different operands that are equal go here, and there is
-	// none. For the zero duration, zero == d0 and d0 == zero are false, although a
-	// zero Int stands for a zero duration in the other comparisons, such as
-	// d0 <= zero and zero <= d0. Both should be true.
+	// The pairs of two different operands that are equal go here. A zero Int
+	// stands for a zero duration, on either side.
+	"zero == d0": "true",
+	"d0 == zero": "true",
 
 	"mod(two, two)":  "0",
 	"mod(zero, two)": "0",
@@ -322,6 +322,40 @@ func TestOperatorsBetweenTypes(t *testing.T) {
 					t.Errorf("%s: the operator was not reached: %v", expr, err)
 				}
 			}
+		})
+	}
+}
+
+// A value that can be indexed and not assigned to says that it is read-only.
+func TestIndexAssignReadOnly(t *testing.T) {
+	for _, tc := range []struct{ name, stmt, want string }{
+		{"str", `"abc"[0] = 1`, "Str is read-only"},
+		{"error", `var e = error.IO()
+			e.message = 1`, "error.IO is read-only"},
+		{"type", `Int.x = 1`, "Type is read-only"},
+		{"not indexable", `var n = 1
+			n[0] = 1`, "type Int is not indexable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := run("import \"error\"\n"+tc.stmt, nil)
+			require.True(t, vm.IsFault(err), "error: %v", err)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
+// The operand is in a variable: the compiler rejects the negation of a literal
+// that has none.
+func TestUnaryMinusFaults(t *testing.T) {
+	for _, tc := range []struct{ name, value, want string }{
+		{"str", `"a"`, "operation not supported for Str"},
+		{"nil", `nil`, "operation not supported for Nil"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := run("var v = "+tc.value+"\nprint(-v)", nil)
+			require.True(t, vm.IsFault(err), "error: %v", err)
+			require.ErrorIs(t, err, vm.ErrOperationNotSupported)
+			require.ErrorContains(t, err, tc.want)
 		})
 	}
 }
