@@ -459,6 +459,8 @@ direct forms, `type(x) == "..."` and `!=` with a string literal on either side,
 and `match type(x)` with a string literal as a pattern of a clause, when `type`
 is the builtin. A name that was stored in a variable first is not found.
 
+The errors for `error.is`, `catch e of T` and `e.type` say what to write instead.
+
 ## 9. Left out
 
 - **Types that a program defines**, such as records with fields and methods

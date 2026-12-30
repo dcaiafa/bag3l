@@ -371,7 +371,7 @@ func main() {
 	require.NoError(t, err)
 	require.Equal(t, "error.Error", v.Value)
 	_, err = errbpEval(e, frames[0], "$error.type")
-	require.ErrorContains(t, err, "RuntimeError does not have field type")
+	require.ErrorContains(t, err, `error.Error does not have field "type": the type of an error e is type(e)`)
 	completions, err := e.Complete(context.Background(), frames[0].ID, "$error.", len("$error."))
 	require.NoError(t, err)
 	require.Equal(t, []string{"data", "message"}, completionNames(completions))

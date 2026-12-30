@@ -110,7 +110,8 @@ func TestErrorHasNoTypeField(t *testing.T) {
 
 	err := vm.NewVM(prog).Run(nil)
 	require.True(t, vm.IsFault(err))
-	require.ErrorContains(t, err, "RuntimeError does not have field type\n")
+	require.ErrorContains(t, err,
+		`does not have field "type": the type of an error e is type(e)`+"\n")
 	require.ErrorContains(t, err, "main.b3:6  ")
 }
 

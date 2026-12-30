@@ -179,7 +179,7 @@ func TestErrorFieldIsAFault(t *testing.T) {
 			print(e.error)
 		}
 	`, nil)
-	require.ErrorContains(t, err, "RuntimeError does not have field error")
+	require.ErrorContains(t, err, `error.Error does not have field "error"`)
 	require.Empty(t, out)
 }
 
@@ -220,7 +220,7 @@ func TestErrorWithAListThatContainsItself(t *testing.T) {
 				print(e[xs])
 			}
 		`, nil)
-		require.ErrorContains(t, err, "RuntimeError does not have field [<cycle>]")
+		require.ErrorContains(t, err, "error.Error does not have field [<cycle>]")
 	})
 }
 

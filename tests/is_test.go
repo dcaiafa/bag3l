@@ -273,13 +273,30 @@ func TestIsIsReserved(t *testing.T) {
 	for _, tc := range []struct{ name, src, pos string }{
 		{"variable", `var is = 1`, "1:5"},
 		{"member", "var m = {}\nprint(m.is)", "2:9"},
-		{"member_of_a_package", "import \"error\"\nprint(error.is(1, error.IO))", "2:13"},
+		{"field_called_error", "var m = {}\nprint(m.error.is)", "2:15"},
 		{"function", `func is(v) { }`, "1:6"},
 		{"parameter", `func f(is) { }`, "1:8"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := compile(tc.src)
 			require.EqualError(t, err, "main.b3:"+tc.pos+": unexpected IS")
+		})
+	}
+}
+
+// A program that calls error.is, as the test of an error is written elsewhere, is
+// told of the operator.
+func TestErrorIsNamesTheOperator(t *testing.T) {
+	for _, tc := range []struct{ name, src, pos string }{
+		{"call", "import \"error\"\nprint(error.is(1, error.IO))\nprint(2)", "2:13"},
+		{"condition", "import \"error\"\nif error.is(1, error.IO) {\n}", "2:10"},
+		{"f_string", "import \"error\"\nprint(f\"{error.is(1, error.IO)}\")", "2:16"},
+		{"twice", "import \"error\"\nerror.is(1, error.IO)\nerror.is(2, error.IO)", "2:7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := compile(tc.src)
+			require.EqualError(t, err,
+				"main.b3:"+tc.pos+`: write "e is T" instead of "error.is(e, T)"`)
 		})
 	}
 }

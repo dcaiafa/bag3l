@@ -234,7 +234,7 @@ func CleanupError(err, cleanupErr error) error {
 func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	name, ok := k.(String)
 	if !ok {
-		return nil, false, fmt.Errorf("RuntimeError does not have field %v", ToString(k))
+		return nil, false, fmt.Errorf("%v does not have field %v", e.Type(), ToString(k))
 	}
 
 	switch name.String() {
@@ -244,13 +244,17 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	case "data":
 		return e.data, true, nil
 
+	case "type":
+		return nil, false, fmt.Errorf(
+			`%v does not have field "type": the type of an error e is type(e)`, e.Type())
+
 	default:
-		return nil, false, fmt.Errorf("RuntimeError does not have field %v", name)
+		return nil, false, fmt.Errorf("%v does not have field %q", e.Type(), name.String())
 	}
 }
 
 func (e *RuntimeError) SetIndex(k, value Value) error {
-	return fmt.Errorf("RuntimeError is read-only")
+	return fmt.Errorf("%v is read-only", e.Type())
 }
 
 func (e *RuntimeError) String() string { return e.Error() }

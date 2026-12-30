@@ -14,15 +14,20 @@ type lexer struct {
 	stashed  Token
 	eolToken bool
 
+	// last has the last three tokens that ReadToken returned, the newest last. See
+	// isErrorIs.
+	last [3]Token
+
 	// pseudoVars is the set of `$name` pseudo-variables the text may use, and nil
 	// when it may use none, which is the case of every ordinary program. A non-nil
 	// set, even an empty one, says the text is a debugger expression. See
 	// dollarID.
 	pseudoVars map[string]bool
 
-	// discardLine is set right after a `$name` was turned into an error. The
-	// lexer's own recovery from an error drops the rest of the line, and this
-	// does the same for the tokens that follow `$name` on its line.
+	// discardLine is set right after a token (a `$name`, or the `is` of
+	// `error.is`) was turned into an error. The lexer's own recovery from an error
+	// drops the rest of the line, and this does the same for the tokens that
+	// follow that one on its line.
 	discardLine bool
 }
 
@@ -81,6 +86,20 @@ func (l *lexer) dollarID(t Token) Token {
 	}
 }
 
+// errErrorIs is the error of `error.is`, which would otherwise be that of a keyword
+// after a period, with nothing about what to write.
+var errErrorIs = errors.New(`write "e is T" instead of "error.is(e, T)"`)
+
+// isErrorIs reports whether t, the token that follows those of l.last, completes
+// `error.is`. The keyword `is` is not valid after a period, so no program that
+// parses has it. The `error` of `x.error.is` is a field, and not the package.
+func (l *lexer) isErrorIs(t Token) bool {
+	return t.Type == IS &&
+		l.last[2].Type == PERIOD &&
+		l.last[1].Type == ID && string(l.last[1].Str) == "error" &&
+		l.last[0].Type != PERIOD
+}
+
 func (l *lexer) ReadToken() (Token, int) {
 	var t Token
 
@@ -110,6 +129,15 @@ func (l *lexer) ReadToken() (Token, int) {
 
 		if isDollarID(t) {
 			t = l.dollarID(t)
+		}
+
+		if l.isErrorIs(t) {
+			l.discardLine = true
+			t = Token{
+				Type: ERROR,
+				Pos:  t.Pos,
+				Err:  errErrorIs,
+			}
 		}
 
 		switch t.Type {
@@ -156,5 +184,6 @@ func (l *lexer) ReadToken() (Token, int) {
 		}
 	}
 
+	l.last = [3]Token{l.last[1], l.last[2], t}
 	return t, t.Type
 }
