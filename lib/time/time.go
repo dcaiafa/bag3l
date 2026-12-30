@@ -223,9 +223,19 @@ func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 }
 
 func (d Duration) FallbackEvalOp(op vm.Op, left vm.Value) (vm.Value, error) {
-	if op == vm.OpMult {
-		if left, ok := left.(vm.Int); ok {
-			return NewDuration(time.Duration(left.Int64()) * d.dur), nil
+	leftInt, ok := left.(vm.Int)
+	if !ok {
+		return nil, vm.ErrOperationNotSupported
+	}
+
+	switch op {
+	case vm.OpMult:
+		return NewDuration(time.Duration(leftInt.Int64()) * d.dur), nil
+
+	case vm.OpAdd, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE:
+		// Zero is a special case on the left too, as it is in EvalOp.
+		if leftInt.Int64() == 0 {
+			return NewDuration(0).EvalOp(op, d)
 		}
 	}
 	return nil, vm.ErrOperationNotSupported

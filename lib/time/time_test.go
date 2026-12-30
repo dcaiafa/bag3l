@@ -49,6 +49,36 @@ func TestTimeDuration(t *testing.T) {
 	btesting.RunSubO(t, "uminus", `print(-(200 * time.MILLISECOND))`, `-200ms`)
 }
 
+// The left operand is a number, so the Duration on the right evaluates the operation.
+func TestTimeDurationOnTheRight(t *testing.T) {
+	btesting.RunSubO(t, "mul", `print(2 * time.SECOND)`, `2s`)
+	btesting.RunSubO(t, "add_zero", `print(0 + time.SECOND)`, `1s`)
+	btesting.RunSubO(t, "sub_zero", `print(0 - time.SECOND)`, `-1s`)
+
+	btesting.RunSubO(t, "zero_and_positive", `
+		var d = time.SECOND
+		print(0 < d, 0 <= d, 0 > d, 0 >= d)
+	`, `true true false false`)
+	btesting.RunSubO(t, "zero_and_negative", `
+		var d = -time.SECOND
+		print(0 < d, 0 <= d, 0 > d, 0 >= d)
+	`, `false false true true`)
+	btesting.RunSubO(t, "zero_and_zero", `
+		var d = 0 * time.SECOND
+		print(0 < d, 0 <= d, 0 > d, 0 >= d)
+	`, `false true false true`)
+
+	// Only zero stands for a duration.
+	btesting.RunSubErr(t, "add_err", `print(1 + time.SECOND)`, vm.ErrOperationNotSupported)
+	btesting.RunSubErr(t, "sub_err", `print(1 - time.SECOND)`, vm.ErrOperationNotSupported)
+	btesting.RunSubErr(t, "lt_err", `print(1 < time.SECOND)`, vm.ErrOperationNotSupported)
+
+	// A number divided by a duration has no meaning, zero included.
+	btesting.RunSubErr(t, "div_err", `print(10 / time.SECOND)`, vm.ErrOperationNotSupported)
+	btesting.RunSubErr(t, "div_zero_err", `print(0 / time.SECOND)`, vm.ErrOperationNotSupported)
+	btesting.RunSubErr(t, "mul_float_err", `print(1.5 * time.SECOND)`, vm.ErrOperationNotSupported)
+}
+
 func TestTimeTruncate(t *testing.T) {
 	btesting.RunSubO(t, "val", `1999 * time.MILLISECOND | time.truncate(10 * time.MILLISECOND) | print`, `1.99s`)
 	btesting.RunSubO(t, "val2", `2999 * time.MILLISECOND | time.truncate(1 * time.SECOND) | print`, `2s`)

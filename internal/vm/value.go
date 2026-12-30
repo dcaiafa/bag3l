@@ -26,6 +26,9 @@ type Operable interface {
 	EvalOp(op Op, right Value) (Value, error)
 }
 
+// FallbackEvaluator is an Operable that can also evaluate an operation as its right
+// operand. FallbackEvalOp evaluates `left op v`, where v is the receiver. EvalOp calls
+// it when the left operand does not support the operation.
 type FallbackEvaluator interface {
 	Operable
 	FallbackEvalOp(op Op, left Value) (Value, error)
@@ -106,7 +109,7 @@ func EvalOp(op Op, operand1, operand2 Value) (Value, error) {
 		if err != nil {
 			if errors.Is(err, ErrOperationNotSupported) {
 				if fallback, ok := operand2.(FallbackEvaluator); ok {
-					res, err = fallback.EvalOp(op, operand1)
+					res, err = fallback.FallbackEvalOp(op, operand1)
 				}
 			}
 			if err != nil {
