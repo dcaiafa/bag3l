@@ -68,7 +68,7 @@ func lengthMatches(n, want int, open bool) bool {
 type FrameCrumb struct {
 	fn    *Fn
 	ip    int
-	extFn Callable
+	extFn Value
 }
 
 func (c *FrameCrumb) IsZero() bool {
@@ -119,7 +119,7 @@ type frame struct {
 	nLocals    int
 	iter       *ILIterator
 	fn         *Fn
-	extFn      Callable
+	extFn      Value
 	caps       []ValueRef
 	tryCatches []tryCatch
 	defers     []*Closure
@@ -463,7 +463,7 @@ func (m *VM) callExtFn(
 // evaluation, during which the hook is not called (DebugEvaluating).
 //
 //go:noinline
-func (m *VM) callNativeCallHook(extFn Callable) {
+func (m *VM) callNativeCallHook(extFn Value) {
 	if m.dbg != nil && !m.DebugEvaluating() {
 		m.dbg.OnNativeCall(m, extFn)
 	}

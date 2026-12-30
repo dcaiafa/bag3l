@@ -50,7 +50,7 @@ func indexRequireRef(t *testing.T, prog *vm.Program, ref debugger.FuncRef) {
 	if ref.IsNative() {
 		require.Nil(t, ref.Fn)
 		require.NotNil(t, ref.Native)
-		require.True(t, vm.Value(ref.Native) == lit, "the native function is the literal")
+		require.True(t, ref.Native == lit, "the native function is the literal")
 		require.Zero(t, ref.DeclPos)
 	} else {
 		require.NotNil(t, ref.Fn)

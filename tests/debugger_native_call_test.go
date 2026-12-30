@@ -41,7 +41,7 @@ type nativeLog struct {
 	calls []nativeCall
 }
 
-func (l *nativeLog) onNativeCall(m *vm.VM, fn vm.Callable) {
+func (l *nativeLog) onNativeCall(m *vm.VM, fn vm.Value) {
 	co := hookCoroutine(m)
 	c := nativeCall{
 		name:      calleeName(fn),
@@ -367,7 +367,7 @@ func TestOnNativeCallTurnedOffFromTheHook(t *testing.T) {
 		probe.nop(3)
 	`)
 	d := &recordingDebugger{recordNatives: true}
-	d.onNativeCall = func(m *vm.VM, fn vm.Callable) {
+	d.onNativeCall = func(m *vm.VM, fn vm.Value) {
 		m.SetNativeCallHook(false)
 	}
 	run := runProbe(prog, d, func(m *vm.VM) { m.SetNativeCallHook(true) })

@@ -170,8 +170,8 @@ type Debugger interface {
 	// OnNativeCall is called before a native function runs, when the debugger
 	// has asked for that (SetNativeCallHook), on the fiber of the running
 	// coroutine (m.co). fn is the callee: a *NativeFn for a builtin, whose Name is
-	// the name of its Go function, as in a stack trace, or another Callable, such
-	// as a writer or a file.
+	// the name of its Go function, as in a stack trace, or another value that can be
+	// called, such as a writer or a file.
 	//
 	// The native function's frame is already on the call stack, on top, and its
 	// arguments are on the operand stack, which the function sees as they are when
@@ -191,7 +191,7 @@ type Debugger interface {
 	//
 	// It is not called while a debugger evaluation runs (DebugEvaluating), even
 	// if the flag is set.
-	OnNativeCall(m *VM, fn Callable)
+	OnNativeCall(m *VM, fn Value)
 
 	// OnCoroutineStart is called once for every coroutine, the main one
 	// included, on the coroutine's own fiber, with the coroutine already

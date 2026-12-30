@@ -32,7 +32,7 @@ type FuncRef struct {
 	// Native is the function, if it is native, and nil for a function of Bag3l.
 	// For a builtin package it is the *vm.NativeFn of the literal, and it is the
 	// value that Debugger.OnNativeCall reports as the callee.
-	Native vm.Callable
+	Native vm.Value
 
 	// DeclPos is where a function of Bag3l is declared, and the zero value for a
 	// native function.

@@ -156,7 +156,7 @@ type recordingDebugger struct {
 	onTrap       func(m *vm.VM, n int64)
 	onBreak      func(m *vm.VM, fn *vm.Fn, ip int)
 	onError      func(m *vm.VM, err *vm.RuntimeError)
-	onNativeCall func(m *vm.VM, fn vm.Callable)
+	onNativeCall func(m *vm.VM, fn vm.Value)
 
 	traps   atomic.Int64
 	breaks  atomic.Int64
@@ -342,7 +342,7 @@ func (d *recordingDebugger) OnError(m *vm.VM, err *vm.RuntimeError) {
 }
 
 // OnNativeCall counts the call, records it if asked to, and runs onNativeCall.
-func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable) {
+func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Value) {
 	d.natives.Add(1)
 	if d.recordNatives {
 		e := eventAt(m, hookNative, currentCoroutineID(m), nil)
@@ -356,7 +356,7 @@ func (d *recordingDebugger) OnNativeCall(m *vm.VM, fn vm.Callable) {
 
 // calleeName is the name of a callable that OnNativeCall was given: the name of
 // the Go function for a builtin, and the type for any other callable.
-func calleeName(fn vm.Callable) string {
+func calleeName(fn vm.Value) string {
 	if native, ok := fn.(*vm.NativeFn); ok {
 		return native.Name()
 	}

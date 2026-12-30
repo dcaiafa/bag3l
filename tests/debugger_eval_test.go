@@ -336,8 +336,8 @@ func (r *evalRig) do(fn func(m *vm.VM)) {
 
 // onNativeCall is the hook of the call of dbg.park, in the parked modes: it
 // records the closures, and stops the world.
-func (r *evalRig) onNativeCall(m *vm.VM, fn vm.Callable) {
-	if r.mode == modeIdle || fn != vm.Callable(r.parkFn) {
+func (r *evalRig) onNativeCall(m *vm.VM, fn vm.Value) {
+	if r.mode == modeIdle || fn != r.parkFn {
 		return
 	}
 	r.setOffered(nativeFrameArgs(m))
@@ -1770,7 +1770,7 @@ func TestDebugEvalFromEachKindOfHook(t *testing.T) {
 
 		{"OnNativeCall", marks, func(t *testing.T, r *evalRig, evaluate func(m *vm.VM)) {
 			evaluated := false
-			r.d.onNativeCall = func(m *vm.VM, fn vm.Callable) {
+			r.d.onNativeCall = func(m *vm.VM, fn vm.Value) {
 				if !evaluated && strings.Contains(calleeName(fn), "markNative") {
 					evaluated = true
 					evaluate(m)

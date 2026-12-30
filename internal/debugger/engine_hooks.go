@@ -225,7 +225,7 @@ func (e *Engine) OnError(m *vm.VM, err *vm.RuntimeError) {
 // OnNativeCall is called before a native function runs, when the engine has asked
 // for it (VM.SetNativeCallHook), which it does while a breakpoint on a native
 // function is enabled. It stops the program if one is bound to fn (native_bp.go).
-func (e *Engine) OnNativeCall(m *vm.VM, fn vm.Callable) { e.onNativeCall(m, fn) }
+func (e *Engine) OnNativeCall(m *vm.VM, fn vm.Value) { e.onNativeCall(m, fn) }
 
 // OnCoroutineStart is called on the fiber of every new coroutine, the main one
 // included, before it runs its first instruction. It counts the coroutine and

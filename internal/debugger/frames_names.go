@@ -95,7 +95,7 @@ func (r *valueRenderer) FrameName(fn *vm.Fn) string {
 }
 
 // NativeName returns the name of a native function, as the rules above say.
-func (r *valueRenderer) NativeName(c vm.Callable) string {
+func (r *valueRenderer) NativeName(c vm.Value) string {
 	native, ok := c.(*vm.NativeFn)
 	if ok && native != nil {
 		name, found := r.natives[native]
