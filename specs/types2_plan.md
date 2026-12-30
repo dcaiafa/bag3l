@@ -261,7 +261,7 @@ and report the numbers. Write the table of results in "Notes from the tasks".
 
 #### T1. Remove the bitset `Traits`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `aa059de`, merged in `a558d6e`
 - **Depends on:** none
 - **Files:** `internal/vm/{bool,closure,float,fn,int,iterator,list,native_fn,object,reader,regex,runtime_error,string,type,value,type_test}.go`;
   `lib/accum/accum.go`, `lib/core/core.go`, `lib/core/read_string_test.go`,
@@ -295,7 +295,7 @@ too. A later task gives the name `Traits` to another type, so the bitset goes fi
 
 #### T2. The tests take values from an iterator with `next`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `32c1b20`, merged in `25cc89a`
 - **Depends on:** none
 - **Files:** `tests/iter_test.go`, `tests/debugger_inspect_test.go`,
   `tests/debugger_native_call_test.go`, `internal/debugger/gen_test.go`, and any other
@@ -332,7 +332,7 @@ has only `*_test.go` files.
 
 #### T3. Write down what the operators do, and time them
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `d75aed5`, merged in `3e11807`
 - **Depends on:** none
 - **Files:** create `tests/operators_test.go`, `bench/ops.b3`
 - **Design refs:** Design 11.4
@@ -968,3 +968,23 @@ Besides the general rules of the tech lead, stop and ask the user when:
 ## Notes from the tasks
 
 The tech lead writes here what a later task has to know.
+
+- **`d == 0`, for T6 and T7.** T3 and design 14.1 take for granted that `d == 0` is true today
+  for the zero duration `d`, and that only `0 == d` is false. Both are false: for `==`,
+  `Duration.EvalOp` compares `d == operand`, the identity of Go. Both become true, as design
+  14.1 says of the end state. So the `Op` of `Duration` gives true for both (T6), and T7 adds
+  the two rows to `tests/operators_test.go`, at the comment that says where, instead of
+  changing one. In a `match`, the pattern `0` matches the zero duration too, since a value
+  is compared with `==`.
+- **Iterators, for T7 and T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and
+  becomes the fault of `it()`; T2 removed its test. After the end, the first `next(it)` gives
+  nil and false and closes the iterator, and the one after it is `ErrIteratorClosed`.
+- **`CallWriter`, for T4 and T7.** P5 wants an error of `MakeReader` for a readable value to be
+  returned as it is. `IsReadable` reads the tables, which the types of the library get in T6,
+  so in T4 `vm.CallWriter` still gives `ErrWriterCallUsage` for any error of `MakeReader`, and
+  T7 changes it, in `internal/vm/writer.go`. `out(nil)` keeps working: a nil makes the empty
+  reader, although `IsReadable(nil)` is false.
+- **The end of a rest pattern, for T4.** `emitCollect` in `internal/ast/pattern.go` pushes the
+  same 4294967295 as `SliceExpr`, and says so in its comment. It changes to `OpNil` with it.
+- **Comments, for T7.** Those of `OnNativeCall` in `internal/vm/debug.go` and of `SP` in
+  `internal/vm/inspect.go` mention a call of an iterator, `it()`, which T7 removes.
