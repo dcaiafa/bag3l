@@ -22,9 +22,8 @@ func NewTime(t time.Time) Time {
 
 func (t Time) Time() time.Time { return t.time }
 
-func (t Time) String() string    { return t.time.String() }
-func (t Time) Type() *vm.Type    { return TimeType }
-func (t Time) Traits() vm.Traits { return vm.TraitEq }
+func (t Time) String() string { return t.time.String() }
+func (t Time) Type() *vm.Type { return TimeType }
 
 func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 	switch op {
@@ -144,9 +143,8 @@ func NewDuration(dur time.Duration) Duration {
 	return Duration{dur: dur}
 }
 
-func (d Duration) String() string    { return d.dur.String() }
-func (d Duration) Type() *vm.Type    { return DurationType }
-func (d Duration) Traits() vm.Traits { return vm.TraitEq }
+func (d Duration) String() string { return d.dur.String() }
+func (d Duration) Type() *vm.Type { return DurationType }
 
 func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
 	if op == vm.OpUMinus {
@@ -254,9 +252,8 @@ type Location struct {
 	Location *time.Location
 }
 
-func (l *Location) String() string    { return l.Location.String() }
-func (l *Location) Type() *vm.Type    { return LocationType }
-func (l *Location) Traits() vm.Traits { return vm.TraitNone }
+func (l *Location) String() string { return l.Location.String() }
+func (l *Location) Type() *vm.Type { return LocationType }
 
 func fixed_zone0(m *vm.VM, name string, offset int64) (*Location, error) {
 	return &Location{

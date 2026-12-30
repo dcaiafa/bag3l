@@ -257,9 +257,8 @@ type failingReader struct {
 	err  error
 }
 
-func (r *failingReader) String() string    { return "<reader>" }
-func (r *failingReader) Type() *vm.Type    { return vm.ReaderType }
-func (r *failingReader) Traits() vm.Traits { return vm.TraitNone }
+func (r *failingReader) String() string { return "<reader>" }
+func (r *failingReader) Type() *vm.Type { return vm.ReaderType }
 
 func (r *failingReader) Read(p []byte) (int, error) {
 	if r.data == "" {

@@ -20,7 +20,6 @@ func NewString(v string) String { return String{v} }
 
 func (s String) String() string { return s.v }
 func (s String) Type() *Type    { return StrType }
-func (s String) Traits() Traits { return TraitEq }
 func (s String) Len() int       { return len(s.v) }
 
 func (s String) Index(key Value) (Value, bool, error) {
@@ -125,4 +124,3 @@ type stringReader struct {
 
 func (r *stringReader) String() string { return "<reader>" }
 func (r *stringReader) Type() *Type    { return ReaderType }
-func (r *stringReader) Traits() Traits { return TraitNone }

@@ -13,7 +13,6 @@ func NewInt(v int64) Int { return Int{v} }
 func (i Int) Int64() int64   { return i.v }
 func (i Int) String() string { return strconv.FormatInt(i.v, 10) }
 func (i Int) Type() *Type    { return IntType }
-func (i Int) Traits() Traits { return TraitEq }
 
 func (i Int) EvalOp(op Op, operand Value) (Value, error) {
 	if op == OpUMinus {

@@ -21,8 +21,7 @@ func NewListWithSlice(s []Value) *List {
 	return &List{list: s}
 }
 
-func (a *List) Type() *Type    { return ListType }
-func (a *List) Traits() Traits { return TraitNone }
+func (a *List) Type() *Type { return ListType }
 
 func (a *List) Add(v Value) {
 	a.list = append(a.list, v)

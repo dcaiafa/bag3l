@@ -73,9 +73,8 @@ func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
 	return p
 }
 
-func (p *Process) String() string    { return "Process " + p.cmd.Path }
-func (p *Process) Type() *vm.Type    { return ProcessType }
-func (p *Process) Traits() vm.Traits { return vm.TraitNone }
+func (p *Process) String() string { return "Process " + p.cmd.Path }
+func (p *Process) Type() *vm.Type { return ProcessType }
 
 func (p *Process) SetStderr(w io.Writer) error {
 	if p.started {

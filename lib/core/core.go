@@ -25,9 +25,8 @@ func NewWriterBase(w io.Writer) WriterBase {
 	return WriterBase{Writer: w}
 }
 
-func (b *WriterBase) String() string    { return "<Writer>" }
-func (b *WriterBase) Type() *vm.Type    { return vm.WriterType }
-func (b *WriterBase) Traits() vm.Traits { return vm.TraitNone }
+func (b *WriterBase) String() string { return "<Writer>" }
+func (b *WriterBase) Type() *vm.Type { return vm.WriterType }
 
 var ErrWriterCallUsage = errors.New(
 	`invalid usage. Expected <writer>(reader)`)

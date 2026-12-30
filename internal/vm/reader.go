@@ -47,7 +47,6 @@ var emptyReader = &emptyReaderImpl{}
 
 func (r *emptyReaderImpl) String() string { return "<reader>" }
 func (r *emptyReaderImpl) Type() *Type    { return ReaderType }
-func (r *emptyReaderImpl) Traits() Traits { return TraitNone }
 
 func (r *emptyReaderImpl) MakeReader() (Reader, error) {
 	return r, nil

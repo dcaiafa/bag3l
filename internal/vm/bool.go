@@ -25,7 +25,6 @@ func NewBool(v bool) Bool {
 func (b Bool) Bool() bool     { return b.v }
 func (b Bool) String() string { return strconv.FormatBool(b.v) }
 func (b Bool) Type() *Type    { return BoolType }
-func (b Bool) Traits() Traits { return TraitEq }
 
 func (b Bool) EvalOp(op Op, operand Value) (Value, error) {
 	switch op {

@@ -128,7 +128,7 @@ func (w *teeWriter) Write(p []byte) (int, error) {
 
 // stderrWriter is a teeWriter that is the Value that the destination is.
 type stderrWriter struct {
-	vm.Writer // The destination: String, Type and Traits are its.
+	vm.Writer // The destination: String and Type are its.
 	tee       *teeWriter
 }
 
