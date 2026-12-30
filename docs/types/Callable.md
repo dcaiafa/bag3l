@@ -175,8 +175,8 @@ Calling any other value, such as a number, a string or a list, is a fault.
 ## `is Callable`
 
 `v is Callable` is true for functions, for the types that can be called, and for
-the writers that can: files, buffers, the writer of [io.out] and what
-[io.from_crlf] makes of a writer. A parameter takes more than that: it takes
+the writers that can: files, buffers, the writers of [io.out] and [io.err] and
+what [io.from_crlf] makes of a writer. A parameter takes more than that: it takes
 every type, also one that cannot be called, such as `time.Time`, and the call
 is a fault when the builtin makes it.
 
@@ -195,7 +195,7 @@ true
 true
 true
 false
-false
+true
 false
 false
 ```

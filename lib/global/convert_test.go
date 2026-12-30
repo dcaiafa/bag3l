@@ -96,6 +96,32 @@ parse error
 		`, tc.typ+" is not convertible to Int")
 	}
 
+	// The Floats next to the ends of the range: -2^63 is the minimum Int, and 2^63 is
+	// one more than the maximum.
+	btesting.RunSubO(t, "float_at_the_ends_of_the_range", `
+		print(Int(-9223372036854775808.0))
+		print(Int(9223372036854774784.0))
+	`, `
+-9223372036854775808
+9223372036854774784
+`)
+
+	for _, tc := range []struct{ name, value, text string }{
+		{"nan", `Float("NaN")`, "NaN"},
+		{"inf", `Float("inf")`, "+Inf"},
+		{"negative_inf", `Float("-inf")`, "-Inf"},
+		{"above_the_range", `9223372036854775808.0`, "9.223372036854776e+18"},
+		{"below_the_range", `-9223372036854777856.0`, "-9.223372036854778e+18"},
+	} {
+		btesting.RunSubFault(t, "fault_"+tc.name, `
+			try {
+				Int(`+tc.value+`)
+			} catch {
+				print("caught")
+			}
+		`, "the Float "+tc.text+" is not in the range of an Int")
+	}
+
 	btesting.RunSubErr(t, "fault_nil", `Int(nil)`, stub.ErrInvalidArg)
 	btesting.RunSubErr(t, "no_args", `Int()`, stub.ErrInsufficientArgs)
 	btesting.RunSubErr(t, "two_args", `Int(1, 2)`, stub.ErrTooManyArgs)

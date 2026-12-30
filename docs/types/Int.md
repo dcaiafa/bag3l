@@ -142,7 +142,8 @@ if 0 {
 
 - an `Int` is returned as it is;
 - a `Float` loses its fraction, rounding toward zero: `3.9` gives `3` and `-3.9`
-  gives `-3`;
+  gives `-3`. One that is out of the range of an `Int`, infinite or not a number
+  is a fault;
 - a `Str` is read as a number in decimal, or in the base that a prefix says
   (`0x1f` is 31). A string that is not a number raises an `error.Parse`, which
   `try` can catch; see [topic:errors#library-errors].

@@ -168,7 +168,7 @@ and capabilities.
 | `Iterable` | lists, maps and iterators |
 | `Reader` | readers: `file.File`, `exec.Process`, `buf.Buffer`, and those whose type is `Reader` |
 | `Writer` | writers: `file.File`, `buf.Buffer`, those whose type is `Writer`, and `io.from_crlf` of a value that is a reader and a writer |
-| `Callable` | functions, the types that can be called (section 6), and the writers that can: `file.File`, `buf.Buffer`, `io.out()`, `io.from_crlf(w)`. `io.err()` is not one |
+| `Callable` | functions, the types that can be called (section 6), and the writers that can: `file.File`, `buf.Buffer`, `io.out()`, `io.err()`, `io.from_crlf(w)` |
 
 A capability describes the kind of value and not its state: a file that was
 opened only for reading is a `Writer`, and a closed iterator is an `Iter`.
@@ -263,7 +263,7 @@ expression, to report `"is not" is not valid in a catch clause`.
 | Call | Gives |
 | --- | --- |
 | `Bool(v)` | false for `nil` and `false`, true for anything else |
-| `Int(v)` | `v` when it is an `Int`; a `Float` without its fraction; a `Str` as `int.parse(v)` reads it |
+| `Int(v)` | `v` when it is an `Int`; a `Float` without its fraction, which is a fault when an `Int` cannot hold it; a `Str` as `int.parse(v)` reads it |
 | `Float(v)` | `v` when it is a `Float`; an `Int` as a `Float`; a `Str` as `float.parse(v)` reads it |
 | `Str(v)` | the text that `print` writes for `v` |
 | `List(iter)` | a new list of the values of `iter`; only the first value of each entry |

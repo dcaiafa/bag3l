@@ -109,8 +109,7 @@ b
 piped
 ```
 
-[io.err] is the same for the standard error, except that its writer cannot be
-called: `io.err(r)` and `x | io.err` write to it.
+[io.err] is the same for the standard error.
 
 ## Writing to a file
 

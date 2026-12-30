@@ -20,7 +20,8 @@ const pageBuiltinsName = "builtins"
 // structs) and FUNCTIONS, each by name. The names are unqualified, in one column
 // across the three sections, padded to the longest of all plus pageMemberGap, and
 // the summary of each member is wrapped under itself and never cut. A function with
-// several overloads is one row. The name of a member is a link to it.
+// several overloads is one row. The name of a member is a link to it. The TYPES of
+// global have the builtin value types too, which belong to no package.
 func pagePackage(p *pass, t lookup.Thing) []Line {
 	pkg := t.Package()
 	declaration := `import "` + pkg.ID + `"`
@@ -43,7 +44,8 @@ func pagePackage(p *pass, t lookup.Thing) []Line {
 // functions, each by name. A row is the name of the member, unqualified, which is
 // a link to it, and its summary. An id of the members that the index does not have
 // is left out, and so is a member of another kind, which a package does not have: a
-// field is listed by its struct, and a builtin value type has no package.
+// field is listed by its struct. A builtin value type is a member of no package, and
+// is among the types of global: a program names both without an import.
 func pageMemberRows(p *pass, pkg *model.Package) (consts, types, funcs []pageRow) {
 	for _, id := range pkg.Members {
 		member, found := p.index.Thing(id)
@@ -58,6 +60,13 @@ func pageMemberRows(p *pass, pkg *model.Package) (consts, types, funcs []pageRow
 			types = append(types, row)
 		case lookup.KindFunc:
 			funcs = append(funcs, row)
+		}
+	}
+	if pkg.ID == pageGlobalID {
+		for _, t := range p.index.Things() {
+			if t.Kind() == lookup.KindBuiltinType {
+				types = append(types, pageRow{Name: t.Key(), Link: &Link{ID: t.ID()}, Text: pageSummary(t)})
+			}
 		}
 	}
 	slices.SortStableFunc(consts, pageByName)

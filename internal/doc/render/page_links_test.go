@@ -161,7 +161,9 @@ func TestPageLinks(t *testing.T) {
 			pageSelfLinks("time.Time", "time.Duration"),
 		)},
 		{"the members of global", "global", 80, []pageLink{
+			{"Any", "Any"}, {"Bool", "Bool"}, {"Int", "Int"}, {"Iter", "Iter"},
 			{"Iterator", "global.Iterator"}, {"PrintTableOptions", "global.PrintTableOptions"},
+			{"Reader", "Reader"}, {"Str", "Str"},
 			{"next", "global.next"}, {"print", "global.print"}, {"print_table", "global.print_table"},
 			{"prompt", "global.prompt"}, {"sleep_until", "global.sleep_until"},
 		}},

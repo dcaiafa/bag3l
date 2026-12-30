@@ -8,6 +8,7 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/dcaiafa/bag3l/lib/core"
 	"github.com/google/go-dap"
 )
 
@@ -132,6 +133,12 @@ type stderrWriter struct {
 }
 
 func (w *stderrWriter) Write(p []byte) (int, error) { return w.tee.Write(p) }
+
+// Call writes through w and not through the destination, whose own Call would not
+// forward what it writes.
+func (w *stderrWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+	return core.CallWriter(m, w, args)
+}
 
 // GetNativeWriter is the method of core.NativeWriter: the file that a process that
 // is given the writer writes to, which is the destination's if it has one.

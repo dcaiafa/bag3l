@@ -33,6 +33,12 @@ var ErrWriterCallUsage = errors.New(
 	`invalid usage. Expected <writer>(reader)`)
 
 func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+	return CallWriter(m, b.Writer, args)
+}
+
+// CallWriter is the call of a writer value, out(r): it copies the reader that is the
+// only argument to w, closes it, and returns the number of bytes that were copied.
+func CallWriter(m *vm.VM, w io.Writer, args []vm.Value) ([]vm.Value, error) {
 	if len(args) != 1 {
 		return nil, ErrWriterCallUsage
 	}
@@ -42,7 +48,7 @@ func (b *WriterBase) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, erro
 		return nil, ErrWriterCallUsage
 	}
 
-	n, err := io.Copy(b.Writer, reader)
+	n, err := io.Copy(w, reader)
 	if err != nil {
 		return nil, err
 	}

@@ -35,6 +35,10 @@ func (w *stdoutWrapper) Type() *vm.Type             { return vm.WriterType }
 func (w *stdoutWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.IOFile().File }
 
+func (w *stdoutWrapper) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+	return core.CallWriter(m, w, args)
+}
+
 var DefaultOut = &stdoutWrapper{
 	IOFileWriter: core.NewIOFileWriter(os.Stdout),
 }

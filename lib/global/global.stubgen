@@ -85,8 +85,9 @@ func Bool(v Any?) Bool
 // `Int(v)` is `v` when it is an `Int`, a `Float` without its fraction, or the
 // number that a `Str` writes. The fraction is dropped by rounding toward zero,
 // so `3.9` gives `3` and `-3.9` gives `-3`. A `Str` is read as [int.parse] reads
-// it, in decimal or in the base that its prefix says. Any other value, `nil`
-// and a `Bool` included, is a fault.
+// it, in decimal or in the base that its prefix says. A `Float` that is out of
+// the range of an `Int`, infinite or not a number is a fault, and so is any
+// other value, `nil` and a `Bool` included.
 //
 // ```b3
 // print(Int(3.9), Int(-3.9), Int("0x1f"))

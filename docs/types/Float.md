@@ -139,9 +139,10 @@ try {
 not a number
 ```
 
-The other way, [Int] drops the fraction, rounding toward zero. [math.trunc]
-does the same and keeps the type: its result is a `Float`. A `Float` is written
-as text by [Str], or by an f-string.
+The other way, [Int] drops the fraction, rounding toward zero. A `Float` that is
+out of the range of an `Int`, infinite or not a number is a fault there.
+[math.trunc] drops the fraction too and keeps the type: its result is a `Float`,
+so it takes any. A `Float` is written as text by [Str], or by an f-string.
 
 ```b3
 import "math"

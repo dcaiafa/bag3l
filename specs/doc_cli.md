@@ -405,8 +405,10 @@ The declaration is the import that a program writes; for `global` it is
 `builtins (no import needed)`. The members follow the doc, by kind
 (`CONSTANTS`, `TYPES` for types and structs, `FUNCTIONS`) and by name within
 each: unqualified, then the summary, which wraps under itself rather than
-being cut. A function with several overloads is one line. `SEE ALSO` as in
-section 7.1.
+being cut. A function with several overloads is one line. The `TYPES` of
+`global` have the builtin value types too (`Str`, `List`): they belong to no
+package, and a program names them without an import, as it does the members of
+`global`. `SEE ALSO` as in section 7.1.
 
 ### 7.3 Type, and builtin value type
 

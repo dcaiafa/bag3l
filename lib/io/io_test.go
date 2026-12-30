@@ -99,6 +99,46 @@ func TestStandardStreamsHaveOneDirection(t *testing.T) {
 	}
 }
 
+// The writers of the standard output and error can be called: a call writes a reader
+// to the file, and gives the number of bytes. What is not a reader is a fault.
+func TestStandardWritersCanBeCalled(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file *core.IOFile
+	}{
+		{"out", libio.DefaultOut.IOFile()},
+		{"err", libio.DefaultErr.IOFile()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := os.CreateTemp(t.TempDir(), "stream")
+			require.NoError(t, err)
+			t.Cleanup(func() { f.Close() })
+			original := tc.file.File
+			tc.file.File = f
+			t.Cleanup(func() { tc.file.File = original })
+
+			setup := func(m *vm.VM) { libio.SetStdout(m, libio.DefaultOut) }
+			err = run(t, `
+				import "io"
+				var w = io.`+tc.name+`()
+				var n = w("hello\n")
+				w(Str(n))
+			`, setup)
+			require.NoError(t, err)
+
+			written, err := os.ReadFile(f.Name())
+			require.NoError(t, err)
+			require.Equal(t, "hello\n6", string(written))
+
+			err = run(t, `
+				import "io"
+				io.`+tc.name+`()(1)
+			`, setup)
+			require.ErrorIs(t, err, core.ErrWriterCallUsage)
+		})
+	}
+}
+
 // writeProbe is a file that is written as the standard output is, and records
 // whether what was written to it went through its own methods.
 type writeProbe struct {

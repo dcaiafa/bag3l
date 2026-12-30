@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"fmt"
 	"strconv"
 )
 
@@ -58,6 +59,15 @@ func (f Float) EvalOp(op Op, operand Value) (Value, error) {
 	}
 }
 
+// ToInt returns f without its fraction. It fails when an Int cannot hold the
+// result: Go leaves that conversion to the machine, so its value would differ from
+// one to another.
 func (f Float) ToInt() (Int, error) {
+	// The bounds are powers of two, which a float64 holds exactly. The maximum Int
+	// is not one: as a float64 it rounds up to 1<<63, which is out of range. A NaN
+	// fails both comparisons.
+	if !(f.v >= -(1<<63) && f.v < 1<<63) {
+		return NewInt(0), fmt.Errorf("the Float %v is not in the range of an Int", f)
+	}
 	return NewInt(int64(f.v)), nil
 }

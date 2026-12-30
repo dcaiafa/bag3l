@@ -23,28 +23,30 @@ func Bool0(m *vm.VM, v vm.Value) (bool, error) {
 }
 
 // Int0 is Int(v): v as an Int, without its fraction when it is a Float, and as
-// written when it is a Str. A Str that writes no integer is an error.Parse, and
-// a value of another type is a fault.
+// written when it is a Str. A Str that writes no integer is an error.Parse. A Float
+// that an Int cannot hold, and a value of another type, are faults.
 func Int0(m *vm.VM, v vm.Value) (int64, error) {
-	intArg, ok := v.(vm.Int)
-	if ok {
-		return intArg.Int64(), nil
-	}
+	switch v := v.(type) {
+	case vm.Int:
+		return v.Int64(), nil
 
-	inter, ok := v.(interface {
-		ToInt() (vm.Int, error)
-	})
-	if !ok {
+	case vm.Float:
+		i, err := v.ToInt()
+		if err != nil {
+			return 0, err
+		}
+		return i.Int64(), nil
+
+	case vm.String:
+		i, err := v.ToInt()
+		if err != nil {
+			return 0, core.ParseError(err)
+		}
+		return i.Int64(), nil
+
+	default:
 		return 0, fmt.Errorf("%v is not convertible to Int", vm.TypeName(v))
 	}
-
-	// The only ToInt that fails is that of a String, which parses itself.
-	res, err := inter.ToInt()
-	if err != nil {
-		return 0, core.ParseError(err)
-	}
-
-	return res.Int64(), nil
 }
 
 // Float0 is Float(v): v as a Float, read as written when it is a Str. A Str that

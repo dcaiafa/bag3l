@@ -208,9 +208,9 @@ says how to add a case.
   run by `internal/btesting` (`RunSubO`, `RunSubErr`); only the `lib/exec`
   tests use `lib/testexec`, as the external command they run.
 - No test lists the builtins. `TestEveryBuiltinHasAnExample` (`internal/doc`)
-  requires a doc example that uses each function and constant of a spec, and
-  `TestDocExamples` compiles them all, so a builtin that is declared and not
-  registered fails there.
+  requires a doc example that uses each function, constant and exported type of
+  a spec, and `TestDocExamples` compiles them all, so a builtin that is declared
+  and not registered fails there.
 - A test that is not about a builtin must not depend on which builtins or
   packages exist, how many there are, or their order (the package index in an
   instruction address, the output of `info packages`): adding or removing one
