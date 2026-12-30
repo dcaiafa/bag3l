@@ -24,8 +24,8 @@ const (
 	maxStackSize = 1 << 20
 
 	// maxCallDepth limits the number of nested frames in a coroutine. Every
-	// bag3l call recurses on the Go stack, and an iterator brings its own
-	// operand stack, so maxStackSize alone does not bound recursion.
+	// call recurses on the Go stack, and an iterator brings its own operand
+	// stack, so maxStackSize alone does not bound recursion.
 	maxCallDepth = 10000
 )
 
@@ -370,6 +370,9 @@ func (m *VM) injectedErrorPending() bool {
 	return m.injectedErr != nil
 }
 
+// Call calls callable with args and returns nret results. It leaves the operand
+// stack as it was, also when it fails: the native that called it may handle the
+// error and go on.
 func (m *VM) Call(callable Value, args []Value, nret int) ([]Value, error) {
 	err := m.co.Reserve(len(args) + nret)
 	if err != nil {
@@ -380,6 +383,7 @@ func (m *VM) Call(callable Value, args []Value, nret int) ([]Value, error) {
 	m.co.sp += len(args)
 	err = m.call(callable, len(args), nret)
 	if err != nil {
+		m.co.sp = sp
 		return nil, err
 	}
 	var ret []Value
@@ -409,6 +413,12 @@ func (m *VM) callExtFn(
 	narg int,
 	nret int,
 ) (err error) {
+	// OpInitCallFrame checks the functions of a program, and natives can call
+	// each other without one: sort(l, sort), where l holds sort and itself.
+	if len(m.co.callStack) > maxCallDepth {
+		return ErrStackOverflow
+	}
+
 	f := m.co.NewFrame()
 	f.nRet = nret
 	f.nArg = narg

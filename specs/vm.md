@@ -203,10 +203,12 @@ Two limits turn runaway programs into `ErrStackOverflow`:
 
 - `maxStackSize` (2^20 slots, 16 MB) per operand stack.
 - `maxCallDepth` (10000 frames) per coroutine, checked in
-  `OpInitCallFrame`. The slot limit alone does not bound recursion: every
-  Bag3l call also recurses on the Go stack, and each `ILIterator` runs on
-  its own operand stack, so a recursive generator would otherwise never run
-  out of slots.
+  `OpInitCallFrame` for a Bag3l function and in `callExtFn` for a native
+  one. The slot limit alone does not bound recursion: every call also
+  recurses on the Go stack, and each `ILIterator` runs on its own operand
+  stack, so a recursive generator would otherwise never run out of slots.
+  Natives can call each other without a Bag3l function between them, as
+  `sort(l, sort)` does when `l` holds `sort` and itself.
 
 `ErrStackOverflow` is a plain error, so a fault: no `try`/`catch` catches it (see
 "Try / catch / throw").
