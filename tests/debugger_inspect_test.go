@@ -1558,7 +1558,7 @@ func TestInspectNativeFrame(t *testing.T) {
 
 	var seenNop bool
 	d := &recordingDebugger{}
-	d.onNativeCall = func(m *vm.VM, callee vm.Callable) {
+	d.onNativeCall = func(m *vm.VM, callee vm.Value) {
 		runInspection(t, m, func(m *vm.VM) {
 			name := calleeName(callee)
 			fr := hookFrame(m, 0)
@@ -2127,7 +2127,7 @@ func TestInspectCoroutinesInTheStartAndExitHooks(t *testing.T) {
 		id        uint32
 		state     vm.CoroutineState
 		entry     string
-		blockedIn vm.Callable
+		blockedIn vm.Value
 		frames    int
 	}
 	describe := func(all []vm.DebugCoroutine) []seenCoroutine {

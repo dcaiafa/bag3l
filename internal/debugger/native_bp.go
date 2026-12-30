@@ -18,7 +18,7 @@ import (
 //
 // A native function has no instructions, so there is nothing to patch. A function
 // breakpoint whose name resolves to a native function is bound to the function itself:
-// the vm.Callable that FuncRef.Native holds, and that the VM reports as the callee of
+// the value that FuncRef.Native holds, and that the VM reports as the callee of
 // OnNativeCall. For a builtin package it is the *vm.NativeFn of the package's literal,
 // the one value that every call of the function in the program loads. The breakpoint is
 // verified and has no position: File, Line, Col, Addr and Sites are empty, and Func is
@@ -74,7 +74,7 @@ type nativeSites struct {
 	// those breakpoints, in the order of their ids. A slice is replaced and never changed
 	// in place, as for a patched site: OnNativeCall holds the one it got after the table's
 	// lock is gone.
-	byFn map[vm.Callable][]*breakpoint
+	byFn map[vm.Value][]*breakpoint
 
 	// setHook turns the VM's native call hook on and off, and on is what it was last
 	// asked for: it is called when the registry becomes empty or stops being empty, and
@@ -91,7 +91,7 @@ type nativeSites struct {
 // is VM.SetNativeCallHook. A nil setHook is allowed, and reports to no one.
 func newNativeSites(setHook func(on bool)) *nativeSites {
 	return &nativeSites{
-		byFn:    make(map[vm.Callable][]*breakpoint),
+		byFn:    make(map[vm.Value][]*breakpoint),
 		setHook: setHook,
 	}
 }
@@ -99,7 +99,7 @@ func newNativeSites(setHook func(on bool)) *nativeSites {
 // Bind registers b, an enabled breakpoint, with the function fn that it is bound to, and
 // turns the hook on if it is the first. A breakpoint that is registered already is not
 // registered twice.
-func (n *nativeSites) Bind(fn vm.Callable, b *breakpoint) {
+func (n *nativeSites) Bind(fn vm.Value, b *breakpoint) {
 	for _, other := range n.byFn[fn] {
 		if other == b {
 			return
@@ -111,7 +111,7 @@ func (n *nativeSites) Bind(fn vm.Callable, b *breakpoint) {
 
 // Unbind removes b from the breakpoints bound to fn, and turns the hook off if none is
 // left anywhere. A breakpoint that is not registered is ignored.
-func (n *nativeSites) Unbind(fn vm.Callable, b *breakpoint) {
+func (n *nativeSites) Unbind(fn vm.Value, b *breakpoint) {
 	bps := withoutBreakpoint(n.byFn[fn], b)
 	if len(bps) == 0 {
 		delete(n.byFn, fn)
@@ -130,7 +130,7 @@ func (n *nativeSites) Clear() {
 // Lookup returns the enabled breakpoints bound to the function fn that the program is
 // calling, in the order of their ids: nil if there are none. The slice is immutable. It
 // is the hook's only cost when the program does not stop, and it counts itself.
-func (n *nativeSites) Lookup(fn vm.Callable) []*breakpoint {
+func (n *nativeSites) Lookup(fn vm.Value) []*breakpoint {
 	n.lookups.Add(1)
 	if len(n.byFn) == 0 || !hashable(fn) {
 		return nil
@@ -158,7 +158,7 @@ func (n *nativeSites) sync() {
 // hashable reports whether fn can be the key of a map. A callable that is a value of a
 // type that cannot be compared (a struct with a slice) cannot, and hashing one panics: the
 // hook runs for every callable that the program calls, and must not.
-func hashable(fn vm.Callable) bool {
+func hashable(fn vm.Value) bool {
 	_, isNative := fn.(*vm.NativeFn)
 	if isNative {
 		return true
@@ -169,7 +169,7 @@ func hashable(fn vm.Callable) bool {
 // NativeCallee returns the native function that the breakpoint is bound to, or nil if it
 // is bound to none: a breakpoint of another kind, one that is not verified, and one
 // bound to a function of Bag3l.
-func (b *breakpoint) NativeCallee() vm.Callable {
+func (b *breakpoint) NativeCallee() vm.Value {
 	if !b.spec.Verified {
 		return nil
 	}
@@ -199,7 +199,7 @@ func (t *breakpointTable) unbindNativeLocked(b *breakpoint) {
 // NativeLookup returns what OnNativeCall needs for a call of the native function fn: the
 // enabled breakpoints bound to it, in the order of their ids, or nil. The slice is
 // immutable.
-func (t *breakpointTable) NativeLookup(fn vm.Callable) []*breakpoint {
+func (t *breakpointTable) NativeLookup(fn vm.Value) []*breakpoint {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.native.Lookup(fn)
@@ -227,7 +227,7 @@ func bindToNative(spec *bpSpec, ref FuncRef) {
 // native function runs, with the function's frame on top of the call stack, while a
 // breakpoint bound to a native function is enabled. It stops the program if one is bound
 // to this function. See "A hit" above.
-func (e *Engine) onNativeCall(m *vm.VM, fn vm.Callable) {
+func (e *Engine) onNativeCall(m *vm.VM, fn vm.Value) {
 	bps := e.bps.NativeLookup(fn)
 	if len(bps) == 0 {
 		return
