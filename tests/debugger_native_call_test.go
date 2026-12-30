@@ -227,8 +227,8 @@ func TestOnNativeCallOncePerCall(t *testing.T) {
 }
 
 // Every way the VM has to call a native function is announced: a call
-// instruction, a call from native code, a call in a pipeline, a call from a
-// defer, and a call of a native iterator as a value.
+// instruction, a call from native code, a call in a pipeline, and a call from a
+// defer.
 func TestOnNativeCallEveryCallPath(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -280,17 +280,6 @@ func TestOnNativeCallEveryCallPath(t *testing.T) {
 			depth: []int{4}, // $main, main, the thunk, probeNop.
 			args:  [][]string{{"3"}},
 		},
-		{
-			name: "native iterator called as a value",
-			code: `
-				var it = probe.iter()
-				it()
-				it()
-			`,
-			names: []string{"tests.probeIter", "tests.(*probeCounter).Next-fm", "tests.(*probeCounter).Next-fm"},
-			depth: []int{3, 3, 3},
-			args:  [][]string{nil, nil, nil},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			run, calls, _ := runNativeLogged(t, tc.code)
@@ -309,7 +298,7 @@ func TestOnNativeCallEveryCallPath(t *testing.T) {
 
 // The next function of a native iterator that a for loop (or next, or native
 // code) advances is not announced: the VM calls it directly and not through the
-// call path. A call of the iterator as a value is (above).
+// call path.
 func TestOnNativeCallNativeIteratorAdvancedByALoopIsNotAnnounced(t *testing.T) {
 	run, calls, _ := runNativeLogged(t, `
 		for v in probe.iter() {

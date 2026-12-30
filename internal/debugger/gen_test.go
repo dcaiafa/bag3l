@@ -239,15 +239,20 @@ func drain(it) {
 	return 0
 }
 
+func take(it) {
+	var v, ok = next(it)
+	return v
+}
+
 func main() {
 	var g = gen()
 	var k = gen()
 	self = g
-	g()
-	k()
+	next(g)
+	next(k)
 	dbg.pause()
 	dbg.tick()
-	print("after", g())
+	print("after", take(g))
 	dbg.pause()
 	dbg.tick()
 	print("end")
@@ -261,14 +266,14 @@ func main() {
 	// ran, and its value is not assigned.
 	g := env.local("g")
 	require.Equal(t, "1", genChild(t, env, g, "n").Value)
-	_, err := env.e.SetChildExpr(ctx, g.Handle, "n", "(func() { self(); return 5 })()")
+	_, err := env.e.SetChildExpr(ctx, g.Handle, "n", "(func() { next(self); return 5 })()")
 	require.ErrorIs(t, err, debugger.ErrGeneratorChanged)
 	require.Equal(t, "2", genChild(t, env, g, "n").Value)
 
 	// Resumed by another evaluation, to the same yield: n was 2, and is 4.
 	g = env.local("g")
 	require.Equal(t, "2", genChild(t, env, g, "n").Value)
-	require.Equal(t, "4", evalShow(t, env, top, "g()"))
+	require.Equal(t, "4", evalShow(t, env, top, "take(g)"))
 
 	_, err = env.e.SetChild(g.Handle, "n", varsInt(99))
 	require.ErrorIs(t, err, debugger.ErrGeneratorChanged)
