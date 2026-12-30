@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/debugger"
+	"github.com/dcaiafa/bag3l/internal/debugger/dbgtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -305,4 +306,32 @@ func main() {
 	env.finish()
 	_, err = env.e.Complete(context.Background(), 0, "x", 1)
 	require.ErrorIs(t, err, debugger.ErrNotStopped, "the program has exited")
+}
+
+// The variables of an imported package are offered with its functions, by name.
+func TestCompletePackageVariables(t *testing.T) {
+	env := varsStartFiles(t, map[string]string{
+		dbgtest.MainFile: `
+import "dbg"
+import "//conf"
+
+func main() {
+	dbg.pause()
+	print(conf.limit)
+}
+`,
+		"conf/conf.b3": `
+var limit = 10
+var _ = 1
+
+func lift() {
+	limit += 1
+}
+`,
+	})
+	got := completeAt(t, env, env.top(), "conf.|")
+	require.Equal(t, []string{"lift", "limit"}, completionNames(got))
+	require.Equal(t, debugger.CompletionFunction, got.Items[0].Kind)
+	require.Equal(t, debugger.CompletionGlobal, got.Items[1].Kind)
+	require.Equal(t, "global variable", got.Items[1].Detail)
 }

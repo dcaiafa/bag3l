@@ -56,7 +56,8 @@ const (
 	// CompletionCapture is a variable that the frame's function captured.
 	CompletionCapture
 
-	// CompletionGlobal is a global variable of the frame's package.
+	// CompletionGlobal is a global variable: one of the frame's package, or one of a
+	// package that it imports.
 	CompletionGlobal
 
 	// CompletionFunction is a function: one of the frame's package, a builtin, or one
@@ -342,13 +343,17 @@ func isCompletionDeadEnd(err error) bool {
 		!errors.Is(err, ErrTerminated)
 }
 
-// packageMembers returns the symbols of a package that start with prefix, by name. The
-// names that the compiler makes up for a package (they start with $) and the ones that
+// packageMembers returns the symbols and the variables of a package that start with
+// prefix, by name. The names that the compiler makes up for a package (they start with $) and the ones that
 // cannot be written after a dot are not offered.
 func packageMembers(pkg *vm.CompiledPackage, prefix string) []Completion {
+	offered := func(name string) bool {
+		return isIdentifier(name) && !keywords[name] && strings.HasPrefix(name, prefix)
+	}
+
 	var items []Completion
 	for name, literal := range pkg.Symbols {
-		if !isIdentifier(name) || keywords[name] || !strings.HasPrefix(name, prefix) {
+		if !offered(name) {
 			continue
 		}
 		item := Completion{Name: name, Kind: CompletionFunction, Detail: "function"}
@@ -360,6 +365,11 @@ func packageMembers(pkg *vm.CompiledPackage, prefix string) []Completion {
 			}
 		}
 		items = append(items, item)
+	}
+	for name := range pkg.Globals {
+		if offered(name) {
+			items = append(items, Completion{Name: name, Kind: CompletionGlobal, Detail: "global variable"})
+		}
 	}
 	return sortedCompletions(items)
 }

@@ -65,9 +65,12 @@ A `CompiledPackage` carries everything needed to execute and link a package:
 - `Literals` — every constant the package can refer to by index. Functions
   (`*Fn`), strings, ints and floats all live here. The compiler deduplicates
   strings via `Emitter.stringMap`.
-- `Deps` — the dependency packages (referenced by index from `OpLoadLiteral`).
+- `Deps` — the dependency packages (referenced by index from `OpLoadLiteral` and
+  `OpLoadPkgGlobal`).
 - `numGlobals` / `globals` — the globals array. `NewVM` allocates one slice
   of size `numGlobals` per package up front.
+- `Globals` — the index of each global by name, with which the compiler resolves
+  `pkg.name` in the packages that import this one. They can only read it.
 - `params` — declared script parameters (`@param`) used by `SetParam`.
 - `MainFnNdx` — index in `Literals` of the package's top-level function.
 - `Metadata` — `@info` / `@param` / `@flag` annotations consumed by the CLI.
@@ -269,6 +272,7 @@ the local slots. Subsequent loads use `bp` as the anchor:
 | `OpLoadArg n` / `OpLoadArgDeref n` | `bp - argSlots + n` |
 | `OpLoadLocal n` / `OpLoadLocalDeref n` | `bp + n` |
 | `OpLoadGlobal n` | `globals[n]` |
+| `OpLoadPkgGlobal n, dep` | `pkg.Deps[dep].globals[n]` |
 | `OpLoadCapture n` / `OpLoadCaptureBox n` | `frame.caps[n]` |
 | `OpLoadLiteral lit, dep` | `pkg.Deps[dep].Literals[lit]` |
 
@@ -460,6 +464,7 @@ stack effect of each opcode.
 | `OpNewBool` | 0 or 1 (any other number is true) | | Pushes a `Bool` |
 | `OpNewMap`, `OpNewArray` | | | Push an empty map (list) |
 | `OpLoadGlobal` | global index | | Pushes `globals[op1]` of the package of the running function |
+| `OpLoadPkgGlobal` | global index | `Deps` index | Pushes `Deps[op2].globals[op1]`: a variable of an imported package, which has no instruction to store it |
 | `OpLoadLocal`, `OpLoadLocalDeref` | local slot | | Pushes the slot (what the box holds) |
 | `OpLoadArg`, `OpLoadArgDeref` | argument index | | Pushes the argument (what the box holds) |
 | `OpLoadCapture`, `OpLoadCaptureBox` | capture index | | Pushes what the capture's box holds (the box) |

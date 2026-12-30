@@ -202,6 +202,7 @@ func TestDisassembleRules(t *testing.T) {
 	util := eu.ToCompiledPackage()
 	util.Name = "example.com/m/util"
 	util.Symbols = map[string]int{"helper": helper, "exported": exported}
+	eu.DeclareGlobal("version", 2, noPos)
 
 	// The package $global, whose names are not qualified.
 	eg := vm.NewEmitter()
@@ -434,6 +435,13 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpInitGlobal, 3, 0), "InitGlobal", "3", "label"},
 		{ins(vm.OpLoadGlobal, 1, 0), "LoadGlobal", "1", "?"},
 		{ins(vm.OpStoreGlobal, 9999, 0), "StoreGlobal", "9999", "?"},
+
+		// A global of another package is qualified, and named by the table of that
+		// package, which is found in the Deps.
+		{ins(vm.OpLoadPkgGlobal, 2, 1), "LoadPkgGlobal", "2, 1", "util.version"},
+		{ins(vm.OpLoadPkgGlobal, 0, 0), "LoadPkgGlobal", "0, 0", "counter"},
+		{ins(vm.OpLoadPkgGlobal, 0, 1), "LoadPkgGlobal", "0, 1", "?"},
+		{ins(vm.OpLoadPkgGlobal, 2, 99), "LoadPkgGlobal", "2, 99", "?"},
 
 		// A breakpoint that nothing is asked to replace.
 		{ins(vm.OpBreak, 0, 0), "Break", "", ""},

@@ -34,6 +34,7 @@ const (
 	OpNewMap
 	OpNewArray
 	OpLoadGlobal
+	OpLoadPkgGlobal
 	OpLoadLocal
 	OpLoadLocalDeref
 	OpLoadArg

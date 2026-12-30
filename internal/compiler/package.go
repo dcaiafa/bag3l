@@ -202,12 +202,14 @@ func (c *packageCompiler) Compile() (*vm.CompiledPackage, error) {
 
 	// TODO: ugly
 	pkg.Symbols = make(map[string]int)
+	pkg.Globals = make(map[string]int)
 	c.packageAST.Scope().(*scope.SimpleScope).ForEachSymbol(func(sym symbol.Symbol) {
-		global, ok := sym.(*symbol.LiteralSymbol)
-		if !ok {
-			return
+		switch sym := sym.(type) {
+		case *symbol.LiteralSymbol:
+			pkg.Symbols[sym.Name()] = sym.LiteralIdx
+		case *symbol.GlobalVarSymbol:
+			pkg.Globals[sym.Name()] = sym.GlobalNdx
 		}
-		pkg.Symbols[global.Name()] = global.LiteralIdx
 	})
 
 	c.describePackage(ctx.Emitter())

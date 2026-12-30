@@ -570,7 +570,9 @@ print(fp.base("/tmp/notes.txt"))
 
 It prints `hello!` and `notes.txt`. The files of a package see each other's
 functions and variables without an import. A program that imports the package
-can use its functions, but not its variables.
+can use its functions, and read its variables, as in `util.limit`. It gets the
+value that the variable has at that moment, and cannot assign to it: only the
+package can.
 
 The file that runs can use the packages of the library without importing them,
 which is handy with `-c`. The files of a package that it imports cannot, so

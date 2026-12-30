@@ -11,7 +11,8 @@ creates have them by the same mechanism.
 
 Status: sections 1 to 10 are implemented and describe what the code does now.
 Sections 11 to 14 (traits, and the types of a program) are designed and not
-implemented. Section 14.1 lists what they change in the sections before them.
+implemented, but for sections 12.5 and 13.5 (the variables of a package), which are.
+Section 14.1 lists what they change in the sections before them.
 
 ## 1. The user's view
 
@@ -499,9 +500,7 @@ The errors for `error.is`, `catch e of T` and `e.type` say what to write instead
 - **The `type` attribute of `!param` and `!flag`** (`"int"`, `"[]str"`), which
   has names and syntax of its own.
 
-## 10. Implementation and tests
-
-`specs/types_plan.md` has the tasks that implemented it.
+## 10. Tests
 
 The tests, besides those of each function:
 
@@ -517,7 +516,8 @@ The tests, besides those of each function:
 
 ## 11. Traits
 
-Status of sections 11 to 14: designed, not implemented.
+Status of sections 11 to 14: designed, not implemented, except for sections 12.5 and
+13.5.
 
 ### 11.1 The rule
 
@@ -772,13 +772,14 @@ catches, if the function of the type throws it.
 
 ### 12.5 The variables of a package
 
-Today a program sees the functions of a package that it imports, and not its
-variables, so `geom.Vec` does not compile. With D21, `pkg.name` also gives the
-current value of the package-level variable `name`. Assigning to it is a compile
-error, as for a function. The package itself can still assign to it.
+Status: implemented.
 
-All of them are visible, as all the functions are. The initializers of a package
-already run before those of the packages that import it.
+A package exports a type by declaring a variable that holds it. `pkg.name` gives the
+current value of the package-level variable `name` of an imported package. Assigning
+to it is a compile error, as for a function. The package itself can still assign to it.
+
+All of them are visible, as all the functions are. The initializers of a package run
+before those of the packages that import it.
 
 ### 12.6 Left out
 
@@ -920,12 +921,14 @@ chosen, from left to right.
 
 ### 13.5 The variables of a package
 
-- `CompiledPackage` gets the names of its globals, `Globals map[string]int`, next to
+Status: implemented.
+
+- `CompiledPackage` has the names of its globals, `Globals map[string]int`, next to
   `Symbols`. `Import.GetSymbol` looks there after `Symbols`, and returns a read-only
-  symbol.
-- A new instruction, `OpLoadPkgGlobal`, loads global `op1` of the package `Deps[op2]`.
+  symbol, an `ImportedVarSymbol`.
+- The instruction `OpLoadPkgGlobal` loads global `op1` of the package `Deps[op2]`.
   `OpLoadGlobal` only reaches the package of the running function.
-- The resolver of debugger expressions finds these names too.
+- The expressions of the debugger, and its completion, have these names too.
 
 ### 13.6 Debugger
 
@@ -964,7 +967,7 @@ a type registers its traits instead of implementing interfaces.
 
 Each step leaves the tests green.
 
-1. The variables of a package (sections 12.5 and 13.5), which are useful alone.
+1. The variables of a package (sections 12.5 and 13.5). Done.
 2. `vm.Traits`, `EvalOp`, `ToText` and the other functions of section 13.1 with a VM,
    the builtin types moved to the table, and stubgen. The old interfaces go at the end
    of this step. It changes only what section 14.1 lists.
@@ -989,5 +992,5 @@ the table. A slowdown beyond the noise is fixed before the step is merged.
 | `tests/program_types_test.go` | each function of section 12.3: called with the right arguments, missing, returning the wrong type, throwing, blocking, and recursing without end |
 | the same | `eq` and `cmp` with another type, with nil, in a pattern and in `deep_equal`; `v[k]?` with and without `has` |
 | the same | a value with several traits as the argument of each overloaded builtin |
-| `tests/` for packages | reading a variable of a package, its value after the package changes it, and the compile error for an assignment |
+| `tests/package_vars_test.go` | reading a variable of a package, its value after the package changes it, and the compile error for an assignment |
 | `internal/debugger` | that showing and watching a value runs no code of the program |

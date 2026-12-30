@@ -1,3 +1,5 @@
 func hello(name) {
 	return "hello " + name
 }
+
+var punctuation = "!"

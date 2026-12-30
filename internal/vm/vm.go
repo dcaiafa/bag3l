@@ -1027,6 +1027,11 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.stack[m.co.sp] = m.co.globals[int(instr.op1)]
 			m.co.sp++
 
+		case OpLoadPkgGlobal:
+			pkg := m.co.pkg.Deps[int(instr.op2)]
+			m.co.stack[m.co.sp] = pkg.globals[int(instr.op1)]
+			m.co.sp++
+
 		case OpLoadLocal:
 			m.co.stack[m.co.sp] = m.co.stack[m.co.frame.bp+int(instr.op1)]
 			m.co.sp++

@@ -89,6 +89,10 @@ const (
 
 	// shapeGlobal: op1 is a global index of the package of the function.
 	shapeGlobal
+
+	// shapePkgGlobal: op1 is a global index of the package that op2 names, an index
+	// into the Deps of the package of the function that runs the instruction.
+	shapePkgGlobal
 )
 
 // opInfo is what the disassembler knows about an opcode.
@@ -116,6 +120,7 @@ var opInfos = [...]opInfo{
 	OpNewMap:               {"NewMap", shapeNone},
 	OpNewArray:             {"NewArray", shapeNone},
 	OpLoadGlobal:           {"LoadGlobal", shapeGlobal},
+	OpLoadPkgGlobal:        {"LoadPkgGlobal", shapePkgGlobal},
 	OpLoadLocal:            {"LoadLocal", shapeLocal},
 	OpLoadLocalDeref:       {"LoadLocalDeref", shapeLocal},
 	OpLoadArg:              {"LoadArg", shapeArg},
@@ -391,8 +396,7 @@ type disassembler struct {
 	localsBySlot map[int][]LocalInfo
 	locs         []LocationInfo
 	locsRead     bool
-	globals      []GlobalInfo
-	globalsRead  bool
+	globals      map[*CompiledPackage][]GlobalInfo
 	fnNames      map[*Fn]string
 	symbols      map[*CompiledPackage]map[int]string
 }
@@ -403,6 +407,7 @@ func newDisassembler(fn *Fn, opts DisasmOptions) *disassembler {
 		original: opts.Original,
 		fnNames:  make(map[*Fn]string),
 		symbols:  make(map[*CompiledPackage]map[int]string),
+		globals:  make(map[*CompiledPackage][]GlobalInfo),
 	}
 	if fn != nil {
 		d.pkg = fn.Pkg()
@@ -533,7 +538,11 @@ func (d *disassembler) decode(in Instr, ip int) (mnemonic, operands, comment str
 
 	case shapeGlobal:
 		operands = strconv.FormatUint(uint64(op1), 10)
-		comment = d.globalName(op1)
+		comment = d.globalName(d.pkg, op1)
+
+	case shapePkgGlobal:
+		operands = fmt.Sprintf("%d, %d", op1, op2)
+		comment = d.pkgGlobalComment(op1, op2)
 	}
 	return mnemonic, operands, comment
 }
@@ -628,22 +637,37 @@ func (d *disassembler) captureName(idx uint32) string {
 	return "?"
 }
 
-// globalName names the global variable of the function's package at index idx.
-func (d *disassembler) globalName(idx uint32) string {
-	if d.pkg == nil {
+// globalName names the global variable of pkg at index idx.
+func (d *disassembler) globalName(pkg *CompiledPackage, idx uint32) string {
+	if pkg == nil {
 		return "?"
 	}
-	if !d.globalsRead {
-		d.globals = d.pkg.DebugInfo().Globals
-		d.globalsRead = true
+	globals, ok := d.globals[pkg]
+	if !ok {
+		globals = pkg.DebugInfo().Globals
+		d.globals[pkg] = globals
 	}
-	i, found := slices.BinarySearchFunc(d.globals, int(idx), func(g GlobalInfo, idx int) int {
+	i, found := slices.BinarySearchFunc(globals, int(idx), func(g GlobalInfo, idx int) int {
 		return cmp.Compare(g.Index, idx)
 	})
 	if !found {
 		return "?"
 	}
-	return d.globals[i].Name
+	return globals[i].Name
+}
+
+// pkgGlobalComment names the variable that a LoadPkgGlobal pushes. The package is
+// the one the instruction's second operand names in the function's own Deps.
+func (d *disassembler) pkgGlobalComment(idx uint32, dep uint16) string {
+	if d.pkg == nil || int(dep) >= len(d.pkg.Deps) {
+		return "?"
+	}
+	target := d.pkg.Deps[dep]
+	name := d.globalName(target, idx)
+	if name == "?" {
+		return name
+	}
+	return d.qualify(target, name)
 }
 
 // fnName returns the display name of f, as stack traces show it.

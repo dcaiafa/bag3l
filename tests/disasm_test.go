@@ -493,6 +493,9 @@ func requireDisasmAgreesWithTables(t *testing.T, fn *vm.Fn) {
 			require.True(t, named, "the compiler loads a global that the table does not have: %s", desc)
 			require.Equal(t, want, l.Comment, desc)
 
+		case vm.OpLoadPkgGlobal:
+			require.NotEqual(t, "?", l.Comment, "a global that the compiler loads is not found: %s", desc)
+
 		case vm.OpLoadLiteral:
 			require.NotEmpty(t, l.Comment, desc)
 			require.NotEqual(t, "?", l.Comment, "a literal that the compiler loads is not found: %s", desc)
