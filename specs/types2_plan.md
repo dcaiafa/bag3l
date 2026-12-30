@@ -478,7 +478,7 @@ with and without `-tags bag3ldebug`, and `go vet ./...` is clean.
 
 #### T6. The tables of the types of the library, and `io.ReadWriter`
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `c13d58a`, merged in `4d825d8`
 - **Depends on:** T4
 - **Files:** `lib/file/file.go`, `lib/buf/buf.go`, `lib/exec/exec.go`,
   `lib/time/time.go`, `lib/io/{crlf,crlf_test}.go`, `lib/io/io.stubgen` and its
@@ -980,16 +980,14 @@ The tech lead writes here what a later task has to know.
 - **Iterators, for T7 and T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and
   becomes the fault of `it()`; T2 removed its test. After the end, the first `next(it)` gives
   nil and false and closes the iterator, and the one after it is `ErrIteratorClosed`.
-- **`CallWriter`, for T6.** P5 wants an error of `MakeReader` for a readable value to be
-  returned as it is. `IsReadable` reads the tables, which the types of the library get in T6,
-  so the `vm.CallWriter` of T4 gives `ErrWriterCallUsage` for any error of `MakeReader`, and T6
-  gives it its final form, in `internal/vm/writer.go`. `(*File).Call` has a copy of the same
-  check and changes with it. `out(nil)` keeps working: a nil makes the empty reader, although
+- **`CallWriter`, for T10.** Since T6, an error of `MakeReader` for a readable value leaves
+  `vm.CallWriter` as it is (P5). `(*File).Call` has a copy of the same check, because it does
+  not close the reader. `out(nil)` keeps working: a nil makes the empty reader, although
   `IsReadable(nil)` is false.
-- **The fast path of files, for T6.** The table of `Writer` gives `CallWriter` the value itself.
-  The standard output of the CLI is a `core.WriterBase` around the file, which hides the
-  `ReadFrom` of the file from `io.Copy`, and the method `Call` of today does not. So
-  `WriterBase` gets a `ReadFrom` that copies to the writer inside it.
+- **The fast path of files.** The table of `Writer` gives `CallWriter` the value itself, and the
+  standard output of the CLI is a `core.WriterBase` around the file, which would hide the file
+  from a copy. So in T6 `(*IOFile).WriteTo`, in `lib/core/io_errors.go`, looks inside a
+  `WriterBase`. The function `io.out(f)` gains the fast path too, which it did not have.
 - **Comments, for T7.** Those of `OnNativeCall` in `internal/vm/debug.go` and of `SP` in
   `internal/vm/inspect.go` mention a call of an iterator, `it()`, which T7 removes.
 - **Values of the tests, for T7.** A type that a test makes for a value that the VM uses needs a
