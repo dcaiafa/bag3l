@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/lib/core"
 )
 
-func do0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (err error) {
+func do0(m *vm.VM, iter vm.Iterator, fn vm.Value) (err error) {
 	defer core.CloseIter(m, iter, &err)
 
 	for {

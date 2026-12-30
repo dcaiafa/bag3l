@@ -43,12 +43,16 @@ func _decode(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsReadable(_a0):
 		if len(args) == 1 {
 			var _a1 *_p2.Map = nil
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *DecodeOptions
 				if _a1 != nil {
 					_ta1 = new(DecodeOptions)
@@ -70,7 +74,10 @@ func _decode(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *DecodeOptions
 				if _a1 != nil {
 					_ta1 = new(DecodeOptions)
@@ -98,35 +105,49 @@ func _encode(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) == 1 {
 			var _a1 _p2.Value = nil
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 _p2.Writer
 				if _a1 != nil {
-					_ta1 = _a1.(_p2.Writer)
+					_ta1, err = _p2.MakeWriter(vm, _a1)
+					if err != nil {
+						return nil, err
+					}
 				}
-				err := encode0(vm, _ta0, _ta1)
+				err = encode0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
 				return []_p2.Value{}, nil
 			}
 		}
-		switch _a1 := args[1].(type) {
-		case nil, _p2.Writer:
+		_a1 := args[1]
+		switch {
+		case _a1 == nil || _p2.IsWritable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 _p2.Writer
 				if _a1 != nil {
-					_ta1 = _a1.(_p2.Writer)
+					_ta1, err = _p2.MakeWriter(vm, _a1)
+					if err != nil {
+						return nil, err
+					}
 				}
-				err := encode0(vm, _ta0, _ta1)
+				err = encode0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}

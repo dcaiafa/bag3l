@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func skip_while0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+func skip_while0(m *vm.VM, iter vm.Iterator, fn vm.Value) (vm.Iterator, error) {
 	iter = stub.IterOrEmpty(m, iter)
 
 	skipIter := &skipWhileIterator{
@@ -18,7 +18,7 @@ func skip_while0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error
 
 type skipWhileIterator struct {
 	inIter    vm.Iterator
-	whichFunc vm.Callable
+	whichFunc vm.Value
 	open      bool
 }
 

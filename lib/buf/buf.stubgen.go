@@ -87,14 +87,18 @@ func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsReadable(_a0):
 		if len(args) == 1 {
 			var _a1 _p2.Int = _p2.NewInt(-1)
 			{
 				var _ta0 _p2.Reader
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeReader(vm, _a0)
+					_ta0, err = _p2.MakeReader(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := read0(vm, _ta0, _ta1)
@@ -112,7 +116,10 @@ func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				var _ta0 _p2.Reader
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeReader(vm, _a0)
+					_ta0, err = _p2.MakeReader(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := read0(vm, _ta0, _ta1)
@@ -159,8 +166,9 @@ func _read_from(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 	switch _a0 := args[0].(type) {
 	case *Buffer:
-		switch _a1 := args[1].(type) {
-		case nil, _p2.Reader, _p2.Readable:
+		_a1 := args[1]
+		switch {
+		case _a1 == nil || _p2.IsReadable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
@@ -168,7 +176,10 @@ func _read_from(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				_ta0 := _a0
 				var _ta1 _p2.Reader
 				if _a1 != nil {
-					_ta1 = _p1.MustMakeReader(vm, _a1)
+					_ta1, err = _p2.MakeReader(vm, _a1)
+					if err != nil {
+						return nil, err
+					}
 				}
 				err := read_from0(vm, _ta0, _ta1)
 				if err != nil {

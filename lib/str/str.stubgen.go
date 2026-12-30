@@ -327,15 +327,19 @@ func _join(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.String:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := (_a1).String()
 				_r0, err := join0(vm, _ta0, _ta1)
 				if err != nil {
@@ -356,12 +360,16 @@ func _lines(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsReadable(_a0):
 		if len(args) == 1 {
 			var _a1 *_p2.Map = nil
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *LinesOptions
 				if _a1 != nil {
 					_ta1 = new(LinesOptions)
@@ -383,7 +391,10 @@ func _lines(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *LinesOptions
 				if _a1 != nil {
 					_ta1 = new(LinesOptions)
@@ -503,20 +514,6 @@ func _replace(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		switch _a1 := args[1].(type) {
 		case *_p2.Regex:
 			switch _a2 := args[2].(type) {
-			case _p2.Callable:
-				if len(args) > 3 {
-					return nil, _p1.ErrTooManyArgs
-				}
-				{
-					_ta0 := (_a0).String()
-					_ta1 := _a1
-					_ta2 := _a2
-					_r0, err := replace2(vm, _ta0, _ta1, _ta2)
-					if err != nil {
-						return nil, err
-					}
-					return []_p2.Value{_p2.NewString(_r0)}, nil
-				}
 			case _p2.String:
 				if len(args) > 3 {
 					return nil, _p1.ErrTooManyArgs
@@ -532,7 +529,24 @@ func _replace(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 					return []_p2.Value{_p2.NewString(_r0)}, nil
 				}
 			default:
-				return nil, _p1.InvalidArg(args, 2)
+				switch {
+				case _p2.IsCallable(_a2):
+					if len(args) > 3 {
+						return nil, _p1.ErrTooManyArgs
+					}
+					{
+						_ta0 := (_a0).String()
+						_ta1 := _a1
+						_ta2 := _a2
+						_r0, err := replace2(vm, _ta0, _ta1, _ta2)
+						if err != nil {
+							return nil, err
+						}
+						return []_p2.Value{_p2.NewString(_r0)}, nil
+					}
+				default:
+					return nil, _p1.InvalidArg(args, 2)
+				}
 			}
 		case _p2.String:
 			switch _a2 := args[2].(type) {

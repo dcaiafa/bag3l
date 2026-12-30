@@ -381,17 +381,21 @@ func _write_to(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsReadable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.String:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := (_a1).String()
-				err := write_to0(vm, _ta0, _ta1)
+				err = write_to0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}

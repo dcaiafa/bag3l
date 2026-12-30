@@ -132,7 +132,7 @@ struct OpenOptions {
 }
 ```
 
-This generates a Go struct with a `FromMap` method that parses a `*vm.Map` into the struct. Field names in bag3l use snake_case, and the generated Go struct capitalizes only the first letter: `page_size` is the field `Page_size`.
+This generates a Go struct with a `FromMap` method that parses a `*vm.Map` into the struct. Field names in bag3l use snake_case, and the generated Go struct capitalizes only the first letter: `page_size` is the field `Page_size`. A field cannot be of a [wide type](#wide-types).
 
 ### Constant Declarations
 
@@ -187,11 +187,11 @@ import aliases of the generated file.
   `Str`, `Int`, `Float`, `Bool` or varargs, and at most one overload may accept
   nil at the same argument position)
 
-For `Iter?` and `Reader?` the implementation receives a nil `vm.Iterator` or
-`vm.Reader` when the program passes `nil`. A builtin that treats `nil` as an
-empty iterator or reader, as `vm.MakeIterator(m, nil)` and
-`vm.MakeReader(m, nil)` do, starts with `iter = stub.IterOrEmpty(m, iter)` or
-`r = stub.ReaderOrEmpty(m, r)`.
+For `Iter?`, `Reader?`, `Writer?` and `Callable?` the implementation receives a
+nil `vm.Iterator`, `vm.Reader`, `vm.Writer` or `vm.Value` when the program passes
+`nil`. A builtin that treats `nil` as an empty iterator or reader, as
+`vm.MakeIterator(m, nil)` and `vm.MakeReader(m, nil)` do, starts with
+`iter = stub.IterOrEmpty(m, iter)` or `r = stub.ReaderOrEmpty(m, r)`.
 
 #### Return Types
 
@@ -219,7 +219,7 @@ func replace(s Str, old Regex, rep Str) Str
 func replace(s Str, old Regex, rep Callable) Str
 ```
 
-The generated code dispatches to the correct implementation based on argument types at runtime. At one argument position it tries the types in this order, whatever the order of the declarations: all but `Iter`, `Reader` and `Any` by name, then `Iter` and `Reader`, then `Any` and `Any?`, so an overload on `Any` never shadows one on another type.
+The generated code dispatches to the correct implementation based on argument types at runtime. At one argument position it tries the types in this order, whatever the order of the declarations: the types that are neither wide nor `Any`, by name; then `Callable`, `Writer`, `Iter` and `Reader`; then `Any` or `Any?`. A value of several [wide types](#wide-types) goes to the first of them that has an overload, and an overload on `Any` never shadows one on another type.
 
 The overloads of one function may differ in return shape, e.g. a fixed return
 and a variadic one:
@@ -250,14 +250,26 @@ Two rules for overloads:
 | `Any` | `vm.Value` |
 | `List` | `*vm.List` |
 | `Map` | `*vm.Map` |
-| `Iter` | `vm.Iterator` |
-| `Reader` | `vm.Reader` |
-| `Writer` | `vm.Writer` |
-| `Callable` | `vm.Callable` |
+| `Iter` | `vm.Iterator` (made with `vm.MakeIterator`) |
+| `Reader` | `vm.Reader` (made with `vm.MakeReader`) |
+| `Writer` | `vm.Writer` (made with `vm.MakeWriter`) |
+| `Callable` | `vm.Value` (the value itself) |
 | `Regex` | `vm.Regex` |
 | `Type` | `*vm.Type` |
 
 Custom types declared with `type` are used directly.
+
+#### Wide types
+
+`Callable`, `Writer`, `Iter` and `Reader` are wide types: values of any Go type
+can have them, so the wrapper does not look at the Go type of an argument but asks
+its type, with `vm.IsCallable`, `vm.IsWritable`, `vm.IsIterable` or
+`vm.IsReadable`.
+
+The arguments are converted after the overload has been chosen, from left to
+right. A conversion can fail, and the wrapper returns its error as it is. The
+elements of a variadic parameter of a wide type are tested and converted one by
+one. A default of a wide type is converted as an argument is.
 
 ## Implementation Convention
 
@@ -343,7 +355,8 @@ stubgen produces:
 
 1. **Wrapper functions** (`_funcname`) that:
    - Validate argument count
-   - Type-switch on arguments for overload resolution
+   - Type-switch on arguments for overload resolution, and ask the type of a
+     value for the [wide types](#wide-types)
    - Apply default values for optional parameters
    - Convert between VM types and Go types
    - Call the user-implemented function

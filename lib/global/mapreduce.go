@@ -15,44 +15,43 @@ import (
 type mapReduceReducers struct {
 	single bool // The argument is one reducer, not a map.
 	names  []vm.Value
-	fns    []vm.Callable
+	fns    []vm.Value
 }
 
 // newMapReduceReducers reads the reducers argument of mapreduce, which is a
 // callable or a map whose values are all callable.
 func newMapReduceReducers(reducers vm.Value) (*mapReduceReducers, error) {
-	switch reducers := reducers.(type) {
-	case vm.Callable:
+	if vm.IsCallable(reducers) {
 		return &mapReduceReducers{
 			single: true,
-			fns:    []vm.Callable{reducers},
+			fns:    []vm.Value{reducers},
 		}, nil
+	}
 
-	case *vm.Map:
-		r := &mapReduceReducers{}
-		var err error
-		reducers.ForEach(func(name, entry vm.Value) bool {
-			fn, ok := entry.(vm.Callable)
-			if !ok {
-				err = fmt.Errorf(
-					"mapreduce: reducers entry %s is not a function, got %s",
-					vm.ToString(name), vm.TypeName(entry))
-				return false
-			}
-			r.names = append(r.names, name)
-			r.fns = append(r.fns, fn)
-			return true
-		})
-		if err != nil {
-			return nil, err
-		}
-		return r, nil
-
-	default:
+	byName, ok := reducers.(*vm.Map)
+	if !ok {
 		return nil, fmt.Errorf(
 			"mapreduce: reducers must be a function or a map of functions, got %s",
 			vm.TypeName(reducers))
 	}
+
+	r := &mapReduceReducers{}
+	var err error
+	byName.ForEach(func(name, fn vm.Value) bool {
+		if !vm.IsCallable(fn) {
+			err = fmt.Errorf(
+				"mapreduce: reducers entry %s is not a function, got %s",
+				vm.ToString(name), vm.TypeName(fn))
+			return false
+		}
+		r.names = append(r.names, name)
+		r.fns = append(r.fns, fn)
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // Start returns the accumulators of a new group: one for each reducer, started

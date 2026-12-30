@@ -43,8 +43,9 @@ func _start(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsCallable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}

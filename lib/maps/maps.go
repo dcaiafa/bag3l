@@ -21,7 +21,7 @@ func update0(m *vm.VM, mp *vm.Map, other *vm.Map) (*vm.Map, error) {
 	return mp, nil
 }
 
-func update1(m *vm.VM, mp *vm.Map, f vm.Callable) (*vm.Map, error) {
+func update1(m *vm.VM, mp *vm.Map, f vm.Value) (*vm.Map, error) {
 	res, err := m.Call(f, []vm.Value{mp}, 1)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func union0(m *vm.VM, mp *vm.Map, other *vm.Map) (*vm.Map, error) {
 	return update0(m, mp.Clone(), other)
 }
 
-func union1(m *vm.VM, mp *vm.Map, f vm.Callable) (*vm.Map, error) {
+func union1(m *vm.VM, mp *vm.Map, f vm.Value) (*vm.Map, error) {
 	return update1(m, mp.Clone(), f)
 }
 
@@ -49,7 +49,7 @@ func delete0(m *vm.VM, mp *vm.Map, k vm.Value) (*vm.Map, error) {
 	return mp, nil
 }
 
-func make0(m *vm.VM, iter vm.Iterator, f vm.Callable) (_ *vm.Map, err error) {
+func make0(m *vm.VM, iter vm.Iterator, f vm.Value) (_ *vm.Map, err error) {
 	defer core.CloseIter(m, iter, &err)
 
 	mp := vm.NewMap()

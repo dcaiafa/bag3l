@@ -151,7 +151,8 @@ struct OpenOptions {
 
 Field names are snake_case in the definition and only their first letter is
 capitalized in generated Go: `page_size` is the field `Page_size`. Declaring a
-struct also registers it as a type, so it can be used as a function parameter.
+struct also registers it as a type, so it can be used as a function parameter. A
+field cannot be of a [wide type](#wide-types).
 
 ### Constant declarations
 
@@ -221,6 +222,11 @@ func stat(f File) Map
 func stat(name Str) Map
 ```
 
+At one argument position the wrapper tries the types in this order, whatever the
+order of the declarations: the types that are neither wide nor `Any`, by name;
+then `Callable`, `Writer`, `Iter` and `Reader`; then `Any` or `Any?`. A value of
+several [wide types](#wide-types) goes to the first of them that has an overload.
+
 Overloads must differ in their parameters, not only in return shape. Two
 overloads with the same parameters (or that both accept a call once defaults
 are applied) are accepted silently, and only the first one declared is ever
@@ -256,7 +262,7 @@ These types are pre-registered and available in every `.stubgen` file:
 |--------------|----------------|---------------------|-----|
 | `Any`        | `vm.Value`     | `vm.Value`          | no  |
 | `Bool`       | `vm.Bool`      | `bool`              | no  |
-| `Callable`   | `vm.Callable`  | `vm.Callable`       | no  |
+| `Callable`   | `vm.Value`     | `vm.Value`          | no  |
 | `Float`      | `vm.Float`     | `float64`           | no  |
 | `Int`        | `vm.Int`       | `int64`             | no  |
 | `Iter`       | `vm.Iterator`  | `vm.Iterator`       | no  |
@@ -279,16 +285,29 @@ generates the conversion code automatically:
   `vm.NewFloat()`.
 - `Bool` parameters arrive as `bool` (via `.Bool()`), wrapped with
   `vm.NewBool()`.
-- `Iter` parameters arrive as `vm.Iterator` (via `stub.MustMakeIter()`),
-  accepting both `Iterable` and `Iterator` values.
-- `Reader` parameters arrive as `vm.Reader` (via `stub.MustMakeReader()`),
-  accepting both `Reader` and `Readable` values.
-- `Iter?` and `Reader?` also accept `nil`, and the implementation then receives
-  a nil `vm.Iterator` or `vm.Reader`. A builtin that treats `nil` as an empty
+- `Callable` parameters arrive as the `vm.Value` itself, which `m.Call` takes.
+- `Iter` parameters arrive as `vm.Iterator` (via `vm.MakeIterator()`).
+- `Reader` parameters arrive as `vm.Reader` (via `vm.MakeReader()`).
+- `Writer` parameters arrive as `vm.Writer` (via `vm.MakeWriter()`).
+- `Callable?`, `Iter?`, `Reader?` and `Writer?` also accept `nil`, and the
+  implementation then receives a nil `vm.Value`, `vm.Iterator`, `vm.Reader` or
+  `vm.Writer`. A builtin that treats `nil` as an empty
   iterator or reader, as `vm.MakeIterator(m, nil)` and `vm.MakeReader(m, nil)`
   do, starts with `iter = stub.IterOrEmpty(m, iter)` or
   `r = stub.ReaderOrEmpty(m, r)`.
 - All other types pass through unchanged.
+
+### Wide types
+
+`Callable`, `Writer`, `Iter` and `Reader` are wide types: values of any Go type
+can have them, so the wrapper does not look at the Go type of an argument but asks
+its type, with `vm.IsCallable`, `vm.IsWritable`, `vm.IsIterable` or
+`vm.IsReadable`.
+
+The arguments are converted after the overload has been chosen, from left to
+right. A conversion can fail, and the wrapper returns its error as it is. The
+elements of a variadic parameter of a wide type are tested and converted one by
+one. A default of a wide type is converted as an argument is.
 
 ## Writing implementation functions
 
@@ -455,8 +474,9 @@ func _name(vm *VM, args []Value, nret int) ([]Value, error)
 The wrapper:
 
 1. Checks argument count against the minimum required.
-2. Type-switches on each argument position using a DFA built from all
-   overload signatures.
+2. Chooses the overload, one argument position after another, using a DFA built
+   from all overload signatures: by the Go type of the argument, and for the
+   [wide types](#wide-types) by asking its type.
 3. Applies default values for missing optional parameters.
 4. Converts arguments from VM types to convenience types.
 5. Calls the numbered implementation function (e.g., `name0`, `name1`).
@@ -469,6 +489,53 @@ The wrapper:
 For a variadic return, step 5 also passes `nret` (`name0(vm, nret, ...)`) and
 step 6 does nothing: the slice that the implementation returns is returned
 as it is.
+
+At an argument position with a [wide type](#wide-types), the other types are the
+cases of a type switch, and the wide types and `Any` are the cases of a second
+switch in its `default`. An argument with no wide type has only the type switch,
+and one with no other type only the second switch. Given:
+
+```
+func count(t Table) Int
+func count(i Iter) Int
+func count(r Reader?) Int
+```
+
+the wrapper chooses the overload like this, where `_p2` is `vm` and `...` stands
+for the code that is left out:
+
+```go
+switch _a0 := args[0].(type) {
+case *Table:
+    ...
+default:
+    switch {
+    case _p2.IsIterable(_a0):
+        ...
+        {
+            _ta0, err := _p2.MakeIterator(vm, _a0)
+            if err != nil {
+                return nil, err
+            }
+            _r0, err := count1(vm, _ta0)
+            ...
+        }
+    case _a0 == nil || _p2.IsReadable(_a0):
+        ...
+        {
+            var _ta0 _p2.Reader
+            if _a0 != nil {
+                _ta0, err = _p2.MakeReader(vm, _a0)
+                ...
+            }
+            _r0, err := count2(vm, _ta0)
+            ...
+        }
+    default:
+        return nil, _p1.InvalidArg(args, 0)
+    }
+}
+```
 
 The exported types, and the `init` that sets the constructors, come after the
 wrappers, in the order of their names:

@@ -58,8 +58,9 @@ func _pick(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 	switch _a0 := args[0].(type) {
 	case _p2.Value:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
@@ -110,10 +111,12 @@ func _setup(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 	switch _a0 := args[0].(type) {
 	case *Accum:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
-			switch _a2 := args[2].(type) {
-			case _p2.Callable:
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
+			_a2 := args[2]
+			switch {
+			case _p2.IsCallable(_a2):
 				if len(args) > 3 {
 					return nil, _p1.ErrTooManyArgs
 				}

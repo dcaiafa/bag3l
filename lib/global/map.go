@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func map0(m *vm.VM, inIter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+func map0(m *vm.VM, inIter vm.Iterator, fn vm.Value) (vm.Iterator, error) {
 	inIter = stub.IterOrEmpty(m, inIter)
 
 	mapIter := &mapIter{

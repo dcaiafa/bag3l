@@ -11,7 +11,7 @@ import (
 // reducer, adds every value of iter to it and returns its result. The reducer
 // is called once, also when iter is empty. The iterator is closed on every
 // path, and that includes a reducer that fails.
-func reduce0(m *vm.VM, iter vm.Iterator, reducer vm.Callable) (_ vm.Value, err error) {
+func reduce0(m *vm.VM, iter vm.Iterator, reducer vm.Value) (_ vm.Value, err error) {
 	iter = stub.IterOrEmpty(m, iter)
 	defer core.CloseIter(m, iter, &err)
 
