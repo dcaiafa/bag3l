@@ -533,7 +533,7 @@ the left and on the right, a zero on each side, and an operand of another type.
 
 #### T7. The VM reads the tables
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `ae58d76`, merged in `8c9a284`
 - **Depends on:** T3, T5, T6
 - **Files:** `internal/vm/{value,type,vm,iterator,reader,object,traits_builtin}.go` and
   the tests of the package; `lib/core/eval_cmp_op.go`,
@@ -977,9 +977,20 @@ Besides the general rules of the tech lead, stop and ask the user when:
 
 The tech lead writes here what a later task has to know.
 
-- **Iterators, for T7 and T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and
-  becomes the fault of `it()`; T2 removed its test. After the end, the first `next(it)` gives
-  nil and false and closes the iterator, and the one after it is `ErrIteratorClosed`.
+- **The speed gate, against `d92fc21`.** Medians over five layouts of the minimum of five runs,
+  in seconds.
+
+  | Program | Base | Gate A | Difference |
+  | --- | --- | --- | --- |
+  | `fib` | 0.593 | 0.553 | -6.7% |
+  | `gen` | 0.519 | 0.493 | -5.0% |
+  | `loops` | 1.072 | 0.983 | -8.3% |
+  | `natcall` | 0.729 | 0.668 | -8.4% |
+  | `ops` | 1.776 | 1.812 | +2.0% |
+
+- **Iterators, for T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and is now
+  the fault of `it()`. After the end, the first `next(it)` gives nil and false and closes the
+  iterator, and the one after it is `ErrIteratorClosed`.
 - **`CallWriter`, for T10.** Since T6, an error of `MakeReader` for a readable value leaves
   `vm.CallWriter` as it is (P5). `(*File).Call` has a copy of the same check, because it does
   not close the reader. `out(nil)` keeps working: a nil makes the empty reader, although
@@ -988,11 +999,10 @@ The tech lead writes here what a later task has to know.
   standard output of the CLI is a `core.WriterBase` around the file, which would hide the file
   from a copy. So in T6 `(*IOFile).WriteTo`, in `lib/core/io_errors.go`, looks inside a
   `WriterBase`. The function `io.out(f)` gains the fast path too, which it did not have.
-- **Comments, for T7.** Those of `OnNativeCall` in `internal/vm/debug.go` and of `SP` in
-  `internal/vm/inspect.go` mention a call of an iterator, `it()`, which T7 removes.
-- **Values of the tests, for T7.** A type that a test makes for a value that the VM uses needs a
-  table as soon as the VM reads them, and not only in T10: `varsPausingType` in
-  `internal/debugger/variables_test.go`, and the one of `internal/vm/type_test.go`.
+- **The writer of the debugger, for T10.** `stderrWriter`, in
+  `internal/debugger/dapserver/code_output.go`, has the type of the writer that it wraps, so
+  the table of that type gets a value that is not its own: a `buf.Buffer` would fail in Go. Its
+  type becomes `Writer`, whose table takes any `vm.Writer`.
 - **`csv.encode`, for T9.** It writes the text of any value, as `json.encode` does, and the plan
   did not name it. It uses `ToText` too, over a copy of the row.
 - **A native as a trait function, for T11.** The depth of the calls is only checked by
