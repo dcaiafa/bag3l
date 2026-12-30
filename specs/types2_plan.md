@@ -977,6 +977,11 @@ Besides the general rules of the tech lead, stop and ask the user when:
 
 The tech lead writes here what a later task has to know.
 
+- **The review of gate A** found three things. `VM.Call` left `sp` raised when the function that it
+  called failed, so an operator or an index whose function handled the error went on with the
+  wrong slots; and natives that call each other, with no function of Bag3l between them, went on
+  until the stack of Go was full. Both were there before, and are fixed in `51857f0`, merged in
+  `4b060c3`. The third, `deep_equal` and `sort`, is in T9.
 - **The speed gate, against `d92fc21`.** Medians over five layouts of the minimum of five runs,
   in seconds.
 
@@ -1005,9 +1010,8 @@ The tech lead writes here what a later task has to know.
   type becomes `Writer`, whose table takes any `vm.Writer`.
 - **`csv.encode`, for T9.** It writes the text of any value, as `json.encode` does, and the plan
   did not name it. It uses `ToText` too, over a copy of the row.
-- **A native as a trait function, for T11.** The depth of the calls is only checked by
-  `OpInitCallFrame`, which a native does not run. `Type("T", {str: Str})` recurses through natives
-  alone, and would exhaust the stack of Go, which ends the process. The functions of
-  `program_type.go` check the depth before they call.
+- **A native as a trait function, for T11.** `Type("T", {str: Str})` recurses through natives
+  alone. Since the fix after gate A, `callExtFn` checks the depth of the calls as
+  `OpInitCallFrame` does, so `program_type.go` needs no check of its own.
 - **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
   pattern with no upper bound pushes nil too, as `SliceExpr` does.
