@@ -13,6 +13,33 @@ package "io"
 
 import goruntime "runtime"
 
+// Reads and writes a value, removing the carriage returns.
+//
+// [io.from_crlf] makes one of a value that can be read and written, such as a
+// [buf.Buffer] or a file. It is a reader and a writer: every carriage return is
+// removed from what is read from it, and calling it with a `Str` or a reader
+// writes to the same value, also without the carriage returns.
+//
+// ```b3
+// import "buf"
+// import "encoding/json"
+// import "io"
+//
+// var b = buf.Buffer("one\r\n")
+// var rw = io.from_crlf(b)
+// print(rw is io.ReadWriter)
+// print(json.encode(read(rw, 4)))
+// print(rw("two\r\n"))
+// print(json.encode(read(rw)))
+// ```
+// ```output
+// true
+// "one\n"
+// 5
+// "two\n"
+// ```
+type ReadWriter *ReadWriter
+
 // Returns the reader of the standard input.
 //
 // Every call returns the same reader, so what one call to `read(io.in(), 3)`
@@ -107,8 +134,9 @@ func err(r Reader = `nil`) Writer
 // Removes the carriage returns from text, so that CRLF line endings become LF.
 //
 // Every carriage return is removed, not only those before a line feed: a
-// carriage return on its own goes too. A `Str` gives a `Str`; a reader and a
-// writer give a reader and a writer that convert as the data goes through them.
+// carriage return on its own goes too. A `Str` gives a `Str`. A reader gives a
+// reader, a writer gives a writer, and a value that is both gives an
+// [io.ReadWriter]; all three convert as the data goes through them.
 //
 // ```b3
 // import "encoding/json"
@@ -132,8 +160,9 @@ func from_crlf(s Str) Str
 //
 // It reads as much of r as it needs, and closing it closes r. A value that is a
 // reader and a writer, such as a [buf.Buffer] or a file, takes this form and
-// not the one for a writer: the result is a reader that reads from it, and
-// calling it writes to the same value, also without the carriage returns.
+// not the one for a writer: the result is an [io.ReadWriter], which reads from
+// it, and calling it writes to the same value, also without the carriage
+// returns.
 //
 // ```b3
 // import "buf"

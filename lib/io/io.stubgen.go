@@ -200,10 +200,13 @@ func _to_crlf(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var ReadWriterType = _p2.NewType("io.ReadWriter")
+
 var Exports = _p0.Exports{
 	{N: "err", T: _p0.Func, F: _err},
 	{N: "from_crlf", T: _p0.Func, F: _from_crlf},
 	{N: "in", T: _p0.Func, F: _in},
 	{N: "out", T: _p0.Func, F: _out},
 	{N: "to_crlf", T: _p0.Func, F: _to_crlf},
+	{N: "ReadWriter", T: _p0.Value, V: ReadWriterType},
 }

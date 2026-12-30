@@ -31,7 +31,7 @@ func from_crlf2(m *vm.VM, w vm.Writer) (vm.Writer, error) {
 	// comes here.
 	r, ok := w.(vm.Reader)
 	if ok {
-		return newFromCRLFReaderWriter(r, w), nil
+		return newReadWriter(r, w), nil
 	}
 	return newFromCRLFWriter(w), nil
 }
@@ -159,26 +159,57 @@ func (c *fromCRLFWriter) Close() error {
 	return nil
 }
 
-// fromCRLFReaderWriter is what strips carriage returns from a value that is a
-// reader and a writer. Its type is that of a reader.
-type fromCRLFReaderWriter struct {
+// ReadWriter is a reader and a writer that strips carriage returns from what is
+// read from a value, and from what is written to it.
+type ReadWriter struct {
 	*fromCRLFReader
 	*fromCRLFWriter
 }
 
-func newFromCRLFReaderWriter(r io.Reader, w io.Writer) *fromCRLFReaderWriter {
-	return &fromCRLFReaderWriter{
+func newReadWriter(r io.Reader, w io.Writer) *ReadWriter {
+	return &ReadWriter{
 		fromCRLFReader: newFromCRLFReader(r),
 		fromCRLFWriter: newFromCRLFWriter(w),
 	}
 }
 
-func (c *fromCRLFReaderWriter) String() string { return c.fromCRLFReader.String() }
-func (c *fromCRLFReaderWriter) Type() *vm.Type { return vm.ReaderType }
+func (c *ReadWriter) String() string { return c.fromCRLFReader.String() }
+func (c *ReadWriter) Type() *vm.Type { return ReadWriterType }
 
 // Close closes the value that is read and written, which is one, once.
-func (c *fromCRLFReaderWriter) Close() error {
+func (c *ReadWriter) Close() error {
 	return c.fromCRLFReader.Close()
+}
+
+func init() {
+	ReadWriterType.SetTraits(vm.Traits{
+		Call:     readWriterCall,
+		Reader:   readWriterReader,
+		IsReader: true,
+		Writer:   readWriterWriter,
+		Close:    readWriterClose,
+	})
+}
+
+func readWriterCall(
+	m *vm.VM,
+	v vm.Value,
+	args []vm.Value,
+	_ int,
+) ([]vm.Value, error) {
+	return vm.CallWriter(m, v.(*ReadWriter), args)
+}
+
+func readWriterReader(_ *vm.VM, v vm.Value) (vm.Reader, error) {
+	return v.(*ReadWriter), nil
+}
+
+func readWriterWriter(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+	return v.(*ReadWriter), nil
+}
+
+func readWriterClose(_ *vm.VM, v vm.Value) error {
+	return vm.CloseReader(v.(*ReadWriter))
 }
 
 // toCRLFReader converts LF to CRLF during reads.

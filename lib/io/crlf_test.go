@@ -86,7 +86,7 @@ func TestFromCRLFDirections(t *testing.T) {
 	}{
 		{"reader", vm.NewString("").MakeReader(), vm.ReaderType, true, false},
 		{"writer", libio.DefaultOut, vm.WriterType, false, true},
-		{"reader and writer", buffer, vm.ReaderType, true, true},
+		{"reader and writer", buffer, libio.ReadWriterType, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
