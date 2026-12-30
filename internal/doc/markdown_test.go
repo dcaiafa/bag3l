@@ -379,7 +379,7 @@ func TestModelJSON(t *testing.T) {
 			Source: src,
 		}, {
 			ID: "file.File", Kind: model.KindType, Package: "file", Name: "File", Doc: []*model.Block{},
-			TypeName: "File", TakenBy: []string{"file.stat"}, Source: src,
+			TakenBy: []string{"file.stat"}, Source: src,
 		}},
 		Topics: []*model.Topic{{
 			ID: "topic:errors", Title: "Errors", Section: "language", Order: 30,
@@ -399,7 +399,7 @@ func TestModelJSON(t *testing.T) {
 		   "returns":[{"type":"Str","nullable":false}],"variadic_return":false,"source":` + srcJSON + `}],
 		 "errors":[{"type":"error.IO","doc":[]}],"see":["str.to_lower"],"source":` + srcJSON + `},
 		{"id":"file.File","kind":"type","package":"file","name":"File","documented":false,"summary":"","doc":[],
-		 "typename":"File","taken_by":["file.stat"],"source":` + srcJSON + `}],
+		 "taken_by":["file.stat"],"source":` + srcJSON + `}],
 	"topics":[{"id":"topic:errors","title":"Errors","section":"language","order":30,"summary":"",
 		"related":[],"headings":[{"anchor":"faults","level":2,"title":"Faults"}],"doc":[],"source":` + srcJSON + `}]}`
 	requireJSON(t, want, docs)

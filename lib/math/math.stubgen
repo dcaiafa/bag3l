@@ -7,7 +7,7 @@ package "math"
 //
 // The number is rounded toward zero, so `2.7` gives `2` and `-2.7` gives `-2`.
 // The result is a `Float` for any argument, also for an `Int`, which is
-// returned as the same number in a `Float`. [int.into] gives an `Int`.
+// returned as the same number in a `Float`. [Int] converts it to an `Int`.
 //
 // ```b3
 // import "math"
@@ -19,10 +19,10 @@ package "math"
 // ```output
 // 2
 // -2
-// float
+// Float
 // ```
 //
-// @see int.into
+// @see Int
 // @keywords truncate, round, floor, integer part
 func trunc(v Float) Float
 
@@ -39,6 +39,6 @@ func trunc(v Float) Float
 // ```
 // ```output
 // 3
-// float
+// Float
 // ```
 func trunc(v Int) Float

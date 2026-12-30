@@ -11,7 +11,7 @@ package "buf"
 
 // Holds bytes in memory, which a program writes to and reads from.
 //
-// [buf.new] returns one. A buffer is a reader and a writer. Calling it with
+// `buf.Buffer()` makes one. A buffer is a reader and a writer. Calling it with
 // data, a `Str` or a reader, appends the data and returns the number of bytes
 // that it wrote; reading removes what is read from the front, so the buffer
 // holds only the bytes that have not been read. `len` gives the number of those
@@ -20,7 +20,7 @@ package "buf"
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello")
+// var b = buf.Buffer("hello")
 // print(b(", world"))
 // print(read(b, 5))
 // print(len(b))
@@ -32,7 +32,30 @@ package "buf"
 // 7
 // , world
 // ```
+//
+// @see buf.read_from
+// @keywords create, make, string builder, byte buffer
 type Buffer *Buffer
+
+// `buf.Buffer(init)` is a new buffer that holds `init`, and an empty one
+// without it. The bytes of `init` are the first that the buffer gives when it
+// is read, and what is written to the buffer later goes after them.
+//
+// ```b3
+// import "buf"
+//
+// var b = buf.Buffer("one")
+// b("two")
+// print(read(b))
+// print(len(buf.Buffer()))
+// ```
+// ```output
+// onetwo
+// 0
+// ```
+//
+// @param init the text that the buffer starts with.
+func Buffer(init Str = `""`) Buffer
 
 // Returns the number of bytes that b has room for before it has to grow.
 //
@@ -43,9 +66,9 @@ type Buffer *Buffer
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello")
+// var b = buf.Buffer("hello")
 // print(buf.cap(b) >= buf.len(b))
-// print(buf.cap(buf.new()))
+// print(buf.cap(buf.Buffer()))
 // ```
 // ```output
 // true
@@ -64,11 +87,11 @@ func cap(b Buffer) Int
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello")
+// var b = buf.Buffer("hello")
 // print(buf.len(b))
 // buf.read_byte(b)
 // print(buf.len(b))
-// print(buf.len(buf.new()))
+// print(buf.len(buf.Buffer()))
 // ```
 // ```output
 // 5
@@ -79,29 +102,6 @@ func cap(b Buffer) Int
 // @see len, buf.cap
 // @keywords length, size, count, bytes
 func len(b Buffer) Int
-
-// Creates a buffer, empty or holding init.
-//
-// The bytes of init are the first that the buffer gives when it is read, and
-// what is written to the buffer later goes after them.
-//
-// ```b3
-// import "buf"
-//
-// var b = buf.new("one")
-// b("two")
-// print(read(b))
-// print(len(buf.new()))
-// ```
-// ```output
-// onetwo
-// 0
-// ```
-//
-// @param init the text that the buffer starts with.
-// @see buf.read_from
-// @keywords create, make, string builder, byte buffer
-func new(init Str = `""`) Buffer
 
 // Reads from a reader and returns what it read as a string.
 //
@@ -115,7 +115,7 @@ func new(init Str = `""`) Buffer
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello world")
+// var b = buf.Buffer("hello world")
 // print(buf.read(b, 5))
 // print(buf.read(b))
 // ```
@@ -140,7 +140,7 @@ func read(r Reader?, n Int = `-1`) Str
 // ```b3
 // import "buf"
 //
-// var b = buf.new("AB")
+// var b = buf.Buffer("AB")
 // print(buf.read_byte(b))
 // print(buf.read_byte(b))
 // print(buf.read_byte(b))
@@ -166,9 +166,9 @@ func read_byte(b Buffer) Any
 // import "buf"
 // import "encoding/json"
 //
-// var b = buf.new("a")
+// var b = buf.Buffer("a")
 // buf.read_from(b, "bc")
-// buf.read_from(b, buf.new("de"))
+// buf.read_from(b, buf.Buffer("de"))
 // print(b)
 //
 // buf.read_from(b, stream(["f", "g"]))
@@ -181,7 +181,7 @@ func read_byte(b Buffer) Any
 //
 // @param b the buffer to append to.
 // @param r the reader to read; `nil` appends nothing.
-// @see buf.new
+// @see buf.Buffer
 // @keywords append, add, fill, copy
 func read_from(b Buffer, r Reader?)
 
@@ -196,7 +196,7 @@ func read_from(b Buffer, r Reader?)
 // ```b3
 // import "buf"
 //
-// var b = buf.new("aé")
+// var b = buf.Buffer("aé")
 // var r1, n1 = buf.read_rune(b)
 // var r2, n2 = buf.read_rune(b)
 // var r3, n3 = buf.read_rune(b)
@@ -225,7 +225,7 @@ func read_rune(b Buffer) (Any, Any)
 // ```b3
 // import "buf"
 //
-// var b = buf.new("AB")
+// var b = buf.Buffer("AB")
 // print(buf.read_byte(b))
 // buf.unread_byte(b)
 // print(buf.read_byte(b))

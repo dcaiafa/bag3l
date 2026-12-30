@@ -72,7 +72,7 @@ package "encoding/json"
 //
 // try {
 //   json.decode("[1, 2")
-// } catch e of error.Parse {
+// } catch e is error.Parse {
 //   print("not JSON")
 // }
 // ```

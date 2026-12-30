@@ -106,8 +106,8 @@ func TestCompletions(t *testing.T) {
 	items = s.complete(t, "cfg.")
 	require.Equal(t, []string{"name", "net"}, labelsOf(items))
 	require.Equal(t, dap.CompletionItemType("property"), items[0].Type)
-	require.Equal(t, "str", items[0].Detail)
-	require.Equal(t, "map", items[1].Detail)
+	require.Equal(t, "Str", items[0].Detail)
+	require.Equal(t, "Map", items[1].Detail)
 	require.Equal(t, 5, items[0].Start)
 	require.Zero(t, items[0].Length)
 	require.Equal(t, []string{"host", "port"}, labelsOf(s.complete(t, "cfg.net.")))
@@ -123,7 +123,7 @@ func TestCompletions(t *testing.T) {
 	require.Equal(t, []string{"block", "nap", "tick"}, labelsOf(items))
 	require.Equal(t, dap.CompletionItemType("function"), items[0].Type)
 	require.Equal(t, []string{"to_upper"}, labelsOf(s.complete(t, "str.to_u")))
-	require.Contains(t, labelsOf(s.complete(t, "list.")), "into")
+	require.Contains(t, labelsOf(s.complete(t, "list.")), "append")
 
 	// A position that has nothing to offer: after something that is not a name, or a path
 	// that names nothing, or a value that has no members.

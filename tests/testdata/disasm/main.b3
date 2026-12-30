@@ -165,9 +165,9 @@ func main() {
 func typed_tries(first, second) {
 	try {
 		print("fine")
-	} catch e of first {
+	} catch e is first {
 		print(e)
-	} catch _ of second {
+	} catch _ is second {
 		print("fine")
 	} catch {
 		print("not reached")
@@ -175,8 +175,9 @@ func typed_tries(first, second) {
 }
 
 // The patterns of a match statement: a closed and an open list, a collected
-// rest, a map, a regex, a name and a guard. Nothing calls it either.
-func matches(v) {
+// rest, a map, a regex, a name, a type, a variable with a type and a guard.
+// Nothing calls it either.
+func matches(v, kind) {
 	var limit = 10
 	match v {
 		[1, var second] {
@@ -191,5 +192,17 @@ func matches(v) {
 		r`^a+$`, limit {
 			print("fine")
 		}
+		kind {
+			print("fine")
+		}
+		var n is kind {
+			print(n)
+		}
 	}
+}
+
+// The operator `is` and its negation. Nothing calls it either.
+func type_tests(v, first, second) {
+	print(v is first)
+	print(v is not second)
 }

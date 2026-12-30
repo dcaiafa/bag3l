@@ -104,7 +104,7 @@ func TestExec(t *testing.T) {
 
 	btesting.RunSubO(t, `input`, `
 		range(100000) | 
-			map(str.into) |
+			map(Str) |
 			stream |
 			exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stdout"]) |
 				read() |
@@ -123,7 +123,7 @@ func TestExec(t *testing.T) {
 
 	btesting.RunSubO(t, `input2`, `
 		range(100001) |
-			map(str.into) |
+			map(Str) |
 			stream |
 			exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stdout"]) |
 			str.lines() |
@@ -133,9 +133,9 @@ func TestExec(t *testing.T) {
 	`, `5000050000`)
 
 	btesting.RunSubO(t, `capture_stderr`, `
-			var err_buf = buf.new()
+			var err_buf = buf.Buffer()
 			var out = range(2049) |
-				map(str.into) |
+				map(Str) |
 				stream |
 				exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stderr", "-range", "11", "-range-stdout"]) |
         exec.with_stderr(err_buf)
@@ -179,7 +179,7 @@ exit status 128
 		var tmp = file.create_temp()
 		defer file.remove(tmp)
 		range(100000) | 
-			map(str.into) |
+			map(Str) |
 			stream |
 			tmp
 		file.seek(tmp, 0)
@@ -195,7 +195,7 @@ exit status 128
       var tmp = file.create_temp()
       defer file.remove(tmp)
       range(100000) |
-        map(str.into) |
+        map(Str) |
 				stream |
         exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stderr"]) |
         exec.with_stderr(tmp) |
@@ -209,7 +209,7 @@ exit status 128
 
 	btesting.RunSubO(t, `combined_output`, `
 		range(11) |
-			map(str.into) |
+			map(Str) |
 			stream |
 			exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stderr", "-range", "11", "-range-stdout"]) |
 			exec.with_combined_output() |
@@ -220,7 +220,7 @@ exit status 128
 	`, `110`)
 
 	btesting.RunSubO(t, `combined_output_nonzero_exit`, `
-		var out = buf.new()
+		var out = buf.Buffer()
 		try {
 			"this goes to the reader\n" |
 				exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stderr", "-exit-code=3"]) |
@@ -241,7 +241,7 @@ exit status 3
 	btesting.RunSubFault(t, `combined_output_conflicts_with_stderr`, `
 		try {
 			exec.exec(["go", "run", "../testexec/testexec.go"]) |
-				exec.with_stderr(buf.new()) |
+				exec.with_stderr(buf.Buffer()) |
 				exec.with_combined_output() |
 				read()
 		} catch e {
@@ -251,7 +251,7 @@ exit status 3
 
 	btesting.RunSubO(t, `read_all`, `
 		var out, code = range(5) |
-			map(str.into) |
+			map(Str) |
 			stream |
 			exec.exec(["go", "run", "../testexec/testexec.go", "-echo-to-stdout"]) |
 			exec.read_all()

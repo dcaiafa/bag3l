@@ -40,7 +40,7 @@ func product(acc) {
 reduce([2, 3, 4], product)                             // 24
 ```
 
-- An **accumulator** is a value of type `Accum`. Values are added to it one at a
+- An **accumulator** is a value of type `accum.Accum`. Values are added to it one at a
   time, and it gives a result on request.
 - A **reducer** is any callable that takes a blank accumulator, sets it up and
   returns it. `reduce` and `mapreduce` call a reducer once for each accumulator
@@ -49,7 +49,7 @@ reduce([2, 3, 4], product)                             // 24
   plain functions otherwise: `avg(1, 2, 3)`, `avg(list)`.
 - A program only needs the `accum` package to write a reducer (`accum.setup`),
   to adapt one (`accum.pick`), or to drive one by hand
-  (`accum.new`, `accum.add`, `accum.result`).
+  (`accum.Accum()`, `accum.add`, `accum.result`).
 
 ## 2. Decisions
 
@@ -71,7 +71,7 @@ reduce([2, 3, 4], product)                             // 24
 ```
 import "accum"
 
-accum.new()                           -> Accum
+accum.Accum()                         -> Accum
 accum.setup(acc, on_add, on_result)   -> Accum
 accum.add(acc, v)
 accum.result(acc)                     -> Any
@@ -80,7 +80,7 @@ accum.pick(expr, reducer)             -> reducer
 
 ### 3.1 Lifecycle
 
-`accum.new()` returns a blank accumulator. `accum.setup(acc, on_add, on_result)`
+`accum.Accum()`, a call of the type, returns a blank accumulator. `accum.setup(acc, on_add, on_result)`
 gives it its two functions and returns `acc`:
 
 - `on_add(v)` is called by `accum.add(acc, v)`. What it returns is ignored.
@@ -229,7 +229,7 @@ accumulator they created, whatever the reducer returns.
 // accum.stubgen
 type Accum *Accum
 
-func new() Accum
+func Accum() Accum                    // the constructor
 func setup(acc Accum, on_add Callable, on_result Callable) Accum
 func add(acc Accum, v Any?)
 func result(acc Accum) Any

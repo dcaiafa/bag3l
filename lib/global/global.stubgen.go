@@ -66,6 +66,173 @@ func (m *PrintTableOptions) FromMap(v *_p2.Map) error {
 	}
 	return nil
 }
+func _Bool(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := Bool0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewBool(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _Float(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := Float0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewFloat(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _Int(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := Int0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewInt(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _List(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_r0, err := List0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _Map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Iterable, _p2.Iterator:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_r0, err := Map0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _Regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := (_a0).String()
+			_r0, err := Regex0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
+func _Str(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case nil, _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			var _ta0 _p2.Value
+			if _a0 != nil {
+				_ta0 = _a0
+			}
+			_r0, err := Str0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_p2.NewString(_r0)}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1195,29 +1362,6 @@ func _reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _regex(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) < 1 {
-		return nil, _p1.ErrInsufficientArgs
-	}
-	switch _a0 := args[0].(type) {
-	case _p2.String:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := (_a0).String()
-			_r0, err := regex0(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	default:
-		return nil, _p1.InvalidArg(args, 0)
-	}
-}
 func _sha1(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -1675,7 +1819,7 @@ func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			if err != nil {
 				return nil, err
 			}
-			return []_p2.Value{_p2.NewString(_r0)}, nil
+			return []_p2.Value{_r0}, nil
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
@@ -1735,6 +1879,16 @@ func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+func init() {
+	_p2.BoolType.SetConstructor(_Bool)
+	_p2.FloatType.SetConstructor(_Float)
+	_p2.IntType.SetConstructor(_Int)
+	_p2.ListType.SetConstructor(_List)
+	_p2.MapType.SetConstructor(_Map)
+	_p2.RegexType.SetConstructor(_Regex)
+	_p2.StrType.SetConstructor(_Str)
+}
+
 var Exports = _p0.Exports{
 	{N: "args", T: _p0.Func, F: _args},
 	{N: "avg", T: _p0.Func, F: _avg},
@@ -1772,7 +1926,6 @@ var Exports = _p0.Exports{
 	{N: "range", T: _p0.Func, F: _range},
 	{N: "read", T: _p0.Func, F: _read},
 	{N: "reduce", T: _p0.Func, F: _reduce},
-	{N: "regex", T: _p0.Func, F: _regex},
 	{N: "sha1", T: _p0.Func, F: _sha1},
 	{N: "shuffle", T: _p0.Func, F: _shuffle},
 	{N: "skip", T: _p0.Func, F: _skip},
@@ -1787,4 +1940,19 @@ var Exports = _p0.Exports{
 	{N: "take_while", T: _p0.Func, F: _take_while},
 	{N: "type", T: _p0.Func, F: _type},
 	{N: "unique", T: _p0.Func, F: _unique},
+	{N: "Bool", T: _p0.Value, V: _p2.BoolType},
+	{N: "Callable", T: _p0.Value, V: _p2.CallableType},
+	{N: "Float", T: _p0.Value, V: _p2.FloatType},
+	{N: "Func", T: _p0.Value, V: _p2.FuncType},
+	{N: "Int", T: _p0.Value, V: _p2.IntType},
+	{N: "Iter", T: _p0.Value, V: _p2.IterType},
+	{N: "Iterable", T: _p0.Value, V: _p2.IterableType},
+	{N: "List", T: _p0.Value, V: _p2.ListType},
+	{N: "Map", T: _p0.Value, V: _p2.MapType},
+	{N: "Nil", T: _p0.Value, V: _p2.NilType},
+	{N: "Reader", T: _p0.Value, V: _p2.ReaderType},
+	{N: "Regex", T: _p0.Value, V: _p2.RegexType},
+	{N: "Str", T: _p0.Value, V: _p2.StrType},
+	{N: "Type", T: _p0.Value, V: _p2.TypeType},
+	{N: "Writer", T: _p0.Value, V: _p2.WriterType},
 }

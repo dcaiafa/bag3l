@@ -36,7 +36,7 @@ hello
 
 	// An iterator is logged as a value and returned unconsumed: see probe_iter.
 	runSubLog(t, "iterator", `
-		var r = range(3) | probe("it:") | list.into
+		var r = range(3) | probe("it:") | List
 		print(r)
 	`, `
 it: <Iterator>
@@ -63,7 +63,7 @@ got 2
 `)
 
 	runSubLog(t, "with_labels", `
-		var r = range(2) | probe_iter("in:") | map(&v -> v * 2) | list.into
+		var r = range(2) | probe_iter("in:") | map(&v -> v * 2) | List
 		print(r)
 	`, `
 in: 0
@@ -84,7 +84,7 @@ e: 1 b
 `)
 
 	runSubLog(t, "list", `
-		print([1, 2] | probe_iter | list.into)
+		print([1, 2] | probe_iter | List)
 	`, `
 1
 2
@@ -93,13 +93,13 @@ e: 1 b
 
 	// nil is an empty iterator, as it is for every function that iterates.
 	runSubLog(t, "nil", `
-		print(nil | probe_iter | list.into)
+		print(nil | probe_iter | List)
 	`, `[]`)
 
 	// Closing the probe closes its source.
 	runSubLog(t, "close", `
 		var it = [1, 2, 3] | iterate
-		print(it | probe_iter | take(1) | list.into)
+		print(it | probe_iter | take(1) | List)
 		print(f"iter_closed={harness.is_iter_closed(it)}")
 	`, `
 1

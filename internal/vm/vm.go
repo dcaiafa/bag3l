@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -45,8 +46,14 @@ const (
 	OpNE
 
 	// OpMatch is the test of a value pattern: whether the left operand, the
-	// value, matches the right one, the pattern (specs/match.md, section 4.3).
+	// value, matches the right one, the pattern: whether they are equal, the
+	// pattern is a type that the value is of, or it is a regex that finds a match
+	// in the value.
 	OpMatch
+
+	// OpIs is the operator `is`: whether the left operand is of the type, or has
+	// the capability, that the right one is. The right one must be a type.
+	OpIs
 )
 
 // lengthMatches says whether a list or a map of n elements has the length that a
@@ -1249,11 +1256,14 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.frame.tryCatches = append(tryCatches,
 				newTryCatch(int(instr.op1), nil, len(tryCatches)-int(instr.op2)))
 
-		case OpBeginTryOf:
-			errType, ok := m.co.stack[m.co.sp-1].(*ErrorType)
+		case OpBeginTryIs:
+			errType, ok := m.co.stack[m.co.sp-1].(*Type)
 			if !ok {
-				return fmt.Errorf("catch: %q is not an error type",
+				return fmt.Errorf("catch: a value of type %v is not an error type",
 					TypeName(m.co.stack[m.co.sp-1]))
+			}
+			if !errType.IsErrorType() {
+				return fmt.Errorf("catch: %v is not an error type", errType)
 			}
 			m.co.sp--
 			tryCatches := m.co.frame.tryCatches
@@ -1425,13 +1435,22 @@ func (m *VM) GetCallerNArg() int {
 	return m.co.callStack[len(m.co.callStack)-2].nArg
 }
 
+// GetCallerArgs returns the arguments of the function that called the native
+// function that is running, in a new slice. A parameter that a closure captured is
+// in a box, which never leaves the VM: its value is returned, as it is now.
 func (m *VM) GetCallerArgs() []Value {
 	if len(m.co.callStack) < 2 {
 		return nil
 	}
 	f := m.co.callStack[len(m.co.callStack)-2]
 	base := f.bp - f.argSlots
-	args := m.co.stack[base : base+f.nArg]
+	args := slices.Clone(m.co.stack[base : base+f.nArg])
+	for i, arg := range args {
+		ref, ok := arg.(ValueRef)
+		if ok {
+			args[i] = *ref.Ref
+		}
+	}
 	return args
 }
 
@@ -1478,10 +1497,16 @@ func (m *VM) GetFrameInfo(crumb FrameCrumb) FrameInfo {
 		}
 	}
 	if crumb.extFn != nil {
-		// A callable value that is not a function, such as an error type: it
-		// has no name, so the frame is named after the type of the value.
+		// A callable value that is not a function has no name. The frame of the
+		// call of a type is named after the type, and that of any other value,
+		// such as a writer, after the type of the value.
+		name := TypeName(crumb.extFn)
+		t, ok := crumb.extFn.(*Type)
+		if ok {
+			name = t.String()
+		}
 		return FrameInfo{
-			Func: crumb.extFn.Type(),
+			Func: name,
 		}
 	}
 	return FrameInfo{

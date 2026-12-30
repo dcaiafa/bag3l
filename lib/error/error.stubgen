@@ -1,11 +1,12 @@
-// Creates error types, and tests whether a value is an error of one.
+// Creates error types, and holds those of the library.
 //
 // An error type is a value, and calling it makes an error that `throw` raises
 // and `catch` selects by type. The language side is in [topic:errors]. This
-// package creates the types of a program with [error.new], tests an error
-// with [error.is], and holds the types that the library raises: [error.IO],
-// [error.NotFound], [error.Parse], [error.Exec] and [error.Timeout], under the
-// root [error.Error].
+// package creates the types of a program with [error.new], and holds the types
+// that the library raises: [error.IO], [error.NotFound], [error.Parse],
+// [error.Exec] and [error.Timeout], under the root [error.Error]. The operator
+// `is` tests an error against a type: `e is error.IO`. The fields of an error,
+// `message` and `data`, cannot be assigned.
 //
 // ```b3
 // import "error"
@@ -14,7 +15,7 @@
 //
 // try {
 //   throw Network("no route")
-// } catch e of Network {
+// } catch e is Network {
 //   print(e.message)
 // }
 // ```
@@ -22,67 +23,17 @@
 // network failure: no route
 // ```
 //
-// @see topic:errors, error.new, error.is
+// @see topic:errors, error.new
 // @keywords exception, try, catch, throw, raise
 package "error"
 
 import vm "github.com/dcaiafa/bag3l/internal/vm"
 import core "github.com/dcaiafa/bag3l/lib/core"
 
-// Represents a kind of error, which a program creates errors of.
-//
-// An error type is a value that `try` and `catch` compare errors with: `catch
-// e of T` catches the errors of type `T` and of the types that descend from
-// it. The types form a tree, whose root is [error.Error], and two types are the
-// same type only if they are the same value, whatever their descriptions say.
-// [error.new] creates a type, and the library has types of its own, such as
-// [error.IO].
-//
-// A type has two fields, which a program reads and cannot assign: `description`
-// is its text, a string, and `parent` is the type that it descends from, which
-// is nil for [error.Error] only.
-//
-// Calling a type creates an error: `T()`, `T(detail)` or `T(detail, data)`,
-// where `detail` is a string and `data` is any value. Nothing is raised until
-// the program throws the error. An error has three fields, which also cannot
-// be assigned: `message` is the description of the type and the detail joined
-// by a colon, leaving out whichever is empty, `type` is its type, and `data` is
-// the value that it was created with, or nil. [topic:errors] has the rest.
-//
-// ```b3
-// import "error"
-//
-// var NotReady = error.new("not ready", error.Timeout)
-//
-// print(type(NotReady))
-// print(NotReady.description)
-// print(NotReady.parent == error.Timeout)
-//
-// var e = NotReady("try later", {retry: 3})
-// print(type(e))
-// print(e.message)
-// print(e.type == NotReady)
-// print(e.data.retry)
-// ```
-// ```output
-// error_type
-// not ready
-// true
-// error
-// not ready: try later
-// true
-// 3
-// ```
-//
-// @see error.new, error.is, topic:errors
-// @keywords exception
-// @typename error_type
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
-
 // Is the root of all error types, the parent that [error.new] gives a type
 // when it is not given one.
 //
-// Every error type descends from it, so `catch e of error.Error` catches every
+// Every error type descends from it, so `catch e is error.Error` catches every
 // error, as a `catch` with no type does. `throw` with a string throws an
 // `error.Error` whose detail is the string. No builtin raises it, and it is no
 // kind of failure in particular: the builtins raise the types that descend
@@ -97,16 +48,16 @@ type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
 //
 // try {
 //   throw "something went wrong"
-// } catch e of error.Error {
-//   print(e.type == error.Error)
+// } catch e is error.Error {
+//   print(type(e) == error.Error)
 //   print(e.message)
 // }
 //
 // var Custom = error.new("custom")
 // try {
 //   throw Custom()
-// } catch e of error.Error {
-//   print(e.type == Custom)
+// } catch e is error.Error {
+//   print(type(e) == Custom)
 // }
 // print(error.Error.parent == nil)
 // ```
@@ -117,8 +68,8 @@ type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
 // true
 // ```
 //
-// @see error.ErrorType, error.new, topic:errors#catching-errors
-const Error ErrorType = `#vm.RootErrorType`
+// @see Type, error.new, topic:errors#catching-errors
+const Error Type = `#vm.RootErrorType`
 
 // Is the type of the errors where the file system, the operating system or a
 // stream fails.
@@ -132,7 +83,7 @@ const Error ErrorType = `#vm.RootErrorType`
 // passes on the error of the reader unchanged.
 //
 // It descends from [error.Error], and [error.NotFound] descends from it: `catch
-// e of error.IO` catches a missing file as well, so a clause for
+// e is error.IO` catches a missing file as well, so a clause for
 // [error.NotFound] has to come first to tell them apart. A program can throw
 // it, and derive its own types from it.
 //
@@ -145,9 +96,9 @@ const Error ErrorType = `#vm.RootErrorType`
 //
 // try {
 //   file.read_all(filepath.join(dir, "missing.txt"))
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("io failure")
-//   print(e.type == error.NotFound)
+//   print(type(e) == error.NotFound)
 // }
 //
 // print(error.NotFound.parent == error.IO)
@@ -161,11 +112,11 @@ const Error ErrorType = `#vm.RootErrorType`
 //
 // @see error.NotFound, topic:errors#library-errors
 // @keywords file, disk, stream
-const IO ErrorType = `#core.IOErrorType`
+const IO Type = `#core.IOErrorType`
 
 // Is the type of the errors where a file or a directory does not exist.
 //
-// It is a kind of [error.IO]: it descends from it, so `catch e of error.IO`
+// It is a kind of [error.IO]: it descends from it, so `catch e is error.IO`
 // catches it too, and a clause for `error.NotFound` has to come first to tell
 // the two apart. The builtins of [error.IO] raise it instead when the failure
 // is that the file or directory is not there, such as [file.open] and
@@ -181,15 +132,15 @@ const IO ErrorType = `#core.IOErrorType`
 //
 // try {
 //   file.read_all(filepath.join(dir, "missing.txt"))
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no such file")
 // }
 //
 // try {
 //   file.read_all(dir)
-// } catch e of error.NotFound {
+// } catch e is error.NotFound {
 //   print("no such file")
-// } catch e of error.IO {
+// } catch e is error.IO {
 //   print("some other failure")
 // }
 //
@@ -202,7 +153,7 @@ const IO ErrorType = `#core.IOErrorType`
 //
 // @see error.IO, topic:errors#library-errors
 // @keywords missing, file, directory, does not exist
-const NotFound ErrorType = `#core.NotFoundErrorType`
+const NotFound Type = `#core.NotFoundErrorType`
 
 // Is the type of the errors where a builtin cannot parse its input.
 //
@@ -219,7 +170,7 @@ const NotFound ErrorType = `#core.NotFoundErrorType`
 // for s in ["42", "forty-two"] {
 //   try {
 //     print(int.parse(s) + 1)
-//   } catch e of error.Parse {
+//   } catch e is error.Parse {
 //     print("not a number:", s)
 //   }
 // }
@@ -231,7 +182,7 @@ const NotFound ErrorType = `#core.NotFoundErrorType`
 //
 // @see topic:errors#library-errors
 // @keywords malformed, invalid input, syntax
-const Parse ErrorType = `#core.ParseErrorType`
+const Parse Type = `#core.ParseErrorType`
 
 // Is the type of the errors where an external command fails.
 //
@@ -246,7 +197,7 @@ const Parse ErrorType = `#core.ParseErrorType`
 //
 // try {
 //   print(read(exec.exec(["sh", "-c", "exit 3"])))
-// } catch e of error.Exec {
+// } catch e is error.Exec {
 //   print("exit status", e.data)
 // }
 // ```
@@ -256,7 +207,7 @@ const Parse ErrorType = `#core.ParseErrorType`
 //
 // @see exec.exec, topic:errors#library-errors
 // @keywords command, process, exit status, subprocess
-const Exec ErrorType = `#core.ExecErrorType`
+const Exec Type = `#core.ExecErrorType`
 
 // Is the type of the errors where a deadline passes.
 //
@@ -272,7 +223,7 @@ const Exec ErrorType = `#core.ExecErrorType`
 // try {
 //   var work = func() { sleep(5 * time.SECOND) }
 //   co.run_with_timeout(work, 20 * time.MILLISECOND)
-// } catch e of error.Timeout {
+// } catch e is error.Timeout {
 //   print("too slow")
 // }
 // ```
@@ -282,7 +233,7 @@ const Exec ErrorType = `#core.ExecErrorType`
 //
 // @see co.run_with_timeout, topic:errors#library-errors
 // @keywords deadline, timeout, time out
-const Timeout ErrorType = `#core.TimeoutErrorType`
+const Timeout Type = `#core.TimeoutErrorType`
 
 // Creates a new error type, a child of the type that is given.
 //
@@ -292,7 +243,7 @@ const Timeout ErrorType = `#core.TimeoutErrorType`
 //
 // The description is what an error of the type says first: the message of the
 // error is the description, then the detail that the error was created with.
-// The description can be empty.
+// The description can be empty. A parent that is not an error type is a fault.
 //
 // ```b3
 // import "error"
@@ -306,7 +257,7 @@ const Timeout ErrorType = `#core.TimeoutErrorType`
 //
 // try {
 //   throw Refused("port 80")
-// } catch e of Network {
+// } catch e is Network {
 //   print(e.message)
 // }
 // ```
@@ -321,37 +272,6 @@ const Timeout ErrorType = `#core.TimeoutErrorType`
 //   errors.
 // @param parent the type that the new one descends from; the root,
 //   [error.Error], when it is omitted or nil.
-// @see error.ErrorType, error.is, topic:errors#error-types
+// @see Type, topic:errors#error-types
 // @keywords create, define, exception
-func new(description Str, parent ErrorType? = `nil`) ErrorType
-
-// Reports whether a value is an error of a type, or of one that descends from
-// it.
-//
-// It tests what `catch e of T` tests. It never fails: a value that is not an
-// error, such as a string, nil, or an error type itself, gives false.
-//
-// ```b3
-// import "error"
-//
-// var Network = error.new("network failure")
-// var Refused = error.new("connection refused", Network)
-//
-// var e = Refused("port 80")
-// print(error.is(e, Refused), error.is(e, Network), error.is(e, error.Error))
-// print(error.is(Network("x"), Refused))
-// print(error.is("port 80", error.Error))
-// print(error.is(Refused, error.Error))
-// ```
-// ```output
-// true true true
-// false
-// false
-// false
-// ```
-//
-// @param v the value to test.
-// @param t the type to test against.
-// @see error.new, topic:errors#catching-errors
-// @keywords instanceof, kind, catch
-func is(v Any?, t ErrorType) Bool
+func new(description Str, parent Type? = `nil`) Type

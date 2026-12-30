@@ -862,7 +862,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 				var T = error.new("t")
 				try {
 					throw T("d")
-				} catch e of T {
+				} catch e is T {
 					probe.caught(e)
 				}
 			`,
@@ -875,7 +875,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 				var U = error.new("u", T)
 				try {
 					throw U("d")
-				} catch e of T {
+				} catch e is T {
 					probe.caught(e)
 				}
 			`,
@@ -889,9 +889,9 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 				var Z = error.new("z")
 				try {
 					throw T("d")
-				} catch e of U {
+				} catch e is U {
 					probe.caught(e)
-				} catch e of Z {
+				} catch e is Z {
 					probe.caught(e)
 				}
 			`,
@@ -905,7 +905,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 				var Z = error.new("z")
 				try {
 					throw T("d")
-				} catch e of Z {
+				} catch e is Z {
 					probe.caught(e)
 					print("wrong")
 				} catch e {
@@ -924,14 +924,14 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 				func f() {
 					try {
 						throw T("d")
-					} catch e of Z {
+					} catch e is Z {
 						probe.caught(e)
 						print("wrong")
 					}
 				}
 				try {
 					f()
-				} catch e of T {
+				} catch e is T {
 					probe.caught(e)
 					print("caller")
 				}
@@ -950,7 +950,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					for v in [1] {
 						throw T("d")
 					}
-				} catch e of T {
+				} catch e is T {
 					probe.caught(e)
 				}
 			`,
@@ -965,7 +965,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					for v in [1] {
 						throw T("d")
 					}
-				} catch e of Z {
+				} catch e is Z {
 					probe.caught(e)
 				}
 			`,
@@ -981,7 +981,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					for v in [1] {
 						try {
 							throw T("d")
-						} catch e of Z {
+						} catch e is Z {
 							probe.caught(e)
 						}
 					}
@@ -1003,7 +1003,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					try {
 						yield 1
 						throw T("d")
-					} catch e of Z {
+					} catch e is Z {
 						probe.caught(e)
 					}
 				}
@@ -1011,7 +1011,7 @@ func TestDebugWillCatchMatchesWhatHappens(t *testing.T) {
 					for v in gen() {
 						print(v)
 					}
-				} catch e of T {
+				} catch e is T {
 					probe.caught(e)
 				}
 			`,

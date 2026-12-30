@@ -161,7 +161,9 @@ func TestPageLinks(t *testing.T) {
 			pageSelfLinks("time.Time", "time.Duration"),
 		)},
 		{"the members of global", "global", 80, []pageLink{
+			{"Any", "Any"}, {"Bool", "Bool"}, {"Int", "Int"}, {"Iter", "Iter"},
 			{"Iterator", "global.Iterator"}, {"PrintTableOptions", "global.PrintTableOptions"},
+			{"Reader", "Reader"}, {"Str", "Str"},
 			{"next", "global.next"}, {"print", "global.print"}, {"print_table", "global.print_table"},
 			{"prompt", "global.prompt"}, {"sleep_until", "global.sleep_until"},
 		}},
@@ -215,7 +217,7 @@ func TestPageLinksOfStackedRows(t *testing.T) {
 	docs := pageKindsDocs()
 	docs.Packages = append(docs.Packages, &model.Package{ID: "encoding/base64"})
 	docs.Entities = append(docs.Entities,
-		pageKindsType("encoding/base64", "Alphabet", "", "Is an alphabet.",
+		pageKindsType("encoding/base64", "Alphabet", "Is an alphabet.",
 			"encoding/base64.encode", "encoding/base64.decode"),
 		pageKindsFunc("encoding/base64", "encode", "Encodes.", "encoding/base64.Alphabet"),
 		pageKindsFunc("encoding/base64", "decode", "Decodes.", "encoding/base64.Alphabet"),

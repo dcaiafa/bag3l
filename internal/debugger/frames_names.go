@@ -29,8 +29,8 @@ import (
 //	a native function       the name its package exports it under: print, len,
 //	                        dbg.block, hex.encode; the name of its Go function if
 //	                        no package exports it (the same name a stack trace
-//	                        shows), and the type of a callable that is not one of
-//	                        those
+//	                        shows), the text of a type that is called, and the type
+//	                        of a callable that is none of those
 
 // maxParentChain bounds the walk up the Parent links of the functions, which cannot
 // loop in a program the compiler made.
@@ -103,6 +103,10 @@ func (r *valueRenderer) NativeName(c vm.Callable) string {
 			return name.Text
 		}
 		return native.Name()
+	}
+	t, ok := c.(*vm.Type)
+	if ok && t != nil {
+		return t.String()
 	}
 	return TypeName(c)
 }

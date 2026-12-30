@@ -1,14 +1,14 @@
 ---
-name: nil
+name: Nil
 summary: Stands for no value, as in a missing item or an absent result.
-keywords: ["null", none, nothing, missing, absent, optional, empty]
+keywords: ["nil", "null", none, nothing, missing, absent, optional, empty]
 related: [type, has]
 ---
 
 `nil` is the value that means "no value here". It is the only value of its
-type, written `nil`, and it is the result of looking for something that is not
-there, such as the first item of an empty list. Together with `false`, it is
-what counts as false in a condition.
+type, `Nil`, and it is the result of looking for something that is not there,
+such as the first item of an empty list. Together with `false`, it is what
+counts as false in a condition.
 
 ```b3
 print(nil)
@@ -18,12 +18,24 @@ print(nil or "default")
 ```
 ```output
 <nil>
-nil
+Nil
 true
 default
 ```
 
 `print` and f-strings write `nil` as `<nil>`.
+
+To test for `nil`, compare with it, or test for its type: `v == nil` and `v is
+Nil` say the same.
+
+```b3
+var v
+
+print(v == nil, v is Nil, type(v) == Nil)
+```
+```output
+true true true
+```
 
 ## Where nil comes from
 
@@ -128,5 +140,7 @@ that replaces `nil`, it only chooses by truthiness.
 
 ## Conversions
 
-Most conversions do not take `nil`: [str.into], [int.into] and the like treat it
-as a fault. In an f-string it is written as `<nil>`.
+[Bool] and [Str] convert `nil`: `Bool(nil)` is `false`, and `Str(nil)` is
+`<nil>`, which is also how an f-string writes it. The other types that can be
+called have nothing to make of it, so a call such as `Int(nil)` or `List(nil)`
+is a fault. `Nil` itself cannot be called.

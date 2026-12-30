@@ -1,8 +1,8 @@
 ---
 name: Bool
 summary: Holds a truth value, either true or false.
-keywords: [boolean, true, false, truthy, falsy, truthiness, condition, and, or, not]
-related: [bool.into, has, in]
+keywords: [boolean, true, false, truthy, falsy, truthiness, condition, and, or, not, convert, cast]
+related: [has, in]
 ---
 
 A `Bool` is a truth value: `true` or `false`, the only two literals of the
@@ -107,20 +107,16 @@ false
 
 ## Conversions
 
-[bool.into] returns `false` for `false` and `true` for the values that count as
-true. To apply the rule of truthiness to any value in an expression, write
-`not (not v)`. A `Bool` is written as text by [str.into] and
-by an f-string, as `true` or `false`, and it is a fault to convert one with
-[int.into].
+`Bool(v)` returns `false` for `false` and `nil`, and `true` for every other
+value, which is the rule of truthiness; `not (not v)` does the same. A `Bool`
+is written as text by [Str] and by an f-string, as `true` or `false`, and it is
+a fault to convert one with [Int].
 
 ```b3
-import "bool"
-import "str"
-
-print(bool.into(0))
-print(bool.into(false))
+print(Bool(0))
+print(Bool(false))
 print(not (not nil))
-print("done: " + str.into(true))
+print("done: " + Str(true))
 ```
 ```output
 true

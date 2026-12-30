@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/dcaiafa/bag3l/internal/export"
 	"github.com/dcaiafa/bag3l/internal/stub"
 	"github.com/dcaiafa/bag3l/internal/stub/stubtest"
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -30,13 +31,13 @@ func TestKeywordFuncName(t *testing.T) {
 	t.Run("value", func(t *testing.T) {
 		res, err := call(t, "type", 1, []vm.Value{vm.NewInt(1)})
 		require.NoError(t, err)
-		require.Equal(t, []vm.Value{vm.NewString("Int")}, res)
+		require.Equal(t, []vm.Value{vm.IntType}, res)
 	})
 
 	t.Run("nil", func(t *testing.T) {
 		res, err := call(t, "type", 1, []vm.Value{nil})
 		require.NoError(t, err)
-		require.Equal(t, []vm.Value{vm.NewString("nil")}, res)
+		require.Equal(t, []vm.Value{vm.NilType}, res)
 	})
 
 	t.Run("too_few_args", func(t *testing.T) {
@@ -46,6 +47,60 @@ func TestKeywordFuncName(t *testing.T) {
 
 	t.Run("too_many_args", func(t *testing.T) {
 		_, err := call(t, "type", 1, []vm.Value{vm.NewInt(1), vm.NewInt(2)})
+		require.ErrorIs(t, err, stub.ErrTooManyArgs)
+	})
+}
+
+// callType calls the type of a Token, as a program that calls it does. The
+// constructors in stubtest never use the VM, so none is given.
+func callType(args ...vm.Value) ([]vm.Value, error) {
+	return stubtest.TokenType.Call(nil, args, 1)
+}
+
+// A type that the spec declares for a Go type of the package is exported under
+// its name, as a value and not as a function: its constructor is no export of
+// its own.
+func TestTypeIsExported(t *testing.T) {
+	var exported []export.Export
+	for _, e := range stubtest.Exports {
+		if e.N == "Token" {
+			exported = append(exported, e)
+		}
+	}
+	require.Len(t, exported, 1)
+	require.Equal(t, export.Value, exported[0].T)
+	require.Same(t, stubtest.TokenType, exported[0].V)
+	require.Equal(t, "stubtest.Token", stubtest.TokenType.String())
+	require.Same(t, stubtest.TokenType, vm.TypeOf(&stubtest.Token{}))
+}
+
+// A call of the type calls the overload of its constructor that takes the
+// arguments.
+func TestCallOfAType(t *testing.T) {
+	t.Run("no_args", func(t *testing.T) {
+		res, err := callType()
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{&stubtest.Token{}}, res)
+	})
+
+	t.Run("text", func(t *testing.T) {
+		res, err := callType(vm.NewString("abc"))
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{&stubtest.Token{Text: "abc"}}, res)
+	})
+
+	t.Run("invalid_arg", func(t *testing.T) {
+		_, err := callType(vm.NewInt(1))
+		require.ErrorIs(t, err, stub.ErrInvalidArg)
+	})
+
+	t.Run("nil_arg", func(t *testing.T) {
+		_, err := callType(nil)
+		require.ErrorIs(t, err, stub.ErrInvalidArg)
+	})
+
+	t.Run("too_many_args", func(t *testing.T) {
+		_, err := callType(vm.NewString("a"), vm.NewString("b"))
 		require.ErrorIs(t, err, stub.ErrTooManyArgs)
 	})
 }

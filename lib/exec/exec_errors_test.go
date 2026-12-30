@@ -40,7 +40,7 @@ func TestExecErrors(t *testing.T) {
 		btesting.RunSubO(t, tc.name, `
 			try {
 				`+tc.call+`
-			} catch e of error.Exec {
+			} catch e is error.Exec {
 				print("exec", e.data == nil, e.message)
 			} catch e {
 				print("other", e.message)
@@ -53,7 +53,7 @@ func TestExecErrors(t *testing.T) {
 	btesting.RunSubO(t, `exit_status`, `
 		try {
 			read(exec.exec(["sh", "-c", "echo oops >&2; exit 3"]))
-		} catch e of error.Exec {
+		} catch e is error.Exec {
 			print("exec", e.data, e.message)
 		} catch e {
 			print("other", e.message)
@@ -67,7 +67,7 @@ oops
 	btesting.RunSubO(t, `killed_by_a_signal`, `
 		try {
 			read(exec.exec(["sh", "-c", "kill -9 $$"]))
-		} catch e of error.Exec {
+		} catch e is error.Exec {
 			print("exec", e.data == nil, e.message)
 		} catch e {
 			print("other", e.message)
@@ -90,9 +90,9 @@ func TestExecTimeout(t *testing.T) {
 				read(exec.exec(["sleep", "5"]))
 			}, 200 * time.MILLISECOND)
 			print("finished")
-		} catch e of error.Timeout {
+		} catch e is error.Timeout {
 			print("timeout", e.message)
-		} catch e of error.Exec {
+		} catch e is error.Exec {
 			print("exec", e.message)
 		} catch e {
 			print("other", e.message)
@@ -121,7 +121,7 @@ func TestExecStdinErrorIsNotReplacedByTheKill(t *testing.T) {
 		for i in range(5) {
 			try {
 				gen() | stream | exec.exec(["sh", "-c", "cat >/dev/null; exec >&-; sleep 3"]) | read
-			} catch e of Failed {
+			} catch e is Failed {
 				caught += 1
 				message = e.message
 			} catch e {
@@ -154,7 +154,7 @@ func TestExecStdinCloseErrorIsReported(t *testing.T) {
 		try {
 			gen() | stream | exec.exec(["true"]) | read
 			print("no error")
-		} catch e of CloseFailed {
+		} catch e is CloseFailed {
 			print(e.message)
 		} catch e {
 			print("other", e.message)
@@ -196,7 +196,7 @@ func TestExecStdinCloseFaultOutranksTheErrorOfTheProcess(t *testing.T) {
 			try {
 				gen() | stream | exec.exec(["sh", "-c", "exit 3"]) | read
 				print("no error")
-			} catch e of error.Exec {
+			} catch e is error.Exec {
 				print("exec", e.data)
 			}
 			print("not reached")
@@ -218,7 +218,7 @@ func TestExecStdinCloseFaultOutranksTheErrorOfTheProcess(t *testing.T) {
 				gen() | stream | exec.exec(["sleep", "5"]) | read
 			}, 200 * time.MILLISECOND)
 			print("finished")
-		} catch e of error.Timeout {
+		} catch e is error.Timeout {
 			print("timeout")
 		}
 	`
@@ -324,7 +324,7 @@ caught typed
 		btesting.RunO(t, stdinGenerator(`throw CloseErr("from defer")`)+`
 			try {
 				`+readsOneLine(`break`)+`
-			} catch e of CloseErr {
+			} catch e is CloseErr {
 				print("caught", e.message)
 			}
 		`, `

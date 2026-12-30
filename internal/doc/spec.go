@@ -2,6 +2,7 @@ package doc
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,8 +18,11 @@ import (
 // Type of a TypeRef, a See, the Type of an ErrorDoc) are as the spec writes
 // them: resolving them is for whoever has every spec.
 type Spec struct {
-	Package  *model.Package
-	Entities []*model.Entity // In the order of the declarations; a struct is followed by its fields.
+	Package *model.Package
+	// Entities are in the order of the declarations; a struct is followed by
+	// its fields. The constructor of a type that the package owns is not one of
+	// them: its overloads are the type's.
+	Entities []*model.Entity
 	Types    []*SpecType
 }
 
@@ -30,9 +34,9 @@ type SpecType struct {
 	Pos    model.Source
 
 	// Entity is the KindType entity of the declaration, with its doc and its
-	// tags. It is in Spec.Entities only when GoPkg is "", that is, when this
-	// package owns the type; otherwise whoever resolves the specs decides what
-	// to do with it.
+	// tags, and with the overloads and the errors of its constructor. It is in
+	// Spec.Entities only when GoPkg is "", that is, when this package owns the
+	// type; otherwise whoever resolves the specs decides what to do with it.
 	Entity *model.Entity
 }
 
@@ -41,6 +45,13 @@ type SpecType struct {
 // repository root, with "/"), which the positions of the diagnostics and of
 // the model carry; pkgID is the path of the package under lib/ ("str",
 // "encoding/json"), and the entities have the ids pkgID.name.
+//
+// A func with the name of a type whose Go type is the spec's own is the
+// constructor of that type, and so is, in global, a func with the name of a
+// constant whose type is Type. A constructor has no doc of its own: every doc
+// comment on it is the note of its overload. A constant of global whose type is
+// Type is documented by its page of docs/types, so a doc comment on it is an
+// error.
 //
 // It reports a spec that does not parse, and every problem of a doc comment
 // (section 8.2 of specs/docs.md): a summary without a period, a tag that is
@@ -93,6 +104,7 @@ type specLoader struct {
 
 	funcs     map[string]*specFunc // By name.
 	funcOrder []*specFunc          // In the order of the first overload of each.
+	langTypes map[string]bool      // The names of the types of the language.
 }
 
 // specNewLoader returns a loader for the spec file of the package pkgID. A
@@ -106,7 +118,8 @@ func specNewLoader(file, pkgID string) *specLoader {
 			Entities: []*model.Entity{},
 			Types:    []*SpecType{},
 		},
-		funcs: make(map[string]*specFunc),
+		funcs:     make(map[string]*specFunc),
+		langTypes: make(map[string]bool),
 	}
 }
 
@@ -120,7 +133,8 @@ func (l *specLoader) Load(src []byte) (*Spec, []Diag) {
 	return l.spec, l.diags
 }
 
-// specFunc is a function: the overloads that have its name, in source order.
+// specFunc is a function or a constructor: the overloads that have its name, in
+// source order.
 type specFunc struct {
 	Entity *model.Entity
 	Decls  []*ast.FuncDecl
@@ -197,7 +211,7 @@ func (l *specLoader) load(src []byte) {
 		}
 	}
 	for _, f := range l.funcOrder {
-		l.loadFunc(f)
+		l.loadCallable(f)
 	}
 }
 
@@ -272,8 +286,6 @@ func (l *specLoader) entityTag(e *model.Entity, t *commentTag) {
 		e.Keywords = append(e.Keywords, t.List...)
 	case tagDeprecated:
 		e.Deprecated = t.Inlines
-	case tagTypename:
-		e.TypeName = t.Arg
 	}
 }
 
@@ -282,8 +294,17 @@ func specTypeRef(r *ast.TypeRef) *model.TypeRef {
 }
 
 func (l *specLoader) loadConst(d *ast.ConstDecl) {
-	e := l.entity(model.KindConst, l.pkgID, d.ID.Str, d.Pos, d.Doc, commentConst)
-	e.Type = specTypeRef(d.TypeRef)
+	typ := specTypeRef(d.TypeRef)
+	doc := d.Doc
+	if buildIsLanguageType(l.pkgID, typ) {
+		l.langTypes[d.ID.Str] = true
+		if doc != nil {
+			l.errorf(d.Pos.Line, "the type %s is documented in docs/types/%s.md", d.ID.Str, d.ID.Str)
+			doc = nil // What else is wrong with it does not matter.
+		}
+	}
+	e := l.entity(model.KindConst, l.pkgID, d.ID.Str, d.Pos, doc, commentConst)
+	e.Type = typ
 	l.spec.Entities = append(l.spec.Entities, e)
 }
 
@@ -316,7 +337,8 @@ func (l *specLoader) loadStruct(d *ast.StructDecl) {
 }
 
 // addFunc adds an overload to its function, which it creates if this is the
-// first one. The function is loaded when all its overloads are known.
+// first one. The function is loaded when all the declarations of the spec are
+// known.
 func (l *specLoader) addFunc(d *ast.FuncDecl) {
 	name := d.ID.Str
 	f := l.funcs[name]
@@ -337,17 +359,43 @@ func (l *specLoader) addFunc(d *ast.FuncDecl) {
 	f.Decls = append(f.Decls, d)
 }
 
+// loadCallable loads the overloads of one name, which are a function or a
+// constructor. The constructor of a type of the spec gives its overloads and its
+// errors to the type, and is no entity. That of a type of the language stays
+// one, since the page of its type is not in the spec.
+func (l *specLoader) loadCallable(f *specFunc) {
+	name := f.Entity.Name
+	typ := l.ownType(name)
+	switch {
+	case typ != nil:
+		l.loadConstructor(f)
+		typ.Entity.Overloads = f.Entity.Overloads
+		typ.Entity.Errors = f.Entity.Errors
+		l.spec.Entities = slices.DeleteFunc(l.spec.Entities, func(e *model.Entity) bool { return e == f.Entity })
+	case l.langTypes[name]:
+		l.loadConstructor(f)
+	default:
+		l.loadFunc(f)
+	}
+}
+
+// ownType returns the declaration of the type that has the name and whose Go
+// type is the spec's own, or nil.
+func (l *specLoader) ownType(name string) *SpecType {
+	i := slices.IndexFunc(l.spec.Types, func(t *SpecType) bool { return t.GoPkg == "" && t.Name == name })
+	if i < 0 {
+		return nil
+	}
+	return l.spec.Types[i]
+}
+
 // loadFunc builds the overloads of f and applies its docs (section 4.2 of
 // specs/docs.md): the doc of the first overload that has one is the function's,
 // and a doc on a later one is that overload's note. The tags of the notes are
 // applied first, so that the function's cannot override them.
 func (l *specLoader) loadFunc(f *specFunc) {
 	e := f.Entity
-	ovs := make([]*specOverload, len(f.Decls))
-	for i, d := range f.Decls {
-		ovs[i] = l.newOverload(d)
-		e.Overloads = append(e.Overloads, ovs[i].Overload)
-	}
+	ovs := l.newOverloads(f)
 
 	var fdoc *commentDoc
 	for i, d := range f.Decls {
@@ -356,11 +404,7 @@ func (l *specLoader) loadFunc(f *specFunc) {
 		case fdoc == nil:
 			fdoc = l.comment(d.Doc, commentFunc)
 		default:
-			note := l.comment(d.Doc, commentNote)
-			ovs[i].Overload.Note = note.Body
-			for _, t := range note.Tags {
-				l.noteTag(ovs[i], t)
-			}
+			l.loadNote(e, ovs[i], d.Doc, commentNote)
 		}
 	}
 
@@ -379,7 +423,7 @@ func (l *specLoader) loadFunc(f *specFunc) {
 					}
 				}
 			case tagError:
-				e.Errors = append(e.Errors, &model.ErrorDoc{Type: t.Arg, Doc: t.Inlines})
+				e.Errors = append(e.Errors, &model.ErrorDoc{Type: t.Arg, Doc: t.Inlines, Pos: e.Source})
 			case tagDefault:
 				l.funcDefault(ovs, t)
 			default:
@@ -388,6 +432,70 @@ func (l *specLoader) loadFunc(f *specFunc) {
 		}
 	}
 
+	l.checkDefaults(ovs)
+}
+
+// loadConstructor builds the overloads of the constructor f and applies their
+// docs, each of which is the note of its overload.
+func (l *specLoader) loadConstructor(f *specFunc) {
+	ovs := l.newOverloads(f)
+	for i, d := range f.Decls {
+		if d.Doc != nil {
+			l.loadNote(f.Entity, ovs[i], d.Doc, commentConstructorNote)
+		}
+	}
+	l.checkDefaults(ovs)
+}
+
+// newOverloads returns the overloads of f, which it also gives to the entity of
+// f.
+func (l *specLoader) newOverloads(f *specFunc) []*specOverload {
+	ovs := make([]*specOverload, len(f.Decls))
+	for i, d := range f.Decls {
+		ovs[i] = l.newOverload(d)
+		f.Entity.Overloads = append(f.Entity.Overloads, ovs[i].Overload)
+	}
+	return ovs
+}
+
+// loadNote applies doc, the note of the overload o. An @error, which only the
+// note of a constructor can have, is one of the errors of e. Overloads that say
+// the same of an error type say it once.
+func (l *specLoader) loadNote(e *model.Entity, o *specOverload, doc *ast.Doc, target commentTarget) {
+	note := l.comment(doc, target)
+	o.Overload.Note = note.Body
+	for _, t := range note.Tags {
+		if t.Name != tagError {
+			l.noteTag(o, t)
+			continue
+		}
+		raised := &model.ErrorDoc{Type: t.Arg, Doc: t.Inlines, Pos: o.Overload.Source}
+		said := slices.ContainsFunc(e.Errors, func(x *model.ErrorDoc) bool { return specSameError(x, raised) })
+		if !said {
+			e.Errors = append(e.Errors, raised)
+		}
+	}
+}
+
+// specSameError reports whether a and b say the same of the same error type.
+// Where their text is in the spec does not matter.
+func specSameError(a, b *model.ErrorDoc) bool {
+	return a.Type == b.Type && specJSON(a.Doc) == specJSON(b.Doc)
+}
+
+// specJSON returns the JSON of inlines, which has what they say and not their
+// positions.
+func specJSON(inlines []*model.Inline) string {
+	b, err := json.Marshal(inlines)
+	if err != nil {
+		panic(err) // The parser makes no inline that cannot be encoded.
+	}
+	return string(b)
+}
+
+// checkDefaults reports the parameters of ovs whose default cannot be derived
+// and that no @default documents.
+func (l *specLoader) checkDefaults(ovs []*specOverload) {
 	for _, o := range ovs {
 		for _, p := range o.Params {
 			if p.Underivable && !p.Given {

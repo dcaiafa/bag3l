@@ -4,8 +4,8 @@ title: Errors, try and catch
 section: language
 order: 30
 summary: How a program raises errors, catches them by type, and what faults are.
-keywords: [try, catch, throw]
-related: [overview, error, error.new, error.is]
+keywords: [try, catch, throw, exception]
+related: [overview, Type, match, error, error.new]
 ---
 
 A program can fail in two ways. It can raise an **error**, which the program
@@ -15,8 +15,9 @@ errors that a program creates itself.
 
 ## Error types
 
-An **error type** is a value that [error.new] creates. It takes a description,
-which is a string, and optionally a parent type.
+An **error type** is a [Type] that stands for a kind of error. [error.new]
+creates one from a description, which is a string, and optionally a parent
+type.
 
 ```b3
 import "error"
@@ -45,12 +46,11 @@ to `error.new("failed to parse")` creates a different type.
 
 Calling a type creates an **error**. The call takes an optional detail, a
 string, and optional data, which can be any value: `T()`, `T(detail)` or
-`T(detail, data)`. An error has three fields:
+`T(detail, data)`. An error has a type, which `type(e)` gives, and two fields:
 
 | Field | Value |
 | --- | --- |
 | `e.message` | the description of the type and the detail, joined by a colon; either is left out when it is empty |
-| `e.type` | the type of the error |
 | `e.data` | the data that the error was created with, or nil |
 
 ```b3
@@ -60,7 +60,7 @@ var ParseError = error.new("failed to parse")
 var e = ParseError("line 3", {line: 3})
 
 print(e.message)
-print(e.type == ParseError)
+print(type(e) == ParseError)
 print(e.data.line)
 print(ParseError().message)
 print(error.Error("just a detail").message)
@@ -83,10 +83,12 @@ a fault.
 
 A `try` statement runs a block. When the block raises an error, the `catch`
 clauses that follow it are tried in order, and the first one that fits runs,
-with the error in its variable. `catch e of T` catches an error whose type is
+with the error in its variable. `catch e is T` catches an error whose type is
 `T` or descends from `T`. `catch e`, or just `catch`, catches every error, and
-so does `catch e of error.Error`, since every type descends from it. A `catch`
-starts on the same line as the `}` that ends the block before it.
+so does `catch e is error.Error`, since every type descends from it. A clause
+only names what it catches: there is no `catch e is not T`. `T` is evaluated
+when the `try` is entered, and a `T` that is not an error type is a fault. A
+`catch` starts on the same line as the `}` that ends the block before it.
 
 ```b3
 import "error"
@@ -98,9 +100,9 @@ var OtherError = error.new("other")
 func describe(thrown) {
   try {
     throw thrown
-  } catch e of IntParseError {
+  } catch e is IntParseError {
     return "an integer parse error"
-  } catch e of ParseError {
+  } catch e is ParseError {
     return "a parse error"
   } catch e {
     return "something else"
@@ -120,9 +122,16 @@ something else
 ```
 
 An error that no clause catches goes on, unchanged, to the enclosing `try`, in
-the same function or in a caller. [error.is] tests what a typed clause tests:
-`error.is(v, T)` is true when `v` is an error whose type is `T` or descends
-from it, and false for any other value, without failing.
+the same function or in a caller.
+
+## Testing the type of an error
+
+The operator `is` tests what a typed clause tests: when `T` is an error type,
+`v is T` is true when `v` is an error whose type is `T` or descends from it, and
+false for any other value, without failing. `v is not T` is its negation.
+`type(e) == T` is true only when `T` is the type of `e` itself. [Type] has the
+rest of `is`, and a `match` can select errors by their types too: see
+[topic:match#types].
 
 ```b3
 import "error"
@@ -133,7 +142,7 @@ var High = error.new("high level failure")
 func work() {
   try {
     throw Low("disk on fire")
-  } catch e of High {
+  } catch e is High {
     print("never printed")
   }
 }
@@ -142,14 +151,14 @@ try {
   work()
 } catch e {
   print("caught:", e.message)
-  print(error.is(e, Low), error.is(e, High))
+  print(e is Low, e is High, type(e) == error.Error)
 }
-print(error.is("not an error", error.Error))
+print("not an error" is not error.Error)
 ```
 ```output
 caught: low level failure: disk on fire
-true false
-false
+true false false
+true
 ```
 
 ## Library errors
@@ -169,12 +178,11 @@ package, and a program catches them as it catches its own:
 
 ```b3
 import "error"
-import "int"
 
 try {
-  print(int.into("12"))
-  print(int.into("twelve"))
-} catch e of error.Parse {
+  print(Int("12"))
+  print(Int("twelve"))
+} catch e is error.Parse {
   print("not a number")
 }
 ```
@@ -196,13 +204,13 @@ var ConfigMissing = error.new("config missing", error.NotFound)
 
 try {
   throw error.IO("disk full")
-} catch e of error.IO {
+} catch e is error.IO {
   print(e.message)
 }
 
 try {
   throw ConfigMissing("app.conf")
-} catch e of error.IO {
+} catch e is error.IO {
   print(e.message)
 }
 ```
@@ -222,7 +230,7 @@ Some failures are not errors but **faults**: mistakes of the program itself.
 Dividing by zero, reading a field of nil, giving a builtin an argument of the
 wrong type or value, overflowing the stack, and throwing a value that is
 neither an error nor a string are faults. No clause catches a fault, a clause
-with no type and `catch e of error.Error` included: the program ends.
+with no type and `catch e is error.Error` included: the program ends.
 
 A fault still cleans up. The `defer` statements of the functions that it
 leaves run, and the iterator of each `for` loop that it leaves is closed,
@@ -238,7 +246,7 @@ func divide(a, b) {
 
 try {
   print(divide(1, 0))
-} catch e of error.Error {
+} catch e is error.Error {
   print("never printed")
 } catch e {
   print("neither is this")

@@ -1,4 +1,4 @@
-// Parses and converts values to the `Int` type.
+// Parses text into the `Int` type.
 //
 // @see Int
 // @keywords integer, convert, cast, atoi
@@ -37,41 +37,6 @@ package "int"
 // @param base the base of the digits, from 2 to 36, or 0 to take it from the
 //   prefix of v.
 // @error error.Parse v is not an integer in that base, or is out of range.
-// @see int.into, float.parse
+// @see Int, float.parse
 // @keywords string, number, atoi, strtol, radix, hex, binary
 func parse(v Str, base Int = `0`) Int
-
-// Returns v as an `Int`.
-//
-// An `Int` is returned as it is. A `Float` loses its fraction: it is rounded
-// toward zero, so `3.9` gives `3` and `-3.9` gives `-3`. A `Str` is read as
-// [int.parse] reads it with the default base: in decimal, or in the base that
-// its prefix says. Any other value, `nil` and a `Bool` included, is a fault.
-//
-// ```b3
-// import "int"
-// import "error"
-//
-// print(int.into(3.9))
-// print(int.into(-3.9))
-// print(int.into("0x1f"))
-//
-// try {
-//   int.into("forty-two")
-// } catch e of error.Parse {
-//   print("not a number")
-// }
-// ```
-// ```output
-// 3
-// -3
-// 31
-// not a number
-// ```
-//
-// @param v the value to convert.
-// @error error.Parse v is a string that is not an integer, or is out of
-//   range.
-// @see int.parse, math.trunc
-// @keywords convert, cast, truncate, toint
-func into(v Any) Int

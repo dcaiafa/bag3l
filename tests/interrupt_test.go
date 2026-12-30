@@ -56,10 +56,10 @@ func TestInterruptWithATypedError(t *testing.T) {
 				print("start")
 				while true {
 				}
-			} catch e of error.IO {
+			} catch e is error.IO {
 				print("io")
-			} catch e of error.Timeout {
-				print("caught", e.message, e.type == error.Timeout)
+			} catch e is error.Timeout {
+				print("caught", e.message, type(e) == error.Timeout)
 			}
 		}
 		stuff()

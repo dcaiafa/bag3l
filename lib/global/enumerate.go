@@ -20,7 +20,10 @@ type enumIter struct {
 }
 
 func (i *enumIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
-	res, err := m.IterNext(i.iter, nret-1)
+	// The index is the first value, and the others come from the inner iterator.
+	// nret is 0 when only the success of next(it) is wanted, and an iterator cannot
+	// be asked for a negative number of values.
+	res, err := m.IterNext(i.iter, max(nret-1, 0))
 	if err != nil {
 		return nil, err
 	}

@@ -30,7 +30,7 @@ func TestMissingPathIsNotFound(t *testing.T) {
 		btesting.RunSubO(t, call, fmt.Sprintf(`
 			try {
 				%s(%q)
-			} catch e of error.NotFound {
+			} catch e is error.NotFound {
 				print(e.message)
 			}
 		`, call, missing), want)
@@ -41,7 +41,7 @@ func TestMissingPathIsNotFound(t *testing.T) {
 	btesting.RunSubO(t, "create", fmt.Sprintf(`
 		try {
 			file.create(%q)
-		} catch e of error.NotFound {
+		} catch e is error.NotFound {
 			print(e.message)
 		}
 	`, nested), fmt.Sprintf("open %s: no such file or directory", nested))
@@ -56,9 +56,9 @@ func TestReadAClosedFileIsIO(t *testing.T) {
 		close(f)
 		try {
 			read(f)
-		} catch e of error.NotFound {
+		} catch e is error.NotFound {
 			print("not found")
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, path), fmt.Sprintf("read %s: file already closed", path))
@@ -76,7 +76,7 @@ func TestStreamOfAGeneratorThatThrows(t *testing.T) {
 		}
 		try {
 			read(stream(gen()))
-		} catch e of Boom {
+		} catch e is Boom {
 			print(e.message)
 		}
 	`, `boom: failed`)
@@ -107,7 +107,7 @@ func TestCopy(t *testing.T) {
 		close(dst)
 		try {
 			dst(src)
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, srcPath, dstPath), fmt.Sprintf("write %s: file already closed", dstPath))
@@ -115,18 +115,18 @@ func TestCopy(t *testing.T) {
 	// A file written to a writer that is not a file copies the bytes, and the file
 	// that was closed is an I/O error.
 	btesting.RunSubO(t, "file_to_buffer", fmt.Sprintf(`
-		var b = buf.new()
+		var b = buf.Buffer()
 		print(file.open(%q) | b)
 		print(read(b))
 	`, srcPath), "11\n"+text)
 
 	btesting.RunSubO(t, "closed_file_to_buffer", fmt.Sprintf(`
 		var src = file.open(%q)
-		var b = buf.new()
+		var b = buf.Buffer()
 		close(src)
 		try {
 			src | b
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, srcPath), fmt.Sprintf("read %s: file already closed", srcPath))
@@ -136,8 +136,8 @@ func TestCopy(t *testing.T) {
 		var dst = file.create(%q)
 		close(dst)
 		try {
-			dst(buf.new("hello"))
-		} catch e of error.IO {
+			dst(buf.Buffer("hello"))
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, dstPath), fmt.Sprintf("write %s: file already closed", dstPath))
@@ -154,7 +154,7 @@ func TestCopy(t *testing.T) {
 	btesting.RunSubO(t, "generator_to_file_write_to", generator+fmt.Sprintf(`
 		try {
 			file.write_to(stream(gen()), %q)
-		} catch e of Boom {
+		} catch e is Boom {
 			print(e.message)
 		}
 	`, dstPath), `boom: failed`)
@@ -163,7 +163,7 @@ func TestCopy(t *testing.T) {
 		var dst = file.create(%q)
 		try {
 			dst(stream(gen()))
-		} catch e of Boom {
+		} catch e is Boom {
 			print(e.message)
 		}
 	`, dstPath), `boom: failed`)
@@ -176,7 +176,7 @@ func TestCreateTempPatternWithASeparatorIsNotIO(t *testing.T) {
 	btesting.RunFault(t, fmt.Sprintf(`
 		try {
 			file.create_temp("a/b", %q)
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print("io")
 		} catch e {
 			print(e.message)

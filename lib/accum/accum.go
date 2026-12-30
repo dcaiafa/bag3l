@@ -31,7 +31,7 @@ type Accum struct {
 }
 
 func (a *Accum) String() string    { return "<accum>" }
-func (a *Accum) Type() string      { return "accum" }
+func (a *Accum) Type() *vm.Type    { return AccumType }
 func (a *Accum) Traits() vm.Traits { return vm.TraitNone }
 
 // New returns a blank accumulator: one that is not set up.
@@ -127,7 +127,8 @@ func newReducer(setup func(m *vm.VM, acc *Accum) error) vm.Callable {
 	})
 }
 
-func new0(m *vm.VM) (*Accum, error) {
+// Accum0 is the constructor of the type Accum.
+func Accum0(m *vm.VM) (*Accum, error) {
 	return New(), nil
 }
 

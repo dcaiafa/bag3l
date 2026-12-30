@@ -36,7 +36,8 @@ import (
 //	                       Iterator (open) and Iterator (closed) for the native
 //	                       ones
 //	error                  the message, on one line
-//	error type             its String, error_type("description"): a leaf
+//	type                   its text, such as Int, or error.new("description") for
+//	                       an error type of the program: a leaf
 //	regex                  r`pattern`
 //	box (IL stack only)    box(<summary of the content>)
 //	anything else          Type(String()), on one line, such as Duration(1h0m0s)
@@ -104,9 +105,9 @@ func Summary(v vm.Value, f ValueFormat) string {
 	return (&valueRenderer{}).Summary(v, f)
 }
 
-// TypeName returns the type of v as the language reports it (Value.Type: "Int",
-// "str", "list", "Func", ...), and "nil" for nil. It never panics: a value whose
-// Type panics is "?".
+// TypeName returns the text of the type of v as the language reports it ("Int",
+// "Str", "List", "Func", ...), and "Nil" for nil. A box is & and the type of its
+// content. It never panics: a value whose Type panics is "?".
 func TypeName(v vm.Value) (name string) {
 	defer func() {
 		if recover() != nil {
@@ -114,20 +115,22 @@ func TypeName(v vm.Value) (name string) {
 		}
 	}()
 	box, ok := v.(vm.ValueRef)
-	if ok && box.Ref == nil {
-		// ValueRef.Type reads the cell, which the zero ValueRef does not have.
+	if !ok {
+		return vm.TypeName(v)
+	}
+	if box.Ref == nil {
+		// The zero ValueRef has no cell to read.
 		return "&?"
 	}
-	return vm.TypeName(v)
+	return "&" + vm.TypeName(*box.Ref)
 }
 
 // ChildCounts returns how many children v has, for paging: the named ones and the
 // indexed ones. A list has its elements as indexed children; a map its entries,
-// a closure its captures, an error its message, its type when it has one, its data
-// when it has any, and its stack, a box its content, a string that a summary cuts its
-// full text and a generator its state, its function, its defers and, while it is
-// suspended, its locals (gen_values.go) as named children; any other value has none,
-// an error type included.
+// a closure its captures, an error its message, its data when it has any, and its
+// stack, a box its content, a string that a summary cuts its full text and a generator
+// its state, its function, its defers and, while it is suspended, its locals
+// (gen_values.go) as named children; any other value has none, a type included.
 func ChildCounts(v vm.Value) (named, indexed int) {
 	kind, ok := containerKind(v)
 	if !ok {
@@ -304,7 +307,7 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
 		return "func " + r.NativeName(v) + " (native)"
 	case *vm.RuntimeError:
 		return limitedText(v.Message())
-	case *vm.ErrorType:
+	case *vm.Type:
 		return limitedText(safeString(v))
 	case *vm.Regex:
 		return regexSummary(v)

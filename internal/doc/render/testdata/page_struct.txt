@@ -19,7 +19,7 @@ FIELDS
               for line in str.lines("12345\n123456\n", {max_line_size: 6}) {
                 print(line)
               }
-            } catch e of error.Parse {
+            } catch e is error.Parse {
               print("a line is too long")
             }
 

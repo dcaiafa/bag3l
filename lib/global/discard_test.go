@@ -13,7 +13,7 @@ func TestDiscard(t *testing.T) {
   `, `done`)
 
 	btesting.RunSubO(t, "discard_reader", `
-    range(10) | map(str.into) | stream | discard
+    range(10) | map(Str) | stream | discard
     print("done")
   `, `done`)
 

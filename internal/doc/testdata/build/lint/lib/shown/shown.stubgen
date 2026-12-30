@@ -60,3 +60,15 @@ func bare(a Int)
 
 // Is a constant, which needs no example.
 const K Int = `1`
+
+// Has a constructor with no @param and no example.
+type Box *Box
+
+// Makes a box.
+func Box(w Int, h Int) Box
+func Box() Box
+
+type Unsaid *Unsaid
+
+// Has a note, which is not a doc of the type.
+func Unsaid(a Int) Unsaid

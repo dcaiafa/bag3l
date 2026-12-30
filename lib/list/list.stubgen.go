@@ -84,33 +84,9 @@ func _find(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _into(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) < 1 {
-		return nil, _p1.ErrInsufficientArgs
-	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
-			_r0, err := into0(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	default:
-		return nil, _p1.InvalidArg(args, 0)
-	}
-}
 
 var Exports = _p0.Exports{
 	{N: "append", T: _p0.Func, F: _append},
 	{N: "append_iter", T: _p0.Func, F: _append_iter},
 	{N: "find", T: _p0.Func, F: _find},
-	{N: "into", T: _p0.Func, F: _into},
 }

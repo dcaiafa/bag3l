@@ -25,7 +25,7 @@ const (
 // The names that the debuggee gives what print has to know of (spec 10.2): the type of a
 // string, and the one part of a string that a summary cut.
 const (
-	typeString = "str"
+	typeString = "Str"
 	fullName   = "full"
 )
 

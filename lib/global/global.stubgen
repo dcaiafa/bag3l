@@ -9,6 +9,8 @@
 // @keywords builtins, prelude, global
 package "global"
 
+import vm "github.com/dcaiafa/bag3l/internal/vm"
+
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
 type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 
@@ -21,6 +23,9 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 // do: [next] takes one value at a time from the iterator it is given, and a
 // list would give its first value on every call, because each call would
 // start a new iterator from it. [iterate] makes the iterator of a list.
+//
+// `Iterator` is only a name of the signatures, which a program cannot use: for
+// the values that it stands for, `v is Iter` is true.
 //
 // ```b3
 // var scores = [10, 20, 30]
@@ -42,6 +47,148 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 // 30
 // ```
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
+
+// The types of the language. Their pages are in docs/types, so the constants
+// take no doc comment, and a comment on a constructor is the note of its
+// overload.
+
+const Bool Type = `#vm.BoolType`
+const Callable Type = `#vm.CallableType`
+const Float Type = `#vm.FloatType`
+const Func Type = `#vm.FuncType`
+const Int Type = `#vm.IntType`
+const Iter Type = `#vm.IterType`
+const Iterable Type = `#vm.IterableType`
+const List Type = `#vm.ListType`
+const Map Type = `#vm.MapType`
+const Nil Type = `#vm.NilType`
+const Reader Type = `#vm.ReaderType`
+const Regex Type = `#vm.RegexType`
+const Str Type = `#vm.StrType`
+const Type Type = `#vm.TypeType`
+const Writer Type = `#vm.WriterType`
+
+// `Bool(v)` is false for `nil` and `false`, and true for every other value,
+// `0`, the empty string and the empty list included. That is the rule of a
+// condition.
+//
+// ```b3
+// print(Bool(nil), Bool(false), Bool(0), Bool(""), Bool([]))
+// ```
+// ```output
+// false false true true true
+// ```
+//
+// @param v the value to convert; `nil` gives `false`.
+func Bool(v Any?) Bool
+
+// `Int(v)` is `v` when it is an `Int`, a `Float` without its fraction, or the
+// number that a `Str` writes. The fraction is dropped by rounding toward zero,
+// so `3.9` gives `3` and `-3.9` gives `-3`. A `Str` is read as [int.parse] reads
+// it, in decimal or in the base that its prefix says. A `Float` that is out of
+// the range of an `Int`, infinite or not a number is a fault, and so is any
+// other value, `nil` and a `Bool` included.
+//
+// ```b3
+// print(Int(3.9), Int(-3.9), Int("0x1f"))
+// ```
+// ```output
+// 3 -3 31
+// ```
+//
+// @param v the value to convert.
+// @error error.Parse v is a string that is not an integer, or is out of range.
+func Int(v Any) Int
+
+// `Float(v)` is `v` when it is a `Float`, an `Int` as a `Float`, or the number
+// that a `Str` writes, read as [float.parse] reads it. Any other value, `nil`
+// and a `Bool` included, is a fault.
+//
+// ```b3
+// print(Float(7) / 2, Float("1.5e2"), Float(2.5))
+// ```
+// ```output
+// 3.5 150 2.5
+// ```
+//
+// @param v the value to convert.
+// @error error.Parse v is a string that is not a number, or is out of range.
+func Float(v Any) Float
+
+// `Str(v)` is the text that [print] writes for `v`. It takes every value, and
+// `nil` gives `<nil>`.
+//
+// ```b3
+// print("n = " + Str(42))
+// print(Str(nil), Str([1, "a"]), Str(Int))
+// ```
+// ```output
+// n = 42
+// <nil> [1 a] Int
+// ```
+//
+// @param v the value to write as text.
+func Str(v Any?) Str
+
+// `List(iter)` is a new list of the values of `iter`, in order. Of an iterator
+// that gives several values at a time it takes the first of each, so a `Map`
+// gives its keys. A `List` is copied, and the copy is shallow: the lists and
+// maps inside it are the very same ones. It closes iter when it returns, also
+// when it fails. `nil` is a fault.
+//
+// ```b3
+// var a = [1, 2]
+// var b = List(a)
+// print(b, a == b)
+// print(List({x: 1, y: 2}))
+// range(3) | map(&n -> n * n) | List() | print
+// ```
+// ```output
+// [1 2] false
+// [x y]
+// [0 1 4]
+// ```
+//
+// @param iter the values to collect.
+func List(iter Iter) List
+
+// `Map(iter)` is a new map of the entries of `iter`, each of them a key and a
+// value; of an entry that has more values, it takes the first two. For a key
+// that is repeated the last value wins. An iterator that gives one value for
+// each entry, such as that of a list, is a fault, and so is `nil`. A `Map` is
+// copied, and the copy is shallow. It closes iter when it returns, also when it
+// fails.
+//
+// ```b3
+// var prices = {tea: 2, cake: 5}
+// print(Map(filter(prices, &name, price -> price < 3)))
+// print(Map(enumerate(["a", "b"])))
+// ```
+// ```output
+// {tea: 2}
+// {[0]: "a", [1]: "b"}
+// ```
+//
+// @param iter the entries to collect.
+func Map(iter Iter) Map
+
+// `Regex(s)` is the regular expression of the pattern `s`, in the syntax that
+// [Regex] describes. A string that is not a valid pattern is a fault, and its
+// message says why.
+//
+// ```b3
+// var word = "cat"
+// var re = Regex("^" + word + "\\d*$")
+// print(re)
+// print(type(re))
+// ```
+// ```output
+// ^cat\d*$
+// Regex
+// ```
+//
+// @param s the pattern to compile.
+func Regex(s Str) Regex
 
 // Returns the arguments of the call that is running, as a list.
 //
@@ -124,9 +271,7 @@ func avg(n Float, rest ...Any) Any
 // iterator closes iter when it ends, and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(batch(range(5), 2)))
+// print(List(batch(range(5), 2)))
 // ```
 // ```output
 // [[0 1] [2 3] [4]]
@@ -325,11 +470,9 @@ func do(iter Iter, fn Callable)
 // still closes itself when it ends. The idea is explained in [Iter].
 //
 // ```b3
-// import "list"
-//
 // var it = range(6)
-// print(list.into(take(dont_close(it), 2)))
-// print(list.into(it))
+// print(List(take(dont_close(it), 2)))
+// print(List(it))
 // ```
 // ```output
 // [0 1]
@@ -381,8 +524,8 @@ func enumerate(iter Iter) Iter
 // ```
 // ```output
 // true
-// str
-// list
+// Str
+// List
 // ```
 //
 // @param name the name of the variable; empty for the whole environment.
@@ -399,11 +542,9 @@ func env(name Str = `""`) Any
 // and when test fails.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(filter(range(10), &n -> mod(n, 3) == 0)))
-// print(list.into(filter([0, nil, 3, false, 5], &v -> v)))
-// print(list.into(filter({a: 1, b: 2}, &k, v -> v > 1)))
+// print(List(filter(range(10), &n -> mod(n, 3) == 0)))
+// print(List(filter([0, nil, 3, false, 5], &v -> v)))
+// print(List(filter({a: 1, b: 2}, &k, v -> v > 1)))
 // ```
 // ```output
 // [0 3 6 9]
@@ -458,9 +599,7 @@ func first(iter Iter?) ...Any
 // of, when it ends and when it is closed. `nil` is an empty iterator.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(flatten([[1, 2], 3, [], range(4, 6), nil])))
+// print(List(flatten([[1, 2], 3, [], range(4, 6), nil])))
 // ```
 // ```output
 // [1 2 3 4 5]
@@ -660,8 +799,8 @@ func iterate(iter Iter?) Iter
 // Returns the length of a string, a list or a map.
 //
 // The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6. A
-// `List` has its number of elements, a `Map` its number of pairs, and a buffer
-// from [buf.new] the number of bytes it holds. `nil` has the length 0. Any
+// `List` has its number of elements, a `Map` its number of pairs, and a
+// [buf.Buffer] the number of bytes it holds. `nil` has the length 0. Any
 // other value is a fault, an iterator too: [count] counts the values that an
 // iterator gives.
 //
@@ -715,10 +854,8 @@ func log(args ...Any)
 // and when fn fails. `nil` is an empty iterator.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(map(range(1, 4), &n -> n * n)))
-// print(list.into(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
+// print(List(map(range(1, 4), &n -> n * n)))
+// print(List(enumerate(["a", "b"]) | map(&i, s -> f"{i}:{s}")))
 // ```
 // ```output
 // [1 4 9]
@@ -947,10 +1084,8 @@ func min(v Any?, rest ...Any) Any
 // It tells an even number from an odd one, or finds every third:
 //
 // ```b3
-// import "list"
-//
 // var thirds = filter(range(10), &n -> mod(n, 3) == 0)
-// print(list.into(thirds))
+// print(List(thirds))
 // ```
 // ```output
 // [0 3 6 9]
@@ -1243,9 +1378,7 @@ func probe(v Any?, labels ...Any) Any
 // closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | list.into
+// var doubled = range(3) | probe_iter("in:") | map(&n -> n * 2) | List
 // print(doubled)
 // ```
 // ```output
@@ -1289,11 +1422,9 @@ func range(end Int) Iter
 // is greater.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(range(2, 6)))
-// print(list.into(range(6, 2)))
-// print(list.into(range(4, 4)))
+// print(List(range(2, 6)))
+// print(List(range(6, 2)))
+// print(List(range(4, 4)))
 // ```
 // ```output
 // [2 3 4 5]
@@ -1307,10 +1438,8 @@ func range(start Int, end Int) Iter
 // is a fault.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(range(0, 10, 3)))
-// print(list.into(range(10, 0, -4)))
+// print(List(range(0, 10, 3)))
+// print(List(range(10, 0, -4)))
 // ```
 // ```output
 // [0 3 6 9]
@@ -1331,7 +1460,7 @@ func range(start Int, end Int, step Int) Iter
 // ```b3
 // import "buf"
 //
-// var b = buf.new("hello,world")
+// var b = buf.Buffer("hello,world")
 // print(read(b, 5))
 // print(read(b, 1))
 // print(read(b))
@@ -1379,31 +1508,6 @@ func read(r Reader?, n Int = `-1`) Str
 // @see mapreduce, collect
 // @keywords fold, aggregate, accumulate
 func reduce(iter Iter?, reducer Callable) Any
-
-// Compiles a string into a regular expression.
-//
-// It is for a pattern that is only known while the program runs; a pattern that
-// is written in the program is a regex literal, ``r`\d+` ``, which needs no
-// doubled backslashes. The pattern is in the syntax that [Regex] describes. A
-// string that is not a valid pattern is a fault, and its message says why.
-//
-// ```b3
-// import "str"
-//
-// var sep = ","
-// var re = regex("\\s*" + sep + "\\s*")
-//
-// print(re)
-// print(str.split("a, b ,c", re))
-// ```
-// ```output
-// \s*,\s*
-// [a b c]
-// ```
-//
-// @see str.match_first, str.split
-// @keywords regexp, regular expression, pattern, compile
-func regex(s Str) Regex
 
 // Returns the SHA-1 digest of what a reader gives.
 //
@@ -1471,10 +1575,8 @@ func shuffle(v Any?) List
 // asked for a value. The result closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip([1, 2, 3, 4, 5], 2)))
-// print(list.into(skip(range(3), 5)))
+// print(List(skip([1, 2, 3, 4, 5], 2)))
+// print(List(skip(range(3), 5)))
 // ```
 // ```output
 // [3 4 5]
@@ -1515,9 +1617,7 @@ func skip(r Reader, n Int) Reader
 // is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// print(List(skip_until([1, 3, 5, 2, 4], &n -> n > 4)))
 // ```
 // ```output
 // [2 4]
@@ -1541,9 +1641,7 @@ func skip_until(iter Iter?, fn Callable) Iter
 // result closes iter when it ends and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
+// print(List(skip_while([1, 3, 5, 2, 4], &n -> n < 4)))
 // ```
 // ```output
 // [5 2 4]
@@ -1582,7 +1680,7 @@ func skip_while(iter Iter?, fn Callable) Iter
 //
 // try {
 //   co.run_with_timeout(func() { sleep(5) }, 20 * time.MILLISECOND)
-// } catch e of error.Timeout {
+// } catch e is error.Timeout {
 //   print("timed out")
 // }
 // ```
@@ -1686,11 +1784,10 @@ func sort(v Any?, args ...Any) List
 // error that the iterator raises is raised by the read that reaches it.
 //
 // ```b3
-// import "list"
 // import "str"
 //
 // var r = stream(range(3))
-// print(list.into(str.lines(r)))
+// print(List(str.lines(r)))
 // ```
 // ```output
 // [0 1 2]
@@ -1758,8 +1855,6 @@ func sum(v Any?, rest ...Any) Any
 // keeps them.
 //
 // ```b3
-// import "list"
-//
 // func naturals() {
 //   var n = 1
 //   while true {
@@ -1768,7 +1863,7 @@ func sum(v Any?, rest ...Any) Any
 //   }
 // }
 //
-// print(list.into(take(naturals(), 3)))
+// print(List(take(naturals(), 3)))
 // ```
 // ```output
 // [1 2 3]
@@ -1791,7 +1886,7 @@ func take(iter Iter?, n Int) Iter
 // ```b3
 // import "buf"
 //
-// var b = buf.new("abcdef")
+// var b = buf.Buffer("abcdef")
 // print(read(take(b, 2)))
 // print(read(b))
 // ```
@@ -1812,9 +1907,7 @@ func take(r Reader, n Int) Reader
 // value after the last one, when iter ends, and when it is closed.
 //
 // ```b3
-// import "list"
-//
-// print(list.into(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
+// print(List(take_until([1, 3, 5, 2, 4], &n -> n > 4)))
 // ```
 // ```output
 // [1 3 5]
@@ -1839,11 +1932,9 @@ func take_until(iter Iter?, fn Callable) Iter
 // and when it is closed.
 //
 // ```b3
-// import "list"
-//
 // var numbers = [1, 3, 5, 2, 4]
-// print(list.into(take_while(numbers, &n -> n < 4)))
-// print(list.into(take_while(numbers, &n -> n < 4, true)))
+// print(List(take_while(numbers, &n -> n < 4)))
+// print(List(take_while(numbers, &n -> n < 4, true)))
 // ```
 // ```output
 // [1 3]
@@ -1858,53 +1949,38 @@ func take_until(iter Iter?, fn Callable) Iter
 // @keywords while, leading, prefix
 func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 
-// Returns the name of the type of a value, as a string.
+// Returns the type of a value.
 //
-// A program compares the name with a string, as in `type(v) == "list"`. The
-// names are not written in one style, and they are the ones that the table
-// shows:
+// Types are values, which `==` compares. The types of the language have builtin
+// names, such as `Int`, `List` and `Func`, and those of a package are in the
+// package, such as `time.Time` and `buf.Buffer`. A type is written as the name
+// that a program uses for it. The type of `nil` is `Nil`, and the type of a
+// type is `Type`.
 //
-// | Value | Name |
-// | --- | --- |
-// | `nil` | `"nil"` |
-// | an `Int` | `"Int"` |
-// | a `Float` | `"float"` |
-// | `true` and `false` | `"Bool"` |
-// | a string | `"str"` |
-// | a list | `"list"` |
-// | a map | `"map"` |
-// | a regular expression | `"Regex"` |
-// | a function, a closure or a builtin | `"Func"` |
-// | a [time.Time] | `"time"` |
-// | a [time.Duration] | `"duration"` |
-// | a [time.Location] | `"location"` |
-// | a [file.File] | `"File"` |
-// | an [accum.Accum] | `"accum"` |
-// | an [exec.Process] | `"Process"` |
-// | an error that was thrown | `"error"` |
-// | an error type, such as [error.Error] | `"error_type"` |
-//
-// Iterators, readers and writers have no single name: it depends on how the
-// value was made, so a program does not compare it.
+// Every iterator has the type `Iter`. A reader that has no type of its own,
+// such as [io.in], has the type `Reader`, and such a writer, such as [io.out],
+// the type `Writer`. An error has its error type, such as `error.NotFound`. An
+// error type that [error.new] made has no name, and is written as the call that
+// made it, such as `error.new("network failure")`.
 //
 // ```b3
-// print(type(1), type(1.5), type(true), type("a"), type(nil))
-// print(type([]), type({}), type(print), type(r`a+`))
-//
 // var v = [1, 2]
-// if type(v) == "list" {
+// if type(v) == List {
 //   print("a list of", len(v))
 // }
+//
+// print(type(1), type(1.5), type("a"), type(nil), type(Int))
+// print(type(print) == Func, type(range(3)) == Iter)
 // ```
 // ```output
-// Int float Bool str nil
-// list map Func Regex
 // a list of 2
+// Int Float Str Nil Type
+// true true
 // ```
 //
-// @param v the value to name; `nil` is named `"nil"`.
+// @param v the value whose type is wanted; the type of `nil` is `Nil`.
 // @keywords typeof, kind, class
-func type(v Any?) Str
+func type(v Any?) Type
 
 // Returns the distinct values of iter, as a list.
 //

@@ -68,6 +68,57 @@ For external types, use the full package path:
 type Time "github.com/dcaiafa/bag3l/lib/time".Time
 ```
 
+The other declarations can name a type that is declared after them.
+
+#### Exported Types
+
+A `type` whose Go type is the package's own, one with no package path, is also
+exported: a program has the type as a value under its name. The generated file
+declares it, with the text `<package>.<Name>`, where the package is the last
+element of its path, and the package gives its values that type:
+
+```
+type Buffer *Buffer
+```
+
+```go
+// Generated: var BufferType = vm.NewType("buf.Buffer")
+
+func (b *Buffer) Type() *vm.Type { return BufferType }
+```
+
+A type of another package, such as `type Duration ".../lib/time".Duration`, and
+a `struct` export nothing. A spec cannot declare a `type` and a `const` with the
+same name.
+
+#### Constructors
+
+A `func` with the name of an exported type is its constructor: a call of the
+type calls it, and it is not exported by itself. It is overloaded and
+implemented as any function (`Buffer0`, `Buffer1`, ...), and every overload
+must return the type, and nothing else:
+
+```
+type Buffer *Buffer
+func Buffer(init Str = `""`) Buffer
+```
+
+The types of the language belong to `vm`, and a spec exports one as a constant
+of type `Type`. A `func` with the name of such a constant is the constructor of
+its type, by the same rules:
+
+```
+import vm "github.com/dcaiafa/bag3l/internal/vm"
+
+const Int Type = `#vm.IntType`
+func Int(v Any) Int
+```
+
+The generated `init` gives each type its constructor, with `SetConstructor`.
+
+A `func` with the name of a type that the spec only refers to, or of a `struct`,
+is an ordinary function.
+
 ### Struct Declarations
 
 Declare structs that convert from bag3l Maps:
@@ -93,6 +144,7 @@ const MINUTE Duration = `NewDuration(#gotime.Minute)`
 ```
 
 The value is a raw string containing a Go expression. Use `#alias` to reference imported packages.
+A constant of type `Type` is a type, which can have a [constructor](#constructors).
 
 ### Function Declarations
 
@@ -110,7 +162,7 @@ A function name is an identifier or any keyword of the stubgen language
 (`const`, `func`, `import`, `nil`, `package`, `struct`, `type`):
 
 ```
-func type(v Any?) Str
+func type(v Any?) Type
 ```
 
 The generated Go names stay valid identifiers: the wrapper is `_type` and the
@@ -203,6 +255,7 @@ Two rules for overloads:
 | `Writer` | `vm.Writer` |
 | `Callable` | `vm.Callable` |
 | `Regex` | `vm.Regex` |
+| `Type` | `*vm.Type` |
 
 Custom types declared with `type` are used directly.
 
@@ -303,10 +356,14 @@ stubgen produces:
 
 2. **Struct types** with `FromMap` methods for struct declarations
 
-3. **Exports variable** containing all exported functions and constants:
+3. **Type variables** (`var <Name>Type = vm.NewType(...)`) for the exported
+   types, and an `init` that sets the constructors
+
+4. **Exports variable** containing all exported functions, constants and types:
    ```go
    var Exports = export.Exports{
        {N: "create", T: export.Func, F: _create},
+       {N: "File", T: export.Value, V: FileType},
        {N: "HOUR", T: export.Value, V: NewDuration(time.Hour)},
    }
    ```

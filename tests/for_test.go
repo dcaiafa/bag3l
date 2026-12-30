@@ -361,13 +361,12 @@ b 2
 `)
 
 	RunSubO(t, "in_generator", `
-		import "list"
 		func gen() {
 			for i in range(3) {
 				yield &-> i
 			}
 		}
-		for f in list.into(gen()) {
+		for f in List(gen()) {
 			print(f())
 		}
 `, `

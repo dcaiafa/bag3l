@@ -24,7 +24,7 @@ import (
 //	                                       literal
 //	a map entry, an int, float, bool or    parent[5], parent[-5], parent[1.5],
 //	nil key                                parent[true], parent[nil]
-//	a field of an error                    parent.message, parent.type, parent.data
+//	a field of an error                    parent.message, parent.data
 //	anything else                          "": an extra argument (the function
 //	                                       args() reads the arguments of the
 //	                                       function that calls it, and an
@@ -44,7 +44,7 @@ import (
 var keywords = map[string]bool{
 	"and": true, "break": true, "catch": true, "continue": true, "defer": true,
 	"else": true, "false": true, "for": true, "func": true, "if": true,
-	"import": true, "match": true, "nil": true, "not": true, "or": true,
+	"import": true, "is": true, "match": true, "nil": true, "not": true, "or": true,
 	"return": true, "throw": true, "true": true, "try": true, "var": true,
 	"while": true, "yield": true,
 }

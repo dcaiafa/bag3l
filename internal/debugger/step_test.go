@@ -224,11 +224,11 @@ func double(x) {
 
 func main() {
 	var xs = [1, 2, 3]
-	var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into
+	var ys = xs | map(double) | filter(func(v) { return v > 2 }) | List
 	print(ys)
 }
 `
-	const pipeline = "var ys = xs | map(double) | filter(func(v) { return v > 2 }) | list.into"
+	const pipeline = "var ys = xs | map(double) | filter(func(v) { return v > 2 }) | List"
 
 	t.Run("the caller", func(t *testing.T) {
 		s := stepStopAt(t, src, "return x * 2")

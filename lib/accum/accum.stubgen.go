@@ -4,6 +4,20 @@ import _p0 "github.com/dcaiafa/bag3l/internal/export"
 import _p1 "github.com/dcaiafa/bag3l/internal/stub"
 import _p2 "github.com/dcaiafa/bag3l/internal/vm"
 
+func _Accum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) > 0 {
+		return nil, _p1.ErrTooManyArgs
+	}
+	{
+		_r0, err := Accum0(vm)
+		if err != nil {
+			return nil, err
+		}
+		return []_p2.Value{_r0}, nil
+	}
+}
 func _add(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -34,20 +48,6 @@ func _add(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		}
 	default:
 		return nil, _p1.InvalidArg(args, 0)
-	}
-}
-func _new(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
-	var err error
-	_ = err
-	if len(args) > 0 {
-		return nil, _p1.ErrTooManyArgs
-	}
-	{
-		_r0, err := new0(vm)
-		if err != nil {
-			return nil, err
-		}
-		return []_p2.Value{_r0}, nil
 	}
 }
 func _pick(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -138,10 +138,16 @@ func _setup(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 }
 
+var AccumType = _p2.NewType("accum.Accum")
+
+func init() {
+	AccumType.SetConstructor(_Accum)
+}
+
 var Exports = _p0.Exports{
 	{N: "add", T: _p0.Func, F: _add},
-	{N: "new", T: _p0.Func, F: _new},
 	{N: "pick", T: _p0.Func, F: _pick},
 	{N: "result", T: _p0.Func, F: _result},
 	{N: "setup", T: _p0.Func, F: _setup},
+	{N: "Accum", T: _p0.Value, V: AccumType},
 }

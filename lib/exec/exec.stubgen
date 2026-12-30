@@ -59,23 +59,22 @@ package "exec"
 // import "exec"
 //
 // var p = exec.exec(["sh", "-c", "echo start; echo oops >&2; exit 3"])
-// print(type(p))
+// print(p is exec.Process)
 //
 // try {
 //   read(p)
-// } catch e of error.Exec {
+// } catch e is error.Exec {
 //   print(e.data)
 //   print(e.message)
 // }
 // ```
 // ```output
-// Process
+// true
 // 3
 // exit status 3
 // oops
 // ```
 //
-// @typename Process
 // @see exec.read_all
 type Process *Process
 
@@ -88,11 +87,10 @@ type Process *Process
 //
 // ```b3
 // import "exec"
-// import "list"
 // import "str"
 //
 // var p = exec.exec(["echo", "ready", 3, nil, 1.5])
-// print(list.into(str.lines(p)))
+// print(List(str.lines(p)))
 // ```
 // ```output
 // [ready 3 1.5]
@@ -160,11 +158,10 @@ func exec(stdin Reader?, cmd List) Process
 //
 // ```b3
 // import "exec"
-// import "list"
 // import "str"
 //
 // var p = exec.exec(["sh", "-c", "echo out; echo err >&2"])
-// print(list.into(str.lines(exec.with_combined_output(p))))
+// print(List(str.lines(exec.with_combined_output(p))))
 // ```
 // ```output
 // [out err]
@@ -264,7 +261,7 @@ func with_partial_env(p Process, env ...Str) Process
 // import "exec"
 // import "str"
 //
-// var errors = buf.new()
+// var errors = buf.Buffer()
 // var p = exec.exec(["sh", "-c", "echo problem >&2; echo fine"])
 //
 // print(str.trim_space(read(exec.with_stderr(p, errors))))

@@ -25,7 +25,7 @@ func TestEnv(t *testing.T) {
 	btesting.RunSubO(t, "env_get_all", `
 		var e = env()
 		print(type(e))
-	`, "list")
+	`, "List")
 
 	btesting.RunSubO(t, "env_contains_test_var", `
 		var all = env()

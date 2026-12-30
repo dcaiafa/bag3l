@@ -1,7 +1,5 @@
 type time.Time
 
-    type(v) is "time"
-
     Holds a point in time, with nanosecond precision.
 
     A time comes from time.now or time.from_unix, and is shown in a time zone,

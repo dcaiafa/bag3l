@@ -11,7 +11,7 @@ func TestPick(t *testing.T) {
 	// The expression is a path function.
 	btesting.RunSubO(t, `function`, `
 		var r = accum.pick(.x, sum)
-		var acc = accum.new()
+		var acc = accum.Accum()
 		r(acc)
 		accum.add(acc, { x: 1 })
 		accum.add(acc, { x: 2, y: 100 })
@@ -21,7 +21,7 @@ func TestPick(t *testing.T) {
 	// The expression is a path string.
 	btesting.RunSubO(t, `string`, `
 		var r = accum.pick(".a.b", sum)
-		var acc = accum.new()
+		var acc = accum.Accum()
 		r(acc)
 		accum.add(acc, { a: { b: 10 } })
 		accum.add(acc, { a: { b: 5 } })
@@ -35,11 +35,11 @@ func TestPick(t *testing.T) {
 		var recorder = func(acc) {
 			accum.setup(acc, func(v) { print("add", v) }, & -> nil)
 		}
-		var by_function = accum.new()
+		var by_function = accum.Accum()
 		var r1 = accum.pick(.x?, recorder)
 		r1(by_function)
 		accum.add(by_function, { y: 1 })
-		var by_string = accum.new()
+		var by_string = accum.Accum()
 		var r2 = accum.pick(".a.b", recorder)
 		r2(by_string)
 		accum.add(by_string, { a: 1 })
@@ -65,7 +65,7 @@ add <nil>
 	btesting.RunSubFault(t, `err_inner_not_set_up`, `
 		var r = accum.pick(.x, func(acc) { })
 		try {
-			r(accum.new())
+			r(accum.Accum())
 		} catch e {
 			print(e.message)
 		}

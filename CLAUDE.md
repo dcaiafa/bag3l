@@ -118,12 +118,12 @@ test ./internal/doc/render -update`), and the golden frames of the viewer with
 ### Builtin library (`lib/`)
 
 `lib.RegisterAll` (`lib/lib.go`) registers the bag3l packages: `global`,
-`accum`, `bool`, `buf`, `co`, `encoding/base64`, `encoding/csv`,
-`encoding/hex`, `encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`,
-`list`, `maps`, `math`, `os`, `path/filepath`, `prompt`, `runtime`, `str` and
-`time`. The symbols of `lib/global` (registered as `$global`) need no import.
-`lib/core` (Go code that several builtins share) and `lib/testexec` (a program
-that the tests of `lib/exec` run) are not bag3l packages.
+`accum`, `buf`, `co`, `encoding/base64`, `encoding/csv`, `encoding/hex`,
+`encoding/json`, `error`, `exec`, `file`, `float`, `int`, `io`, `list`, `maps`,
+`math`, `os`, `path/filepath`, `prompt`, `runtime`, `str` and `time`. The
+symbols of `lib/global` (registered as `$global`) need no import. `lib/core`
+(Go code that several builtins share) and `lib/testexec` (a program that the
+tests of `lib/exec` run) are not bag3l packages.
 
 Every builtin is written with **stubgen**: each package has a `<pkg>.stubgen`
 file declaring the bag3l-visible function signatures, overloads, and types, and
@@ -149,6 +149,11 @@ To add a builtin to `lib/<pkg>`:
    `internal/btesting`: a case per overload and per error it returns.
 
 A new package is also registered in `RegisterAll` (`lib/lib.go`).
+
+A spec also declares types. A `type` whose Go type is the package's own is
+exported, so that a program names it (`buf.Buffer`), and a `func` with the name
+of an exported type is its constructor, which a call of the type runs, and which
+is implemented as `Buffer0`; `internal/stub/README.md` has the rules.
 
 `internal/stub/stubgen/README.md` has the details. A function that cannot be
 written as typed overloads is declared loosely
@@ -203,9 +208,9 @@ says how to add a case.
   run by `internal/btesting` (`RunSubO`, `RunSubErr`); only the `lib/exec`
   tests use `lib/testexec`, as the external command they run.
 - No test lists the builtins. `TestEveryBuiltinHasAnExample` (`internal/doc`)
-  requires a doc example that uses each function and constant of a spec, and
-  `TestDocExamples` compiles them all, so a builtin that is declared and not
-  registered fails there.
+  requires a doc example that uses each function, constant and exported type of
+  a spec, and `TestDocExamples` compiles them all, so a builtin that is declared
+  and not registered fails there.
 - A test that is not about a builtin must not depend on which builtins or
   packages exist, how many there are, or their order (the package index in an
   instruction address, the output of `info packages`): adding or removing one
@@ -240,7 +245,7 @@ says how to add a case.
   dereference, divide by zero, a builtin used wrongly, an interrupt): no clause
   catches it, `error.Error` included, and the defers of the frames it leaves
   still run, and the iterator of every `for` loop it leaves is closed. A typed
-  clause (`catch e of T`) catches the errors of type `T` and of its
+  clause (`catch e is T`) catches the errors of type `T` and of its
   descendants.
   A plain Go `error` that the VM or a native returns is a fault (D8), so a new
   VM-level error, and a builtin's error for a mistake of the caller (an argument

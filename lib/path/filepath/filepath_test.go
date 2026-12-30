@@ -17,9 +17,9 @@ func TestMkdirOfAnExistingPathIsIO(t *testing.T) {
 	btesting.RunO(t, fmt.Sprintf(`
 		try {
 			filepath.mkdir(%q)
-		} catch e of error.NotFound {
+		} catch e is error.NotFound {
 			print("not found")
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, dir), fmt.Sprintf("mkdir %s: file exists", dir))
@@ -32,7 +32,7 @@ func TestRenameOfAMissingPathIsNotFound(t *testing.T) {
 	btesting.RunO(t, fmt.Sprintf(`
 		try {
 			filepath.rename(%q, %q)
-		} catch e of error.NotFound {
+		} catch e is error.NotFound {
 			print(e.message)
 		}
 	`, from, to), fmt.Sprintf("rename %s %s: no such file or directory", from, to))
@@ -45,7 +45,7 @@ func TestMkdirTempPatternWithASeparatorIsNotIO(t *testing.T) {
 	btesting.RunFault(t, fmt.Sprintf(`
 		try {
 			filepath.mkdir_temp("a/b", %q)
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print("io")
 		} catch e {
 			print(e.message)
@@ -119,7 +119,7 @@ func TestLSOfAnUnreadableDirectoryIsIO(t *testing.T) {
 			for p in filepath.ls(filepath.join(%q, "**", "*.txt")) {
 			}
 			print("done")
-		} catch e of error.IO {
+		} catch e is error.IO {
 			print(e.message)
 		}
 	`, dir), fmt.Sprintf("open %s: permission denied", locked))

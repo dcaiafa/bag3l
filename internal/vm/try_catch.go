@@ -2,7 +2,7 @@ package vm
 
 // tryCatch is an entry of frame.tryCatches: one catch clause of a try statement
 // that is active in the frame. A statement pushes one entry for each of its
-// clauses (OpBeginTry for a catch-all, OpBeginTryOf for a typed clause), the last
+// clauses (OpBeginTry for a catch-all, OpBeginTryIs for a typed clause), the last
 // clause first, so the entries of a statement are contiguous, the first clause is
 // on top and they share their base.
 type tryCatch struct {
@@ -10,14 +10,14 @@ type tryCatch struct {
 	CatchAddr int
 
 	// typ is the type of the errors that the clause catches, nil for a catch-all.
-	typ *ErrorType
+	typ *Type
 
 	// base is len(frame.tryCatches) before the statement pushed its first entry:
 	// the index where its entries start.
 	base int
 }
 
-func newTryCatch(catchAddr int, typ *ErrorType, base int) tryCatch {
+func newTryCatch(catchAddr int, typ *Type, base int) tryCatch {
 	return tryCatch{CatchAddr: catchAddr, typ: typ, base: base}
 }
 

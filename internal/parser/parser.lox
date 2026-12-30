@@ -67,6 +67,7 @@ match_clause  = @list(pattern, ',') match_guard? '{' stmts '}'
 match_guard   = ID expr
 
 pattern = 'var' ID
+        | 'var' ID 'is' type_name
         | value_pattern
         | list_pattern
         | map_pattern
@@ -83,6 +84,9 @@ value_pattern = pattern_name
 pattern_name  = ID
               | pattern_name '.' ID
 
+type_name = pattern_name
+          | '(' expr ')'
+
 list_pattern       = '[' list_pattern_elems? ']'
 list_pattern_elems = @list(list_pattern_elem, comma_semicolon) comma_semicolon?
 list_pattern_elem  = pattern
@@ -94,6 +98,7 @@ map_pattern_elems = @list(map_pattern_elem, comma_semicolon) comma_semicolon?
 map_pattern_elem  = id_or_keyword ':' pattern
                   | '[' expr ']' ':' pattern
                   | 'var' ID
+                  | 'var' ID 'is' type_name
                   | '...'
 
 func_stmt = 'func' ID '(' param_list? ')' '{' stmts '}'
@@ -104,6 +109,7 @@ return_stmt = 'return' @list(expr, ',')?
 try_catch_stmt = 'try' '{' stmts '}' catch_clause+
 
 catch_clause = 'catch' ID? '{' stmts '}'
+             | 'catch' ID 'is' expr '{' stmts '}'
              | 'catch' ID ID expr '{' stmts '}'
 
 throw_stmt = 'throw' expr
@@ -139,6 +145,8 @@ binary_expr = unary_expr
             | binary_expr '>=' binary_expr     @left(7) 
             | binary_expr '==' binary_expr     @left(7) 
             | binary_expr '!=' binary_expr     @left(7) 
+            | binary_expr 'is' primary_expr    @left(7)
+            | binary_expr 'is' 'not' primary_expr @left(7)
             | binary_expr 'and' binary_expr    @left(6) 
             | binary_expr 'or' binary_expr     @left(5)
 
@@ -216,6 +224,7 @@ id_or_keyword = ID
               | FUNC
               | IF
               | IMPORT
+              | IS
               | MATCH
               | NIL
               | NOT

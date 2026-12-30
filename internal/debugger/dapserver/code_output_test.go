@@ -46,9 +46,12 @@ func startForwarding(t *testing.T, src string, nowait bool, opts ...dbgtest.Opti
 // asked for it as output events, in order, and still to where it went.
 func TestCodeOutputIsForwardedAndStillWritten(t *testing.T) {
 	eh, stderr := startForwarding(t, `
+import "io"
+
 func main() {
 	print("héllo")
 	log("careful")
+	io.err()("called\n")
 	print("end")
 }
 `, false)
@@ -58,15 +61,15 @@ func main() {
 
 	type written struct{ category, text string }
 	var got []written
-	for range 3 {
+	for range 4 {
 		ev := daptest.ExpectEvent[*dap.OutputEvent](c)
 		got = append(got, written{ev.Body.Category, ev.Body.Output})
 	}
-	require.Equal(t, []written{{"stdout", "héllo\n"}, {"stderr", "careful\n"}, {"stdout", "end\n"}}, got)
+	require.Equal(t, []written{{"stdout", "héllo\n"}, {"stderr", "careful\n"}, {"stderr", "called\n"}, {"stdout", "end\n"}}, got)
 
 	require.NoError(t, eh.s.WaitExit())
 	require.Equal(t, "héllo\nend\n", eh.s.Output())
-	require.Equal(t, "careful\n", stderr.String())
+	require.Equal(t, "careful\ncalled\n", stderr.String())
 }
 
 // A character that a writer writes in two pieces is sent whole, and the real

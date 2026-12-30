@@ -35,7 +35,7 @@ struct Options {
   //
   // try {
   //   base64.decode(text, {mode: "std", strict: true})
-  // } catch e of error.Parse {
+  // } catch e is error.Parse {
   //   print("not what encode writes")
   // }
   // ```
@@ -91,7 +91,7 @@ struct Options {
 //
 // try {
 //   base64.decode("aGVsbG8")
-// } catch e of error.Parse {
+// } catch e is error.Parse {
 //   print("corrupt")
 // }
 // ```

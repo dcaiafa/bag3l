@@ -5,10 +5,10 @@ keywords: [function, closure, lambda, callback, call, func]
 related: [map, filter, args, narg, do, reduce]
 ---
 
-A callable is a value followed by parentheses: `f(1, 2)`. A function is the
-common one, but not the only one. Where a signature says `Callable`, as the
-`fn` parameter of [map] and [filter] does, it takes any value that can be
-called, and the builtin calls it as it needs to.
+A callable is a value that is followed by parentheses to call it: `f(1, 2)`. A
+function is the common one, but not the only one. Where a signature says
+`Callable`, as the `fn` parameter of [map] and [filter] does, the builtin calls
+the value that it is given as it needs to.
 
 ## Functions
 
@@ -17,8 +17,6 @@ There are three ways to write a function. A `func` statement gives it a name, a
 starts with `&`, is a short function whose body is one expression:
 
 ```b3
-import "list"
-
 func add(a, b) {
   return a + b
 }
@@ -33,7 +31,7 @@ print(add(1, 2))
 print(double(4))
 print(triple(4))
 print(sum2(1, 2))
-print(list.into(map([1, 2], triple)))
+print(List(map([1, 2], triple)))
 print(type(add), type(double), type(triple), type(len))
 ```
 ```output
@@ -45,7 +43,7 @@ print(type(add), type(double), type(triple), type(len))
 Func Func Func Func
 ```
 
-The builtins are functions too, so `type` gives `"Func"` for them as well, and a
+The builtins are functions too, so `type` gives [Func] for them as well, and a
 program can pass one where it passes its own: `map(["ab", "c"], len)`. A lambda
 as a step of a pipeline is written in parentheses.
 
@@ -130,12 +128,10 @@ the iterator gives at a time. A `Map` gives a key and a value, so a lambda that
 takes two parameters can read both:
 
 ```b3
-import "list"
-
 var scores = {ann: 3, bob: 5}
 var lines = scores | map(&name, n -> f"{name}={n}")
-print(list.into(lines))
-print(range(3) | map(&n -> n + 1) | list.into)
+print(List(lines))
+print(range(3) | map(&n -> n + 1) | List)
 ```
 ```output
 [ann=3 bob=5]
@@ -146,9 +142,11 @@ print(range(3) | map(&n -> n + 1) | list.into)
 
 A function is not the only value that can be called:
 
-- A [Writer] is called with a reader, and writes what the reader gives. A
-  buffer or a file can be passed as the callback of `map`, which then writes
-  each value to it, because a writer is a callable.
+- A [Writer], such as a buffer or a file, is called with a reader, and writes
+  what the reader gives. A buffer or a file can be passed as the callback of
+  `map`, which then writes each value to it, because it is a callable.
+- A type such as `Int` or [buf.Buffer] converts a value, or makes a new one,
+  when it is called: `map(["1", "2"], Int)`. See [Type].
 - An error type, such as the result of [error.new], creates an error when it is
   called, with a detail string and, if the program wants one, a value:
   `NotFound("no such thing")`.
@@ -156,10 +154,9 @@ A function is not the only value that can be called:
 ```b3
 import "buf"
 import "error"
-import "list"
 
-var out = buf.new()
-print(list.into(map(["a", "b"], out)))
+var out = buf.Buffer()
+print(List(map(["a", "b"], out)))
 print(read(out))
 
 var NotFound = error.new("not found")
@@ -171,4 +168,34 @@ ab
 not found: no such thing
 ```
 
-Calling any other value, a number or a string, is a fault.
+An iterator can be called too: `it()` gives its next value. It is not a
+`Callable`, though, and a parameter written `Callable` does not take it.
+Calling any other value, such as a number, a string or a list, is a fault.
+
+## `is Callable`
+
+`v is Callable` is true for functions, for the types that can be called, and for
+the writers that can: files, buffers, the writers of [io.out] and [io.err] and
+what [io.from_crlf] makes of a writer. A parameter takes more than that: it takes
+every type, also one that cannot be called, such as `time.Time`, and the call
+is a fault when the builtin makes it.
+
+```b3
+import "io"
+import "time"
+
+var values = [print, Int, io.out(), time.Time, io.err(), iterate([1]), "f"]
+
+for v in values {
+  print(v is Callable)
+}
+```
+```output
+true
+true
+true
+false
+true
+false
+false
+```

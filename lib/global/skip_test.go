@@ -24,7 +24,7 @@ func TestSkip(t *testing.T) {
 `)
 
 	btesting.RunSubO(t, "reader", `
-		buf.new("abcdef") | skip(2) | read | print
+		buf.Buffer("abcdef") | skip(2) | read | print
 	`, `cdef`)
 
 	// A string is not iterable: skip takes it as a reader.
@@ -34,12 +34,12 @@ func TestSkip(t *testing.T) {
 
 	// nil is an empty iterator, as it is for every function that iterates.
 	btesting.RunSubO(t, "nil", `
-		print(nil | skip(2) | list.into)
+		print(nil | skip(2) | List)
 	`, `[]`)
 
 	btesting.RunSubO(t, "empty", `
-		print([] | skip(2) | list.into)
-		print(len(buf.new("") | skip(2) | read))
+		print([] | skip(2) | List)
+		print(len(buf.Buffer("") | skip(2) | read))
 		print(len("" | skip(2) | read))
 	`, `
 []

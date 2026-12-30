@@ -50,10 +50,10 @@ title: Errors, try and catch
 section: language
 summary: How a program raises errors, catches them by type, and what faults are.
 keywords: [try, catch, throw, fault]
-related: [error, error.new, error.is]
+related: [Type, error, error.new]
 ---
 
-An **error type** is a value that [error.new] creates...
+An **error type** is a [Type] that stands for a kind of error...
 ```
 
 `go run ./internal/doc/docgen -o docs.json` checks everything and writes the
@@ -65,8 +65,8 @@ JSON; `go test ./internal/doc` runs the same checks and the examples.
 
 | # | Requirement |
 | --- | --- |
-| C1 | Every symbol that a program can name can be documented: each package, function (and each of its overloads), constant, type, and option struct with its fields. The builtins of `$global` are documented as "builtins", without a package prefix. The intrinsics of `lib/intrinsic` are not documented: a program cannot name them. |
-| C2 | The builtin value types that no package declares (`Str`, `Int`, `Float`, `Bool`, `List`, `Map`, `Iter`, `Reader`, `Writer`, `Callable`, `Regex`, `nil`) can be documented, since every signature names them. |
+| C1 | Every symbol that a program can name can be documented: each package, function (and each of its overloads), constant, type (and each overload of its constructor), and option struct with its fields. The builtins of `$global` are documented as "builtins", without a package prefix. The intrinsics of `lib/intrinsic` are not documented: a program cannot name them. |
+| C2 | The types of the language, which no package declares (`Nil`, `Bool`, `Int`, `Float`, `Str`, `List`, `Map`, `Regex`, `Func`, `Type`, `Iter`, `Iterable`, `Reader`, `Writer`, `Callable`), can be documented, and so can `Any`, which signatures use and is no type. |
 | C3 | Topics: documents about a theme rather than a symbol, such as errors and `try`/`catch`, iterators and pipelines, readers, writers and streams, accumulators, coroutines, exec literals, program parameters and flags (`!info`, `!param`, `!flag`), modules and imports. The language itself (statements, operators, literals, keywords) is written as topics. |
 | C4 | Each documented thing has a one-sentence summary, for wherever things are listed (a package's members, search results, completion), and a body. |
 | C5 | A function's documentation can say, beyond prose: what each parameter is, what it returns, which catchable error types it raises and when, examples, and related symbols. Each overload can carry its own note. |
@@ -124,7 +124,7 @@ The front ends, some still to come, and what each needs from the format:
 | D2 | A package is documented only by the doc comment of its `package` declaration. A longer explanation is a topic that the package links to. |
 | D3 | Topics are `docs/topics/<id>.md` and the builtin value types `docs/types/<Name>.md`, Markdown with YAML front matter (section 5). |
 | D4 | All prose is one Markdown subset (section 6), with links written `[id]` or `[text][id]`. A bracketed name that resolves to nothing is an error. |
-| D5 | Facts that prose cannot carry are tags at the end of a doc comment (`@param`, `@return`, `@error`, `@see`, `@keywords`, `@default`, `@deprecated`, `@typename`). Everything else is prose. |
+| D5 | Facts that prose cannot carry are tags at the end of a doc comment (`@param`, `@return`, `@error`, `@see`, `@keywords`, `@default`, `@deprecated`). Everything else is prose. |
 | D6 | `docgen` is an in-tree Go program, `internal/doc/docgen`. Package `internal/doc` holds the Markdown subset parser and the checks, and builds the model; the Go types of the model, which are the JSON schema, are in `internal/doc/model`. `docgen` is a thin `main` over `internal/doc`. |
 | D7 | A missing doc is a warning, not an error: most builtins have none yet. Undocumented symbols are still in the JSON, with their derived facts and `"documented": false`. |
 | D8 | A returned `Map` with a known shape (`file.stat`, `time.to_map`) is described in prose for now. Letting a stubgen `struct` be a return type, which would document the shape and check it, is later work. |
@@ -207,6 +207,21 @@ The accumulator overload `avg(acc Accum)`, with no note, is still listed with
 the others. A pattern shared by many functions (the accumulator forms of `avg`,
 `count`, `sum`, ...) is explained once in a topic that their docs link to.
 
+A **constructor** is a `func` of a spec that has the name of a type that the
+spec exports, or, in `global`, of a constant whose type is `Type`: calling the
+type calls it. It is no entity of its own. Its overloads are those of the type
+(`buf.Buffer`) or of the page of the type (`Int`), so a type and its constructor
+have one key. A constructor has no doc apart from the type's: every doc comment
+on it is the note of its overload. Such a note can have `@param`, `@return`,
+`@default` and `@error` tags; the keywords and the see-alsos go in the doc
+comment of the type, or in its page. A link to the type is `[Int]` or
+`[buf.Buffer]` (`[global.Int]` does not resolve), and an example in a note is one
+of the type.
+
+The constants of `global` whose type is `Type` are the types of the language.
+They are documented by their pages of `docs/types`, so they take no doc comment
+and are not entities either.
+
 ### 4.3 Tags
 
 Tags follow the prose, one per line; a tag's text continues on the following
@@ -227,11 +242,10 @@ indented under another one) it is not part of that tag's text. `@see`,
 | --- | --- | --- |
 | `@param NAME TEXT` | function, overload | Documents parameter NAME. On the function doc it applies to every overload that has a parameter of that name; on a note, to that overload only. NAME must exist. |
 | `@return TEXT` | function, overload | What it returns, when the type alone (`Any`, `Map`, `...Any`) does not say. |
-| `@error TYPE TEXT` | function | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package. Faults are not listed: a fault is a mistake of the caller. |
+| `@error TYPE TEXT` | function, constructor overload | It raises catchable errors of TYPE (`error.IO`, `error.NotFound`, ...) when TEXT. TYPE must be a constant of the `error` package whose type is `Type`. Faults are not listed: a fault is a mistake of the caller. |
 | `@default NAME TEXT` | function, overload | Says in prose what the default of parameter NAME is, when it cannot be derived (section 4.4): `true on Windows, false elsewhere`. It is prose, not Bag3l syntax, since such a default is often one that no expression of a signature could say. On the function doc it applies to every overload whose parameter NAME has such a default; on a note, to that overload only. A `@default` for a parameter whose default is derived, or that has none, is an error. |
 | `@see ID, ID...` | any | Related entities or topics. |
 | `@keywords WORD, WORD...` | any | Search aliases. |
-| `@typename NAME` | type | What `type(v)` returns for a value of this type (`"time"` for `time.Time`). |
 | `@deprecated TEXT` | any | Kept for compatibility; TEXT says what to use instead. |
 
 "Any" includes a package: its doc comment can carry `@see`, `@keywords` and
@@ -245,8 +259,8 @@ From the specs alone:
 | --- | --- |
 | Signatures, parameter names, types, `?`, `...`, return shapes | The stubgen AST. |
 | A parameter's default | The Go expression of the spec, when it is a literal that reads the same in Bag3l (`-1`, `""`, `nil`, `false`, a quoted string). Any other expression (`` `#goruntime.GOOS == "windows"` `` in `io.to_crlf`) needs `@default`; its absence is an error. A default of `nil` is derived also for a parameter that is not nullable (`opts EncodeOptions = "nil"`, `r Reader = "nil"`): it then says that the argument can be omitted, not that a program can pass `nil`, which such a parameter rejects. A front end tells the two apart by `nullable`. |
-| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there, and a doc comment on a declaration that only refers to it is an error. A Go type outside `lib` (`vm.ErrorType`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
-| Functions that take a type | Every overload whose first parameter is of that type; listed under the type. |
+| A type's owner | Its Go type. `type Accum *".../lib/accum".Accum` in `global.stubgen` refers to `accum.Accum`, which `lib/accum` declares as its own (`type Accum *Accum`); the type is documented once, there, and a doc comment on a declaration that only refers to it is an error. A Go type outside `lib` (`vm.Iterator`) belongs to the package that declares it; when several do, to the one that is not `global`, and more than one left is an error. |
+| Functions that take a type | Every overload whose first parameter is of that type; listed under the type. Constructors are not listed. |
 
 What only the runtime knows is not derived, since `docgen` does not run `lib`
 (T2): the value of a constant (`time.HOUR`), the parent of an error type
@@ -264,8 +278,9 @@ where they matter.
 | Builtin value types | `docs/types/<Name>.md` |
 
 Nothing else goes under `docs/`, and `docgen` rejects a Markdown file there
-that is in neither directory. A page of `docs/types` is for a builtin value
-type: one of C2, or `Any`.
+that is in neither directory. A page of `docs/types` is for a type of C2, or for
+`Any`. Each constant of `global` whose type is `Type` needs its page, and a test
+checks that those constants and the pages but `Any.md` are the same set.
 
 ### 5.2 Front matter
 
@@ -279,7 +294,7 @@ summary: How a program ...      # required; one sentence
 section: language               # required: language | library | programs | tools
 order: 30                       # position within its section (default: by title)
 keywords: [try, catch, throw]   # search aliases
-related: [error, error.new]     # see also
+related: [Type, error.new]      # see also
 ---
 ```
 
@@ -358,7 +373,7 @@ Markdown dependency.
 | type | `time.Time`, `file.File` | same |
 | option struct | `file.OpenOptions` | same |
 | field | `file.OpenOptions.read` | same |
-| builtin value type | `Str`, `List` | same |
+| builtin value type | `Str`, `List`, `Type` | same |
 | topic | `topic:errors`, `topic:errors#faults` | its title |
 
 A package's id is its path under `lib/` (`encoding/json`): the spec's
@@ -418,7 +433,6 @@ with any incompatible change.
       "id": "file.File",
       "kind": "type",
       "package": "file",
-      "typename": "File",
       "taken_by": ["file.stat", "file.seek", "file.name", "..."]
     }
   ],
@@ -430,7 +444,7 @@ with any incompatible change.
       "order": 30,
       "summary": "How a program raises errors, catches them by type, and what faults are.",
       "keywords": ["try", "catch", "throw", "fault"],
-      "related": ["error", "error.new", "error.is"],
+      "related": ["Type", "error", "error.new"],
       "headings": [{"anchor": "faults", "level": 2, "title": "Faults"}],
       "doc": [ /* blocks */ ],
       "source": {"file": "docs/topics/errors.md", "line": 1}
@@ -455,7 +469,7 @@ and nothing checks that it resolves. The `members` of a package are its
 entities except the fields, which their struct lists in `fields`.
 
 An optional field that is empty is omitted: `overloads`, `errors`, `type`,
-`typename`, `taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
+`taken_by`, `fields`, `see`, `keywords` and `deprecated` of an
 entity (the last three of a package and `keywords` of a topic too), `return`
 and `note` of an overload, `default`, `default_doc` and `doc` of a parameter. Every other
 list is always written, as `[]` when it has no element and never as `null`.
@@ -513,7 +527,7 @@ Errors:
 - A doc comment with no summary, and a summary (of a doc comment, a topic or a
   type page) that does not end in a period.
 - A `@param` that names no parameter; an `@error` type that is not a constant of
-  the `error` package; an unknown or misplaced tag: one that its entity cannot
+  the `error` package whose type is `Type`; an unknown or misplaced tag: one that its entity cannot
   have, that does not start its line, or that is given twice where one is
   allowed; prose after the tags.
 - A default that cannot be derived and has no `@default`, and a `@default` for a
@@ -529,6 +543,8 @@ Errors:
 - Two topics with one id; a topic whose id is not its file name; two topics
   claiming one keyword; a Markdown file under `docs/` outside `topics/` and
   `types/`; a page of `docs/types` that is not for a builtin value type.
+- A constant of `global` whose type is `Type` that has a doc comment, or no page
+  in `docs/types`.
 - Two packages or two entities with one id; a type that a signature names and
   nothing declares; a doc comment on a `type` declaration that only refers to
   another package's type; a Go type outside `lib` that two packages other than
@@ -550,9 +566,12 @@ error is not complete, and what it lacks would be told a second time.
 `go test ./internal/doc` builds the model from the repository in memory:
 
 - `TestDocsCheck`: no errors.
-- `TestEveryBuiltinHasAnExample`: every function and constant has an example
-  that names it. With `TestDocExamples`, it finds a builtin that is declared
-  and not registered.
+- `TestEveryBuiltinHasAnExample`: every function, constant and type has an
+  example that names it, the types being those that `lib.RegisterAll`
+  registers. With `TestDocExamples`, it finds a builtin that is declared and not
+  registered.
+- `TestTypePagesMatchTheTypesOfTheLanguage`: the pages of `docs/types`, without
+  `Any.md`, are those of the constants of type `Type` of `global`.
 - `TestDocExamples`: compiles every `b3` example and runs, through
   `internal/btesting`, each one that has an `output` block, comparing its
   output. An example without an `output` block (one that writes files, say) is
@@ -574,7 +593,7 @@ the repository.
    - `file.read_all` (`@error error.NotFound`, `@error error.IO`);
    - `io.to_crlf`, whose default (`` `#goruntime.GOOS == "windows"` ``) cannot
      be derived and needs `@default`;
-   - the type `time.Time` (`@typename`);
+   - the type `time.Time`;
    - the topic `docs/topics/errors.md`, with headings and links to the symbols
      above;
    - the builtin type `docs/types/Str.md`.

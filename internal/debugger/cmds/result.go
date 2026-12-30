@@ -626,8 +626,8 @@ type TypeOf struct {
 	// Expr is the expression as it was written.
 	Expr string `json:"expr"`
 
-	// TypeName is the type of its value as the language reports it ("Int", "str",
-	// "list"): Value.Type of the answer of print. It is TypeName, and "type" is not its
+	// TypeName is the type of its value as the language reports it ("Int", "Str",
+	// "List"): Value.Type of the answer of print. It is TypeName, and "type" is not its
 	// name in JSON, because the object that has it is of a type already.
 	TypeName string `json:"typeName"`
 }

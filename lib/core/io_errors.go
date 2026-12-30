@@ -5,10 +5,11 @@ import (
 	"os"
 )
 
-// IOFile is the file that the stream values of the library are backed by: file.File
-// and the standard input, output and error of lib/io embed an IOFile in place of an
-// *os.File. Its Read, Write, WriteString, ReadFrom, WriteTo and Close return the errors
-// of the file as an error.IO, or an error.NotFound (IOError), and io.EOF as it is.
+// IOFile is the file that the stream values of the library are backed by, in place
+// of an *os.File: file.File embeds an IOFile, and the standard input, output and
+// error of lib/io embed an IOFileReader or an IOFileWriter, which hold one. Its
+// Read, Write, WriteString, ReadFrom, WriteTo and Close return the errors of the
+// file as an error.IO, or an error.NotFound (IOError), and io.EOF as it is.
 //
 // A stream classifies only its own errors. A consumer of a stream (read, lines, sha1,
 // io.out, ...) returns the error of the Read or Write that failed as it is, so the
@@ -27,9 +28,10 @@ type IOFile struct {
 	*os.File
 }
 
-// fileStream is implemented by the values that embed an IOFile: the values whose Read
-// and Write are those of their file and nothing else. It is how ReadFrom and WriteTo
-// know that the other end of a copy is a file too.
+// fileStream is implemented by the values that embed an IOFile, an IOFileReader or
+// an IOFileWriter: the values whose Read and Write are those of their file and
+// nothing else. It is how ReadFrom and WriteTo know that the other end of a copy is
+// a file too.
 //
 // A core.NativeReader or core.NativeWriter whose native value is an *os.File is not
 // enough to tell: the writer that the debugger forwards the standard error through
@@ -83,6 +85,67 @@ func (f *IOFile) WriteTo(w io.Writer) (int64, error) {
 		return n, IOError(err)
 	}
 	return io.Copy(w, struct{ io.Reader }{f})
+}
+
+// IOFileReader is an IOFile that can only be read, for a stream of one direction: it
+// has no Write, so a value that embeds it is not a writer. A copy from it to a file is
+// still one between files.
+type IOFileReader struct {
+	file *IOFile
+}
+
+// NewIOFileReader returns the IOFileReader of f.
+func NewIOFileReader(f *os.File) IOFileReader {
+	return IOFileReader{file: &IOFile{File: f}}
+}
+
+// IOFile returns the file that is read.
+func (r *IOFileReader) IOFile() *IOFile { return r.file }
+
+func (r *IOFileReader) ioFile() *IOFile { return r.file }
+
+func (r *IOFileReader) Read(p []byte) (int, error) {
+	return r.file.Read(p)
+}
+
+func (r *IOFileReader) WriteTo(w io.Writer) (int64, error) {
+	return r.file.WriteTo(w)
+}
+
+func (r *IOFileReader) Close() error {
+	return r.file.Close()
+}
+
+// IOFileWriter is an IOFile that can only be written, as IOFileReader is one that can
+// only be read.
+type IOFileWriter struct {
+	file *IOFile
+}
+
+// NewIOFileWriter returns the IOFileWriter of f.
+func NewIOFileWriter(f *os.File) IOFileWriter {
+	return IOFileWriter{file: &IOFile{File: f}}
+}
+
+// IOFile returns the file that is written.
+func (w *IOFileWriter) IOFile() *IOFile { return w.file }
+
+func (w *IOFileWriter) ioFile() *IOFile { return w.file }
+
+func (w *IOFileWriter) Write(p []byte) (int, error) {
+	return w.file.Write(p)
+}
+
+func (w *IOFileWriter) WriteString(s string) (int, error) {
+	return w.file.WriteString(s)
+}
+
+func (w *IOFileWriter) ReadFrom(r io.Reader) (int64, error) {
+	return w.file.ReadFrom(r)
+}
+
+func (w *IOFileWriter) Close() error {
+	return w.file.Close()
 }
 
 // IOWriter returns a writer to w that returns the errors of w as an IOFile does. A

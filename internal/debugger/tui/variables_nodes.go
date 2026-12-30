@@ -59,7 +59,7 @@ func variablesObvious(value, typ string) bool {
 		return digits != "" && digits[0] >= '0' && digits[0] <= '9'
 	case "Bool":
 		return value == "true" || value == "false"
-	case "str":
+	case "Str":
 		return strings.HasPrefix(value, `"`)
 	}
 	return strings.HasPrefix(strings.ToLower(value), strings.ToLower(typ))

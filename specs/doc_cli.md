@@ -405,29 +405,39 @@ The declaration is the import that a program writes; for `global` it is
 `builtins (no import needed)`. The members follow the doc, by kind
 (`CONSTANTS`, `TYPES` for types and structs, `FUNCTIONS`) and by name within
 each: unqualified, then the summary, which wraps under itself rather than
-being cut. A function with several overloads is one line. `SEE ALSO` as in
-section 7.1.
+being cut. A function with several overloads is one line. The `TYPES` of
+`global` have the builtin value types too (`Str`, `List`): they belong to no
+package, and a program names them without an import, as it does the members of
+`global`. `SEE ALSO` as in section 7.1.
 
 ### 7.3 Type, and builtin value type
 
 ```
-type time.Time
+type buf.Buffer
+buf.Buffer(init Str = "") Buffer
 
-    type(v) is "time"
-
-    Holds a point in time, with nanosecond precision.
+    Holds bytes in memory, which a program writes to and reads from.
 
     …
 
+PARAMETERS
+    init   the text that the buffer starts with.
+
+OVERLOADS
+    …
+
 TAKEN BY
-    time   format, in, local, to_map, unix, unix_nano, utc
+    buf   cap, len, read_byte, read_from, read_rune, unread_byte
 ```
 
-The line `type(v) is "..."` is the `typename`, when there is one; it follows
-the declaration, before `DEPRECATED:`. `TAKEN BY` groups the functions of
-`taken_by` by package, each under its key (`encoding/json`; `builtins` for
-`global`) and in the order of the model, with their names wrapped after it:
-`Str` is taken by 70 functions, which one line each would bury. A builtin
+The declaration is `type KEY` and then a signature for each overload of the
+type's constructor, when it has one. Such a page has `PARAMETERS`, `RETURNS`,
+`ERRORS` and `OVERLOADS`, as the page of a function does (section 7.1), before
+`TAKEN BY`; a type that has no constructor, such as `time.Time`, has only
+`TAKEN BY`. `TAKEN BY` groups the functions of `taken_by` by package, each
+under its key (`encoding/json`; `builtins` for `global`) and in the order of
+the model, with their names wrapped after it: `Str` is taken by 70 functions,
+which one line each would bury. Constructors are not among them. A builtin
 value type (`--doc-get Str`) is the same, under `type Str`; its level-2
 headings are labels (section 6.3).
 
@@ -482,10 +492,11 @@ CONTENTS
     errors#error-types                   Error types
     errors#creating-and-throwing-errors  Creating and throwing errors
     errors#catching-errors               Catching errors
+    errors#testing-the-type-of-an-error  Testing the type of an error
     errors#library-errors                Library errors
     errors#faults                        Faults
 
-    An error type is a value that error.new creates…
+    A program can fail in two ways…
 
 ERROR TYPES
 
@@ -756,7 +767,6 @@ an accident: changing one changes this section too.
 - The members of a package are sorted by name, byte by byte. `CONSTANTS`,
   `TYPES` and `FUNCTIONS` share one column of names, padded to the longest
   plus 3.
-- `type(v) is "..."` is a line of its own at column 4.
 - `TAKEN BY` has one row for each package, in the order in which `taken_by`
   first names them: the key of the package padded to the longest plus 3, then
   the names of its functions with `, ` between them, wrapped under themselves.

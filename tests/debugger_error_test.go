@@ -427,7 +427,7 @@ func TestOnErrorFiresOncePerRaise(t *testing.T) {
 		},
 		{
 			name: "native error of a builtin, uncaught",
-			code: `int.into("x")`,
+			code: `Int("x")`,
 			raises: []wantRaise{
 				{message: `strconv.ParseInt: parsing "x": invalid syntax`, recoverable: true, returned: true},
 			},

@@ -7,7 +7,10 @@ containing:
 - Wrapper functions that validate arguments, resolve overloads via type
   switching, apply defaults, and convert between VM and Go types.
 - Struct types with `FromMap` methods for converting VM maps to Go structs.
-- An `Exports` table that registers all functions and constants with the runtime.
+- The types that the package exports, and an `init` that gives them their
+  constructors.
+- An `Exports` table that registers all functions, constants and types with the
+  runtime.
 
 ## Architecture
 
@@ -34,7 +37,9 @@ Analysis (internal/stub/analysis)
 
 **Check pass** walks the AST and populates an `Analysis` struct: resolves type
 references, registers functions (merging overloads), structs, constants, and
-imports.
+imports. It declares the types of the file before anything else, so that a
+declaration can name a type that comes after it, and checks the constructors
+once it has seen the whole file.
 
 **Emit pass** is a no-op on the AST side; after both passes complete, the
 generator calls `Analysis.Emit()` which writes all Go code into a buffer.
@@ -94,6 +99,42 @@ package:
 type Foo "github.com/example/pkg".Foo
 ```
 
+### Exported types
+
+A `type` whose Go type is in the same package is exported under its name, as a
+value. The generated file declares it, with the text `<package>.<Name>`, where
+the package is the last element of the path in the `package` declaration, and
+the values of the Go type return it:
+
+```go
+// Generated: var BufferType = vm.NewType("buf.Buffer")
+
+func (b *Buffer) Type() *vm.Type { return BufferType }
+```
+
+A type of another package and a `struct` export nothing. A `type` and a `const`
+with the same name are an error.
+
+### Constructors
+
+A `func` with the name of an exported type, or of a constant of type `Type`, is
+the constructor of that type. It is not an export of its own: the generated
+`init` passes its wrapper to `SetConstructor`, so that a call of the type calls
+it. It is overloaded and implemented as any function (`Buffer0`, `Buffer1`,
+...). Every overload must return the type alone: one value, never nil.
+
+```
+type Buffer *Buffer
+func Buffer(init Str = `""`) Buffer
+
+const Int Type = `#vm.IntType`
+func Int(v Any) Int
+```
+
+The second form is for a type that is declared in Go, such as one of the types
+of the language, which belong to `vm`. A `func` with the name of a type that the
+spec only refers to, or of a `struct`, is an ordinary function.
+
 ### Struct declarations
 
 Declare a struct that will be deserialized from a VM `Map`. stubgen generates
@@ -135,7 +176,7 @@ language (`const`, `func`, `import`, `nil`, `package`, `struct`, `type`). The
 grammar rule is `func_name` in `parser2/parser.lox`. Only function names may be
 keywords; parameters, struct fields, types, constants and import aliases must
 be identifiers. The generated Go names stay valid identifiers: for
-`func type(v Any?) Str` the wrapper is `_type` and the implementation to write
+`func type(v Any?) Type` the wrapper is `_type` and the implementation to write
 is `type0`.
 
 Stubgen accepts all seven, but a bag3l program can call only `type`, `const`,
@@ -224,6 +265,7 @@ These types are pre-registered and available in every `.stubgen` file:
 | `Reader`     | `vm.Reader`    | `vm.Reader`         | no  |
 | `Regex`      | `*vm.Regex`    | `*vm.Regex`         | yes |
 | `Str`        | `vm.String`    | `string`            | no  |
+| `Type`       | `*vm.Type`     | `*vm.Type`          | yes |
 | `Writer`     | `vm.Writer`    | `vm.Writer`         | no  |
 
 **Convenience types** are used in your implementation functions. stubgen
@@ -428,12 +470,25 @@ For a variadic return, step 5 also passes `nret` (`name0(vm, nret, ...)`) and
 step 6 does nothing: the slice that the implementation returns is returned
 as it is.
 
-An `Exports` variable is generated at the end:
+The exported types, and the `init` that sets the constructors, come after the
+wrappers, in the order of their names:
+
+```go
+var BufferType = vm.NewType("buf.Buffer")
+
+func init() {
+    BufferType.SetConstructor(_Buffer)
+}
+```
+
+An `Exports` variable is generated at the end, with the functions first and the
+constants and types after them:
 
 ```go
 var Exports = export.Exports{
     {N: "batch",  T: export.Func,  F: _batch},
     {N: "filter", T: export.Func,  F: _filter},
+    {N: "Buffer", T: export.Value, V: BufferType},
     {N: "HOUR",   T: export.Value, V: NewDuration(gotime.Hour)},
 }
 ```

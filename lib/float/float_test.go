@@ -16,7 +16,7 @@ func TestFloatParse(t *testing.T) {
 	btesting.RunSubO(t, "invalid_is_parse_error", `
 		try {
 			float.parse("abc")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `strconv.ParseFloat: parsing "abc": invalid syntax`)

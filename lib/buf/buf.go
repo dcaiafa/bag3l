@@ -29,6 +29,10 @@ func (b *Buffer) String() string {
 	return b.buf.String()
 }
 
+func (b *Buffer) Type() *vm.Type {
+	return BufferType
+}
+
 func newBuffer(data string) *Buffer {
 	b := &Buffer{}
 	if data != "" {
@@ -40,7 +44,8 @@ func newBuffer(data string) *Buffer {
 	return b
 }
 
-func new0(m *vm.VM, init string) (*Buffer, error) {
+// Buffer0 is the constructor of the type Buffer.
+func Buffer0(m *vm.VM, init string) (*Buffer, error) {
 	return newBuffer(init), nil
 }
 

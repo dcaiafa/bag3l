@@ -2,14 +2,14 @@
 name: Iter
 summary: Represents a sequence of values that is produced one at a time, as it is asked for.
 keywords: [iterator, generator, yield, for, loop, pipeline, sequence, lazy, stream]
-related: [range, map, filter, take, first, iterate, next, close, dont_close, list.into, str.lines]
+related: [Iterable, range, map, filter, take, first, iterate, next, close, dont_close, List, str.lines]
 ---
 
 An iterator is a sequence of values that is produced one at a time, when
 something asks for the next one. It never has to hold the whole sequence, so it
 can be long, or endless. `for` loops, pipelines and most of the builtins of the
 language work on iterators: [range] makes one, [map] and [filter] turn one into
-another, and [first], [sum] and [list.into] consume one.
+another, and [first], [sum] and [List] consume one.
 
 An iterator is used once. Each value that a loop or a builtin takes from it is
 gone from it, and when it ends it is closed (see "Closing an iterator" below).
@@ -31,13 +31,11 @@ reader is not one either; [stream] goes the other way, from an iterator to a
 [Reader].
 
 ```b3
-import "list"
-
 var scores = {ann: 3, bob: 5}
 
-print(list.into([10, 20]))
+print(List([10, 20]))
 print(count(scores))
-print(list.into(range(3)))
+print(List(range(3)))
 
 for name, score in scores {
   print(name, score)
@@ -53,6 +51,26 @@ bob 5
 
 [iterate] gives the iterator that a value stands for, so that a program can
 hold it, and [next] takes one value from it.
+
+## `is Iter`
+
+`v is Iter` is true for an iterator only, such as a generator or what [range]
+and [map] return. A parameter takes more than that: a `List` and a `Map` are
+not iterators, and neither is `nil`. To ask whether a `for` loop or an `Iter`
+parameter takes a value, use [Iterable]. A closed iterator is still an `Iter`.
+
+```b3
+var items = [1, 2]
+
+print(items is Iter, iterate(items) is Iter)
+print(range(3) is Iter, type(range(3)) == Iter)
+print(nil is Iter)
+```
+```output
+false true
+true true
+false
+```
 
 ## Generators
 
@@ -130,14 +148,12 @@ lambda is written in parentheses, and a step such as `.name` reads a field of
 the value.
 
 ```b3
-import "list"
-
 var squares = range(10) | map(&n -> n * n) | filter(&n -> mod(n, 2) == 0)
-print(list.into(squares))
+print(List(squares))
 
 print(range(4) | sum)
 print([3, 1, 2] | max)
-print(range(5) | take(3) | list.into)
+print(range(5) | take(3) | List)
 ```
 ```output
 [0 4 16 36 64]
@@ -158,13 +174,11 @@ read, and closes it. `next` takes an iterator and not a `List` or a `Map`: use
 [iterate] to get one.
 
 ```b3
-import "list"
-
 var it = iterate([1, 2, 3])
 var a, _ = next(it)
 var b, _ = next(it)
 print(a, b)
-print(list.into(it))
+print(List(it))
 
 var short = iterate([7])
 var v, ok = next(short)
@@ -229,8 +243,6 @@ returns an iterator over the same values that does not close the original one
 when it is closed:
 
 ```b3
-import "list"
-
 func numbers() {
   defer func() { print("closed") }()
   yield 1
@@ -239,8 +251,8 @@ func numbers() {
 }
 
 var it = numbers()
-print(list.into(take(dont_close(it), 1)))
-print(list.into(it))
+print(List(take(dont_close(it), 1)))
+print(List(it))
 ```
 ```output
 [1]

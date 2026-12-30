@@ -95,7 +95,7 @@ func TestUniqueClosesTheIteratorOnFailure(t *testing.T) {
 		}
 		try {
 			unique(gen())
-		} catch e of MyError {
+		} catch e is MyError {
 			print(e.message)
 		}
 	`, `

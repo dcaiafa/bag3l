@@ -3,7 +3,7 @@ package "global"
 type Accum *"github.com/dcaiafa/bag3l/lib/accum".Accum
 type Cursor "github.com/dcaiafa/bag3l/internal/vm".Cursor
 type F *"github.com/dcaiafa/bag3l/lib/file".fileHandle
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+type Trace *"github.com/dcaiafa/bag3l/internal/vm".Trace
 type Iterator "github.com/dcaiafa/bag3l/internal/vm".Iterator
 
 func advance(c Cursor)
@@ -22,4 +22,25 @@ struct PrintTableOptions {
 
 func print_table(iter Iter, opts PrintTableOptions = `nil`)
 func format_options(opts PrintTableOptions) Str
-func raise(t ErrorType)
+func raise(t Trace)
+
+const Int Type = `#vm.IntType`
+
+// Returns v as an Int.
+//
+// ```b3
+// print(Int("4"))
+// ```
+func Int(v Any) Int
+
+const List Type = `#vm.ListType`
+
+func List(iter Iterator) List
+
+const Type Type = `#vm.TypeType`
+
+func type(v Any?) Type
+
+// A page has this name, but no constant does: it is an ordinary function.
+
+func Str(v Any?) Str

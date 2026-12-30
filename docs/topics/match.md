@@ -5,14 +5,14 @@ section: language
 order: 20
 summary: How a program compares a value with patterns, and takes lists and maps apart with them.
 keywords: [match, when, switch, case, pattern, pattern matching, destructuring]
-related: [overview, Regex, List, Map, type, str.match_first, list.into]
+related: [overview, Type, Regex, List, Map, type, str.match_first]
 ---
 
 `match` compares a value with a series of patterns, and runs the block of the
 first one that matches. A pattern can be a value, such as `"quit"`, or the shape
 of a list or a map, with names for the parts that the program wants. It does the
 work of a `switch` of other languages, and of a chain of `if` statements that
-test lengths and keys.
+test types, lengths and keys.
 
 ## A first example
 
@@ -124,7 +124,8 @@ at twice the limit
 ```
 
 Values are compared with `==`, so the pattern `1` matches `1.0`, and does not
-match the string `"1"`.
+match the string `"1"`. A regex and a type match more than what is equal to
+them, as the next two sections say.
 
 As with `==`, a list or a map that is held in a variable matches only that very
 list or map. A pattern that is written with brackets or braces looks inside
@@ -180,6 +181,114 @@ has a digit
 something else
 something else
 ```
+
+## Types
+
+A pattern whose value is a type matches the values that `is` says are of that
+type (see [Type]), and also the type itself. So `Int` matches `1`, and `Int`
+too. Error types and capabilities are types, and so are those of packages, such
+as `time.Time`. A type that is held in a variable works as one that is written
+in the pattern does, and when the value is itself a type, the pattern `Type`
+matches it, whatever type it is.
+
+```b3
+import "error"
+
+func describe(v) {
+  match v {
+    Int, Float { print("a number") }
+    {name: Str, tags: [Str, ...], ...} { print("tagged", v.name) }
+    error.NotFound { print("not found") }
+    error.IO { print("some other I/O error") }
+    Iterable { print("something to go over") }
+    _ { print("something else") }
+  }
+}
+
+describe(2.5)
+describe({name: "tea", tags: ["hot"]})
+describe(error.NotFound())
+describe(error.IO("disk full"))
+describe([1])
+describe("a")
+```
+```output
+a number
+tagged tea
+not found
+some other I/O error
+something to go over
+something else
+```
+
+The first clause that matches runs, so a type has to come before the types that
+include it: `error.NotFound` before `error.IO`, its parent, and `Iter` before
+`Iterable`. In the other order, the wider type would take the error of type
+`error.NotFound`, or the iterator, and the narrower clause would not run.
+
+To choose by the exact type, without the types that descend from it and without
+capabilities, match the type of the value. Here `error.IO` does not match the
+type of an `error.NotFound`:
+
+```b3
+import "error"
+
+func exact(v) {
+  match type(v) {
+    Int { print("Int") }
+    error.IO { print("error.IO") }
+    _ { print("another type") }
+  }
+}
+
+exact(1)
+exact(error.IO())
+exact(error.NotFound())
+```
+```output
+Int
+error.IO
+another type
+```
+
+### Testing and naming
+
+`var n is T` matches a value `v` when `v is T`, and gives it the name `n`.
+Unlike the pattern `T`, it does not match the type `T` itself. In a map pattern,
+`{var name is Str}` is short for `{name: var name is Str}`. A `when` can follow,
+and `var _ is T` tests without naming.
+
+```b3
+func describe(v) {
+  match v {
+    var n is Int when n > 0 { print("a positive integer:", n) }
+    {var name is Str, ...} { print("named", name) }
+    [var first is Str, ...] { print("starts with the text", first) }
+    _ { print("something else") }
+  }
+}
+
+describe(3)
+describe(-3)
+describe({name: "Ada", age: 36})
+describe({name: 36})
+describe(["add", 2])
+```
+```output
+a positive integer: 3
+something else
+named Ada
+something else
+starts with the text add
+```
+
+After `var n is` comes a name, such as `Int`, a dotted name, such as
+`time.Time`, or an expression in parentheses, as in `var n is (types[0])`. In
+the pattern `T`, too, a type that is not a name goes in parentheses, as any
+expression does. A `T` that is not a type is a fault, and `var n is nil` is a
+syntax error: the pattern for `nil` is `nil`. A pattern of this form does not
+match every value, so its clause need not be the last one, and a rest such as
+`var others...` takes no type.
 
 ## Variables and the wildcard
 
@@ -293,8 +402,8 @@ original as it was.
 given is `nil`, so to match it with `[]`, give it an empty list as its default:
 `!param args = [] {type: "[]str"}`.
 
-An iterator does not match a list pattern. Collect it first with [list.into],
-as in `match list.into(it) { ... }`.
+An iterator does not match a list pattern. Collect it first with [List],
+as in `match List(it) { ... }`.
 
 ## Maps
 
@@ -373,7 +482,7 @@ no email key
 ```
 
 Only a map matches a map pattern. Errors, times and files have fields but are not
-maps: match one of their fields instead, as in `match e.type { ... }`.
+maps: match them by their type, as in `error.IO`, or match one of their fields.
 
 `match` is a reserved word, so a key with that name is read as `m["match"]`, and
 not as `m.match`. It can still be written `{match: 1}`.
@@ -431,60 +540,6 @@ click([5, 30])
 ```output
 header, at 5
 body, at 5 20
-```
-
-There is no pattern for a type, so a condition with [type] stands for one. The
-names that `type` gives are not written in one style: they are `"Int"`,
-`"float"`, `"str"`, `"list"`, `"map"` and `"Bool"`, among others.
-
-```b3
-func describe(v) {
-  match v {
-    var n when type(n) == "Int" and n > 0 { print("a positive integer:", n) }
-    {var name, ...} when type(name) == "str" { print("named", name) }
-    _ { print("something else") }
-  }
-}
-
-describe(3)
-describe(-3)
-describe("3")
-describe({name: "Ada", age: 36})
-describe({name: 36})
-```
-```output
-a positive integer: 3
-something else
-something else
-named Ada
-something else
-```
-
-To choose by type alone, match the type itself:
-
-```b3
-func kind(v) {
-  match type(v) {
-    "Int", "float" { return "a number" }
-    "str" { return "a string" }
-    "Bool" { return "a boolean" }
-    "list", "map" { return "a collection" }
-    _ { return "something else" }
-  }
-}
-
-print(kind(1.5))
-print(kind("a"))
-print(kind(false))
-print(kind({}))
-print(kind(nil))
-```
-```output
-a number
-a string
-a boolean
-a collection
-something else
 ```
 
 `when` is not a reserved word, and a program can use it as a name.

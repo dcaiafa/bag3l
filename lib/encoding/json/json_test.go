@@ -100,7 +100,7 @@ func TestJsonEncodeKeyNotStr(t *testing.T) {
 		{"float", `
 			var v = {}
 			v[1.5] = 2
-		`, object + reject + "float"},
+		`, object + reject + "Float"},
 		{"bool", `
 			var v = {}
 			v[true] = 2
@@ -108,11 +108,11 @@ func TestJsonEncodeKeyNotStr(t *testing.T) {
 		{"nil", `
 			var v = {}
 			v[nil] = 2
-		`, object + reject + "nil"},
+		`, object + reject + "Nil"},
 		{"list", `
 			var v = {}
 			v[[1]] = 2
-		`, object + reject + "list"},
+		`, object + reject + "List"},
 		{"after_str_key", `
 			var v = { a: 1 }
 			v[1] = 2
@@ -165,7 +165,7 @@ func TestJsonDecodeErrors(t *testing.T) {
 	btesting.RunSubO(t, "empty_string", `
 		try {
 			json.decode("")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(e.message)
 		}
 	`, `couldn't parse JSON: EOF`)
@@ -173,17 +173,17 @@ func TestJsonDecodeErrors(t *testing.T) {
 	btesting.RunSubO(t, "malformed_string", `
 		try {
 			json.decode("{")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(str.has_prefix(e.message, "couldn't parse JSON: "))
 		}
 	`, `true`)
 
 	btesting.RunSubO(t, "malformed_reader", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"{\"a\": " | data
 		try {
 			json.decode(data)
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print(str.has_prefix(e.message, "couldn't parse JSON: "))
 		}
 	`, `true`)
@@ -198,9 +198,9 @@ func TestJsonDecodeErrors(t *testing.T) {
 		}
 		try {
 			json.decode(stream(gen()))
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
-		} catch e of MyError {
+		} catch e is MyError {
 			print(e.message)
 		}
 	`, `my error: boom`)
@@ -231,7 +231,7 @@ func TestJsonDecodeCloseOfTheReaderWhileTheParseFails(t *testing.T) {
 		try {
 			json.decode(stream(gen()))
 			print("no error")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
 		}
 		print("not reached")
@@ -242,7 +242,7 @@ func TestJsonDecodeCloseOfTheReaderWhileTheParseFails(t *testing.T) {
 		try {
 			json.decode(stream(gen()))
 			print("no error")
-		} catch e of error.Parse {
+		} catch e is error.Parse {
 			print("parse error")
 		}
 	`, `
@@ -258,7 +258,7 @@ type failingReader struct {
 }
 
 func (r *failingReader) String() string    { return "<reader>" }
-func (r *failingReader) Type() string      { return "reader" }
+func (r *failingReader) Type() *vm.Type    { return vm.ReaderType }
 func (r *failingReader) Traits() vm.Traits { return vm.TraitNone }
 
 func (r *failingReader) Read(p []byte) (int, error) {
@@ -313,18 +313,18 @@ func TestJsonDecodeTrailingText(t *testing.T) {
 			try {
 				json.decode(`+"`"+text+"`"+`)
 				print("no error")
-			} catch e of error.Parse {
+			} catch e is error.Parse {
 				print(str.has_prefix(e.message, "couldn't parse JSON: "))
 			}
 		`, `true`)
 
 		btesting.RunSubO(t, "reader_"+text, `
-			var data = buf.new()
+			var data = buf.Buffer()
 			`+"`"+text+"`"+` | data
 			try {
 				json.decode(data)
 				print("no error")
-			} catch e of error.Parse {
+			} catch e is error.Parse {
 				print(str.has_prefix(e.message, "couldn't parse JSON: "))
 			}
 		`, `true`)
@@ -339,7 +339,7 @@ func TestJsonDecodeTrailingText(t *testing.T) {
 `)
 
 	btesting.RunSubO(t, "white_space_reader", `
-		var data = buf.new()
+		var data = buf.Buffer()
 		"{\"a\": 1}\n\n " | data
 		print(json.decode(data).a)
 	`, `1`)

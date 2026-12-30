@@ -421,7 +421,7 @@ func main() {
 
 	list := evalOf(t, env, top, `[1, "two", [3, 4], {k: 5}]`)
 	require.Equal(t, `list(4) [1, "two", list(2), map(1)]`, list.Value)
-	require.Equal(t, "list", list.Type)
+	require.Equal(t, "List", list.Type)
 	require.NotZero(t, list.Handle)
 	require.Equal(t, 4, list.IndexedCount)
 	require.Zero(t, list.NamedCount)

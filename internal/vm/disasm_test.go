@@ -304,8 +304,8 @@ func TestDisassembleRules(t *testing.T) {
 		// The entry of a catch clause: the ip of its handler, then the number of
 		// entries that its try statement has pushed before it.
 		{ins(vm.OpBeginTry, 5, 0), "BeginTry", "-> 0005, 0", ""},
-		{ins(vm.OpBeginTryOf, 6, 2), "BeginTryOf", "-> 0006, 2", ""},
-		{ins(vm.OpBeginTryOf, 0xFFFFFFFF, 1), "BeginTryOf", "-> ffffffff, 1", "?"},
+		{ins(vm.OpBeginTryIs, 6, 2), "BeginTryIs", "-> 0006, 2", ""},
+		{ins(vm.OpBeginTryIs, 0xFFFFFFFF, 1), "BeginTryIs", "-> ffffffff, 1", "?"},
 
 		// Calls: narg and nret, and the flag that expands the last argument.
 		{ins(vm.OpCall, 0, 0), "Call", "0, 0", ""},
@@ -339,7 +339,7 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpLoadLiteral, uint32(yes), 0), "LoadLiteral", fmt.Sprintf("%d, 0", yes), "true"},
 		{ins(vm.OpLoadLiteral, uint32(no), 0), "LoadLiteral", fmt.Sprintf("%d, 0", no), "false"},
 		{ins(vm.OpLoadLiteral, uint32(nothing), 0), "LoadLiteral", fmt.Sprintf("%d, 0", nothing), "nil"},
-		{ins(vm.OpLoadLiteral, uint32(list), 0), "LoadLiteral", fmt.Sprintf("%d, 0", list), "<list>"},
+		{ins(vm.OpLoadLiteral, uint32(list), 0), "LoadLiteral", fmt.Sprintf("%d, 0", list), "<List>"},
 		// A function is shown by name, with its package when it is another one's. A
 		// native function is shown by the name its package exports it under, which is
 		// what a program calls it, and the name of its Go function (the one a stack
@@ -373,7 +373,8 @@ func TestDisassembleRules(t *testing.T) {
 		{ins(vm.OpEvalBinOp, uint32(vm.OpEq), 0), "EvalBinOp", "Eq", ""},
 		{ins(vm.OpEvalBinOp, uint32(vm.OpNE), 0), "EvalBinOp", "NE", ""},
 		{ins(vm.OpEvalBinOp, uint32(vm.OpMatch), 0), "EvalBinOp", "Match", ""},
-		{ins(vm.OpEvalBinOp, uint32(vm.OpMatch)+1, 0), "EvalBinOp", "13", "?"},
+		{ins(vm.OpEvalBinOp, uint32(vm.OpIs), 0), "EvalBinOp", "Is", ""},
+		{ins(vm.OpEvalBinOp, uint32(vm.OpIs)+1, 0), "EvalBinOp", "14", "?"},
 		{ins(vm.OpEvalBinOp, 255, 0), "EvalBinOp", "255", "?"},
 		// The interpreter would take the low 8 bits of this one, so it is not shown
 		// as the operator they make.

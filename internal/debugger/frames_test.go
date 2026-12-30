@@ -373,6 +373,23 @@ func main() {
 	env.finish()
 }
 
+// The frame of the call of a type has the text of the type.
+func TestFramesNameOfATypeCall(t *testing.T) {
+	const src = `
+import "error"
+
+func main() {
+	error.IO(1)
+}
+`
+	s := errbpStart(t, src, false, debugger.FilterRuntime)
+	errbpNextStop(t, s)
+
+	frames, _, err := s.Engine().Frames(1, 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, []string{"error.IO", "main", "<program>"}, varsFrameNames(frames))
+}
+
 // varsUnexportedNative is a native function that is a value and no package exports:
 // it calls its first argument with the rest.
 func varsUnexportedNative(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {

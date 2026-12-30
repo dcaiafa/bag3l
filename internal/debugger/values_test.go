@@ -54,7 +54,7 @@ func TestSummaryOfScalars(t *testing.T) {
 	}
 	require.Equal(t, "3", varsSummary(vm.NewFloat(3)))
 	require.Equal(t, "1e+06", varsSummary(vm.NewFloat(1000000)))
-	require.Equal(t, "float", debugger.TypeName(vm.NewFloat(3)))
+	require.Equal(t, "Float", debugger.TypeName(vm.NewFloat(3)))
 }
 
 // The hexadecimal format applies to every int that a summary shows, with the sign of the
@@ -100,17 +100,17 @@ func TestSummaryOfIntsInHex(t *testing.T) {
 }
 
 func TestTypeNames(t *testing.T) {
-	require.Equal(t, "nil", debugger.TypeName(nil))
+	require.Equal(t, "Nil", debugger.TypeName(nil))
 	require.Equal(t, "Bool", debugger.TypeName(vm.NewBool(true)))
 	require.Equal(t, "Int", debugger.TypeName(vm.NewInt(1)))
-	require.Equal(t, "float", debugger.TypeName(vm.NewFloat(1)))
-	require.Equal(t, "str", debugger.TypeName(vm.NewString("s")))
-	require.Equal(t, "list", debugger.TypeName(vm.NewList()))
-	require.Equal(t, "map", debugger.TypeName(vm.NewMap()))
+	require.Equal(t, "Float", debugger.TypeName(vm.NewFloat(1)))
+	require.Equal(t, "Str", debugger.TypeName(vm.NewString("s")))
+	require.Equal(t, "List", debugger.TypeName(vm.NewList()))
+	require.Equal(t, "Map", debugger.TypeName(vm.NewMap()))
 	require.Equal(t, "Regex", debugger.TypeName(vm.NewRegex(regexp.MustCompile("a"))))
-	require.Equal(t, "error", debugger.TypeName(&vm.RuntimeError{Err: errors.New("e")}))
+	require.Equal(t, "fault", debugger.TypeName(&vm.RuntimeError{Err: errors.New("e")}))
 	require.Equal(t, "Func", debugger.TypeName(vm.NewNativeFn(varsUnexportedNative)))
-	require.Equal(t, "Iterator", debugger.TypeName(vm.NewIterator(nil, nil, 1)))
+	require.Equal(t, "Iter", debugger.TypeName(vm.NewIterator(nil, nil, 1)))
 
 	// A box shows the type of its content, and the zero box, which has none, does
 	// not crash it.
@@ -120,7 +120,7 @@ func TestTypeNames(t *testing.T) {
 
 	// A type that panics is "?".
 	require.Equal(t, "?", debugger.TypeName(&varsThing{panicType: true}))
-	require.Equal(t, "thing", debugger.TypeName(&varsThing{typ: "thing"}))
+	require.Equal(t, "thing", debugger.TypeName(&varsThing{typ: varsThingType}))
 }
 
 func TestSummaryOfStringsQuotesAndEscapes(t *testing.T) {
@@ -297,7 +297,7 @@ func TestSummaryOfErrorsRegexAndBoxes(t *testing.T) {
 	require.Equal(t, "thrown text", varsSummary(vm.NewError(nil, "thrown text", nil)))
 	require.Equal(t, "<no message>", varsSummary(&vm.RuntimeError{}))
 	// An error that a type created has the message of the type, not "<no message>".
-	parse := vm.NewErrorType("failed to parse", nil)
+	parse := vm.NewErrorType("", "failed to parse", nil)
 	require.Equal(t, "failed to parse: string is empty", varsSummary(vm.NewError(parse, "string is empty", nil)))
 	require.Equal(t, "failed to parse", varsSummary(vm.NewError(parse, "", nil)))
 	// The message is on one line, however many the error says, and is cut like a
@@ -312,9 +312,9 @@ func TestSummaryOfErrorsRegexAndBoxes(t *testing.T) {
 
 	// An error type is a leaf, rendered as its String (it has no children: see
 	// TestChildCounts).
-	require.Equal(t, `error_type("failed to parse")`, varsSummary(parse))
-	require.Equal(t, `error_type("")`, varsSummary(vm.RootErrorType))
-	require.Equal(t, "error_type", debugger.TypeName(parse))
+	require.Equal(t, `error.new("failed to parse")`, varsSummary(parse))
+	require.Equal(t, "error.Error", varsSummary(vm.RootErrorType))
+	require.Equal(t, "Type", debugger.TypeName(parse))
 
 	require.Equal(t, "r`a+b`", varsSummary(vm.NewRegex(regexp.MustCompile("a+b"))))
 	require.Equal(t, "r`line\\nbreak`", varsSummary(vm.NewRegex(regexp.MustCompile("line\nbreak"))))
@@ -344,19 +344,19 @@ func TestSummaryOfFunctionsAndIterators(t *testing.T) {
 // A value of a type the debugger does not know is shown by its type and its String,
 // and a String that panics or is huge does not hurt it.
 func TestSummaryOfNativeObjects(t *testing.T) {
-	require.Equal(t, "thing(<thing 7>)", varsSummary(&varsThing{str: "<thing 7>", typ: "thing"}))
-	require.Equal(t, `thing(line\nbreak)`, varsSummary(&varsThing{str: "line\nbreak", typ: "thing"}))
+	require.Equal(t, "thing(<thing 7>)", varsSummary(&varsThing{str: "<thing 7>", typ: varsThingType}))
+	require.Equal(t, `thing(line\nbreak)`, varsSummary(&varsThing{str: "line\nbreak", typ: varsThingType}))
 	require.Equal(t, "plain", varsSummary(&varsThing{str: "plain"}), "a value that has no type is its String")
 
-	got := varsSummary(&varsThing{typ: "thing", panicString: true})
+	got := varsSummary(&varsThing{typ: varsThingType, panicString: true})
 	require.Equal(t, "thing(<String() panicked: boom>)", got)
 	require.Equal(t, "?(x)", varsSummary(&varsThing{str: "x", panicType: true}))
 
-	huge := varsSummary(&varsThing{typ: "big", str: strings.Repeat("h", 100000)})
+	huge := varsSummary(&varsThing{typ: varsBigType, str: strings.Repeat("h", 100000)})
 	require.Equal(t, "big("+strings.Repeat("h", 200)+"… (100000 chars))", huge)
 
 	// One bad element does not spoil the preview of the list that has it.
-	list := varsList(varsInt(1), &varsThing{typ: "t", panicString: true}, varsInt(3))
+	list := varsList(varsInt(1), &varsThing{typ: varsShortType, panicString: true}, varsInt(3))
 	require.Equal(t, "list(3) [1, t(<String() panicked: boom>), 3]", varsSummary(list))
 
 	// A value that cannot be asked at all is shown as such, and has no children.
@@ -382,11 +382,11 @@ func TestChildCounts(t *testing.T) {
 		{"list", varsList(varsInt(1), varsInt(2), varsInt(3)), 0, 3},
 		{"empty map", vm.NewMap(), 0, 0},
 		{"map", varsMap(varsStr("a"), varsInt(1), varsStr("b"), varsInt(2)), 2, 0},
-		// message and stack; a recoverable error has a type as well, and one with data
-		// has the data.
+		// message and stack, and the data of one that has some, whether it has a type or
+		// not.
 		{"error", &vm.RuntimeError{Err: errors.New("e")}, 2, 0},
-		{"error with a type", vm.NewError(nil, "e", nil), 3, 0},
-		{"error with data", vm.NewError(nil, "e", vm.NewInt(1)), 4, 0},
+		{"error with a type", vm.NewError(nil, "e", nil), 2, 0},
+		{"error with data", vm.NewError(nil, "e", vm.NewInt(1)), 3, 0},
 		{"error type", vm.RootErrorType, 0, 0},
 		{"regex", vm.NewRegex(regexp.MustCompile("a")), 0, 0},
 		{"native", &varsThing{str: "t"}, 0, 0},
@@ -398,10 +398,20 @@ func TestChildCounts(t *testing.T) {
 	}
 }
 
+// The types of the varsThing and varsCounted values.
+var (
+	varsThingType    = vm.NewType("thing")
+	varsBigType      = vm.NewType("big")
+	varsShortType    = vm.NewType("t")
+	varsNamelessType = vm.NewType("")
+	varsCountedType  = vm.NewType("counted")
+)
+
 // varsThing is a value of a type the debugger does not know, which can be made to
 // misbehave.
 type varsThing struct {
-	str, typ    string
+	str         string
+	typ         *vm.Type // nil is varsNamelessType
 	panicString bool
 	panicType   bool
 }
@@ -413,9 +423,12 @@ func (t *varsThing) String() string {
 	return t.str
 }
 
-func (t *varsThing) Type() string {
+func (t *varsThing) Type() *vm.Type {
 	if t.panicType {
 		panic("no type")
+	}
+	if t.typ == nil {
+		return varsNamelessType
 	}
 	return t.typ
 }
@@ -434,6 +447,6 @@ func (c *varsCounted) String() string {
 	return "item"
 }
 
-func (c *varsCounted) Type() string { return "counted" }
+func (c *varsCounted) Type() *vm.Type { return varsCountedType }
 
 func (c *varsCounted) Traits() vm.Traits { return vm.TraitNone }

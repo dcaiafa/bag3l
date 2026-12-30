@@ -47,7 +47,7 @@ func TestDoClosesIteratorOnFailure(t *testing.T) {
     var OwnError = error.new("own error")
     try {
       gen() | do(func(x) { throw OwnError("boom") })
-    } catch e of OwnError {
+    } catch e is OwnError {
       print("caught", e.message)
     }
   `, `closed

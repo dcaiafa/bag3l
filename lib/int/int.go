@@ -29,24 +29,3 @@ func parse0(m *vm.VM, v string, base int64) (int64, error) {
 	}
 	return n, nil
 }
-
-func into0(m *vm.VM, v vm.Value) (int64, error) {
-	if intArg, ok := v.(vm.Int); ok {
-		return intArg.Int64(), nil
-	}
-
-	inter, ok := v.(interface {
-		ToInt() (vm.Int, error)
-	})
-	if !ok {
-		return 0, fmt.Errorf("%v is not convertible to Int", vm.TypeName(v))
-	}
-
-	// The only ToInt that fails is that of a String, which parses itself.
-	res, err := inter.ToInt()
-	if err != nil {
-		return 0, core.ParseError(err)
-	}
-
-	return res.Int64(), nil
-}

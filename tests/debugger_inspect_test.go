@@ -1034,7 +1034,7 @@ func TestInspectGeneratorStates(t *testing.T) {
 		if assert.True(t, ok) {
 			_, isGen := nat.(*vm.ILIterator)
 			assert.False(t, isGen)
-			assert.Equal(t, "Iterator", nat.Type())
+			assert.Same(t, vm.IterType, nat.Type())
 			assert.False(t, nat.IsClosed())
 			assert.Equal(t, 1, nat.IterNRet())
 		}
@@ -2261,7 +2261,7 @@ func TestInspectTryDepthAndPendingDefers(t *testing.T) {
 				for v in [1] {
 					inner()
 				}
-			} catch e of error.Error {
+			} catch e is error.Error {
 			} catch e {
 			}
 		}

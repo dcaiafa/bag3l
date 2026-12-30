@@ -25,8 +25,8 @@ Coroutine 2 (<lambda>) is blocked in sleep
 6	  sleep(3600 * time.SECOND)
 name  = "a"
 shout = "a!"
-#0  sleep (arg0=duration(1h0m0s))
-arg0 = duration(1h0m0s)
+#0  sleep (arg0=time.Duration(1h0m0s))
+arg0 = time.Duration(1h0m0s)
 Error: script.cmds:23: locals: the selected frame (sleep) is a native function: it has only arguments (args)
 Deleted breakpoint 1
 Breakpoint 2 at prog.b3:14 (main)

@@ -140,13 +140,13 @@ func TestEvaluate(t *testing.T) {
 
 	// A value that has no children.
 	require.Equal(t, dap.EvaluateResponseBody{Result: "42", Type: "Int"}, s.evaluate(t, "x + 1"))
-	require.Equal(t, dap.EvaluateResponseBody{Result: `"bag3l!"`, Type: "str"}, s.evaluate(t, `cfg.name + "!"`))
-	require.Equal(t, dap.EvaluateResponseBody{Result: "nil", Type: "nil"}, s.evaluate(t, "nil"))
+	require.Equal(t, dap.EvaluateResponseBody{Result: `"bag3l!"`, Type: "Str"}, s.evaluate(t, `cfg.name + "!"`))
+	require.Equal(t, dap.EvaluateResponseBody{Result: "nil", Type: "Nil"}, s.evaluate(t, "nil"))
 
 	// A value that has: a list is indexed and a map is named, and the reference reads them.
 	xs := s.evaluate(t, "xs")
 	require.Equal(t, "list(3) [10, 20, 30]", xs.Result)
-	require.Equal(t, "list", xs.Type)
+	require.Equal(t, "List", xs.Type)
 	require.Positive(t, xs.VariablesReference)
 	require.Equal(t, 3, xs.IndexedVariables)
 	require.Zero(t, xs.NamedVariables)
@@ -476,7 +476,7 @@ func TestEvaluateResultsAreBounded(t *testing.T) {
 	full := callVariables(t, s.c, long.VariablesReference)
 	require.Equal(t, "full", full[0].Name)
 
-	big := s.evaluate(t, "list.into(range(20000))")
+	big := s.evaluate(t, "List(range(20000))")
 	require.Less(t, len(big.Result), 100)
 	require.Equal(t, 20000, big.IndexedVariables)
 	all := callVariables(t, s.c, big.VariablesReference, func(a *dap.VariablesArguments) { a.Count = 1 << 30 })

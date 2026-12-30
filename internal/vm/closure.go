@@ -6,7 +6,7 @@ type Closure struct {
 }
 
 func (c *Closure) String() string { return "<func>" }
-func (c *Closure) Type() string   { return "Func" }
+func (c *Closure) Type() *Type    { return FuncType }
 func (c *Closure) Traits() Traits { return TraitNone }
 
 func (c *Closure) Call(m *VM, args []Value, nRet int) ([]Value, error) {

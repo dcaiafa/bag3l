@@ -84,7 +84,7 @@ func replace2(m *vm.VM, s string, old *vm.Regex, rep vm.Callable) (string, error
 		resStr, ok := v[0].(vm.String)
 		if !ok {
 			return "", fmt.Errorf(
-				"replace function must return string; returned %q instead",
+				"replace function must return Str; returned %q instead",
 				vm.TypeName(v[0]))
 		}
 		sb.WriteString(s[last:match[0]])
@@ -212,13 +212,6 @@ func repeat0(m *vm.VM, s string, n int64) (string, error) {
 	return strings.Repeat(s, int(n)), nil
 }
 
-func into0(m *vm.VM, v vm.Value) (string, error) {
-	if v == nil {
-		return "<nil>", nil
-	}
-	return v.String(), nil
-}
-
 func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
 	defer core.CloseIter(m, iter, &err)
 
@@ -231,11 +224,7 @@ func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
 		if v == nil {
 			break
 		}
-		text, err := into0(m, v[0])
-		if err != nil {
-			return "", err
-		}
-		elems = append(elems, text)
+		elems = append(elems, vm.ToString(v[0]))
 	}
 
 	return strings.Join(elems, sep), nil

@@ -10,29 +10,23 @@ import (
 )
 
 func TestRuntimeErrorType(t *testing.T) {
-	typ := vm.NewErrorType("t", nil)
+	typ := vm.NewErrorType("", "t", nil)
 	require.Same(t, typ, vm.NewError(typ, "", nil).ErrType())
 	require.Same(t, vm.RootErrorType, vm.NewError(nil, "", nil).ErrType())
 
 	require.True(t, vm.NewError(typ, "", nil).Recoverable())
 	require.True(t, vm.WrapError(typ, errors.New("x"), nil).Recoverable())
 
-	// An error with no type is a fault: not recoverable, whatever Err is. Its
-	// field "type" is the nil of the language: an untyped nil, not a nil
-	// *ErrorType inside the interface.
+	// An error with no type is a fault: not recoverable, whatever Err is.
 	fault := &vm.RuntimeError{Err: errors.New("x")}
 	require.Nil(t, fault.ErrType())
 	require.False(t, fault.Recoverable())
-	v, ok, err := fault.Index(vm.NewString("type"))
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.True(t, v == nil)
 }
 
 // WrapError makes an error of the type around the Go error: the message is the text
 // of the Go error, and Go sees through it.
 func TestWrapError(t *testing.T) {
-	typ := vm.NewErrorType("t", nil)
+	typ := vm.NewErrorType("", "t", nil)
 	sentinel := errors.New("sentinel")
 	cause := fmt.Errorf("while reading: %w", sentinel)
 
@@ -50,8 +44,8 @@ func TestWrapError(t *testing.T) {
 // WrapError of a *RuntimeError replaces it: the result is a new error, and it does
 // not return the inner one, whatever its type is.
 func TestWrapErrorOfRuntimeError(t *testing.T) {
-	outerType := vm.NewErrorType("outer", nil)
-	innerType := vm.NewErrorType("inner", nil)
+	outerType := vm.NewErrorType("", "outer", nil)
+	innerType := vm.NewErrorType("", "inner", nil)
 	stack := []vm.FrameInfo{{Filename: "f.b3", Line: 3, Func: "main"}}
 
 	tests := []struct {
@@ -84,7 +78,7 @@ func TestWrapErrorOfRuntimeError(t *testing.T) {
 // of the Go error without the stack of the inner error, which is not part of a
 // message.
 func TestWrapErrorOfAnErrorThatWrapsARuntimeError(t *testing.T) {
-	outerType := vm.NewErrorType("outer", nil)
+	outerType := vm.NewErrorType("", "outer", nil)
 	stack := []vm.FrameInfo{{Filename: "f.b3", Line: 3, Func: "main"}}
 
 	tests := []struct {
@@ -99,7 +93,7 @@ func TestWrapErrorOfAnErrorThatWrapsARuntimeError(t *testing.T) {
 		},
 		{
 			name:  "typed_without_stack",
-			inner: vm.NewError(vm.NewErrorType("inner", nil), "detail", nil),
+			inner: vm.NewError(vm.NewErrorType("", "inner", nil), "detail", nil),
 			want:  "callback failed: inner: detail",
 		},
 	}
@@ -118,7 +112,7 @@ func TestWrapErrorOfAnErrorThatWrapsARuntimeError(t *testing.T) {
 // A fault is an error that no try can catch: any error except nil and one that is
 // or wraps a *RuntimeError that has a type.
 func TestIsFault(t *testing.T) {
-	typ := vm.NewErrorType("t", nil)
+	typ := vm.NewErrorType("", "t", nil)
 	plain := errors.New("plain")
 	typed := vm.NewError(typ, "typed", nil)
 	fault := &vm.RuntimeError{Err: errors.New("fault")}
@@ -150,7 +144,7 @@ func TestIsFault(t *testing.T) {
 // the one leaving is not. With no error leaving, the error of the cleanup goes on,
 // and with none from the cleanup, the one that was leaving does.
 func TestCleanupError(t *testing.T) {
-	typ := vm.NewErrorType("t", nil)
+	typ := vm.NewErrorType("", "t", nil)
 	plain := errors.New("plain")
 	typed := vm.NewError(typ, "typed", nil)
 	typed2 := vm.NewError(typ, "typed2", nil)

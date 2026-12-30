@@ -3,7 +3,6 @@ package io
 import (
 	"bufio"
 	"bytes"
-	"fmt"
 	"io"
 	"strings"
 
@@ -13,7 +12,7 @@ import (
 
 // from_crlf(s Str) Str
 func from_crlf0(m *vm.VM, s string) (string, error) {
-	converter := newFromCRLFReaderWriter(strings.NewReader(s))
+	converter := newFromCRLFReader(strings.NewReader(s))
 	converted, err := io.ReadAll(converter)
 	if err != nil {
 		return "", err
@@ -23,12 +22,18 @@ func from_crlf0(m *vm.VM, s string) (string, error) {
 
 // from_crlf(r Reader) Reader
 func from_crlf1(m *vm.VM, r vm.Reader) (vm.Reader, error) {
-	return newFromCRLFReaderWriter(r), nil
+	return newFromCRLFReader(r), nil
 }
 
 // from_crlf(w Writer) Writer
 func from_crlf2(m *vm.VM, w vm.Writer) (vm.Writer, error) {
-	return newFromCRLFReaderWriter(w), nil
+	// The wrapper tries this overload first, so a value that is also a reader
+	// comes here.
+	r, ok := w.(vm.Reader)
+	if ok {
+		return newFromCRLFReaderWriter(r, w), nil
+	}
+	return newFromCRLFWriter(w), nil
 }
 
 // to_crlf(s Str, convert Bool) Str
@@ -52,37 +57,28 @@ func to_crlf1(m *vm.VM, r vm.Reader, convert bool) (vm.Reader, error) {
 	return newToCRLFReader(r), nil
 }
 
-// fromCRLFReaderWriter strips carriage returns from reads and writes.
-type fromCRLFReaderWriter struct {
-	c   io.Closer
-	r   io.Reader
-	w   io.Writer
+// fromCRLFReader strips carriage returns from what is read.
+type fromCRLFReader struct {
+	c   io.Closer // nil when what is read cannot be closed
 	buf *bufio.Reader
 }
 
-func (c *fromCRLFReaderWriter) String() string    { return "<from_crlf>" }
-func (c *fromCRLFReaderWriter) Type() string      { return "from_crlf" }
-func (c *fromCRLFReaderWriter) Traits() vm.Traits { return vm.TraitNone }
-
-func newFromCRLFReaderWriter(v any) *fromCRLFReaderWriter {
-	c := &fromCRLFReaderWriter{}
-	c.c, _ = v.(io.Closer)
-	c.r, _ = v.(io.Reader)
-	c.w, _ = v.(io.Writer)
-	if c.r != nil {
-		var ok bool
-		c.buf, ok = c.r.(*bufio.Reader)
-		if !ok {
-			c.buf = bufio.NewReader(c.r)
-		}
+func newFromCRLFReader(r io.Reader) *fromCRLFReader {
+	c := &fromCRLFReader{}
+	c.c, _ = r.(io.Closer)
+	var ok bool
+	c.buf, ok = r.(*bufio.Reader)
+	if !ok {
+		c.buf = bufio.NewReader(r)
 	}
 	return c
 }
 
-func (c *fromCRLFReaderWriter) Read(buf []byte) (int, error) {
-	if c.r == nil {
-		return 0, fmt.Errorf("value not readable")
-	}
+func (c *fromCRLFReader) String() string    { return "<from_crlf>" }
+func (c *fromCRLFReader) Type() *vm.Type    { return vm.ReaderType }
+func (c *fromCRLFReader) Traits() vm.Traits { return vm.TraitNone }
+
+func (c *fromCRLFReader) Read(buf []byte) (int, error) {
 	n := 0
 	for n < len(buf) {
 		b, err := c.buf.ReadByte()
@@ -97,10 +93,30 @@ func (c *fromCRLFReaderWriter) Read(buf []byte) (int, error) {
 	return n, nil
 }
 
-func (c *fromCRLFReaderWriter) Write(buf []byte) (int, error) {
-	if c.w == nil {
-		return 0, fmt.Errorf("value not writable")
+func (c *fromCRLFReader) Close() error {
+	if c.c != nil {
+		return c.c.Close()
 	}
+	return nil
+}
+
+// fromCRLFWriter strips carriage returns from what is written.
+type fromCRLFWriter struct {
+	c io.Closer // nil when what is written cannot be closed
+	w io.Writer
+}
+
+func newFromCRLFWriter(w io.Writer) *fromCRLFWriter {
+	c := &fromCRLFWriter{w: w}
+	c.c, _ = w.(io.Closer)
+	return c
+}
+
+func (c *fromCRLFWriter) String() string    { return "<from_crlf>" }
+func (c *fromCRLFWriter) Type() *vm.Type    { return vm.WriterType }
+func (c *fromCRLFWriter) Traits() vm.Traits { return vm.TraitNone }
+
+func (c *fromCRLFWriter) Write(buf []byte) (int, error) {
 	n := 0
 	for len(buf) > 0 {
 		if buf[0] == '\r' {
@@ -123,7 +139,7 @@ func (c *fromCRLFReaderWriter) Write(buf []byte) (int, error) {
 	return n, nil
 }
 
-func (c *fromCRLFReaderWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+func (c *fromCRLFWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	if len(args) != 1 {
 		return nil, core.ErrWriterCallUsage
 	}
@@ -138,11 +154,34 @@ func (c *fromCRLFReaderWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.V
 	return []vm.Value{vm.NewInt(n)}, nil
 }
 
-func (c *fromCRLFReaderWriter) Close() error {
+func (c *fromCRLFWriter) Close() error {
 	if c.c != nil {
 		return c.c.Close()
 	}
 	return nil
+}
+
+// fromCRLFReaderWriter is what strips carriage returns from a value that is a
+// reader and a writer. Its type is that of a reader.
+type fromCRLFReaderWriter struct {
+	*fromCRLFReader
+	*fromCRLFWriter
+}
+
+func newFromCRLFReaderWriter(r io.Reader, w io.Writer) *fromCRLFReaderWriter {
+	return &fromCRLFReaderWriter{
+		fromCRLFReader: newFromCRLFReader(r),
+		fromCRLFWriter: newFromCRLFWriter(w),
+	}
+}
+
+func (c *fromCRLFReaderWriter) String() string    { return c.fromCRLFReader.String() }
+func (c *fromCRLFReaderWriter) Type() *vm.Type    { return vm.ReaderType }
+func (c *fromCRLFReaderWriter) Traits() vm.Traits { return vm.TraitNone }
+
+// Close closes the value that is read and written, which is one, once.
+func (c *fromCRLFReaderWriter) Close() error {
+	return c.fromCRLFReader.Close()
 }
 
 // toCRLFReader converts LF to CRLF during reads.
@@ -165,7 +204,7 @@ func newToCRLFReader(r io.Reader) *toCRLFReader {
 }
 
 func (c *toCRLFReader) String() string    { return "<to_crlf_reader>" }
-func (c *toCRLFReader) Type() string      { return "to_crlf_reader" }
+func (c *toCRLFReader) Type() *vm.Type    { return vm.ReaderType }
 func (c *toCRLFReader) Traits() vm.Traits { return vm.TraitNone }
 
 func (c *toCRLFReader) Read(buf []byte) (int, error) {

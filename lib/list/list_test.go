@@ -24,8 +24,3 @@ func TestListFind(t *testing.T) {
 	btesting.RunSubO(t, "first_element", `[10, 20, 30] | list.find(10) | print`, `0`)
 	btesting.RunSubO(t, "last_element", `[10, 20, 30] | list.find(30) | print`, `2`)
 }
-
-func TestListInto(t *testing.T) {
-	btesting.RunSubO(t, "range", `list.into(range(4)) | print`, `[0 1 2 3]`)
-	btesting.RunSubO(t, "empty", `list.into(range(0)) | print`, `[]`)
-}

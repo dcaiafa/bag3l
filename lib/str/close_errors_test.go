@@ -41,7 +41,7 @@ func TestCloseErrors(t *testing.T) {
 			try {
 				`+tt.call+`
 				print("no error")
-			} catch e of CloseErr {
+			} catch e is CloseErr {
 				print(e.message)
 			}
 		`, "close failed: from defer")

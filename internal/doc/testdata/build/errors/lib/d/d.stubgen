@@ -1,0 +1,24 @@
+// Works with constructors.
+package "d"
+
+// Is a thing.
+type T T
+
+// Makes a T.
+//
+// @see d.T
+// @param y nope.
+// @error error.Plain it is not an error type.
+func T(x Str = `f()`) T
+
+// @keywords k
+// @deprecated old.
+// @error nosuch.Err it does not exist.
+func T(x Foo) T
+
+// Is a struct, so a function of its name is no constructor.
+struct S {
+  a Int
+}
+
+func S()

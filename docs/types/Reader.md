@@ -24,12 +24,11 @@ Any other value is a fault. That includes a `List` and an iterator: [stream]
 makes a reader of an iterator.
 
 ```b3
-import "list"
 import "str"
 
 print(read("hello world", 5))
 print(read(nil) == "")
-print(list.into(str.lines("a\nb\nc")))
+print(List(str.lines("a\nb\nc")))
 ```
 ```output
 hello
@@ -42,7 +41,7 @@ true
 | Value | Made by |
 | --- | --- |
 | a file | [file.open], [file.create], [file.create_temp] |
-| a buffer | [buf.new] |
+| a buffer | [buf.Buffer] |
 | a process, which gives its standard output | [exec.exec], and the exec literals, such as ``e`echo hi` `` |
 | the standard input | [io.in] |
 | the lines of an iterator, one value to a line | [stream] |
@@ -55,10 +54,9 @@ return a reader.
 A file and a buffer are writers as well: see [Writer].
 
 ```b3
-import "list"
 import "str"
 
-e`printf "one\ntwo\n"` | str.lines | list.into | print
+e`printf "one\ntwo\n"` | str.lines | List | print
 "from a pipe" | e`cat` | read | print
 ```
 ```output
@@ -83,6 +81,41 @@ true
 bcd
 ```
 
+## `is Reader`
+
+`v is Reader` is true for a reader itself, the values of the table above. A
+parameter takes more than that: a `Str` is not a reader, and neither is `nil`.
+So a function that takes either a stream or text can tell which one it got.
+
+A reader made by [io.in], [stream], [take], [io.to_crlf] or [io.from_crlf] has
+the type `Reader`. A file, a buffer and a process have types of their own:
+[file.File], [buf.Buffer] and [exec.Process].
+
+```b3
+import "buf"
+
+func source(v) {
+  if v is Reader {
+    return f"a reader of the type {type(v)}"
+  }
+  if v is Str {
+    return "text"
+  }
+  return "neither"
+}
+
+print(source(buf.Buffer("abc")))
+print(source(stream(["abc"])))
+print(source("abc"))
+print(source(nil))
+```
+```output
+a reader of the type buf.Buffer
+a reader of the type Reader
+text
+neither
+```
+
 ## Reading
 
 [read] returns what a reader holds as a string. `read(r)` reads all of it, and
@@ -104,7 +137,7 @@ func is_closed(f) {
   try {
     file.stat(f)
     return false
-  } catch e of error.IO {
+  } catch e is error.IO {
     return true
   }
 }

@@ -19,8 +19,8 @@
 //
 // A program needs this package to write a reducer ([accum.setup]), to adapt one
 // to the part of a value that it should see ([accum.pick]), or to drive an
-// accumulator by hand ([accum.new], [accum.add] and [accum.result]). A reducer
-// keeps its state in the variables that its two functions share:
+// accumulator by hand (`accum.Accum()`, [accum.add] and [accum.result]). A
+// reducer keeps its state in the variables that its two functions share:
 //
 // ```b3
 // import "accum"
@@ -66,7 +66,7 @@ package "accum"
 
 // Represents an accumulator: values are added to it, and it gives a result.
 //
-// A blank one, which [accum.new] returns, cannot be used until a reducer or
+// A blank one, which `accum.Accum()` makes, cannot be used until a reducer or
 // [accum.setup] sets it up. An accumulator is neither iterable nor callable,
 // and a program can only pass it to the functions of the package [accum] and to
 // the reducers of the library, such as [sum]. The idea is explained in
@@ -75,27 +75,21 @@ package "accum"
 // ```b3
 // import "accum"
 //
-// var acc = accum.new()
+// var acc = accum.Accum()
 // print(type(acc))
 // ```
 // ```output
-// accum
+// accum.Accum
 // ```
-//
-// @typename accum
 type Accum *Accum
 
-// Returns a new accumulator that is not set up.
-//
-// Adding a value to it or asking it for a result fails until a reducer, or
-// [accum.setup], sets it up. A program that drives an accumulator by hand
-// makes one with `new`, gives it to a reducer, then calls [accum.add] and
-// [accum.result]; [reduce] and [mapreduce] do all of that themselves.
+// `accum.Accum()` is a new accumulator that is not set up: a reducer, or
+// [accum.setup], sets it up before it takes values.
 //
 // ```b3
 // import "accum"
 //
-// var acc = accum.new()
+// var acc = accum.Accum()
 // sum(acc)
 // accum.add(acc, 5)
 // accum.add(acc, 7)
@@ -104,9 +98,7 @@ type Accum *Accum
 // ```output
 // 12
 // ```
-//
-// @see accum.setup
-func new() Accum
+func Accum() Accum
 
 // Sets up acc with the functions that add a value and that give the result.
 //
@@ -146,7 +138,7 @@ func new() Accum
 // ```b3
 // import "accum"
 //
-// var acc = accum.new()
+// var acc = accum.Accum()
 // var calls = 0
 // accum.setup(acc, func(v) { calls = calls + 1 }, & -> calls)
 // accum.add(acc, "a")
@@ -160,7 +152,7 @@ func new() Accum
 // @param acc the accumulator to set up, which must be blank.
 // @param on_add the function that takes each value that is added.
 // @param on_result the function that gives the result.
-// @see accum.new, accum.pick
+// @see accum.Accum, accum.pick
 func setup(acc Accum, on_add Callable, on_result Callable) Accum
 
 // Adds a value to acc.
@@ -173,7 +165,7 @@ func setup(acc Accum, on_add Callable, on_result Callable) Accum
 // ```b3
 // import "accum"
 //
-// var acc = accum.new()
+// var acc = accum.Accum()
 // count(acc)
 // accum.add(acc, "a")
 // accum.add(acc, nil)
@@ -199,7 +191,7 @@ func add(acc Accum, v Any?)
 // ```b3
 // import "accum"
 //
-// var acc = accum.new()
+// var acc = accum.Accum()
 // sum(acc)
 // print(accum.result(acc))
 // accum.add(acc, 5)

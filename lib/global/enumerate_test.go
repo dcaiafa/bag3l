@@ -24,4 +24,24 @@ func TestEnumerate(t *testing.T) {
 `, `0 a
 1 b
 2 c`)
+
+	// Only the Bool of next: no value is asked of the iterator.
+	btesting.RunSubO(t, "next_ok_only", `
+		var it = enumerate(["a"])
+		var ok = next(it)
+		print(ok)
+		ok = next(it)
+		print(ok)
+	`, `
+true
+false
+`)
+
+	// A value that is skipped still counts for the index.
+	btesting.RunSubO(t, "next_statement", `
+		var it = enumerate(["a", "b"])
+		next(it)
+		var i, v, ok = next(it)
+		print(i, v, ok)
+	`, `1 b true`)
 }

@@ -23,7 +23,7 @@ func newCloseRecorder(data string) *closeRecorder {
 }
 
 func (r *closeRecorder) String() string    { return "<reader>" }
-func (r *closeRecorder) Type() string      { return "reader" }
+func (r *closeRecorder) Type() *vm.Type    { return vm.ReaderType }
 func (r *closeRecorder) Traits() vm.Traits { return vm.TraitNone }
 
 func (r *closeRecorder) Close() error {

@@ -62,7 +62,7 @@ func TestSleep(t *testing.T) {
 					co.run_with_timeout(func() {
 						sleep(10)
 					}, time.SECOND)
-				} catch e of error.Timeout {
+				} catch e is error.Timeout {
 					print("timeout", e.message)
 				} catch e {
 					print("other", e.message)

@@ -370,6 +370,10 @@ func (p *parser) on_pattern__var(_, name Token) ast.Pattern {
 	return p.namePattern(name)
 }
 
+func (p *parser) on_pattern__var_is(_, name, _ Token, typ ast.Expr) ast.Pattern {
+	return &ast.TypedPattern{Name: p.namePattern(name), Type: typ}
+}
+
 func (p *parser) on_pattern(pattern ast.Pattern) ast.Pattern {
 	return pattern
 }
@@ -420,6 +424,14 @@ func (p *parser) on_pattern_name__member(target ast.Expr, _ Token, member Token)
 	}
 }
 
+func (p *parser) on_type_name__name(e ast.Expr) ast.Expr {
+	return e
+}
+
+func (p *parser) on_type_name__parenthesis(_ Token, e ast.Expr, _ Token) ast.Expr {
+	return e
+}
+
 func (p *parser) on_list_pattern(_ Token, elems []*ast.ListPatternElem, _ Token) ast.Pattern {
 	return &ast.ListPattern{Elems: elems}
 }
@@ -460,6 +472,14 @@ func (p *parser) on_map_pattern_elem__expr(_ Token, key ast.Expr, _, _ Token, va
 
 func (p *parser) on_map_pattern_elem__var(_, name Token) *ast.MapPatternElem {
 	return &ast.MapPatternElem{Name: string(name.Str), Value: p.namePattern(name)}
+}
+
+func (p *parser) on_map_pattern_elem__var_is(_, name, _ Token, typ ast.Expr) *ast.MapPatternElem {
+	// _onBounds only sets the position of the node that an action returns.
+	value := &ast.TypedPattern{Name: p.namePattern(name), Type: typ}
+	value.SetPos(p.tokenPos(name))
+
+	return &ast.MapPatternElem{Name: string(name.Str), Value: value}
 }
 
 func (p *parser) on_map_pattern_elem__rest(_ Token) *ast.MapPatternElem {
@@ -507,13 +527,20 @@ func (p *parser) on_catch_clause__catch_all(catchKw Token, catchVarToken Token, 
 	return clause
 }
 
-func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, of Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
-	// `of` is not a reserved word: the grammar takes an identifier here, as it
-	// does for the `in` of a `for`, and the clause is only valid if it is `of`.
-	if string(of.Str) != "of" {
+func (p *parser) on_catch_clause__typed(catchKw Token, catchVarToken Token, word Token, errType ast.Expr, _ Token, block *ast.StmtBlock, _ Token) ast.CatchClause {
+	// The only valid word is `is`. The grammar also takes an identifier in its
+	// place, as it does for the `in` of a `for`, so that the error can say what
+	// to write. `of` is the word that a program is the most likely to have there,
+	// and it is not a reserved word.
+	switch {
+	case string(word.Str) == "of":
+		p.errLogger.Failf(p.tokenPos(word), `write "is" instead of "of"`)
+	case word.Type != IS:
 		p.errLogger.Failf(
-			p.tokenPos(of),
-			"expected \"of\" after the catch variable, found %q", string(of.Str))
+			p.tokenPos(word),
+			"expected \"is\" after the catch variable, found %q", string(word.Str))
+	case isBareNot(errType):
+		p.errLogger.Failf(errType.Pos(), `"is not" is not valid in a catch clause`)
 	}
 	catchVar := p.ident(catchVarToken)
 	return ast.CatchClause{
@@ -630,6 +657,9 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 		binExpr.Op = ast.BinOpEq
 	case NE:
 		binExpr.Op = ast.BinOpNE
+	case IS:
+		p.checkIsValue(l, "is", "is not")
+		binExpr.Op = ast.BinOpIs
 	case AND:
 		return &ast.AndExpr{Left: l, Right: r}
 	case OR:
@@ -639,6 +669,16 @@ func (p *parser) on_binary_expr__binary(l ast.Expr, op Token, r ast.Expr) ast.Ex
 	}
 
 	return binExpr
+}
+
+func (p *parser) on_binary_expr__is_not(l ast.Expr, _, _ Token, r ast.Expr) ast.Expr {
+	p.checkIsValue(l, "is not", "is")
+
+	// _onBounds only sets the position of the node that an action returns.
+	test := &ast.BinaryExpr{Left: l, Op: ast.BinOpIs, Right: r}
+	test.SetPos(l.Pos())
+
+	return &ast.UnaryExpr{Term: test, Op: ast.UnaryOpNot}
 }
 
 func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
@@ -661,6 +701,7 @@ func (p *parser) on_unary_expr__op(op Token, term ast.Expr) ast.Expr {
 	return &ast.UnaryExpr{
 		Term: term,
 		Op:   opType,
+		Bare: true,
 	}
 }
 
@@ -715,6 +756,11 @@ func (p *parser) on_primary_expr__forward(e ast.Expr) ast.Expr {
 }
 
 func (p *parser) on_primary_expr__parenthesis(_ Token, e ast.Expr, _ Token) ast.Expr {
+	// The parentheses have no node of their own, so what they group records it.
+	unary, ok := e.(*ast.UnaryExpr)
+	if ok {
+		unary.Bare = false
+	}
 	return e
 }
 
@@ -1013,6 +1059,22 @@ func (p *parser) literal(t Token) any {
 	default:
 		return string(t.Str)
 	}
+}
+
+// checkIsValue reports `not v is T`, where v is the value that op, `is` or `is
+// not`, tests. It reads as the negation of the test, which is the operator
+// negated, but `not` binds tighter than `is`.
+func (p *parser) checkIsValue(value ast.Expr, op, negated string) {
+	if isBareNot(value) {
+		p.errLogger.Failf(
+			value.Pos(), `write "v %s T" instead of "not v %s T"`, negated, op)
+	}
+}
+
+// isBareNot reports whether expr is `not x`, with no parentheses around it.
+func isBareNot(expr ast.Expr) bool {
+	unary, ok := expr.(*ast.UnaryExpr)
+	return ok && unary.Op == ast.UnaryOpNot && unary.Bare
 }
 
 // namePattern returns the pattern of `var name`, which is the wildcard if the

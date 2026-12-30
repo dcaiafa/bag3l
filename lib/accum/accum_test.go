@@ -20,7 +20,7 @@ const productReducer = `
 func TestAccum(t *testing.T) {
 	// A reducer written in bag3l, driven by hand.
 	btesting.RunSubO(t, `product`, productReducer+`
-		var acc = accum.new()
+		var acc = accum.Accum()
 		product(acc)
 		accum.add(acc, 2)
 		accum.add(acc, 3)
@@ -31,7 +31,7 @@ func TestAccum(t *testing.T) {
 	// setup returns the accumulator it was given, and a result does not end
 	// the accumulation: more values can be added and the result asked again.
 	btesting.RunSubO(t, `result_then_add`, productReducer+`
-		var acc = accum.new()
+		var acc = accum.Accum()
 		print(product(acc) == acc)
 		accum.add(acc, 2)
 		accum.add(acc, 3)
@@ -50,7 +50,7 @@ true
 	btesting.RunSubO(t, `add_nil`, `
 		var calls = 0
 		var last = "none"
-		var acc = accum.setup(accum.new(), func(v) {
+		var acc = accum.setup(accum.Accum(), func(v) {
 			calls = calls + 1
 			last = v
 		}, & -> nil)
@@ -64,7 +64,7 @@ func TestNotSetUp(t *testing.T) {
 	// of the caller: faults, which a try does not catch.
 	btesting.RunSubFault(t, `add`, `
 		try {
-			accum.add(accum.new(), 1)
+			accum.add(accum.Accum(), 1)
 		} catch e {
 			print(e.message)
 		}
@@ -72,7 +72,7 @@ func TestNotSetUp(t *testing.T) {
 
 	btesting.RunSubFault(t, `result`, `
 		try {
-			accum.result(accum.new())
+			accum.result(accum.Accum())
 		} catch e {
 			print(e.message)
 		}
@@ -82,7 +82,7 @@ func TestNotSetUp(t *testing.T) {
 	// defer, which runs as the fault leaves the program, reads its result.
 	t.Run(`setup_twice`, func(t *testing.T) {
 		out := btesting.RunFault(t, `
-			var acc = accum.setup(accum.new(), func(v) { }, & -> "first")
+			var acc = accum.setup(accum.Accum(), func(v) { }, & -> "first")
 			defer print(accum.result(acc))
 			try {
 				accum.setup(acc, func(v) { }, & -> "second")
@@ -100,24 +100,24 @@ func TestCallbackErrors(t *testing.T) {
 	// it still has its message and its data.
 	btesting.RunSubO(t, `on_add`, `
 		var Failed = error.new("failed")
-		var acc = accum.setup(accum.new(), func(v) {
+		var acc = accum.setup(accum.Accum(), func(v) {
 			throw Failed("on_add", v)
 		}, & -> nil)
 		try {
 			accum.add(acc, 1)
-		} catch e of Failed {
+		} catch e is Failed {
 			print(e.message, e.data)
 		}
 	`, `failed: on_add 1`)
 
 	btesting.RunSubO(t, `on_result`, `
 		var Failed = error.new("failed")
-		var acc = accum.setup(accum.new(), func(v) { }, func() {
+		var acc = accum.setup(accum.Accum(), func(v) { }, func() {
 			throw Failed("on_result", 7)
 		})
 		try {
 			accum.result(acc)
-		} catch e of Failed {
+		} catch e is Failed {
 			print(e.message, e.data)
 		}
 	`, `failed: on_result 7`)
@@ -131,4 +131,31 @@ func TestSetupNilFunction(t *testing.T) {
 
 	require.Panics(t, func() { accum.New().Setup(nil, result) })
 	require.Panics(t, func() { accum.New().Setup(add, nil) })
+}
+
+func TestAccumConstructor(t *testing.T) {
+	// The accumulator is blank, so a reducer sets it up.
+	btesting.RunSubO(t, "set_up_by_a_reducer", `
+		var acc = accum.Accum()
+		print(type(acc) == accum.Accum)
+		sum(acc)
+		accum.add(acc, 2)
+		accum.add(acc, 3)
+		print(accum.result(acc))
+	`, `
+true
+5
+`)
+
+	btesting.RunSubFault(t, "not_set_up", `
+		try {
+			accum.add(accum.Accum(), 1)
+		} catch {
+			print("caught")
+		}
+	`, accum.ErrNotSetUp.Error())
+
+	btesting.RunSubFault(t, "fault_arg", `
+		accum.Accum(1)
+	`, "too many arguments")
 }

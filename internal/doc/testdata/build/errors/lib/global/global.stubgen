@@ -3,6 +3,13 @@ package "global"
 // Is documented where it is not owned.
 type Widget "github.com/dcaiafa/bag3l/internal/vm".Widget
 
-type ErrorType *"github.com/dcaiafa/bag3l/internal/vm".ErrorType
+// Is documented in the wrong place.
+const Int Type = `nil`
 
-const Oops ErrorType = `nil`
+// @error nosuch.Int there is no such error.
+func Int(v Foo) Int
+
+const Str Type = `nil`
+
+// A link to it, [Str], is not wrong too.
+func Str(v Any) Str

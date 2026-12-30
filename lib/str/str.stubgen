@@ -189,11 +189,10 @@ func replace(s Str, old Regex, rep Str) Str
 // is: a `$` in it means nothing. Any other result is a fault.
 //
 // ```b3
-// import "int"
 // import "str"
 //
 // func double(text) {
-//   return f"{int.into(text) * 2}"
+//   return f"{Int(text) * 2}"
 // }
 //
 // print(str.replace("3 apples and 12 pears", r`\d+`, double))
@@ -671,39 +670,10 @@ func fields(s Str) Any
 // @keywords times, multiply, pad
 func repeat(s Str, n Int) Str
 
-// Returns the text of v, the same that [print] writes for it.
-//
-// A `Str` is returned as it is. An `Int`, a `Float` and a `Bool` give their
-// usual text, such as `42`, `3` for `3.0` and `true`. A list or a map gives the
-// text that [print] writes for a list or a map, with the text of its elements
-// in the same way. A regular expression gives its pattern, and a function or an
-// iterator gives a short name in angle brackets, not its contents.
-//
-// ```b3
-// import "str"
-//
-// print(str.into(42) + "!")
-// print(str.into(3.0))
-// print(str.into(true))
-// print(str.into([1, "a", 2.5]))
-// print(str.into({name: "Ada"}))
-// ```
-// ```output
-// 42!
-// 3
-// true
-// [1 a 2.5]
-// {name: "Ada"}
-// ```
-//
-// @param v the value to turn into text.
-// @keywords string, convert, to string, tostring, format, stringify
-func into(v Any) Str
-
 // Returns the elements of iter, written as text and joined with sep between
 // them.
 //
-// Each element is turned into text as [str.into] does it, so the elements need
+// Each element is turned into text as [Str] does it, so the elements need
 // not be strings. A `List` is read in order, and a `Map` is read as its
 // keys. A nil element is written as `<nil>`, as [print] writes it. With no
 // elements the result is an empty string. The
@@ -729,7 +699,7 @@ func into(v Any) Str
 //
 // @param iter the elements to join: an iterator, a `List` or a `Map`.
 // @param sep the text to put between two elements.
-// @see str.split, str.fields, str.into
+// @see str.split, str.fields, Str
 // @keywords concatenate, implode, combine
 func join(iter Iter, sep Str) Str
 
@@ -749,7 +719,7 @@ struct LinesOptions {
   //   for line in str.lines("12345\n123456\n", {max_line_size: 6}) {
   //     print(line)
   //   }
-  // } catch e of error.Parse {
+  // } catch e is error.Parse {
   //   print("a line is too long")
   // }
   // ```
@@ -768,7 +738,7 @@ struct LinesOptions {
   //   var text = str.repeat("a", size) + "\n"
   //   try {
   //     for _ in str.lines(text) {}
-  //   } catch e of error.Parse {
+  //   } catch e is error.Parse {
   //     return false
   //   }
   //   return true
@@ -831,7 +801,7 @@ struct LinesOptions {
 //   try {
 //     file.stat(f)
 //     return false
-//   } catch e of error.IO {
+//   } catch e is error.IO {
 //     return true
 //   }
 // }

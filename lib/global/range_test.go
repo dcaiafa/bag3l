@@ -14,17 +14,17 @@ import (
 func TestRange(t *testing.T) {
 	// The step is picked when it is omitted: 1 up to the end, -1 down to it.
 	btesting.RunSubO(t, "automatic_step", `
-		print(list.into(range(2, 5)), list.into(range(5, 2)))
+		print(List(range(2, 5)), List(range(5, 2)))
 	`, `[2 3 4] [5 4 3]`)
 
 	btesting.RunSubO(t, "empty", `
-		print(list.into(range(0)), list.into(range(3, 3)))
+		print(List(range(0)), List(range(3, 3)))
 	`, `[] []`)
 
 	// When start == end, neither direction is wrong for the step: an explicit step
 	// of either sign still gives an empty range, not an error.
 	btesting.RunSubO(t, "empty_explicit_step", `
-		print(list.into(range(3, 3, 1)), list.into(range(3, 3, -1)))
+		print(List(range(3, 3, 1)), List(range(3, 3, -1)))
 	`, `[] []`)
 
 	// The errors that range itself returns have no sentinel: they are checked

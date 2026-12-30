@@ -15,7 +15,7 @@ func TestTryCatch(t *testing.T) {
 	print(1)
 	try {
 		print(2)
-		int.into("x")
+		Int("x")
 		print(3)
 	} catch {
 		print(4)
@@ -31,7 +31,7 @@ func TestTryCatch(t *testing.T) {
 	RunSubO(t, "diff_frame", `
 	func g() {
 		print("g1")
-		int.into("x")
+		Int("x")
 		print("g2")
 	}
 	func f() {
@@ -137,9 +137,9 @@ func TestThrowOfAnotherValueIsAFault(t *testing.T) {
 		value string
 		typ   string
 	}{
-		{"list", `[1, 2]`, "list"},
+		{"list", `[1, 2]`, "List"},
 		{"number", `5`, "Int"},
-		{"nil", `nil`, "nil"},
+		{"nil", `nil`, "Nil"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := run(`
@@ -156,6 +156,19 @@ func TestThrowOfAnotherValueIsAFault(t *testing.T) {
 	}
 }
 
+// A stack trace names the frame of the call of a type with the text of the type.
+func TestStackNamesTheCallOfAType(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"named", `error.IO(1)`, "<builtin>  error.IO"},
+		{"unnamed", `error.new("parser")(1)`, `<builtin>  error.new("parser")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := run("import \"error\"\n"+tc.src, nil)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
 // An error has the fields message, type and data. The field error that it had is
 // gone, and reading it is a fault like the one for any other field.
 func TestErrorFieldIsAFault(t *testing.T) {
@@ -166,7 +179,7 @@ func TestErrorFieldIsAFault(t *testing.T) {
 			print(e.error)
 		}
 	`, nil)
-	require.ErrorContains(t, err, "RuntimeError does not have field error")
+	require.ErrorContains(t, err, `error.Error does not have field "error"`)
 	require.Empty(t, out)
 }
 
@@ -193,7 +206,7 @@ func TestErrorWithAListThatContainsItself(t *testing.T) {
 			xs[0] = xs
 			throw xs
 		`, nil)
-		require.ErrorContains(t, err, `cannot throw "list": throw takes an error or a string`)
+		require.ErrorContains(t, err, `cannot throw "List": throw takes an error or a string`)
 	})
 
 	// The fault for a field that an error does not have names the field.
@@ -207,7 +220,7 @@ func TestErrorWithAListThatContainsItself(t *testing.T) {
 				print(e[xs])
 			}
 		`, nil)
-		require.ErrorContains(t, err, "RuntimeError does not have field [<cycle>]")
+		require.ErrorContains(t, err, "error.Error does not have field [<cycle>]")
 	})
 }
 
@@ -223,7 +236,7 @@ func TestTypedCatch(t *testing.T) {
 	RunSubO(t, "catches_its_type", typedCatchTypes+`
 		try {
 			throw IntParser("x")
-		} catch e of IntParser {
+		} catch e is IntParser {
 			print("caught", e.message)
 		}
 	`, `caught int parser: x`)
@@ -231,8 +244,8 @@ func TestTypedCatch(t *testing.T) {
 	RunSubO(t, "catches_a_descendant", typedCatchTypes+`
 		try {
 			throw IntParser("x")
-		} catch e of Parser {
-			print("caught", e.message, e.type == IntParser)
+		} catch e is Parser {
+			print("caught", e.message, type(e) == IntParser)
 		}
 	`, `caught int parser: x true`)
 
@@ -240,7 +253,7 @@ func TestTypedCatch(t *testing.T) {
 		try {
 			try {
 				throw Parser("x")
-			} catch e of IntParser {
+			} catch e is IntParser {
 				print("wrong")
 			}
 		} catch e {
@@ -252,7 +265,7 @@ func TestTypedCatch(t *testing.T) {
 		try {
 			try {
 				throw Other("x")
-			} catch e of Parser {
+			} catch e is Parser {
 				print("wrong")
 			}
 		} catch e {
@@ -264,16 +277,16 @@ func TestTypedCatch(t *testing.T) {
 	RunSubO(t, "clause_order_decides", typedCatchTypes+`
 		try {
 			throw IntParser("x")
-		} catch e of Parser {
+		} catch e is Parser {
 			print("Parser first")
-		} catch e of IntParser {
+		} catch e is IntParser {
 			print("wrong")
 		}
 		try {
 			throw IntParser("x")
-		} catch e of IntParser {
+		} catch e is IntParser {
 			print("IntParser first")
-		} catch e of Parser {
+		} catch e is Parser {
 			print("wrong")
 		}
 	`, `
@@ -285,9 +298,9 @@ IntParser first
 		func attempt(err) {
 			try {
 				throw err
-			} catch e of Other {
+			} catch e is Other {
 				print("Other")
-			} catch e of Parser {
+			} catch e is Parser {
 				print("Parser")
 			} catch e {
 				print("any", e.message)
@@ -310,11 +323,11 @@ any thrown string
 		try {
 			try {
 				throw IntParser("x")
-			} catch e of Other {
+			} catch e is Other {
 				print("wrong")
 			}
 			print("not reached")
-		} catch e of Parser {
+		} catch e is Parser {
 			print("caught", e.message)
 		}
 	`, `caught int parser: x`)
@@ -326,7 +339,7 @@ any thrown string
 			defer print("inner defer")
 			try {
 				throw IntParser("x")
-			} catch e of Other {
+			} catch e is Other {
 				print("wrong")
 			}
 			print("not reached")
@@ -335,14 +348,14 @@ any thrown string
 			defer print("middle defer")
 			try {
 				inner()
-			} catch e of Other {
+			} catch e is Other {
 				print("wrong")
 			}
 			print("not reached")
 		}
 		try {
 			middle()
-		} catch e of Parser {
+		} catch e is Parser {
 			print("caught", e.message)
 		}
 	`, `
@@ -357,9 +370,9 @@ caught int parser: x
 		try {
 			try {
 				print("inner body")
-			} catch e of Other {
+			} catch e is Other {
 				print("wrong")
-			} catch e of Parser {
+			} catch e is Parser {
 				print("wrong")
 			}
 			throw IntParser("x")
@@ -377,18 +390,18 @@ outer int parser: x
 		try {
 			try {
 				throw "plain"
-			} catch e of Parser {
+			} catch e is Parser {
 				print("wrong")
 			}
 		} catch e {
-			print("outer", e.message, e.type == error.Error)
+			print("outer", e.message, type(e) == error.Error)
 		}
 	`, `outer plain true`)
 
 	RunSubO(t, "root_type_catches_a_string", `
 		try {
 			throw "plain"
-		} catch e of error.Error {
+		} catch e is error.Error {
 			print("caught", e.message)
 		}
 	`, `caught plain`)
@@ -398,7 +411,7 @@ outer int parser: x
 		try {
 			var zero = 0
 			print(1 / zero)
-		} catch e of error.Error {
+		} catch e is error.Error {
 			print("wrong")
 		}
 	`, vm.ErrDivideByZero)
@@ -406,7 +419,7 @@ outer int parser: x
 	RunSubO(t, "blank_variable", typedCatchTypes+`
 		try {
 			throw IntParser("x")
-		} catch _ of Parser {
+		} catch _ is Parser {
 			print("typed")
 		}
 		try {
@@ -429,9 +442,9 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		typ  string
 		want string
 	}{
-		{"int", `5`, `catch: "Int" is not an error type`},
-		{"string", `"Parser"`, `catch: "str" is not an error type`},
-		{"nil", `nothing`, `catch: "nil" is not an error type`},
+		{"int", `5`, `catch: a value of type Int is not an error type`},
+		{"string", `"Parser"`, `catch: a value of type Str is not an error type`},
+		{"nil", `nothing`, `catch: a value of type Nil is not an error type`},
 	} {
 		t.Run("not_a_type_"+tc.name, func(t *testing.T) {
 			out, err := run(typedCatchTypes+`
@@ -439,7 +452,7 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 				try {
 					try {
 						print("body")
-					} catch e of `+tc.typ+` {
+					} catch e is `+tc.typ+` {
 						print("caught")
 					}
 				} catch e {
@@ -451,6 +464,21 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		})
 	}
 
+	// A type that is not an error type is named. The program gets one from its
+	// host.
+	t.Run("not_an_error_type", func(t *testing.T) {
+		out, err := run(`
+			!param t
+			try {
+				print("body")
+			} catch e is t {
+				print("caught")
+			}
+		`, map[string]vm.Value{"t": vm.IntType})
+		require.ErrorContains(t, err, "catch: Int is not an error type")
+		require.Empty(t, out)
+	})
+
 	// The expressions are evaluated before the entries, so an error that they raise
 	// is not caught by their own try, whatever its clauses.
 	RunSubO(t, "error_in_a_type_expression_is_not_caught_by_its_try", typedCatchTypes+`
@@ -460,7 +488,7 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		try {
 			try {
 				print("body")
-			} catch e of bad() {
+			} catch e is bad() {
 				print("wrong")
 			} catch e {
 				print("wrong")
@@ -476,7 +504,7 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		var e = Parser
 		try {
 			throw IntParser("x")
-		} catch e of e {
+		} catch e is e {
 			print("caught", e.message)
 		}
 	`, `caught int parser: x`)
@@ -487,7 +515,7 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 		func f(kind) {
 			try {
 				throw IntParser("x")
-			} catch e of (func() {
+			} catch e is (func() {
 				for t in [kind] {
 					return t
 				}
@@ -500,7 +528,7 @@ func TestTypedCatchTypeExpressions(t *testing.T) {
 }
 
 func TestTypedCatchCompileErrors(t *testing.T) {
-	t.Run("second_identifier_is_not_of", func(t *testing.T) {
+	t.Run("second_word_is_not_is", func(t *testing.T) {
 		_, err := compile(`
 			try {
 				print(1)
@@ -508,7 +536,35 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 				print(2)
 			}
 		`)
-		require.ErrorContains(t, err, `main.b3:4:14: expected "of" after the catch variable, found "from"`)
+		require.ErrorContains(t, err, `main.b3:4:14: expected "is" after the catch variable, found "from"`)
+	})
+
+	// The error is the one about `of`, whatever the rest of the clause is.
+	for _, tc := range []struct{ name, clause, pos string }{
+		{"of", `catch e of error.Error`, "3:11"},
+		{"of_not", `catch e of not error.Error`, "3:11"},
+		{"of_of_of", `catch of of of`, "3:12"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			output := captureStderr(t, func() {
+				_, err = compile("try {\n\tprint(1)\n} " + tc.clause + " {\n}")
+			})
+			want := "main.b3:" + tc.pos + `: write "is" instead of "of"`
+			require.EqualError(t, err, want)
+			require.Equal(t, want+"\n", output)
+		})
+	}
+
+	t.Run("is_not", func(t *testing.T) {
+		_, err := compile(`
+			try {
+				print(1)
+			} catch e is not error.Error {
+				print(2)
+			}
+		`)
+		require.ErrorContains(t, err, `main.b3:4:17: "is not" is not valid in a catch clause`)
 	})
 
 	t.Run("catch_all_is_not_last", func(t *testing.T) {
@@ -517,7 +573,7 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 				print(1)
 			} catch e {
 				print(2)
-			} catch e of error.Error {
+			} catch e is error.Error {
 				print(3)
 			}
 		`)
@@ -527,7 +583,7 @@ func TestTypedCatchCompileErrors(t *testing.T) {
 	// The instruction of a clause counts the entries before it in 16 bits.
 	t.Run("too_many_clauses", func(t *testing.T) {
 		clauses := func(n int) string {
-			return "var T = error.new(\"t\")\ntry {\n}" + strings.Repeat(" catch e of T {\n}", n) + "\n"
+			return "var T = error.new(\"t\")\ntry {\n}" + strings.Repeat(" catch e is T {\n}", n) + "\n"
 		}
 		_, err := compile(clauses(math.MaxUint16))
 		require.NoError(t, err)
@@ -557,9 +613,9 @@ func TestTypedCatchInLoops(t *testing.T) {
 						throw Parser("five")
 					}
 					print("body", i)
-				} catch e of IntParser {
+				} catch e is IntParser {
 					print("IntParser", i, e.message)
-				} catch e of Other {
+				} catch e is Other {
 					print("Other", i, e.message)
 				}
 			}
@@ -583,17 +639,17 @@ outer parser: five
 						break
 					}
 					print("body", i)
-				} catch e of Other {
+				} catch e is Other {
 					print("wrong")
-				} catch e of Parser {
+				} catch e is Parser {
 					print("wrong")
 				}
 			}
 			try {
 				throw IntParser("after")
-			} catch e of Other {
+			} catch e is Other {
 				print("wrong")
-			} catch e of Parser {
+			} catch e is Parser {
 				print("caught", e.message)
 			}
 			print("end")
@@ -616,9 +672,9 @@ func TestTypedCatchInGenerators(t *testing.T) {
 				yield 1
 				yield 2
 				throw IntParser("x")
-			} catch e of Other {
+			} catch e is Other {
 				yield "wrong"
-			} catch e of Parser {
+			} catch e is Parser {
 				yield "caught " + e.message
 			}
 			yield "after"
@@ -640,9 +696,9 @@ after
 			try {
 				yield 1
 				yield 2
-			} catch e of Other {
+			} catch e is Other {
 				yield "wrong"
-			} catch e of Parser {
+			} catch e is Parser {
 				yield "wrong"
 			}
 			throw IntParser("after")
@@ -651,7 +707,7 @@ after
 			for v in gen() {
 				print(v)
 			}
-		} catch e of Parser {
+		} catch e is Parser {
 			print("caught", e.message)
 		}
 	`, `
@@ -661,7 +717,8 @@ caught int parser: after
 `)
 }
 
-// `of` is recognized by its position in a catch clause. It is not a reserved word.
+// `of` is recognized by its position in a catch clause, to say that `is` goes
+// there. It is not a reserved word.
 func TestOfIsNotReserved(t *testing.T) {
 	RunSubO(t, "variable_parameter_and_field", `
 		var of = 1
@@ -680,12 +737,12 @@ func TestOfIsNotReserved(t *testing.T) {
 		}
 	`, `x`)
 
-	// The variable, the keyword and the type are all called `of`.
+	// The variable and the type are both called `of`.
 	RunSubO(t, "typed_clause", typedCatchTypes+`
 		var of = Parser
 		try {
 			throw IntParser("x")
-		} catch of of of {
+		} catch of is of {
 			print(of.message)
 		}
 	`, `int parser: x`)

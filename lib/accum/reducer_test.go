@@ -14,8 +14,8 @@ import (
 func TestReducerSetsUpManyAccumulators(t *testing.T) {
 	btesting.RunSubO(t, `pick`, `
 		var r = accum.pick(.x, sum)
-		var one = accum.new()
-		var two = accum.new()
+		var one = accum.Accum()
+		var two = accum.Accum()
 		r(one)
 		r(two)
 		accum.add(one, { x: 1 })
@@ -43,7 +43,7 @@ func TestReducerArgumentErrors(t *testing.T) {
 
 	btesting.RunSubErr(t, `too_many_args`, `
 		var r = accum.pick(.x, sum)
-		r(accum.new(), 1)
+		r(accum.Accum(), 1)
 	`, stub.ErrTooManyArgs)
 
 	btesting.RunSubErr(t, `not_catchable`, `
@@ -61,7 +61,7 @@ func TestReducerArgumentErrors(t *testing.T) {
 func TestReducerReturnsItsAccumulator(t *testing.T) {
 	btesting.RunSubO(t, `pick`, `
 		var p = accum.pick(.x, sum)
-		var acc = accum.new()
+		var acc = accum.Accum()
 		print(p(acc) == acc)
 	`, `true`)
 }

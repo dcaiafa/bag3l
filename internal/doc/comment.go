@@ -20,7 +20,6 @@ const (
 	tagDefault    = "default"
 	tagSee        = "see"
 	tagKeywords   = "keywords"
-	tagTypename   = "typename"
 	tagDeprecated = "deprecated"
 )
 
@@ -32,7 +31,6 @@ var tagUsage = map[string]string{
 	tagDefault:    "@default NAME TEXT",
 	tagSee:        "@see ID, ID...",
 	tagKeywords:   "@keywords WORD, WORD...",
-	tagTypename:   "@typename NAME",
 	tagDeprecated: "@deprecated TEXT",
 }
 
@@ -41,9 +39,10 @@ var tagUsage = map[string]string{
 type commentTarget int
 
 const (
-	commentPackage commentTarget = iota
-	commentFunc                  // A function: the doc of its first overload that has one.
-	commentNote                  // The note of an overload: the doc of a later one.
+	commentPackage         commentTarget = iota
+	commentFunc                          // A function: the doc of its first overload that has one.
+	commentNote                          // The note of an overload: the doc of a later one.
+	commentConstructorNote               // The note of an overload of a constructor: any doc of it.
 	commentConst
 	commentType
 	commentStruct
@@ -58,6 +57,8 @@ func (c commentTarget) String() string {
 		return "a function"
 	case commentNote:
 		return "the note of an overload"
+	case commentConstructorNote:
+		return "the note of a constructor"
 	case commentConst:
 		return "a constant"
 	case commentType:
@@ -68,17 +69,23 @@ func (c commentTarget) String() string {
 	return "a struct field"
 }
 
+// Note reports whether the doc comment is a note, which has no summary.
+func (c commentTarget) Note() bool {
+	return c == commentNote || c == commentConstructorNote
+}
+
 // tagAllowed reports whether the doc comment of target can have the tag name
 // (section 4.3 of specs/docs.md).
 func tagAllowed(target commentTarget, name string) bool {
 	switch target {
 	case commentFunc:
-		return name != tagTypename
+		return true
 	case commentNote:
 		return name == tagParam || name == tagReturn || name == tagDefault
-	case commentType:
-		return name == tagSee || name == tagKeywords || name == tagDeprecated || name == tagTypename
-	case commentPackage, commentConst, commentStruct, commentField:
+	case commentConstructorNote:
+		// A constructor has no doc of its own that could say what it raises.
+		return name == tagError || tagAllowed(commentNote, name)
+	case commentPackage, commentConst, commentType, commentStruct, commentField:
 		return name == tagSee || name == tagKeywords || name == tagDeprecated
 	}
 	return false
@@ -108,7 +115,6 @@ type commentDoc struct {
 //	@default NAME TEXT      Arg, Inlines
 //	@see ID, ID...          List
 //	@keywords WORD, ...     List
-//	@typename NAME          Arg
 //	@deprecated TEXT        Inlines
 type commentTag struct {
 	Name string // Without the "@".
@@ -148,7 +154,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 	prose := strings.Join(lines[:split], "\n")
 	body, diags := ParseMarkdown(prose, model.Source{File: file, Line: first}, 3)
 	diags = append(diags, commentMisplacedTags(file, lines[:split], first, code)...)
-	if target == commentNote {
+	if target.Note() {
 		c.Body = body
 	} else {
 		var summaryDiags []Diag
@@ -164,7 +170,7 @@ func commentParse(file string, doc *ast.Doc, target commentTarget) (*commentDoc,
 		switch {
 		case !known:
 			diags = append(diags, commentError(file, t.Line,
-				"unknown tag @%s: the tags are @param, @return, @error, @default, @see, @keywords, @typename and @deprecated", t.Name))
+				"unknown tag @%s: the tags are @param, @return, @error, @default, @see, @keywords and @deprecated", t.Name))
 			continue
 		case !tagAllowed(target, t.Name):
 			diags = append(diags, commentError(file, t.Line, "@%s cannot be used on %v", t.Name, target))
@@ -365,7 +371,7 @@ func (t *commentTag) Key() string {
 	switch t.Name {
 	case tagParam, tagDefault:
 		return t.Name + " " + t.Arg
-	case tagReturn, tagDeprecated, tagTypename:
+	case tagReturn, tagDeprecated:
 		return t.Name
 	}
 	return ""
@@ -399,11 +405,6 @@ func (t *commentTag) Parse(file string) ([]Diag, bool) {
 			}
 			t.List = append(t.List, item)
 		}
-	case tagTypename:
-		if len(strings.Fields(t.raw)) != 1 {
-			return malformed()
-		}
-		t.Arg = t.raw
 	}
 	return diags, true
 }

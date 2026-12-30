@@ -10,36 +10,41 @@ import (
 
 //go:generate go run ../../internal/stub/stubgen io.stubgen
 
-// stdinWrapper, and stdoutWrapper below, embed a core.IOFile: their Read and Write
-// return the errors of the file as I/O errors (see core.IOFile).
+// stdinWrapper, and stdoutWrapper below, embed the one direction of a core.IOFile that
+// they have: their Read or Write returns the errors of the file as I/O errors (see
+// core.IOFile).
 type stdinWrapper struct {
-	core.IOFile
+	core.IOFileReader
 }
 
 func (w *stdinWrapper) String() string             { return "<Reader>" }
-func (w *stdinWrapper) Type() string               { return "Reader" }
+func (w *stdinWrapper) Type() *vm.Type             { return vm.ReaderType }
 func (w *stdinWrapper) Traits() vm.Traits          { return vm.TraitNone }
-func (w *stdinWrapper) GetNativeReader() io.Reader { return w.File }
+func (w *stdinWrapper) GetNativeReader() io.Reader { return w.IOFile().File }
 
 var DefaultStdin = &stdinWrapper{
-	IOFile: core.IOFile{File: os.Stdin},
+	IOFileReader: core.NewIOFileReader(os.Stdin),
 }
 
 type stdoutWrapper struct {
-	core.IOFile
+	core.IOFileWriter
 }
 
 func (w *stdoutWrapper) String() string             { return "<Writer>" }
-func (w *stdoutWrapper) Type() string               { return "Writer" }
+func (w *stdoutWrapper) Type() *vm.Type             { return vm.WriterType }
 func (w *stdoutWrapper) Traits() vm.Traits          { return vm.TraitNone }
-func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.File }
+func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.IOFile().File }
+
+func (w *stdoutWrapper) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+	return core.CallWriter(m, w, args)
+}
 
 var DefaultOut = &stdoutWrapper{
-	IOFile: core.IOFile{File: os.Stdout},
+	IOFileWriter: core.NewIOFileWriter(os.Stdout),
 }
 
 var DefaultErr = &stdoutWrapper{
-	IOFile: core.IOFile{File: os.Stderr},
+	IOFileWriter: core.NewIOFileWriter(os.Stderr),
 }
 
 // wrapWriter returns w as a vm.Writer. A vm.Writer is used as it is: it classifies its

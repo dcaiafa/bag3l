@@ -9,12 +9,12 @@ func shout(m) {
 
 func main() {
   var xs = [1, 2, 3]
-  var a = xs | map(double) | list.into
-  var b = xs | map(double) | list.into
-  var s = str.replace("abab", regex("b"), shout)
-  var c = xs | map(func(x) { return x + 1 }) | list.into
+  var a = xs | map(double) | List
+  var b = xs | map(double) | List
+  var s = str.replace("abab", Regex("b"), shout)
+  var c = xs | map(func(x) { return x + 1 }) | List
   var d = xs | map(func(x) {
     return x * 10
-  }) | list.into
+  }) | List
   print(a, b, s, c, d)
 }
