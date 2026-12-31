@@ -1,0 +1,47 @@
+func vec_str(v) {
+  print("str called")
+  var p = unwrap(v)
+  return f"({p.x}, {p.y})"
+}
+
+func add(a, b) {
+  print("add called")
+  var p = unwrap(a)
+  var q = unwrap(b)
+  return Vec({x: p.x + q.x, y: p.y + q.y})
+}
+
+func vec_index(v, key) {
+  print("index called")
+  return unwrap(v)[key]
+}
+
+func vec_len(v) {
+  print("len called")
+  return 2
+}
+
+func vec_eq(a, b) {
+  print("eq called")
+  return unwrap(a).x == unwrap(b).x and unwrap(a).y == unwrap(b).y
+}
+
+var Vec = Type("geom.Vec", {
+  str: vec_str,
+  add: add,
+  index: vec_index,
+  len: vec_len,
+  eq: vec_eq,
+})
+
+func main() {
+  var a = Vec({x: 1, y: 2})
+  var b = Vec({x: 3, y: [4, 5]})
+  var pair = [a, b]
+  var same = a
+  a = same
+  a = Vec({x: 1, y: 2})
+  var first = a + Vec({x: 10, y: 20})
+  var second = a + first
+  print("end")
+}

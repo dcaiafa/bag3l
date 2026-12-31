@@ -33,7 +33,9 @@ import (
 //     are refused;
 //   - a list: an element; a map: an entry, found by the name that the data view gives it;
 //     a closure: one of its captures, which is a box. The elements of $ret are refused;
-//   - anything else is refused. The children of a generator, locals included, are not
+//   - anything else is refused: the payload of a value of a type that the program
+//     created, for one, cannot be assigned, though what is inside it can be watched
+//     as a child of its own container. The children of a generator, locals included, are not
 //     locations of the program: the generator's frame is on no call stack, and its
 //     variables are written through its stack, which the generator moves when it runs.
 //
@@ -94,7 +96,8 @@ func (e *Engine) newWatchTarget(loc watchLoc, kind WatchKind, desc, scope string
 // ErrNoSuchChild. A location that cannot be watched is a *NotWatchableError, which
 // matches ErrNotWatchable, and says why: a function or an import is not a variable, the
 // children of a generator and the slots of the IL stack and the registers are not locations
-// of the program, and an element of $ret is read-only.
+// of the program, the payload of a value of a type that the program created cannot be
+// assigned, and an element of $ret is read-only.
 func (e *Engine) WatchTargetOfChild(h Handle, name string) (WatchTarget, error) {
 	var target WatchTarget
 	var ferr error
@@ -134,6 +137,9 @@ func (e *Engine) watchTargetOfChild(h Handle, name string) (WatchTarget, error) 
 		return WatchTarget{}, notWatchable("%s is a field of an error, which cannot be assigned", name)
 	case hkString:
 		return WatchTarget{}, notWatchable("%s is part of a string, which is immutable", name)
+	case hkObject:
+		return WatchTarget{}, notWatchable(
+			"%s belongs to a %s and cannot be assigned", name, TypeName(entry.Value))
 	}
 	return WatchTarget{}, fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 }
