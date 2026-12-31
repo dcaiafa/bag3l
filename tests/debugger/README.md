@@ -49,10 +49,11 @@ command failed.
   start of coroutine 1 is dropped: the debugger sees it only if it attached
   before the program began, which it does not tell.
 - The output of the program is shown before the stop or the exit that follows
-  it. Two things are not ordered: what the program writes on its standard
-  output and on its standard error between two stops, and (`--json`) what it
-  writes after a coroutine starts, against the event of the coroutine. Keep
-  those out of a case, or put a stop between them.
+  it. Three things are not ordered: what the program writes on its standard
+  output and on its standard error between two stops, what it writes while a
+  command evaluates an expression (`print f()`), against the answer of the
+  command, and (`--json`) what it writes after a coroutine starts, against the
+  event of the coroutine. Keep those out of a case, or put a stop between them.
 - `info packages` lists the packages of the standard library, which change with
   it: it does not make a good golden. A program that imports a package of its
   own has it as a directory next to the program, `import "//util"` for

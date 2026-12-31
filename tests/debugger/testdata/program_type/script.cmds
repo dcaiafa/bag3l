@@ -1,8 +1,7 @@
-# The values of a type that the program created. Each function of the type prints its
-# name when it is called: the debugger calls none of them to show a value, to open it
-# or to watch it, so what they print comes only from the program and from the
-# expressions that ask for them.
-break prog.b3:43
+# The values of a type that the program created. Each function of the type adds its name
+# to calls: the debugger calls none of them to show a value, to open it or to watch it,
+# only the program and the expressions that ask for them do.
+break prog.b3:46
 continue
 locals
 # A value is shown by the name of its type, and has one child, its payload, which opens
@@ -11,14 +10,17 @@ print a
 print -d 2 pair
 print -d 3 b
 whatis a
+print calls
 # An expression runs the code that it asks for.
 print Str(a)
 print a + a
+print calls
 # A watchpoint compares the values by identity: the same value again is not a change,
 # and another one is, though the eq of the type says that they are equal.
 watch a
 continue
 delete 2
+print calls
 # Stepping into an operator stops in the function of the type, and stepping over it does
 # not.
 step
@@ -26,4 +28,5 @@ backtrace
 finish
 next
 next
+print calls
 continue

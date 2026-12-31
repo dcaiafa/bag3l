@@ -1,28 +1,33 @@
+import "list"
+
+// The names of the functions of the type that ran, in order.
+var calls = []
+
 func vec_str(v) {
-  print("str called")
+  list.append(calls, "str")
   var p = unwrap(v)
   return f"({p.x}, {p.y})"
 }
 
 func add(a, b) {
-  print("add called")
+  list.append(calls, "add")
   var p = unwrap(a)
   var q = unwrap(b)
   return Vec({x: p.x + q.x, y: p.y + q.y})
 }
 
 func vec_index(v, key) {
-  print("index called")
+  list.append(calls, "index")
   return unwrap(v)[key]
 }
 
 func vec_len(v) {
-  print("len called")
+  list.append(calls, "len")
   return 2
 }
 
 func vec_eq(a, b) {
-  print("eq called")
+  list.append(calls, "eq")
   return unwrap(a).x == unwrap(b).x and unwrap(a).y == unwrap(b).y
 }
 
