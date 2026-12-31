@@ -487,12 +487,10 @@ type gets a type of its own:
 | `buf.new(s)`, `accum.new()` | `buf.Buffer(s)`, `accum.Accum()` |
 | a variable or a function named `is`, `m.is` | another name, `m["is"]` |
 
-All of them fail loudly, most of them before the program runs. **A
-comparison of `type_of(v)` with a string does not**: it is false, since `==` between
-values of different types is false and never a fault. So the compiler reports the
-direct forms, `type_of(x) == "..."` and `!=` with a string literal on either side,
-and `match type_of(x)` with a string literal as a pattern of a clause, when `type_of`
-is the builtin. A name that was stored in a variable first is not found.
+All of them fail loudly, most of them before the program runs. A program that
+replaces only `type` with `type_of` can still compare the result with a string,
+which **does not fail**: `type_of(v) == "list"` is false, since `==` between values
+of different types is false and never a fault.
 
 The errors for `error.is`, `catch e of T` and `e.type` say what to write instead.
 
@@ -538,7 +536,7 @@ The tests, besides those of each function:
 | --- | --- |
 | `tests/types_test.go` | `type_of(v)` and `v is T` for a value of every type against every type, as one table, which is what catches a value that claims too much, or two values of one type that do not have the same capabilities, with the patterns of section 5 against each value; the builtins that section 8 removes |
 | `tests/is_test.go` | `is`: a fault for what is not a type, with every kind of left side, precedence, the order of evaluation, the reserved word |
-| `tests/match_test.go` | types as patterns and `var n is T`, and the errors about `type_of(x) == "..."` |
+| `tests/match_test.go` | types as patterns and `var n is T`, and that a type is not equal to its name |
 | `tests/try_catch_test.go` | `catch e is T`, and the report of `of` |
 | `lib/global/convert_test.go`, `lib/buf`, `lib/accum` | the calls of section 6 |
 | `lib/global/type_test.go` | `type_of(v) == T`, and types as the keys of a map |

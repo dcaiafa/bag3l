@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 
@@ -1490,169 +1489,19 @@ func TestMatchTypedBindingCompileErrors(t *testing.T) {
 	}
 }
 
-// A type is never equal to a string, so the compiler reports the comparisons of
-// the result of `type_of` with one, which would be quietly false.
+// A type is not its name, so it is never equal to a string.
 func TestTypeComparedWithString(t *testing.T) {
-	const prefix = "type_of returns a type, not a string"
-
-	names := []struct {
-		typ     string
-		strings []string
-	}{
-		{"Nil", []string{"Nil", "nil"}},
-		{"Bool", []string{"Bool"}},
-		{"Int", []string{"Int"}},
-		{"Float", []string{"Float", "float"}},
-		{"Str", []string{"Str", "str"}},
-		{"List", []string{"List", "list"}},
-		{"Map", []string{"Map", "map"}},
-		{"Regex", []string{"Regex"}},
-		{"Func", []string{"Func"}},
-		{"Type", []string{"Type", "error_type"}},
-		{"Iter", []string{"Iter", "iterator", "Iterator"}},
-		{"Reader", []string{"Reader", "reader"}},
-		{"Writer", []string{"Writer"}},
-	}
-	for _, name := range names {
-		for _, str := range name.strings {
-			t.Run(str, func(t *testing.T) {
-				_, err := compile(fmt.Sprintf("var x = 1\nprint(type_of(x) == %q)", str))
-				require.EqualError(t, err, fmt.Sprintf(
-					`main.b3:2:21: %s: compare with %s, or write "x is %s"`,
-					prefix, name.typ, name.typ))
-			})
-		}
-	}
-
-	for _, str := range []string{"Iterable", "Callable", "buf.Buffer", "LIST", ""} {
-		t.Run("other string "+str, func(t *testing.T) {
-			_, err := compile(fmt.Sprintf("print(type_of(1) == %q)", str))
-			require.EqualError(t, err, "main.b3:1:21: "+prefix)
-		})
-	}
-
-	const list = `: compare with List, or write "x is List"`
-	forms := []struct {
-		name string
-		prog string
-		pos  string
-	}{
-		{"equal", `print(type_of(1) == "list")`, "1:21"},
-		{"not equal", `print(type_of(1) != "list")`, "1:21"},
-		{"string first", `print("list" == type_of(1))`, "1:7"},
-		{"string first, not equal", `print("list" != type_of(1))`, "1:7"},
-		{"parentheses", `print((type_of(1)) == "list")`, "1:23"},
-		{"raw string", "print(type_of(1) == `list`)", "1:21"},
-		{"in a condition", `if type_of(1) == "list" { }`, "1:18"},
-		{"in a lambda", `var f = &x -> type_of(x) == "list"`, "1:29"},
-		{"in a function of a package", "func main() {\n\tprint(type_of(1) == \"list\")\n}", "2:22"},
-		{"in a guard", `match 1 { var x when type_of(x) == "list" { } }`, "1:36"},
-		{"after the scope of a variable named type_of", "if true {\n\tvar type_of = 1\n}\nprint(type_of(1) == \"list\")", "4:21"},
-		{"pattern", `match type_of(1) { "list" { } }`, "1:20"},
-		{"second pattern", `match type_of(1) { Int, "list" { } }`, "1:25"},
-		{"pattern of a later clause", `match type_of(1) { Int { }; "list" { } }`, "1:29"},
-		{"pattern in parentheses", `match type_of(1) { ("list") { } }`, "1:21"},
-		{"subject in parentheses", `match (type_of(1)) { "list" { } }`, "1:22"},
-		{"pattern with a guard", `match type_of(1) { "list" when true { } }`, "1:20"},
-	}
-	for _, form := range forms {
-		t.Run(form.name, func(t *testing.T) {
-			_, err := compile(form.prog)
-			require.EqualError(t, err, "main.b3:"+form.pos+": "+prefix+list)
-		})
-	}
-
-	t.Run("one error for each pattern", func(t *testing.T) {
-		output := captureStderr(t, func() {
-			_, err := compile("match type_of(1) {\n" +
-				"\t\"Int\", \"float\" { }\n" +
-				"\t\"whatever\" { }\n" +
-				"}")
-			require.Error(t, err)
-		})
-		require.Equal(t,
-			"main.b3:2:2: "+prefix+`: compare with Int, or write "x is Int"`+"\n"+
-				"main.b3:2:9: "+prefix+`: compare with Float, or write "x is Float"`+"\n"+
-				"main.b3:3:2: "+prefix+"\n",
-			output)
-	})
-}
-
-// Only a comparison of the result of a call of the builtin `type_of` is reported.
-func TestTypeComparedWithStringIsNotReported(t *testing.T) {
-	RunSubO(t, "a function of the program", `
-		func type_of(v) {
-			return "list"
-		}
-		print(type_of(1) == "list", "list" != type_of(1))
-		match type_of(1) {
-			"list" { print("matched") }
-		}
-	`, "true false\nmatched")
-
-	RunSubO(t, "a variable of the program", `
-		var type_of = &v -> "list"
-		print(type_of(1) == "list")
-		var f = func() {
-			return type_of(1) == "list"
-		}
-		print(f())
-	`, "true\ntrue")
-
-	RunSubO(t, "a parameter", `
-		func f(type_of) {
-			match type_of(1) {
-				"list" { print("matched") }
-			}
-			return type_of(1) == "list"
-		}
-		print(f(&v -> "list"))
-	`, "matched\ntrue")
-
-	RunSubO(t, "a variable of a block", `
-		if true {
-			var type_of = &v -> "list"
-			print(type_of(1) == "list")
-		}
-	`, "true")
-
-	RunSubO(t, "a pipe", `
-		print(1 | type_of() == "Int", (1 | type_of) == "Int")
-		match 1 | type_of() {
-			"Int" { print("matched") }
-			_     { print("no match") }
-		}
-	`, "false false\nno match")
-
-	RunSubO(t, "a result kept in a variable", `
-		var t = type_of(1)
-		print(t == "Int")
-		match t {
-			"Int" { print("matched") }
-			_     { print("no match") }
-		}
-	`, "false\nno match")
-
-	RunSubO(t, "a string inside a pattern", `
-		match type_of(1) {
-			["Int"], {a: "Int"} { print("matched") }
-			_                   { print("no match") }
-		}
-	`, "no match")
-
-	RunSubO(t, "no string", `
-		match type_of(1) {
-			Int { print("matched") }
-		}
+	RunSubO(t, "operators", `
+		print(type_of(1) == "Int", "Int" == type_of(1), type_of(1) != "Int")
 		print(type_of(1) == Int, Str(type_of(1)) == "Int")
-	`, "matched\ntrue true")
+	`, "false false true\ntrue true")
 
-	RunSubO(t, "a string compared with another value", `
-		match 1 {
-			"Int" { print("matched") }
-			_     { print("no match") }
+	RunSubO(t, "match", `
+		match type_of(1) {
+			"Int" { print("string") }
+			Int   { print("type") }
 		}
-	`, "no match")
+	`, "type")
 }
 
 // A zero Int is equal to a zero duration, so a value pattern takes one for the

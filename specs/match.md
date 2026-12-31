@@ -214,8 +214,8 @@ and `match type_of(v) { Int { } }` asks for the exact type: `error.IO` there doe
 not match the type of a `NotFound` error. The clauses are tried in order, so a
 type has to come before its parent, and before a capability that it has.
 
-When `type_of` is the builtin, a string literal as a pattern of `match type_of(x)` is
-a compile error (`specs/types.md` section 8): it could never match.
+A type is never equal to a string, so a string as a pattern of `match type_of(x)`
+never matches.
 
 The expression is evaluated each time the pattern is tried, and only then. It
 can fail as anywhere else: the pattern `config.mode` is a fault when `config`

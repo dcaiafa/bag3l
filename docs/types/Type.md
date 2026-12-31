@@ -95,7 +95,7 @@ true false
 ```
 
 A type is not its name: comparing `type_of(v)` with a string, as in
-`type_of(v) == "Int"`, is an error that the compiler reports.
+`type_of(v) == "Int"`, is always false.
 
 ## Capabilities
 
