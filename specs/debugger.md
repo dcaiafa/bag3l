@@ -611,7 +611,7 @@ type Debugger interface {
     OnTrap(m *VM)                          // intrDebug set; before instr at co.ip
     OnBreak(m *VM) Instr                   // OpBreak hit; returns original instr
     OnError(m *VM, err *RuntimeError)      // first time an error is raised
-    OnNativeCall(m *VM, fn Callable)       // only when native breakpoints exist
+    OnNativeCall(m *VM, fn Value)          // only when native breakpoints exist
     OnCoroutineStart(m *VM, id uint32)
     OnCoroutineExit(m *VM, id uint32, err error)
     OnExit(m *VM, err error)
@@ -1005,9 +1005,9 @@ Stop when a storage location's value changes.
   element `xs[i]`; a map entry `m.k` / `m[k]`.
 - Trigger: change detection, not write detection. After each instruction
   the engine compares the location's current value with the last seen one:
-  `==` semantics for `TraitEq` types, identity otherwise. Mutating the
-  *contents* of a collection held in a watched variable does not trigger;
-  watch the element instead.
+  `==` semantics for the builtin types that have `==`, identity otherwise.
+  Mutating the *contents* of a collection held in a watched variable does not
+  trigger; watch the element instead.
 - The stop is reported after the instruction that made the change, with old
   and new values.
 - Lifetime:
@@ -1035,10 +1035,15 @@ header comment in `data_bp.go` is the reference):
   from the end; an index or entry that is absent can be watched). Strings
   and values that are not lists or maps have no watchable elements. The
   captures of a function value are watchable. A local of a suspended
-  generator is not.
+  generator is not, and neither is the `payload` of a value of a type that
+  the program created (what is inside it, an element of its list for
+  example, is).
 - Same value: `==` for int, float, bool and str (an int and a float by
-  value; NaN is the same as NaN), `==` of the type for other `TraitEq`
-  types, identity otherwise.
+  value; NaN is the same as NaN), `==` of the type for the other builtin
+  types that have it, identity otherwise. Two values of a type that the
+  program created are compared by identity, so two that its `eq` says are
+  equal are not the same for a watchpoint: comparing them runs no code of the
+  program.
 - The comparison runs after a store, an initialization of a local or
   global, a call, and an instruction that runs an iterator, and whenever
   the previous instruction is not known (a coroutine switch, a return, a
@@ -1092,6 +1097,7 @@ yet is not shown. Native frames have one scope, Arguments.
 | error | message | `message`, `data` (when not nil), raise-site `stack` |
 | type | its text: `Int`, `time.Time`, `error.NotFound`, or `error.new("description")` for an error type of the program | — |
 | regex | pattern | — |
+| value of a type that the program created | the name of the type in angle brackets: `<geom.Vec>` | `payload` (read-only) |
 | native objects | `String()` and `Type()` | — |
 
 Every value reports its type, as that text (`Str`, `time.Time`,
@@ -1126,8 +1132,13 @@ Implementation details (`internal/debugger/values*.go`,
 - The renderer never calls a collection's own `String()`: that writes every
   element, and a preview shows a few. (The `String()` of a list or a map that
   contains itself writes `<cycle>` where it comes back to itself.)
-- Captures of a closure value and the fields of an error are read-only.
-  Arguments of a native frame can be assigned.
+- A value of a type that the program created is shown without running any code
+  of the program: the `str` of its type is not called (the expression `Str(v)`
+  calls it). Its one child, `payload`, has no `evaluateName`, and so nothing
+  below it has one.
+- Captures of a closure value, the fields of an error and the `payload` of a
+  value of a type that the program created are read-only. Arguments of a native
+  frame can be assigned.
 
 ### 10.3 Setting values
 
@@ -1603,9 +1614,12 @@ Implementation details (`internal/debugger/dapserver`):
   says it is unavailable.
 - `completions` needs a stop. It offers the names visible in the frame,
   the symbols of a package after `pkg.`, and after `path.` (identifiers
-  and `.name` steps only, evaluated with the 1 s limit) the keys of a map
-  that are identifiers. The match is by prefix and case sensitive. Every
-  item carries `start`.
+  and `.name` steps only) the keys of a map that are identifiers, or the
+  fields of an error. Only what the path starts with is evaluated (a name of
+  the frame, or a symbol of a package, with the 1 s limit); the names after it
+  are read from maps and errors, and any other value ends the path, so
+  completion runs no code of the program. The match is by prefix and case
+  sensitive. Every item carries `start`.
 - With `format.hex` integers are shown as `0xff` and `-0xff`; names of map
   keys and counts stay decimal.
 - A variable that is a parameter of its frame's function has the attribute

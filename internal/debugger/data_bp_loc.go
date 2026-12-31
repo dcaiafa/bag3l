@@ -196,9 +196,10 @@ func sameSeen(a, b seenValue) bool {
 // sameValue reports whether two values are the same for a watchpoint (spec 9.5): the
 // language's == for two numbers, and for two bools, strings, times or durations, and
 // identity for every other pair: a list or a map is the same value as long as it is the
-// same object, whatever it holds now. A write of a value equal to what was there is not a
-// change, and neither is a NaN replaced by a NaN, which would else be a change at every
-// look.
+// same object, whatever it holds now, and so is a value of a type that the program
+// created, whatever the eq of its type would say, which is code of the program. A write of
+// a value equal to what was there is not a change, and neither is a NaN replaced by a NaN,
+// which would else be a change at every look.
 //
 // It never panics, and it calls no code of the program. The scalars of the VM are
 // compared here, as the operators of their types do; any other type is left to
@@ -246,6 +247,10 @@ func sameValue(a, b vm.Value) bool {
 	case *vm.Closure:
 		y, ok := b.(*vm.Closure)
 		return ok && x == y
+
+	case *vm.Object:
+		y, ok := b.(*vm.Object)
+		return ok && x == y
 	}
 	return sameOther(a, b)
 }
@@ -253,7 +258,8 @@ func sameValue(a, b vm.Value) bool {
 // sameOther is sameValue for the types it does not know. Two values of a type that has
 // operators are compared by them, and any others by identity. The operators of a type
 // can take a value of another one, as those of a Duration take a zero Int, but what is
-// watched has changed when its type has.
+// watched has changed when its type has. The operators that are reached here run no code of
+// the program.
 func sameOther(a, b vm.Value) (same bool) {
 	defer func() {
 		if recover() != nil {

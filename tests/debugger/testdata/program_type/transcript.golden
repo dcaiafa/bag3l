@@ -1,0 +1,49 @@
+Entry, <init> () at prog.b3:29
+29	var Vec = Type("geom.Vec", {
+Breakpoint 1 at prog.b3:43 (main)
+Breakpoint 1, main () at prog.b3:43
+43	  a = Vec({x: 1, y: 2})
+a    = <geom.Vec>
+b    = <geom.Vec>
+pair = list(2) [<geom.Vec>, <geom.Vec>]
+same = <geom.Vec>
+<geom.Vec>
+  payload = map(2) {x: 1, y: 2}
+list(2) [<geom.Vec>, <geom.Vec>]
+  [0] = <geom.Vec>
+    payload = map(2) {x: 1, y: 2}
+  [1] = <geom.Vec>
+    payload = map(2) {x: 3, y: list(2)}
+<geom.Vec>
+  payload = map(2) {x: 3, y: list(2)}
+    x = 3
+    y = list(2) [4, 5]
+      [0] = 4
+      [1] = 5
+geom.Vec
+out|str called
+"(1, 2)"
+out|add called
+<geom.Vec>
+  payload = map(2) {x: 2, y: 4}
+Watchpoint 2: a (local of main)
+While a watchpoint is enabled, the program runs several times slower.
+Watchpoint 2, main () at prog.b3:44
+44	  var first = a + Vec({x: 10, y: 20})
+Watchpoint 2: a changed from <geom.Vec> to <geom.Vec>
+Deleted breakpoint 2
+Step, add (a=<geom.Vec>, b=<geom.Vec>) at prog.b3:8
+8	  print("add called")
+#0  add        prog.b3:8
+#1  main       prog.b3:44
+#2  <program>
+out|add called
+Step, main () at prog.b3:44
+44	  var first = a + Vec({x: 10, y: 20})
+Step, main () at prog.b3:45
+45	  var second = a + first
+out|add called
+Step, main () at prog.b3:46
+46	  print("end")
+out|end
+Program exited with code 0

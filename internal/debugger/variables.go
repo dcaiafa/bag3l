@@ -18,8 +18,8 @@ var (
 
 	// ErrReadOnly is returned by SetChild for a variable that is shown and cannot
 	// be written: a register, a capture of a closure that is a value, the fields of
-	// an error and the entries of its stack, the full text of a string, $ret and its
-	// elements.
+	// an error and the entries of its stack, the full text of a string, the payload
+	// of a value of a type that the program created, $ret and its elements.
 	ErrReadOnly = errors.New("debugger: the variable is read-only")
 
 	// ErrNotAssignable is returned by SetChild when the value cannot be stored where
@@ -69,7 +69,8 @@ const (
 	KindRegister
 
 	// KindField is a field that a value has by itself: the message, the type, the data
-	// and the stack of an error, the content of a box, the full text of a string.
+	// and the stack of an error, the content of a box, the full text of a string, the
+	// payload of a value of a type that the program created.
 	KindField
 
 	// KindResult is the value that an evaluation gave (Evaluate): it is in no
@@ -190,7 +191,8 @@ func newViewOptions(opts []ViewOption) viewOptions {
 //   - a string that a summary cut: full, the whole text, quoted like the summary,
 //     and cut at 1,048,576 characters;
 //   - a generator: state, function, its locals while it is suspended and defers, as
-//     gen_values.go lists them.
+//     gen_values.go lists them;
+//   - a value of a type that the program created: payload, the value that it holds.
 //
 // A handle is fetched lazily, one level at a time, so a structure that contains
 // itself is safe: it is expanded only as far as the client asks. A handle from an
@@ -315,8 +317,9 @@ func (e *Engine) newVariable(parent Handle, ordinal int, name string, v vm.Value
 //     given out (gen_scope.go); the other children of a generator are read-only.
 //
 // What is refused: a register, a capture of a closure that is a value, a field of
-// an error and an entry of its stack, the full text of a string, and $ret and each of
-// its elements, with ErrReadOnly; a value that the container's SetIndex refuses, with
+// an error and an entry of its stack, the full text of a string, the payload of a
+// value of a type that the program created, and $ret and each of its elements, with
+// ErrReadOnly; a value that the container's SetIndex refuses, with
 // ErrNotAssignable wrapping its error, and an entry of a map whose key is NaN, which
 // SetIndex would not find and would add another entry for, with ErrNotAssignable too;
 // a name that the handle has no child of, with ErrNoSuchChild;

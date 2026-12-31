@@ -40,6 +40,9 @@ import (
 //	                       an error type of the program: a leaf
 //	regex                  r`pattern`
 //	box (IL stack only)    box(<summary of the content>)
+//	value of a type that   the name of the type in angle brackets, <geom.Vec>: the
+//	the program created    str of the type, which is code of the program, is not
+//	                       called
 //	anything else          Type(String()), on one line, such as Duration(1h0m0s)
 //
 // A preview shows at most previewItems elements, stops before it goes past
@@ -128,9 +131,10 @@ func TypeName(v vm.Value) (name string) {
 // ChildCounts returns how many children v has, for paging: the named ones and the
 // indexed ones. A list has its elements as indexed children; a map its entries,
 // a closure its captures, an error its message, its data when it has any, and its
-// stack, a box its content, a string that a summary cuts its full text and a generator
+// stack, a box its content, a string that a summary cuts its full text, a generator
 // its state, its function, its defers and, while it is suspended, its locals
-// (gen_values.go) as named children; any other value has none, a type included.
+// (gen_values.go), and a value of a type that the program created its payload, as
+// named children; any other value has none, a type included.
 func ChildCounts(v vm.Value) (named, indexed int) {
 	kind, ok := containerKind(v)
 	if !ok {
@@ -160,6 +164,8 @@ func containerKind(v vm.Value) (kind handleKind, ok bool) {
 		return hkBox, v.Ref != nil
 	case *vm.ILIterator:
 		return hkGenerator, v != nil
+	case *vm.Object:
+		return hkObject, v != nil
 	case vm.String:
 		s := v.String()
 		// A string of up to 200 bytes cannot have more than 200 characters.
@@ -181,7 +187,7 @@ func childCounts(v vm.Value, kind handleKind) (named, indexed int) {
 		return len(errorChildNames(v.(*vm.RuntimeError))), 0
 	case hkErrorStack:
 		return 0, len(v.(*vm.RuntimeError).Stack)
-	case hkBox, hkString:
+	case hkBox, hkString, hkObject:
 		return 1, 0
 	case hkGenerator:
 		return generatorChildCount(v.(*vm.ILIterator)), 0
@@ -320,6 +326,10 @@ func (r *valueRenderer) summary(v vm.Value, f ValueFormat, depth int) string {
 		return "Iterator (open)"
 	case vm.ValueRef:
 		return r.boxSummary(v, f, depth)
+	case *vm.Object:
+		// Its String is the name of its type, which says it all: written as a native
+		// object is, it would have the name twice.
+		return limitedText(v.String())
 	}
 	return objectSummary(v)
 }

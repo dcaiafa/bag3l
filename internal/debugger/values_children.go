@@ -34,6 +34,8 @@ func (e *Engine) valueChildren(h Handle, entry handleEntry, start, count int, f 
 		return stringChildren(entry, start, count), nil
 	case hkGenerator:
 		return e.generatorChildren(h, entry, start, count, f)
+	case hkObject:
+		return e.objectChildren(h, entry, start, count, f), nil
 	}
 	return nil, fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 }
@@ -245,6 +247,21 @@ func stringChildren(entry handleEntry, start, count int) []Variable {
 	}}, start, count)
 }
 
+// payloadName is the name of the one child of a value of a type that the program
+// created.
+const payloadName = "payload"
+
+// objectChildren returns the children of a value of a type that the program created:
+// the one child, payload. It is read-only, since a value holds the same payload for as
+// long as it lives. It has no evaluate name: unwrap gives the payload, but the program
+// can hide that name.
+func (e *Engine) objectChildren(h Handle, entry handleEntry, start, count int, f ValueFormat) []Variable {
+	obj := entry.Value.(*vm.Object)
+	v := e.newVariable(h, 0, payloadName, obj.Payload(), KindField, "", f)
+	v.ReadOnly = true
+	return pageOf([]Variable{v}, start, count)
+}
+
 // setValueChild assigns a child of a collection.
 func (e *Engine) setValueChild(h Handle, entry handleEntry, name string, value vm.Value, f ValueFormat) (Variable, error) {
 	switch entry.Kind {
@@ -258,7 +275,7 @@ func (e *Engine) setValueChild(h Handle, entry handleEntry, name string, value v
 		return setStringChild(entry, name, value)
 	case hkGenerator:
 		return e.setGeneratorChild(h, entry, name, value, f)
-	case hkClosure, hkError, hkErrorStack:
+	case hkClosure, hkError, hkErrorStack, hkObject:
 		if hasReadOnlyChild(entry, name) {
 			return Variable{}, fmt.Errorf("%w: %s", ErrReadOnly, name)
 		}
@@ -267,8 +284,9 @@ func (e *Engine) setValueChild(h Handle, entry handleEntry, name string, value v
 	return Variable{}, fmt.Errorf("%w: %d is a frame id, not a variables reference", ErrInvalidHandle, int(h))
 }
 
-// hasReadOnlyChild reports whether a closure, an error or the stack of an error has
-// a child called name, which are all read-only.
+// hasReadOnlyChild reports whether a closure, an error, the stack of an error or a
+// value of a type that the program created has a child called name, which are all
+// read-only.
 func hasReadOnlyChild(entry handleEntry, name string) bool {
 	switch entry.Kind {
 	case hkClosure:
@@ -288,6 +306,8 @@ func hasReadOnlyChild(entry handleEntry, name string) bool {
 	case hkErrorStack:
 		i, ok := parseIndexName(name)
 		return ok && i >= 0 && i < len(entry.Value.(*vm.RuntimeError).Stack)
+	case hkObject:
+		return name == payloadName
 	}
 	return false
 }
