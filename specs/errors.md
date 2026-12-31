@@ -486,7 +486,7 @@ things:
 
 The errors of the VM's own API are plain, so they are faults wherever they
 surface: `ErrCannotCallNil`, `cannot call %q` and `ErrIteratorClosed` from
-`m.Call` and `m.IterNext`, and the errors of `vm.EvalOp` (an operator error is
+`m.Call` and `m.IterNext`, and the errors of `m.EvalOp` (an operator error is
 a fault whether `1 + "a"` raises it or `sum([1, "a"])` does). So are the
 argument errors of the generated stubs (`stub.ErrInsufficientArgs`,
 `stub.ErrTooManyArgs`, `stub.ErrInvalidArg`), `ErrStackOverflow`,
@@ -556,6 +556,12 @@ gives a builtin of the table besides its input: the base of `int.parse`, the
 mode of `base64.decode`, the options of `csv.decode` (a negative column is
 one, unlike a record that is too short for a column), the options of
 `file.open`.
+
+The faults of the operators are those of `(*vm.VM).EvalOp`, and a function of a
+type of a program that returns the wrong kind of value is a fault too. An error
+that such a function raises, an error with a type or a fault, leaves the operation
+and the builtin that applied it unchanged (`specs/types.md`, section 12.3), so a
+`try` catches it if it has a type.
 
 **Streams.** An I/O error is classified where it happens, by the value that
 reads or writes, not by the builtin that consumes the stream: the stream

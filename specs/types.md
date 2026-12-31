@@ -9,11 +9,6 @@ It also specifies traits: the operations that a type gives to its values, such a
 being called, indexed, iterated or added. A builtin type and a type that a program
 creates have them by the same mechanism.
 
-Status: sections 1 to 10 are implemented and describe what the code does now.
-Sections 11 to 14 (traits, and the types of a program) are designed and not
-implemented, but for sections 12.5 and 13.5 (the variables of a package), which are.
-Section 14.1 lists what they change in the sections before them.
-
 ## 1. The user's view
 
 ```
@@ -76,9 +71,9 @@ var names = users | map(&u -> u.name) | List()
 | D7 | Types are callable where a conversion or a construction makes sense, and calling them is the only way to do it: `int.into`, `str.into`, `bool.into`, `list.into`, `regex`, `buf.new` and `accum.new` are removed. |
 | D8 | `type(nil)` is `Nil`, so that `type` always returns a type. |
 | D9 | Types have single inheritance, and only error types use it. There is no common root type. |
-| D10 | A program creates error types with `error.new`. Any other type it creates with `Type(name, traits)` (D13), which is not implemented yet. |
+| D10 | A program creates error types with `error.new`. Any other type it creates with `Type(name, traits)` (D13). |
 
-The decisions about traits and the types of a program, which sections 11 to 14
+The decisions about traits and the types of a program, which sections 11 to 13
 describe:
 
 | # | Decision |
@@ -112,16 +107,17 @@ assign to it.
 | `Func` | functions, closures, lambdas and builtins |
 | `Type` | types, `Type` itself and the error types included |
 | `Iter` | every iterator: generators and those of builtins |
-| `Reader` | a reader with no type of its own: `io.in()`, `stream(...)`, `take(r, n)`, `io.to_crlf(r)`, `io.from_crlf(r)`, the last also when `r` is a writer too, such as a buffer or a file |
+| `Reader` | a reader with no type of its own: `io.in()`, `stream(...)`, `take(r, n)`, `io.to_crlf(r)`, and `io.from_crlf(r)` when `r` is not a writer too (when it is, the type is `io.ReadWriter`) |
 | `Writer` | a writer with no type of its own: `io.out()`, `io.err()`, `io.from_crlf(w)` |
 | `Iterable`, `Callable` | nothing: they are only for tests |
 
-`Any`, which signatures use, is not a type value.
+`Any`, which signatures use, is not a type value. A program creates other types
+with `Type(name, traits)` (section 12).
 
 ### 3.2 The types of packages
 
-`accum.Accum`, `buf.Buffer`, `exec.Process`, `file.File`, `time.Time`,
-`time.Duration`, `time.Location`, and the error types `error.Error`,
+`accum.Accum`, `buf.Buffer`, `exec.Process`, `file.File`, `io.ReadWriter`,
+`time.Time`, `time.Duration`, `time.Location`, and the error types `error.Error`,
 `error.IO`, `error.NotFound`, `error.Parse`, `error.Exec` and `error.Timeout`.
 
 The type of an error type is `Type`, in signatures too.
@@ -130,8 +126,9 @@ The type of an error type is `Type`, in signatures too.
 
 - The text of a type is the name that a program uses for it: `Int`,
   `time.Time`, `error.NotFound`. That is what `print`, `Str(T)` and f-strings
-  give. A type that `error.new("failed to parse")` made has no name, and its
-  text is `error.new("failed to parse")`.
+  give. The text of a type that a program created is the name that it was given.
+  A type that `error.new("failed to parse")` made has no name, and its text is
+  `error.new("failed to parse")`.
 - `==` compares identity, and so do the keys of a map: `{[Int]: "a number"}`
   works as a table by type. Types have no order.
 - `T.parent` is the parent type, or nil. Only error types have one, and
@@ -189,21 +186,20 @@ and capabilities.
 | | Values that have it |
 | --- | --- |
 | `Iter` | iterators |
-| `Iterable` | lists, maps and iterators |
-| `Reader` | readers: `file.File`, `exec.Process`, `buf.Buffer`, and those whose type is `Reader` |
-| `Writer` | writers: `file.File`, `buf.Buffer`, those whose type is `Writer`, and `io.from_crlf` of a value that is a reader and a writer |
-| `Callable` | functions, the types that can be called (section 6), and the writers that can: `file.File`, `buf.Buffer`, `io.out()`, `io.err()`, `io.from_crlf(w)` |
+| `Iterable` | lists, maps, iterators, and the values of a program's type that has `iterate` |
+| `Reader` | readers: `file.File`, `exec.Process`, `buf.Buffer`, `io.ReadWriter`, and those whose type is `Reader` |
+| `Writer` | writers: `file.File`, `buf.Buffer`, `io.ReadWriter`, and those whose type is `Writer` |
+| `Callable` | functions, every type, the writers (`file.File`, `buf.Buffer`, `io.ReadWriter`, `io.out()`, `io.err()`, `io.from_crlf(w)`), and the values of a program's type that has `call` |
 
-(Section 11 defines the capabilities by the traits of the type, which changes a few
-cells of this table: see section 14.1.)
+Section 11.3 says which trait each of them tests. A capability describes the kind of
+value and not its state: a file that was opened only for reading is a `Writer`, and a
+closed iterator is an `Iter`.
 
-A capability describes the kind of value and not its state: a file that was
-opened only for reading is a `Writer`, and a closed iterator is an `Iter`.
-
-A parameter of type `Iter` takes more than iterators: it converts a `List` or a
-`Map`, and a `Reader` parameter converts a `Str`. `is` answers about the value
-itself (D4). It is the useful question for a function that takes text or a
-stream, and it agrees with `type`: `type(range(3)) == Iter`.
+A parameter of type `Iter` takes more than iterators: it converts a `List`, a `Map`
+or a value of a program's type that has `iterate`, and a `Reader` parameter converts
+a `Str` or a value of a type that has `reader`. `is` answers about the value itself
+(D4). It is the useful question for a function that takes text or a stream, and it
+agrees with `type`: `type(range(3)) == Iter`.
 
 `Iterable` is the question about iteration: `v is Iterable` tells that `for` and
 an `Iter` parameter take `v`, and that `iterate(v)` gives an iterator. Every
@@ -298,11 +294,13 @@ expression, to report `"is not" is not valid in a catch clause`.
 | `Regex(s)` | the regex of the pattern `s` |
 | `buf.Buffer(s = "")` | a new buffer that holds `s` |
 | `accum.Accum()` | a new accumulator |
+| `Type(name, traits = nil)` | a new type (section 12.2) |
+| `T(args...)` | a value of `T`, for a type `T` that `Type` made (section 12.2) |
 | `T(detail?, data?)` | an error, for an error type `T` |
 
 - `Bool` and `Str` take `nil` (`Str(nil)` is `<nil>`, as `print` writes it). For
-  the others `nil` is a fault, as is any value that the table does not name, such
-  as `Int(true)`.
+  `Int`, `Float`, `List`, `Map`, `Regex` and `Type`, `nil` is a fault, as is any
+  value that the table does not name, such as `Int(true)`.
 - `Int` and `Float` raise `error.Parse` for a string that is not a number. An
   invalid pattern is a fault in `Regex`.
 - `Map(iter)` is the inverse of iterating a map: `Map(filter(m, f))`. An
@@ -334,13 +332,18 @@ type Type struct {
 	parent *Type             // error types only
 	isErr  bool              // RootErrorType or a descendant
 	desc   string            // error types only
-	test   func(Value) bool  // capabilities only
+	test   func(*Type) bool  // capabilities only
 	ctor   NativeFunc        // nil: there is no constructor
+
+	traits    Traits // the operations of the values (section 13.1)
+	hasTraits bool   // SetTraits has been called
 }
 
 func NewType(name string) *Type
 func NewErrorType(name, desc string, parent *Type) *Type // nil parent: RootErrorType
 func (t *Type) SetConstructor(fn NativeFunc)             // once, from an init
+func (t *Type) SetTraits(tr Traits)                      // once, from an init
+func (t *Type) Traits() Traits                           // a copy
 
 func (t *Type) IsA(other *Type) bool // t is other or descends from it
 func (t *Type) Is(v Value) bool      // v is t (section 4)
@@ -360,7 +363,6 @@ Every value in Go returns its type:
 type Value interface {
 	String() string
 	Type() *Type
-	Traits() Traits
 }
 ```
 
@@ -375,9 +377,9 @@ type Value interface {
   initialization cycle. It panics when it is called twice.
 - `Call` of an error type makes an error (section 3.2 of `specs/errors.md`).
   Otherwise it calls `ctor`, or fails when there is none.
-- `*Type` implements the Go interface `Callable` whether or not it has a
-  constructor. The test of the capability `Callable` looks at the constructor, so
-  `time.Time is Callable` is false.
+- The table of `Type` has `call`, so every type is a `Callable`, also one that
+  has no constructor. `CanBeCalled` says whether a call of a type can succeed,
+  which the debugger uses for breakpoints. It is not what `is Callable` tests.
 - A frame of a stack trace that is the call of a type has the text of the type
   (`<builtin>  Int`), not the type of the callable, which would be `Type` for
   all of them.
@@ -386,28 +388,29 @@ type Value interface {
 
 ### 7.2 Values that claim too much
 
-The tests of the capabilities are assertions of the Go interfaces (that of
-`Iterable` takes a `vm.Iterable` or a `vm.Iterator`, since an iterator does not
-implement the former), so a Go type implements only what the value can do:
+The tests of the capabilities read the table of the type of a value (section
+11.3), so all the values of a type have the same ones. The table of a type has
+what all its values can do, and no more, and a value that can do more than its
+type gets a type of its own:
 
 - `io.in()` and `io.out()` each hold a `core.IOFile`, which has both `Read` and
   `Write`, and expose only their direction. Both keep the fast path of a copy
-  between files (`fileStream`).
+  between files (`fileStream`). Their types, `Reader` and `Writer`, have no
+  operation of the other direction, so a builtin does not take the standard input
+  as a `Writer`: it is an invalid argument, and not an error when it is written
+  to.
 - `io.from_crlf` returns one of three Go types: a reader, a writer and, of a
-  value that is both, such as a buffer or a file, one that is both, since the
-  result can be read and can be called to write. The type of the last is
-  `Reader`.
+  value that is both, such as a buffer or a file, one that is both, whose type is
+  the exported `io.ReadWriter`, since the result can be read and can be called to
+  write.
 - `limitedReader`, of `take(r, n)`, has the type `Reader`, and not that of the
   reader that it wraps.
-
-The first two also keep builtins from taking the standard input as a `Writer`:
-it is an invalid argument, and not an error when it is written to.
 
 ### 7.3 Instructions
 
 - `OpIs` is an operator of `OpEvalBinOp`. `EvalOp` handles it before anything
-  else, as it does `OpMatch`, so no `Operable` sees it. `v is not T` is `OpIs`
-  followed by `OpNot`.
+  else, as it does `OpMatch`, so no `Op` of a type sees it. `v is not T` is
+  `OpIs` followed by `OpNot`.
 - `evalMatch` has the rule of section 5.1: when the pattern is a `*Type`, the
   result is `pattern == value || pattern.Is(value)`.
 - `var n is T` compiles to the test with `OpIs` and then the binding.
@@ -417,12 +420,13 @@ it is an invalid argument, and not an error when it is written to.
 ### 7.4 stubgen
 
 - `Type` is a builtin stub type, `*vm.Type`. `func type(v Any?) Type`.
-- **Types are exported.** A `type` declaration whose Go type belongs to the
-  package (`type Time Time`) also exports the type under its name. The generated
-  file declares `var TimeType = vm.NewType("time.Time")`, and the package writes
-  the method: `func (t Time) Type() *vm.Type { return TimeType }`. A
-  declaration that only refers to a Go type of another package (`type Duration
-  ".../lib/time".Duration` in `co`) exports nothing.
+- **Types are exported.** A `type` declaration whose Go type belongs to the package
+  (`type Time Time`) also exports the type under its name. The generated file
+  declares `var TimeType = vm.NewType("time.Time")`, and the package writes the
+  method, `func (t Time) Type() *vm.Type { return TimeType }`, and gives the type its
+  table with `SetTraits`, in an `init`. A declaration that only refers to a Go type
+  of another package (`type Duration ".../lib/time".Duration` in `co`) exports
+  nothing.
 - **Constructors.** A `func` with the name of a type that the spec exports is its
   constructor, and is not exported by itself. It is overloaded as any function,
   is implemented as `Buffer0`, and must return the type:
@@ -442,6 +446,9 @@ it is an invalid argument, and not an error when it is written to.
 
   The generated `init` calls `SetConstructor`. A Go program that uses `vm`
   without `lib/global` has the types, and cannot call them.
+
+- Section 13.4 has the parameters of type `Callable`, `Iter`, `Reader` and
+  `Writer`.
 
 ### 7.5 Documentation
 
@@ -488,6 +495,28 @@ is the builtin. A name that was stored in a variable first is not found.
 
 The errors for `error.is`, `catch e of T` and `e.type` say what to write instead.
 
+The traits of section 11 change these:
+
+| Before | After |
+| --- | --- |
+| `it()` of an iterator takes its next value | a fault, `cannot call "Iter"`: write `next(it)`, which also tells whether there was a value |
+| the type of `io.from_crlf` of a reader and writer is `Reader` | `io.ReadWriter` |
+| `time.Time is Callable` is false, as for any type with no constructor | true: every type is a `Callable` |
+| a call of `Type` is a fault | it creates a type |
+| `d == 0` and `0 == d` are false for a duration `d` of zero | true, so it also matches the pattern `0` |
+| `close(v)` of a `Writer` with nothing to close is a fault for some | it does nothing |
+| `discard("abc")` is a fault | it is accepted |
+| `io.from_crlf(w)(r)` leaves `r` open | it closes `r` |
+| `l[1:nil]` is a fault | `l[1:]` |
+| `"abc"[0] = 1` says `cannot modify Str`, `Int.x = 1` `Int is read-only` | `Str is read-only`, `Type is read-only` |
+
+The texts of the faults of the operators are those of section 11.4. `unwrap` is a
+new name of `$global`, which a program can hide.
+
+For Go code outside the repository that implements `vm.Value`, this is a breaking
+change: a type registers the table of its operations (section 13.1) instead of
+implementing interfaces.
+
 ## 9. Left out
 
 - **Methods and declared fields** of the types that a program creates (D14, D15).
@@ -506,18 +535,23 @@ The tests, besides those of each function:
 
 | Test | What it covers |
 | --- | --- |
-| `tests/types_test.go` | `type(v)` and `v is T` for a value of every type against every type, as one table, which is what catches a value that claims too much, with the patterns of section 5 against each value; the builtins that section 8 removes |
+| `tests/types_test.go` | `type(v)` and `v is T` for a value of every type against every type, as one table, which is what catches a value that claims too much, or two values of one type that do not have the same capabilities, with the patterns of section 5 against each value; the builtins that section 8 removes |
 | `tests/is_test.go` | `is`: a fault for what is not a type, with every kind of left side, precedence, the order of evaluation, the reserved word |
 | `tests/match_test.go` | types as patterns and `var n is T`, and the errors about `type(x) == "..."` |
 | `tests/try_catch_test.go` | `catch e is T`, and the report of `of` |
 | `lib/global/convert_test.go`, `lib/buf`, `lib/accum` | the calls of section 6 |
 | `lib/global/type_test.go` | `type(v) == T`, and types as the keys of a map |
-| `internal/vm/type_test.go` | `vm.Type` |
+| `tests/operators_test.go` | section 11.4 for each pair of builtin types, in both orders |
+| `tests/iter_test.go`, `tests/debugger_native_call_test.go` | taking the values of an iterator with `next`, and that `it()` is a fault |
+| `tests/program_types_test.go`, `tests/program_types_ops_test.go` | each function of section 12.3: called with the right arguments, missing, returning the wrong type, throwing, blocking, and recursing without end; `eq` and `cmp` with another type, with nil and in a pattern; `v[k]?` with and without `has` |
+| `tests/program_types_builtins_test.go` | values of the types of a program given to the builtins, with several traits too, and the functions that the builtins call |
+| `lib/core/path_expr_test.go` | a path through values of builtin types and of a program's types |
+| `tests/package_vars_test.go` | reading a variable of a package, its value after the package changes it, and the compile error for an assignment |
+| `lib/global/traits_test.go`, `lib/global/unwrap_test.go` | the builtins that use a trait, their errors, and `unwrap` |
+| `internal/vm/type_test.go`, `internal/vm/traits_test.go` | `vm.Type`, `SetTraits`, and the tables of the types of `vm` |
+| `internal/debugger/program_types_test.go` | that showing, completing and watching a value of a program's type runs no code of the program |
 
 ## 11. Traits
-
-Status of sections 11 to 14: designed, not implemented, except for sections 12.5 and
-13.5.
 
 ### 11.1 The rule
 
@@ -527,8 +561,7 @@ apply an operation to `v`, the runtime looks for the function in `type(v)`:
 
 - if the type has it, the runtime calls it with `v`, and what it returns is the
   result of the operation;
-- if not, the operation is not enabled, which is a fault, as it is today:
-  `cannot call "Int"`.
+- if not, the operation is not enabled, which is a fault: `cannot call "Int"`.
 
 So a value cannot do more or less than its type says, and the question `v is
 Callable` is answered by the type alone, without running anything.
@@ -543,7 +576,7 @@ parameter) decide that by themselves.
 
 | Trait | Enables | Builtin types that have it |
 | --- | --- | --- |
-| `str` | the text that `print`, `Str(v)`, f-strings and formats write | all |
+| `str` | the text that `print`, `Str(v)`, f-strings and formats write | all; only `List` and `Map` need a function for it, and the text of the others is their `String()` |
 | `call` | `v(...)`, a `Callable` parameter | `Func`, `Type`, `Writer`, `io.ReadWriter`, `buf.Buffer`, `file.File` |
 | `index` | `v[k]`, `v.name` | `List`, `Map`, `Str`, `Type`, the error types |
 | `set_index` | `v[k] = x`, `v.name = x` | `List`, `Map` |
@@ -560,7 +593,7 @@ parameter) decide that by themselves.
 
 - **Without `eq`**, `==` is identity. It is never a fault.
 - **`has` without the trait** goes over the values of a type that has `iterate`, as
-  it does today for a `List`.
+  for a `List`.
 - The **`close`** of `Reader` and of `Writer` does nothing for a value that has
   nothing to close, such as `take("abc", 1)`.
 
@@ -584,38 +617,50 @@ fault, as for a `List`. Write `next(iterate(v))`.
 These consequences of D12 are visible:
 
 - `T is Callable` is true for every type `T`, since a type is a value of `Type`. A
-  call of `time.Time` is still a fault. A `Callable` parameter already takes
-  `time.Time` today, so `is` now agrees with it.
+  call of a type that cannot be called, such as `time.Time`, is still a fault, and a
+  `Callable` parameter takes it.
 - An iterator is not a `Callable`, and `it()` is a fault: `next(it)` is the way to
-  take a value. Today `it()` works although `it is Callable` is false, and it does not
-  tell the end: a generator that has ended gives `false`, as one that yields `false`
-  does, `range(2)` that has ended faults, and a `range(3)` that was closed still gives
-  a value.
+  take a value, and it tells whether there was one.
 - `io.from_crlf(x)` of a value that can be read and written, such as a buffer,
-  returns an `io.ReadWriter`, a new exported type. Its type is `Reader` today,
-  although it is a `Writer` too and can be called.
+  returns an `io.ReadWriter`, an exported type, which is a `Reader`, a `Writer` and a
+  `Callable`.
 
 There are no names for the other traits, such as a `Closer` or an `Indexable`.
 
 ### 11.4 Operators
 
-For `a op b`, where `op` is arithmetic:
+`a op b`, where `op` is arithmetic, a comparison, `==` or `!=`, is evaluated as
+follows:
 
-1. if either operand is nil, it is a fault, and no function is called;
-2. if the type of `a` has the function, and takes a `b` of that type, it gives the
-   result;
-3. otherwise, if the type of `b` has it, and takes an `a` of that type, it does;
-4. otherwise it is a fault: `operation not supported between Int and Vec`.
+1. If neither operand is nil, the type of `a` is asked. If it has a function for the
+   operator and takes a `b` of that type, that function gives the result.
+2. Otherwise, if the type of `b` is another one, it is asked the same way, and takes
+   or refuses an `a` of that type.
+3. Otherwise `==` is identity, and any other operator is a fault: `operation not
+   supported between Int and Vec`.
+
+So no function is called for a nil operand: `v == nil` is false unless `v` is nil,
+and arithmetic with nil is a fault.
 
 The function always gets `(a, b)` as they are written, so for `2 * v` that of
 `Vec` is called with `(2, v)`. Only a Go function can refuse an operand, which is
 how `2 * v` gets past `Int`. A function of a program is final: once it is called,
 its result or its error is that of the operator.
 
-`==` and the comparisons follow steps 2 and 3 as well, which matters for the
-builtin types only (`1 == 1.0`, `d > 0` for a duration `d`). When neither type takes
-the operands, `==` is identity, and a comparison is a fault. `!=` is the negation of
-`==`, and `a += b` is `a = a + b`: neither has a function of its own.
+A unary minus asks the type of its operand, with no right operand, and its fault is
+`operation not supported for Vec`. `!=` is the negation of `==`, and `a += b` is
+`a = a + b`: neither has a function of its own.
+
+For the builtin types:
+
+- `Int` and `Float` share one function. Two `Int`s have the operators of `Int`, an
+  `Int` with a `Float`, in either order, those of `Float`, and any other operand is
+  refused, for `==` too, so that the type of the other operand is asked. So
+  `1 == 1.0` is true.
+- A `time.Duration` takes a zero `Int` as the zero duration, on either side, for
+  `+`, `-`, `==` and the comparisons. So a zero `Int` is equal to the zero duration,
+  on either side, and `d > 0` asks whether `d` is positive. Any other `Int` is equal
+  to no duration.
 
 ## 12. The types of a program
 
@@ -695,9 +740,9 @@ var Stack = Type("Stack", {
 value of `T` whose payload is what `new` returned. `new` returns the payload and not
 a value of `T`. A type with no `new` takes one argument, which is the payload.
 
-`unwrap(v)` is a new builtin that returns the payload of `v`. A `v` whose type was
-not created by `Type(...)` is a fault. The payload of a value never changes, but it
-can be a map or a list, whose content does. Hiding it is a convention, and not a
+`unwrap(v)` is a builtin that returns the payload of `v`. A `v` whose type was not
+created by `Type(...)` is a fault. The payload of a value never changes, but it can
+be a map or a list, whose content does. Hiding it is a convention, and not a
 protection: any code that has the value can call `unwrap`, as only the code of the
 type should.
 
@@ -747,6 +792,13 @@ catches, if the function of the type throws it.
   `v[k]?`, if the type has `has`, the runtime calls it first, and the result is nil
   when it returns false. A type without `has` gets the same call for `v[k]?` as for
   `v[k]`.
+- **A path**, such as `".name"` for `sort`, `unique`, `mapreduce` and `accum.pick`
+  (`core.PathExpr`), leads nowhere, which gives nil, where a value of a builtin type
+  cannot give the key or cannot be indexed. A value of a program's type without
+  `index` has no key either. With `index`, the path asks `has` first when the type
+  has it, and false means that there is no key. An error of `has` or `index` leaves
+  the call, and is never taken for a missing key: they run code of the program,
+  which can raise anything.
 - **`v.f(x)`** is an index and then a call, as for a map. `v` is not passed (D15).
 - **`iterate`** is called each time an iterator is needed, so it should return a new
   one. The iterator is closed as any other. `v` is not.
@@ -768,11 +820,9 @@ catches, if the function of the type throws it.
 - **An overloaded builtin** takes a value with several traits as the first of these
   that it has an overload for: its own type, `Callable`, `Writer`, `Iter`, `Reader`,
   `Any`. So `take(v, 3)` gives an iterator when the type has `iterate` and
-  `reader`.
+  `reader`. `discard(v)` takes an `Iterable` first, and then what is readable.
 
 ### 12.5 The variables of a package
-
-Status: implemented.
 
 A package exports a type by declaring a variable that holds it. `pkg.name` gives the
 current value of the package-level variable `name` of an imported package. Assigning
@@ -801,9 +851,7 @@ before those of the packages that import it.
 
 ### 13.1 `vm.Traits`
 
-The bitset `Traits`, the method `Value.Traits()`, and the Go interfaces `Operable`,
-`FallbackEvaluator`, `Callable`, `Indexable`, `Iterable` and `Readable` are removed.
-A type has a table of functions instead:
+A type has a table of functions, in `internal/vm/traits.go`:
 
 ```go
 // Traits are the operations of the values of a type. A nil function is an
@@ -831,60 +879,94 @@ type Traits struct {
 }
 
 func (t *Type) SetTraits(tr Traits) // once, from an init
+func (t *Type) Traits() Traits      // a copy, for other packages
 ```
 
-- `Value` keeps `String()` and `Type()`. `String()` is the text for Go code: messages
+- `Value` has `String()` and `Type()`. `String()` is the text for Go code: messages
   and the debugger. It takes no VM and runs no code of the program.
 - `SetTraits` is separate from `NewType` for the reason that `SetConstructor` is
   (section 7.1). It panics when it is called twice. `NewErrorType` gives every error
   type the same table, and `faultType` has it too, for `$error`.
+- The function of a builtin type works with a nil `*VM`, unless it calls code of the
+  program: tests and the debugger pass nil.
+- `Str` is nil for a type whose text is `String()`. Only `List` and `Map`, whose text
+  has that of their elements, and the types of a program with a `str` set it.
 - Operators have one function in Go, because the operators of a type share their
   checks. Its cases say which of `eq`, `cmp`, `add`, ... the type has.
 - `Op` gets the operands as they are written, so it cannot assume that `left` is of
-  its own type. An operand that it does not take is `ErrOperationNotSupported`, for
-  `==` too: `Int` must not answer false for a `Duration`, or the `Duration` is not
-  asked. `Time` and `Bool` return errors of their own today, which would stop step 3
-  of section 11.4.
-- **`Iterator`, `Reader` and `Writer` stay as Go interfaces.** They are what a trait
+  its own type. It refuses an operand that it does not take by returning
+  `ErrOperationNotSupported` itself, for `==` too: `Int` must not answer false for a
+  `Duration`, or the `Duration` is not asked. The VM compares that error with `==`,
+  and never with `errors.Is`: an error that only wraps it is the failure of an
+  operator that was evaluated, such as one in the body of the `add` of a program,
+  and leaves as it is. No `Op` sees `OpNE`, `OpMatch` or `OpIs`.
+- **`Iterator`, `Reader` and `Writer` are Go interfaces.** They are what a trait
   returns, and what `io.Copy` and the natives work with, so the fast paths of files
-  are not touched. `vm.Closer` stays for `RegisterCloser`.
+  are not touched. `vm.Closer` is for `RegisterCloser`.
 
-These functions replace the assertions of Go interfaces, which a type of a program
-would never satisfy:
+These functions apply the operations to a value:
 
 ```go
 func (m *VM) EvalOp(op Op, left, right Value) (Value, error)
-func (m *VM) ToText(v Value) (string, error)    // print, Str, $concat, $format, stream, ...
+func (m *VM) ToText(v Value) (string, error) // print, Str, $concat, $format, stream, ...
+func (m *VM) Index(v, key Value, optional bool) (Value, error)
+func (m *VM) SetIndex(v, key, value Value) error
+func (m *VM) Slice(v, begin, end Value) (Value, error)
 func (m *VM) CloseValue(v Value) error
-func MakeIterator(m *VM, v Value) (Iterator, error)
-func MakeReader(m *VM, v Value) (Reader, error)
-func IsCallable(v Value) bool                   // and IsIterable, IsReadable, IsWritable
+func MakeIterator(m *VM, v Value) (Iterator, error) // empty for nil
+func MakeReader(m *VM, v Value) (Reader, error)     // empty for nil
+func MakeWriter(m *VM, v Value) (Writer, error)
+func CallWriter(m *VM, w io.Writer, args []Value) ([]Value, error)
+func CloseReader(r io.Reader) error
+func IsCallable(v Value) bool // and IsIterable, IsReadable, IsWritable, IsIndexable
 ```
 
-A native that has a `vm.Callable` parameter gets a `vm.Value`, and calls it with
-`VM.Call` as now. `len`, `has`, `close`, `mod`, `sort`, `sum`, `deep_equal` and
-`core.PathExpr` go through the table. `deep_equal` drops the errors of `==`, and has
-to return them.
+- The predicates say whether the type of `v` has the function, and all of them are
+  false for nil.
+- `EvalOp` applies section 11.4. Its faults are plain errors that wrap
+  `ErrOperationNotSupported`.
+- `ToText` gives `<nil>` for nil, what `Str` of the type gives if it is set, and
+  `String()` otherwise. The formatter of lists and maps takes the function that
+  writes an element, `ToText` or `ToString` (which is `String()`), and keeps its
+  first error.
+- `Index` fails with `cannot index nil value`, `type T is not indexable` or `cannot
+  index value with key "k"`. With `optional`, as for `v[k]?`, nil and a missing key
+  give nil, and `Has`, if the type has it, is asked first. `SetIndex` of a type that
+  has `Index` and no `SetIndex` fails with `T is read-only`, and of one with neither
+  with `type T is not indexable`. `Slice` fails with `cannot slice "T"`, and a nil
+  end is the end of the value, while a nil begin is a fault.
+- `CallWriter` is the call of a writer, `out(r)`: it makes a reader of `r`, copies
+  it and closes it. A value that is not readable is `ErrWriterCallUsage`, and the
+  error of the `reader` function of a readable one is returned as it is. The call of
+  every value of type `Writer`, `buf.Buffer` and `io.ReadWriter` is this one. A
+  `file.File` has a function of its own, which leaves open a reader that the
+  program passes.
+
+A native that has a `Callable` parameter gets a `vm.Value`, and calls it with
+`VM.Call`. The callee of a native frame is a `vm.Value` too, since a value of a
+program's type can be called and implements no interface for it: `frame.extFn`,
+`FrameCrumb.extFn`, `DebugCoroutineInfo.BlockedIn`, `DebugFrameInfo.Native` and the
+parameter of `Debugger.OnNativeCall`.
 
 ### 13.2 The interpreter
 
 - **Fast paths.** Before looking at the table, `EvalOp` handles two `Int`s, `Float`s,
-  `Str`s or `Bool`s, `OpLoadIndex` and `OpStoreIndex` handle `*List` and `*Map`, and
-  `call` handles `*Closure`, `*Fn` and `*NativeFn`, each with a switch on the Go type.
-  They give the results of the table, and are only there for speed.
-- `call` loses its cases for `*ILIterator` and `*NativeIterator`. `iterNext`, which
-  `next`, `for` and the natives use, does not go through `call`.
-- `OpMakeIter`, `OpSlice` and `OpArrayExpandElemNoPop` go through the table.
-- `SliceExpr` pushes nil for an omitted end, and not 4294967295 as now, which a
-  function of a program would see. `List` and `Str` take nil as the end.
+  `Str`s or `Bool`s, `Index` and `SetIndex` handle `*List` and `*Map`, `Slice`
+  handles `*List`, and `call` handles `*Closure`, `*Fn` and `*NativeFn`, each with a
+  switch on the Go type. They give the results of the table, and are only there for
+  speed.
+- `call` has no case for an iterator. `iterNext`, which `next`, `for` and the
+  natives use, does not go through `call`.
+- `OpLoadIndex`, `OpStoreIndex`, `OpSlice`, `OpMakeIter` and
+  `OpArrayExpandElemNoPop` go through the table.
+- The compiler pushes nil for an omitted end of a slice, and 0 for an omitted begin.
 - A trait function runs on the goroutine of the running coroutine. A native must not
   call one inside `VM.Block`, or from a goroutine of its own.
-- An operator can now run code of the program, and so block. Another coroutine can
-  run in the middle of `a + b`, `print(v)` or `sort(vs)`. A native must not assume
-  otherwise, as those that take a callback already do not.
+- An operator can run code of the program, and so block. Another coroutine can run in
+  the middle of `a + b`, `print(v)` or `sort(vs)`.
 - The operands stay on the stack while the function runs, and `VM.Call` reserves its
-  own room, so `computeMaxStack` does not change. The recursion of a trait function
-  ends in `ErrStackOverflow`, as any other.
+  own room, so `computeMaxStack` has nothing to count for it. The recursion of a
+  trait function ends in `ErrStackOverflow`, as any other.
 
 ### 13.3 The values of a program
 
@@ -901,27 +983,29 @@ func NewProgramType(name string, traits *Map) (*Type, error)
 `NewProgramType` checks the map, and builds a `Traits` whose functions call those of
 the program with `VM.Call` and check the results. Only the fields with a function are
 set. It sets `Op` when the map has any of the operators, and that function applies
-D16 before it calls `eq` or `cmp`. The rest of the VM does not know that these types
-are different, except for `unwrap`.
+D16 before it calls `eq` or `cmp`. The result of `iterate` or `reader` is tested by
+what it is, and not by whether an iterator or a reader can be made from it: a
+function that returns its own argument would otherwise recurse in Go, where no check
+of the depth stops it. The `String()` of an `Object` is the name of its type in angle
+brackets. The rest of the VM does not know that these types are different, except for
+`unwrap`.
 
 `global.stubgen` declares `func Type(name Str, traits Map? = nil) Type`, the
 constructor of `Type`, and `func unwrap(v Any) Any`.
 
 ### 13.4 stubgen
 
-`Callable`, `Iter`, `Reader` and `Writer` parameters are cases of a type switch on a Go
-interface today. The generated code first switches on the Go types of the other
-parameters, and then, in its default case, asks `vm.IsCallable`, `vm.IsWritable`,
-`vm.IsIterable` and `vm.IsReadable`, in the order of section 12.4.
+The wrappers that stubgen generates choose an overload for a `Callable`, `Writer`,
+`Iter` or `Reader` parameter by asking the type of the value. They first switch on
+the Go types of the other parameters, and then, in the default case, ask
+`vm.IsCallable`, `vm.IsWritable`, `vm.IsIterable` and `vm.IsReadable`, in the order
+of section 12.4.
 
-Making an iterator or a reader can fail now, since `iterate` and `reader` can raise. So
-`MustMakeIter` and `MustMakeReader`, which panic, are replaced in the generated code by
-calls that return the error. The arguments are converted after the overload has been
-chosen, from left to right.
+Making an iterator or a reader can fail, since `iterate` and `reader` can raise. The
+arguments are converted once the overload is chosen, from left to right, with
+`vm.MakeIterator` and `vm.MakeReader`, whose error the wrapper returns.
 
 ### 13.5 The variables of a package
-
-Status: implemented.
 
 - `CompiledPackage` has the names of its globals, `Globals map[string]int`, next to
   `Symbols`. `Import.GetSymbol` looks there after `Symbols`, and returns a read-only
@@ -934,63 +1018,31 @@ Status: implemented.
 
 - A value of a program's type is shown as `<geom.Vec>`, with its type, and one
   read-only child, `payload`. The debugger does not call `str`. The expression `Str(v)`
-  does, since evaluating it runs the program's code on request.
-- A watchpoint compares such values by identity. `sameOther` must not call an `Op` that
-  runs code of the program.
+  does, since evaluating it runs the program's code on request. Completion does not
+  index such a value either.
+- A watchpoint compares such values by identity. It runs no `Op` that runs code of
+  the program.
 - Stepping into `a + b` stops in the function of the type, and stepping over it does
   not.
 
-## 14. Moving to traits
+### 13.7 Natives and the functions of a type
 
-### 14.1 What changes
+A function of a type can be one of a program, so a native that applies an operation
+has to know what it can do:
 
-| Section | Now | With traits |
-| --- | --- | --- |
-| 3.1, 7.2 | the type of `io.from_crlf` of a reader and writer is `Reader` | `io.ReadWriter` |
-| 4.1 | `time.Time is Callable` is false, as for any type with no constructor | true: every type is a `Callable` |
-| 6 | a call of `Type` is a fault | it creates a type |
-| 7.1 | `Value` has `Traits()`; a capability has a `test` | the table of section 13.1 |
-
-Besides these, for programs:
-
-- `0 == d` is true for a duration `d` of zero, as `d == 0` is.
-- `close(v)` of a `Writer` with nothing to close does nothing. For some writers it is
-  a fault today, depending on the value.
-- `it()` of an iterator is a fault, `cannot call "Iter"`. Write `next(it)`, which also
-  tells whether there was a value.
-- `unwrap` is a new name of `$global`, which a program can hide.
-
-For Go code outside the repository that implements `vm.Value`, it is a breaking change:
-a type registers its traits instead of implementing interfaces.
-
-### 14.2 Order of work
-
-Each step leaves the tests green.
-
-1. The variables of a package (sections 12.5 and 13.5). Done.
-2. `vm.Traits`, `EvalOp`, `ToText` and the other functions of section 13.1 with a VM,
-   the builtin types moved to the table, and stubgen. The old interfaces go at the end
-   of this step. It changes only what section 14.1 lists.
-3. `Type(name, traits)` and `unwrap`.
-4. The debugger, the user documentation (`docs/types/Type.md`, `Callable.md`, which
-   says that `it()` works, `Iter.md`, `Reader.md`, `docs/topics/overview.md`),
-   `specs/vm.md`, and the note on `eq` in D8 of `specs/match.md`.
-
-**Speed is a condition of step 2.** It touches the paths of every operator, index and
-call. `make bench` is compared before and after, over several code layouts (see
-"Tests" in `CLAUDE.md`), with a program that adds durations, which takes the path of
-the table. A slowdown beyond the noise is fixed before the step is merged.
-
-### 14.3 Tests
-
-| Test | What it covers |
-| --- | --- |
-| `tests/types_test.go` | the table of capabilities, with the changes of section 14.1, and that all the values of a type have the same ones |
-| `internal/vm/type_test.go` | `SetTraits`, and that each fast path gives what the table gives |
-| `tests/iter_test.go`, `tests/debugger_native_call_test.go` | the cases that call an iterator use `next`, and a new one checks that `it()` is a fault |
-| `tests/operators_test.go` | section 11.4 for each pair of builtin types, in both orders |
-| `tests/program_types_test.go` | each function of section 12.3: called with the right arguments, missing, returning the wrong type, throwing, blocking, and recursing without end |
-| the same | `eq` and `cmp` with another type, with nil, in a pattern and in `deep_equal`; `v[k]?` with and without `has` |
-| the same | a value with several traits as the argument of each overloaded builtin |
-| `tests/package_vars_test.go` | reading a variable of a package, its value after the package changes it, and the compile error for an assignment |
-| `internal/debugger` | that showing and watching a value runs no code of the program |
+- It can fail, with an error or a fault. An error of a trait function is never
+  replaced by another result, such as a missing key or "not iterable". A native that
+  would do that for a value that cannot be iterated or read asks first
+  (`vm.IsIterable`, `vm.IsReadable`), and returns the error of the function
+  unchanged, as `flatten`, `discard`, `has` and `CallWriter` do.
+- It can block, and another coroutine can run meanwhile.
+- It can call deep enough for the operand stack to be replaced by a larger one, so
+  the `args` of the native can be a slice of the old one.
+- It can change what the native is reading. `ForEach` of a map cannot go on from an
+  entry that was deleted, so `ToText`, `deep_equal` and `json.encode` go over a copy
+  of the entries. A list is read by index, and its length asked again for each
+  element. All the arguments of a `print` are made into text before anything is
+  written.
+- The reader that `MakeReader` gives for a value that is not a reader itself has no
+  owner but the native that asked for it. That native closes it once it is done
+  with it, also when it fails (`vm.CloseMadeReader`).

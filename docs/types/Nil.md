@@ -98,6 +98,8 @@ are faults, and so are calling `nil` and indexing it without a `?`. These work:
 - `or` gives its right side for a `nil` on the left, which is the way to give a
   default to a value that may be missing. `nil and x` is `nil`.
 - `len(nil)` is `0`.
+- A slice whose end is `nil` goes to the end of the value: `a[1:nil]` is
+  `a[1:]`. A begin of `nil` is a fault.
 - A list or a map can hold it: `[nil, 1]` and `{a: nil}`.
 
 A `nil` that a collection holds looks the same as one that is not there:
@@ -141,6 +143,6 @@ that replaces `nil`, it only chooses by truthiness.
 ## Conversions
 
 [Bool] and [Str] convert `nil`: `Bool(nil)` is `false`, and `Str(nil)` is
-`<nil>`, which is also how an f-string writes it. The other types that can be
-called have nothing to make of it, so a call such as `Int(nil)` or `List(nil)`
-is a fault. `Nil` itself cannot be called.
+`<nil>`, which is also how an f-string writes it. The other types of the
+language that can be called have nothing to make of it, so a call such as
+`Int(nil)` or `List(nil)` is a fault. `Nil` itself cannot be called.

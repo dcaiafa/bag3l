@@ -43,9 +43,10 @@ the string is a fault, unless the index is written `s[i]?`, which gives nil.
 ## Slices
 
 `s[begin:end]` is the part of a string from `begin` up to, but not including,
-`end`. Either index can be left out. A negative `end` counts from the end of
-the string, an `end` past the end is the end, and a `begin` that comes after
-`end` gives an empty string. A negative `begin` is a fault.
+`end`. Either index can be left out, and an `end` of `nil` is the same as
+none. A negative `end` counts from the end of the string, an `end` past the end
+is the end, and a `begin` that comes after `end` gives an empty string. A
+negative `begin` is a fault, and so is a `begin` of `nil`.
 
 ```b3
 var s = "hello world"

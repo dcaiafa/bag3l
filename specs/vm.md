@@ -28,14 +28,17 @@ the instruction addresses after "Stack traces". The file map says which file has
 | `program.go` | `Program` and `CompiledPackage` containers, and the accessors that walk them (`MainFn`, `Fns`) |
 | `fn.go` | `Fn` — a compiled Bag3l function (bytecode + literals + metadata) |
 | `closure.go` | `Closure` — `Fn` bound to a captured environment |
-| `native_fn.go` | `NativeFn` — Go function exposed as a `Callable` value |
-| `iterator.go` | `Iterator`, `ILIterator` (bytecode generator), `NativeIterator` |
-| `value.go` | `Value` interface, `TypeName`, `Operable`, `Callable`, `Indexable`, `ValueRef` |
+| `native_fn.go` | `NativeFn` — Go function exposed as a value of type `Func` |
+| `iterator.go` | `Iterator`, `ILIterator` (bytecode generator), `NativeIterator`, and `MakeIterator` |
+| `value.go` | `Value` interface, `TypeName`, `ValueRef`, and the operations that go through the table of a type: `EvalOp`, `ToText`, `Index`, `SetIndex`, `Slice` and `CloseValue`. See "Values" |
 | `type.go` | `Type`, the type of a value and a value itself; the types of the language; `RootErrorType`, `NewType`, `NewErrorType` and `TypeOf`. See "Values" |
+| `traits.go` | `Traits`, the table of the operations of a type, `SetTraits` and the predicates (`IsCallable`, ...) |
+| `traits_builtin.go` | The tables of the types of `vm` |
+| `program_type.go` | The types that a program creates: `NewProgramType` and `Object`, their values |
 | `bool.go` / `int.go` / `float.go` / `string.go` | Primitive value types |
 | `list.go` / `object.go` | `List` and `Map` collection types |
 | `regex.go` | `Regex` value wrapping `regexp.Regexp` |
-| `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins |
+| `reader.go` / `writer.go` | `Reader`/`Writer` interfaces used by I/O builtins, `MakeReader`, `MakeWriter`, `CallWriter` (the call of a writer) and `CloseReader` |
 | `runtime_error.go` | `RuntimeError` (the one representation of an error and of a fault), `NewError`, `WrapError`, `Recoverable`, `ErrType`, `IsFault` and `CleanupError` (which of two errors goes on when cleanup code fails while an error is leaving), sentinel errors, `wrapRuntimeError` (which calls the `OnError` hook), `RuntimeError.Injected` |
 | `try_catch.go` | `tryCatch`, the entry of `frame.tryCatches` that each catch clause of an active `try` pushes; `findCatch`, which finds the clause that catches an error and which `resume` and `DebugWillCatch` share; `findImplicitCatch`, which finds the entry of a `for` loop that `resume` offers a fault; and `tryDepth`. See "Try / catch / throw" |
 | `location.go` | Position-table entry (`Location`) for stack traces and statement starts; `(*Fn).Locations()` |
@@ -190,8 +193,8 @@ and replaces `co.stack`. Consequences worth knowing:
   aliasing the old array if that function calls back into the VM; it stays
   readable and holds the right values, but it is no longer the live stack.
 - While an `ILIterator` runs, `co.stack` *is* the iterator's stack, so growth
-  happens there. `call` and `iterNext` store `co.stack` back into the
-  iterator before switching to the caller's stack. The caller's stack is held,
+  happens there. `resumeILIterator` stores `co.stack` back into the iterator
+  before switching to the caller's stack. The caller's stack is held,
   while the body runs, by the frame of the body (`hostStack`, see "Frames"),
   which is how the debugger reaches the frames below it.
 - Stacks never shrink.
@@ -228,7 +231,7 @@ type frame struct {
     nLocals    int
     iter       *ILIterator     // non-nil if this frame is an iterator body
     fn         *Fn             // nil if this frame is an external call
-    extFn      Callable        // non-nil for external function frames
+    extFn      Value           // non-nil for external function frames
     caps       []ValueRef      // closure / iterator captures
     tryCatches []tryCatch
     defers     []*Closure
@@ -291,7 +294,7 @@ on top of the stack:
 | `OpStoreArg n` / `OpStoreArgDeref n` | `bp - argSlots + n` (direct / through box) |
 | `OpStoreGlobal n` | `globals[n]` |
 | `OpStoreCapture n` | `*frame.caps[n].Ref` |
-| `OpStoreIndex` | `container.SetIndex(key, value)`; pops `value, container, key` |
+| `OpStoreIndex` | `m.SetIndex(container, key, value)`; pops `value, container, key` |
 
 Because omitted parameters are padded to `nil`, a parameter is just a local
 that happens to be pre-initialized from the caller's argument: it can always
@@ -310,25 +313,65 @@ Every runtime value implements `Value`:
 type Value interface {
     String() string
     Type() *Type
-    Traits() Traits
 }
 ```
 
 `Type()` returns the type of the value, a package variable (`vm.IntType`,
 `time.TimeType`), so it does not allocate. `TypeOf(v)` is the same with
 `NilType` for nil, which has no methods, and `TypeName(v)` is the text of that
-type, which is how a message names the type of a value.
+type, which is how a message names the type of a value. `String()` is the text of
+a value for Go code: it takes no VM and runs no code of the program. The text that
+a program writes is what `(*VM).ToText` gives.
 
-`Traits` is a small bitset; only `TraitEq` is used today. Types that opt in to
-`TraitEq` (`Int`, `Float`, `String`, `Bool`, plus all numeric/struct types
-that implement `Operable`) get dispatched through `Operable.EvalOp` for all
-binary operators. Types without `TraitEq` fall back to Go interface equality
-(`==`) for `OpEq`/`OpNE`, which is pointer equality for reference types like
-`*Map` and `*List`.
+### Traits
 
-`OpNE` is always implemented as "negate `OpEq`" — `EvalOp` rewrites `OpNE` to
-`OpEq`, calls the operand, and inverts the resulting `Bool`. There is no
-separate `EvalOp(OpNE, …)` entry point.
+What can be done with a value is a property of its type. A `Type` has a table of
+functions, `Traits` (`traits.go`), one for each operation: `Str`, `Call`,
+`Index`, `SetIndex`, `Slice`, `Len`, `Has`, `Iterate`, `Reader`, `Writer`,
+`Close` and `Op`, which evaluates the operators. A nil function is an operation
+that the values do not have. `SetTraits` gives a type its table, once: from an
+`init` for a type of Go (those of `vm` are in `traits_builtin.go`, and those of
+`lib/` in their packages), in `NewErrorType` for an error type, and in
+`NewProgramType` for a type of a program.
+
+The VM applies an operation through the table of the value: `EvalOp`, `ToText`,
+`Index`, `SetIndex`, `Slice` and `CloseValue`, with `MakeIterator`, `MakeReader`,
+`MakeWriter`, `CallWriter` and the predicates `IsCallable`, `IsIterable`,
+`IsReadable`, `IsWritable` and `IsIndexable`. A native uses these, and never
+asserts a Go interface for what a value can do: a value of a program's type
+implements none. `specs/types.md`, sections 11 and 13, has the rules.
+
+### Operators
+
+The operators of a type are one function, `Op`. These types have one:
+
+| Type | Its `Op` takes |
+| --- | --- |
+| `Bool` | `==` of two `Bool`s |
+| `Int`, `Float` | unary minus; of two `Int`s, `+`, `-`, `*`, `/`, `mod`, the comparisons and `==`; of an `Int` with a `Float` in either order, or two `Float`s, the same but `mod` |
+| `Str` | `+`, the comparisons and `==` of two `Str`s |
+| `time.Time` | `==`, `-` and the comparisons of two times, and `+` of a time and a duration |
+| `time.Duration` | unary minus; `+`, `-`, `mod`, `==` and the comparisons of two durations; `*` of a duration and an `Int`, in either order; `/` of a duration by an `Int` or a duration. A zero `Int` is the zero duration for `+`, `-`, `==` and the comparisons, on either side |
+| a type of a program | what its functions say (`specs/types.md`, section 11.4) |
+
+`EvalOp` (`value.go`) evaluates a binary operator or a unary minus:
+
+1. `OpMatch` and `OpIs` are decided first, so no `Op` sees them.
+2. Two `Int`s, `Float`s, `Str`s or `Bool`s are evaluated in a switch on their Go
+   types, which calls the function that their table calls. It is only there for
+   speed, and what it does not take goes on.
+3. A unary minus asks the `Op` of the type of the operand, with a nil right one.
+4. `OpNE` is `OpEq` with the result negated. No `Op` sees `OpNE`.
+5. If neither operand is nil, the `Op` of the type of the left one is asked, and
+   then, if it refuses the operands and the types differ, that of the right one.
+   Both get `(left, right)` as they are written.
+6. `==` is then Go interface equality, which is pointer equality for `*Map` and
+   `*List`, and any other operator is a fault: `operation not supported between
+   Int and Str`.
+
+An `Op` refuses operands with `ErrOperationNotSupported` itself, which the VM
+compares with `==` and not with `errors.Is`: an error that wraps it is the failure
+of an operator that was evaluated.
 
 `ValueRef` is `struct{ Ref *Value }`. It is a heap-allocated box used to give a
 variable a stable storage location independent of the operand stack. A function
@@ -366,52 +409,62 @@ rewritten to `a = a op v`.
 The container/collection types:
 
 - `*List` — backed by `[]Value`. Negative indices are supported by `Index`
-  and `Slice`. `SetIndex` requires a non-negative in-range `Int` index.
+  and `Slice`, and a nil end of a slice is the end of the list. `SetIndex`
+  requires a non-negative in-range `Int` index.
 - `*Map` — `map[Value]*mapNode` plus a doubly linked list of `mapNode`s, so
   iteration is in insertion order. `Put`/`SetIndex` insert at the tail
   if the key is new. `mapIter` walks the list using `GetNext`, which silently
-  ends iteration if the current key was deleted mid-loop.
-- `String` — immutable value type wrapping `string`. `SetIndex` always
-  returns an error ("cannot modify Str").
+  ends iteration if the current key was deleted mid-loop. `ForEach` cannot go on
+  from an entry that was deleted.
+- `String` — immutable value type wrapping `string`. The table of `Str` has no
+  `SetIndex`, so assigning to an element is `Str is read-only`.
 
 A **type** is a `*Type` (`type.go`), and a value: what the builtin `type`
 returns, and what a program names `Int` or `time.Time`. Types are compared by
-pointer, and have no `TraitEq`, so `==` is pointer identity. `String()` is the
-name by which a program knows the type; an error type that a program created has
-none, and its text is `error.new("<description>")`. The types of the language are
-variables of `type.go`; those of a package are declared by its generated code.
+pointer, and the table of `Type` has no `Op`, so `==` is pointer identity.
+`String()` is the name by which a program knows the type; an error type that a
+program created has none, and its text is `error.new("<description>")`. The types
+of the language are variables of `type.go`; those of a package are declared by its
+generated code.
 
 - **Error types** are `RootErrorType`, which is `error.Error`, and what
   `NewErrorType(name, desc, parent)` returns (a nil parent is the root). Only they
   have a parent, which is fixed when the type is created, so they form a tree.
   `IsA(other)` says whether a type is `other` or descends from it.
-- **Capabilities** are `Iter`, `Iterable`, `Reader`, `Writer` and `Callable`. Each
-  has a test that asserts the Go interfaces of a value: `Iterator`; `Iterable` or
-  `Iterator`, since an iterator does not implement the former; `Reader`; `Writer`;
-  and `Callable`, except that a `*Type` is callable only when it is an error type
-  or has a constructor (`CanBeCalled`), although every `*Type` implements
-  `Callable`. `IterType`, `ReaderType` and `WriterType` are also the types of the
-  iterators, and of the readers and writers that have no type of their own. No
-  value has `Iterable` or `Callable` as its type.
+- **Capabilities** are `Iter`, `Iterable`, `Reader`, `Writer` and `Callable`. All
+  but `Iter` have a test that asks the table of the type of a value: for `Iterate`;
+  for `Reader` with `IsReader`, which says that the values are readers themselves;
+  for `Writer`; and for `Call`. `IterType`, `ReaderType` and `WriterType` are also
+  the types of the iterators, and of the readers and writers that have no type of
+  their own. `IterType` has no test, since only its values are iterators. No value
+  has `Iterable` or `Callable` as its type. The table of `Type` has `Call`, so
+  every type is a `Callable`; `CanBeCalled` says whether a call of one can
+  succeed.
 - `Is(v)` is the operator `is`: whether the type of `v` is the type or descends
   from it, or the type is a capability that `v` has.
 
-A type is `Indexable` and `Callable`:
+The table of `Type` has `Index` and `Call`:
 
 - `Index` serves the read-only fields `parent` and, for an error type,
   `description`. A type with no parent gives an untyped nil `Value`: a nil `*Type`
   inside the interface would not be the nil of the language, and would not compare
-  equal to it. Any other field is an error, and `SetIndex` always fails.
+  equal to it. Any other field is an error, and there is no `SetIndex`, so an
+  assignment is `Type is read-only`.
 - `Call` of an error type creates an error: `T()`, `T(detail)` or
   `T(detail, data)` returns `NewError(T, detail, data)`, where `detail` is a string
   and `data` is any value. A call with other arguments returns a plain error, which
   is a fault: a call that is wrong is a mistake of the program, and no `try`
   catches it.
 - `Call` of any other type is that of its constructor, a `NativeFunc` that
-  `SetConstructor` sets, once, from an `init` (the generated code of `lib/`), and
-  never on an error type. A type without one cannot be called, which is a fault. A
-  Go program that uses `vm` without `lib/global` has the types of the language, and
-  cannot call them.
+  `SetConstructor` sets, once, never on an error type. A type without one cannot be
+  called, which is a fault. A Go program that uses `vm` without `lib/global` has
+  the types of the language, and cannot call them.
+
+A **type of a program** is what `Type(name, traits)` makes: `NewProgramType`
+(`program_type.go`) returns a `*Type` whose table calls the functions of the
+program and checks what they return, and whose constructor makes an `*Object`,
+which holds the type and a payload. `String()` of an `*Object` is the name of its
+type in angle brackets.
 
 Two types never reach a program: `fault`, that of a `*RuntimeError` with no error
 type, and `ref`, that of a `ValueRef`.
@@ -514,7 +567,14 @@ pattern is a `*Regex` and the value a `String`, whether the regex matches somewh
 string; and in every other case it is `OpEq`. `OpIs` is the operator `is`, with the value on
 the left and the type on the right: a right operand that is not a `*Type` is a fault.
 `v is not T` compiles to `OpIs` and `OpNot`. `EvalOp` decides both before anything else, so
-no `Operable` sees `OpMatch` or `OpIs`.
+no `Op` of a type sees `OpMatch` or `OpIs`.
+
+`OpEvalBinOp`, `OpUnaryMinus`, `OpLoadIndex`, `OpStoreIndex`, `OpSlice`, `OpMakeIter` and
+`OpArrayExpandElemNoPop` go through the table of the type (see "Values"), so they can run
+functions of the program, which use the stack above `sp` and can replace it. The operands
+that are still needed stay below `sp` until the function has returned, and the result is
+written to the stack as it is then. A compiled slice always has both ends: the compiler
+pushes 0 for an omitted begin and nil, which is the end of the value, for an omitted end.
 
 The fields are unexported; `Instr.Op()`, `Op1()` and `Op2()` read them, and
 `(*Fn).Instrs()` returns a copy of a function's bytecode, for the debugger and
@@ -534,15 +594,14 @@ then executes the original: see "Breakpoints: `OpBreak`".
 
 `call(callable, narg, nret)` handles all call shapes:
 
-| Callable type | Behavior |
+| Callee | Behavior |
 | --- | --- |
 | `*Closure` | New frame with `fn = callable.fn`, `caps = callable.caps`; `runFrame` |
 | `*Fn` | New frame with `fn = callable` |
-| `*NativeIterator` | Treated as an external call with no captures |
-| `*ILIterator` | Resumes the generator (see Iterators) |
-| `Callable` | Dispatched through `callExtFn`, a `*Type` included |
+| `*NativeFn` | `callExtFn`, which calls its Go function |
 | `nil` | `ErrCannotCallNil` |
-| other | error: `cannot call <type>` |
+| any other value whose type has `Call` | `callExtFn`, which calls that function: a `*Type`, a writer, a file, a value of a program's type |
+| other | error: `cannot call <type>`, an iterator included |
 
 `OpCall` sets up the call from the caller's stack:
 
@@ -561,8 +620,8 @@ synchronously; the interpreter loop is re-entered with the new top frame.
 This means the Go call stack mirrors the Bag3l call stack — deep Bag3l
 recursion consumes Go stack.
 
-`callExtFn` synthesizes a frame whose `extFn` field carries the callable so
-that `GetFrameInfo`/`GetCallerArgs` can still introspect it. The native
+`callExtFn` synthesizes a frame whose `extFn` field carries the callee, a
+`Value`, so that `GetFrameInfo`/`GetCallerArgs` can still introspect it. The native
 function receives an `args []Value` slice that is a *view into the operand
 stack*, so mutating the slice's backing array would corrupt the stack. The
 function returns `[]Value` rets; they must be at least `nret` long.
@@ -632,13 +691,10 @@ On every `Next()`, the VM:
 the `ILIterator` and returns `nil` from the inner interpreter loop. `OpIterRet`
 sets `ip = -1` to mark the generator finished.
 
-Both ways of advancing an `ILIterator` — `iterNext` (used by `next`, `for`
-and native code) and the `*ILIterator` branch of `call` (a direct `it()`) —
-go through `resumeILIterator`, which does the steps above and reports
-whether the body yielded. They differ only in how they report the end:
-`iterNext` returns `false`, while `call` pushes `False` plus nils for the
-remaining slots, whether the iterator was already finished or finished
-during that call. Arguments passed to a direct call are ignored.
+`iterNext` (used by `next`, `for` and native code) is how an iterator is
+advanced; an iterator cannot be called. For an `ILIterator` it goes through
+`resumeILIterator`, which does the steps above and reports whether the body
+yielded.
 
 `resumeILIterator` adds one to `resumes` each time it starts the body, the first
 time included, and nothing in the VM reads it. It is for the debugger
@@ -673,9 +729,9 @@ end-of-iteration and triggers `Close`.
 
 ### `OpMakeIter`
 
-Coerces the top of stack into an `Iterator`: pass-through for things that
-already implement `Iterator`; call `MakeIterator()` for things that implement
-`Iterable`; install an empty iterator for `nil`; error otherwise.
+Coerces the top of stack into an `Iterator`: pass-through for an `Iterator`; an
+empty iterator for `nil`; what `Iterate` of the type gives for a value that has
+it; and the fault `cannot iterate over value of type "<type>"` otherwise.
 
 ## Try / catch / throw
 
@@ -850,9 +906,9 @@ A plain Go `error` is a fault (D8), wherever Go code gives it to the VM
 - An instruction of the interpreter loop that fails (divide by zero, a call of nil, a
   type error, ...) returns a plain error, and so do the errors of the VM's own API
   (`ErrCannotCallNil`, `cannot call "<type>"`, `ErrIteratorClosed`,
-  `ErrIteratorRunning`, `ErrStackOverflow`, the errors of `vm.EvalOp`): they are faults
+  `ErrIteratorRunning`, `ErrStackOverflow`, the errors of `VM.EvalOp`): they are faults
   wherever they surface, and a native function that gets one back from `VM.Call`,
-  `VM.IterNext` or `vm.EvalOp` and returns it as it is passes the fault on. New
+  `VM.IterNext` or `VM.EvalOp` and returns it as it is passes the fault on. New
   VM-level errors get this behavior by just returning a plain `error`.
 - An error returned by a **native function**, or by the `next` function of a native
   iterator, is a fault unless it is or wraps a `*RuntimeError` that has a type:
@@ -1329,9 +1385,9 @@ error goes on as it would have without a debugger.
 `SetNativeCallHook(on)` sets `VM.nativeCallHook`, which `callExtFn` tests before it
 reads the arguments of a native call. When it is set, `callExtFn` calls
 `callNativeCallHook` (out of line, `go:noinline`), which calls `OnNativeCall(m, fn)`
-if a debugger is attached; `fn` is the `Callable`, a `*NativeFn` for a builtin
-(`Name()` is the name of its Go function, as in a stack trace) or another
-`Callable`, such as a writer. The native frame is on the call stack, on top, and the
+if a debugger is attached; `fn` is the callee, a `Value`: a `*NativeFn` for a
+builtin (`Name()` is the name of its Go function, as in a stack trace) or another
+value that can be called, such as a writer or a value of a program's type. The native frame is on the call stack, on top, and the
 arguments are on the operand stack, which the function sees as the hook leaves
 them: the hook runs before `args` is taken.
 
@@ -1345,10 +1401,9 @@ the world is stopped. A change from inside a hook takes effect for the next nati
 call.
 
 The calls it covers are the ones that go through `callExtFn`, which `call` reaches
-for every `Callable` that is not a Bag3l function or an `*ILIterator`: a call
-instruction (`OpCall`, which a pipeline also compiles to), `VM.Call` from native
-code, a `defer` (its thunk makes the call), and a `*NativeIterator` called as a
-value (`it()`). Two paths call native functions without it:
+for every value that can be called and is not a Bag3l function: a call instruction
+(`OpCall`, which a pipeline also compiles to), `VM.Call` from native code, and a
+`defer` (its thunk makes the call). Two paths call native functions without it:
 
 - `iterNext`, for a `*NativeIterator`, calls `iter.extFn.Call` directly. It is how
   `next`, a `for` loop and `VM.IterNext` advance a native iterator (`range`, `map`
@@ -1510,7 +1565,7 @@ frame's), `BlockedIn` and `NumFrames`. The state is the scheduler's (`Snapshot`)
 | --- | --- | --- |
 | `CoroutineRunning` | the active fiber, which is parked in the hook; or the one parked under a `RunExclusive` | nil |
 | `CoroutineReady` | in the ready queue: it called `SwitchToNew` (it is inside `co.start`), or its native function has returned | nil |
-| `CoroutineBlocked` | inside `Block`, in a native function that has not returned | that function's `Callable`: a `*NativeFn` has a `Name` |
+| `CoroutineBlocked` | inside `Block`, in a native function that has not returned | that function, a `Value`: a `*NativeFn` has a `Name` |
 
 A coroutine can only be ready or blocked inside a native function, so the innermost
 frame of those is the native frame. A blocked coroutine becomes ready, while the world
@@ -1541,9 +1596,8 @@ generator) or `Native` for a native one, `Iter`, `IP`, `BP`, `SP`, `NArg`, `ArgS
   is `[bp-argSlots, sp)`, so the one below ends where the frame above begins: for a
   function above, at its first argument slot (the callable that the call pushed is
   the last slot of the caller's region, a temporary; the arguments are the callee's),
-  and for a generator body above, at the host's `sp` that it recorded, which
-  includes what the host pushed for the call (the callable and the ignored
-  arguments of a direct `it(x)`).
+  and for a generator body above, at the host's `sp` that it recorded when it
+  resumed the generator.
 - **bp.** The register, except for the innermost frame of a Bag3l function that has
   not run its first instruction, `OpInitCallFrame`, which sets it: at ip 0, in
   `OnTrap`, `OnBreak`, `OnCoroutineStart` or an `OnError` of the prologue (a stack
@@ -1792,10 +1846,10 @@ deadlock.
 records. For Bag3l frames, the source file/line is reconstructed by
 `getLocation(fn, ip)`, which binary-searches `fn.locations` for the largest
 entry with `ip <= currentIp` (none if `ip` is before the first entry or the
-function has no entries). The frame of a callable that is not Bag3l code is
+function has no entries). The frame of a callee that is not Bag3l code is
 `<builtin>` with a name: that of a `NativeFn`, the text of a type for the call
-of that type (`Int`, `buf.Buffer`), and otherwise the type of the callable, such
-as a writer. `wrapRuntimeError` captures a stack trace the first
+of that type (`Int`, `buf.Buffer`), and otherwise the type of the callee, such as
+a writer or a type of a program. `wrapRuntimeError` captures a stack trace the first
 time a runtime error is wrapped and reuses it on every re-wrap so the trace
 reflects the throw site, not propagation sites; that first time is also when it
 calls the debugger's `OnError` hook (see "Debugger hooks"). An error injected by
@@ -2182,11 +2236,6 @@ candidates for fixing rather than as contracts to rely on.
   allocates its own pool, so coroutine-heavy workloads re-pay frame
   allocation costs per fiber.
 
-- **`Bool.EvalOp` does not return `ErrOperationNotSupported`.** It returns
-  a plain `fmt.Errorf("bool does not support this operation")`, so the
-  `FallbackEvaluator` path inside `EvalOp` can never trigger for bool
-  operands.
-
 - **`RuntimeError.Index` errors on unknown fields** instead of returning
   `(nil, false, nil)`. That means `err?.unknown` (optional access) still
   throws, defeating the point of the optional-index flag for this type.
@@ -2224,9 +2273,16 @@ candidates for fixing rather than as contracts to rely on.
   when it later returns or unwinds). None of this is documented in code
   comments.
 
-- Both `Fn.Call` and `Closure.Call` panic ("not called") because real
-  dispatch is special-cased in `call()`. They exist purely to satisfy
-  `Callable`; the dual role is easy to miss.
+- `Closure.Call` panics ("not called"): `call` runs a closure itself, and nothing
+  uses the method. What says that a function can be called is the table of
+  `Func`.
+
+- A trait function can be one of a program, so a native that applies an operation
+  to a value it did not make has to expect that it blocks while another coroutine
+  runs, that it fails with an error or a fault, which is returned as it is, that it
+  grows the operand stack, which leaves `args` a slice of the old one, and that it
+  changes a list or a map that the native is reading. `specs/types.md`, section
+  13.7.
 
 - `OpLoadCapture` vs `OpLoadCaptureBox`: the difference (auto-deref vs.
   raw `ValueRef` box) is only clear from the compiler emit sites —

@@ -215,13 +215,14 @@ func result(acc Accum) Any
 // value.
 //
 // The accumulator that the new reducer sets up adds `expr(v)` to the
-// accumulator of `reducer`, in place of each value `v`, and has its result. The
-// expression is a function (`.x` is one), or a string that names a path:
+// accumulator of `reducer`, in place of each value `v`, and has its result.
+// The expression is a function (`.x` is one), or a string that names a path:
 // `".a.b"` is the member b of the member a, and `".items[0]"` the first of the
 // list that is the member items. With the function `.x`, a value that has no x
 // fails. With `.x?` or with the string `".x"`, it gives `nil`, which the
 // accumulators of the library skip, so `accum.pick(.x?, count)` counts the
-// values that have an x.
+// values that have an x. A value of a type that a program created has to have
+// a `has` that says that x is missing for those two to give `nil`: see [Type].
 //
 // [mapreduce] without a value expression gives every reducer the whole value,
 // and `pick` is how a reducer gets only the part of it that it needs.

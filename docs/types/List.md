@@ -70,10 +70,11 @@ print(a)
 ## Slices
 
 `a[begin:end]` is the list of the elements from `begin` up to, but not
-including, `end`. Either index can be left out. A negative `end` counts from
-the end of the list, an `end` past the end is the end, and a `begin` that comes
-after `end` gives an empty list. A negative `begin` is a fault, unlike a
-negative index.
+including, `end`. Either index can be left out, and an `end` of `nil` is the
+same as none. A negative `end` counts from the end of the list, an `end` past
+the end is the end, and a `begin` that comes after `end` gives an empty list. A
+negative `begin` is a fault, unlike a negative index, and so is a `begin` of
+`nil`.
 
 ```b3
 var a = [10, 20, 30, 40, 50]

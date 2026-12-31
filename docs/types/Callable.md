@@ -143,13 +143,16 @@ print(range(3) | map(&n -> n + 1) | List)
 A function is not the only value that can be called:
 
 - A [Writer], such as a buffer or a file, is called with a reader, and writes
-  what the reader gives. A buffer or a file can be passed as the callback of
-  `map`, which then writes each value to it, because it is a callable.
+  what the reader gives. An [io.ReadWriter] is called in the same way. A buffer
+  or a file can be passed as the callback of `map`, which then writes each value
+  to it, because it is a callable.
 - A type such as `Int` or [buf.Buffer] converts a value, or makes a new one,
   when it is called: `map(["1", "2"], Int)`. See [Type].
 - An error type, such as the result of [error.new], creates an error when it is
   called, with a detail string and, if the program wants one, a value:
   `NotFound("no such thing")`.
+- A value of a type that a program created, when the type has the
+  [trait][Type] `call`. The trait gets the value and then the arguments.
 
 ```b3
 import "buf"
@@ -168,24 +171,41 @@ ab
 not found: no such thing
 ```
 
+```b3
+var Greeter = Type("Greeter", {
+  call: func(g, name) { return f"{unwrap(g)}, {name}" },
+})
+
+var hi = Greeter("hi")
+
+print(hi("Ada"))
+print(List(map(["Bob", "Cy"], hi)))
+```
+```output
+hi, Ada
+[hi, Bob hi, Cy]
+```
+
 An iterator is not a `Callable`, so `it()` is a fault: [next] takes its next
 value. Calling any other value, such as a number, a string or a list, is a fault
 too.
 
 ## `is Callable`
 
-`v is Callable` is true for functions, for types, and for the writers that can
-be called: files, buffers, the writers of [io.out] and [io.err] and what
-[io.from_crlf] makes of a writer. It does not say that a call succeeds. Every
-type is a `Callable`, also one that cannot be called, such as `time.Time`: a
-parameter written `Callable` takes it, and the call is a fault when the builtin
-makes it.
+`v is Callable` is true for functions, for types, for writers, which are files,
+buffers, the writers of [io.out] and [io.err] and what [io.from_crlf] makes of
+a writer (an [io.ReadWriter] included), and for the values of a type that a
+program created with `call`. It does not say that a call succeeds. Every type is
+a `Callable`, also one that cannot be called, such as `time.Time`: a parameter
+written `Callable` takes it, and the call, whether the program or the builtin
+makes it, is a fault, such as `type time.Time cannot be called`.
 
 ```b3
 import "io"
 import "time"
 
-var values = [print, Int, io.out(), time.Time, io.err(), iterate([1]), "f"]
+var Silent = Type("Silent")
+var values = [print, Int, io.out(), time.Time, io.err(), iterate([1]), "f", Silent(1)]
 
 for v in values {
   print(v is Callable)
@@ -197,6 +217,7 @@ true
 true
 true
 true
+false
 false
 false
 ```

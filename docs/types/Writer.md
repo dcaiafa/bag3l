@@ -2,7 +2,7 @@
 name: Writer
 summary: Represents a destination of bytes that a program writes to, such as a file or the standard output.
 keywords: [output, stdout, stderr, write, sink, file, buffer]
-related: [io.out, io.err, file.create, file.File, buf.Buffer, exec.with_stderr, encoding/csv.encode]
+related: [io.out, io.err, file.create, file.File, buf.Buffer, io.ReadWriter, exec.with_stderr, encoding/csv.encode]
 ---
 
 A writer is a destination of bytes: a file, a buffer in memory, the standard
@@ -12,10 +12,12 @@ that the reader gives into the destination.
 
 ## Calling a writer
 
-A writer is a function of one argument, but for that of the standard error. The
-argument is anything that a `Reader` parameter accepts, which includes a string,
-and the call returns the number of bytes that it wrote. A call with another
-number of arguments, or with a value that is not a reader, is a fault.
+A writer is a function of one argument. The argument is anything that a
+`Reader` parameter accepts, which includes a string, and the call returns the
+number of bytes that it wrote. A call with another number of arguments, or with
+a value that is not a reader, is a fault. When all is written, the call closes a
+reader that has something to release, such as a file. A call of a file does not
+close the reader that the program passes to it.
 
 ```b3
 import "buf"
@@ -44,14 +46,17 @@ A write to a file that fails raises an `error.IO`.
 | a buffer | [buf.Buffer] |
 | the standard output | [io.out] |
 | the standard error | [io.err] |
-| a writer that converts the line endings of another one | [io.from_crlf] |
+| a writer that converts the line endings of another one | [io.from_crlf] of a writer |
+| a value that reads and writes another one, without its carriage returns | [io.from_crlf] of a buffer or a file, an [io.ReadWriter] |
 
 A file that was opened only for reading is a writer too, and writing to it
 raises an `error.IO`.
 
 `v is Writer` is true for the values of this table, and a parameter written
 `Writer` takes these and no others; one written `Writer?` takes `nil` as well. A
-string can be read and not written to, so it is not a writer:
+string can be read and not written to, so it is not a writer. Nor is a value of a
+type that a program created: there is no [trait][Type] that makes one, and a
+[buf.Buffer] can collect what is written instead.
 
 ```b3
 import "buf"
@@ -59,10 +64,12 @@ import "io"
 
 print(buf.Buffer() is Writer, io.err() is Writer, "a" is Writer)
 print(type(buf.Buffer()), type(io.out()))
+print(type(io.from_crlf(buf.Buffer())), type(io.from_crlf(io.out())))
 ```
 ```output
 true true false
 buf.Buffer Writer
+io.ReadWriter Writer
 ```
 
 [exec.with_stderr] takes a writer for the standard error of a process, and
