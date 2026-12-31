@@ -715,7 +715,7 @@ deletes an entry of the map that is being written. `discard("abc")` works, and
 
 #### T10. Remove the old interfaces
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `220faa7`, merged in `5ac11c6`
 - **Depends on:** T8, T9
 - **Files:** `internal/vm/**`, `lib/**`, `internal/debugger/**`, `internal/btesting/testing.go`,
   `tests/**`
@@ -985,29 +985,21 @@ The tech lead writes here what a later task has to know.
 - **The speed gate, against `d92fc21`.** Medians over five layouts of the minimum of five runs,
   in seconds.
 
-  | Program | Base | Gate A | Difference |
-  | --- | --- | --- | --- |
-  | `fib` | 0.593 | 0.553 | -6.7% |
-  | `gen` | 0.519 | 0.493 | -5.0% |
-  | `loops` | 1.072 | 0.983 | -8.3% |
-  | `natcall` | 0.729 | 0.668 | -8.4% |
-  | `ops` | 1.776 | 1.812 | +2.0% |
+  | Program | Base | Gate A | Difference | Base | Gate B | Difference |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `fib` | 0.593 | 0.553 | -6.7% | 0.590 | 0.550 | -6.8% |
+  | `gen` | 0.519 | 0.493 | -5.0% | 0.518 | 0.490 | -5.4% |
+  | `loops` | 1.072 | 0.983 | -8.3% | 1.066 | 0.981 | -8.0% |
+  | `natcall` | 0.729 | 0.668 | -8.4% | 0.726 | 0.682 | -6.1% |
+  | `ops` | 1.776 | 1.812 | +2.0% | 1.776 | 1.809 | +1.9% |
 
 - **Iterators, for T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and is now
   the fault of `it()`. After the end, the first `next(it)` gives nil and false and closes the
   iterator, and the one after it is `ErrIteratorClosed`.
-- **`CallWriter`, for T10.** Since T6, an error of `MakeReader` for a readable value leaves
-  `vm.CallWriter` as it is (P5). `(*File).Call` has a copy of the same check, because it does
-  not close the reader. `out(nil)` keeps working: a nil makes the empty reader, although
-  `IsReadable(nil)` is false.
 - **The fast path of files.** The table of `Writer` gives `CallWriter` the value itself, and the
   standard output of the CLI is a `core.WriterBase` around the file, which would hide the file
   from a copy. So in T6 `(*IOFile).WriteTo`, in `lib/core/io_errors.go`, looks inside a
   `WriterBase`. The function `io.out(f)` gains the fast path too, which it did not have.
-- **The writer of the debugger, for T10.** `stderrWriter`, in
-  `internal/debugger/dapserver/code_output.go`, has the type of the writer that it wraps, so
-  the table of that type gets a value that is not its own: a `buf.Buffer` would fail in Go. Its
-  type becomes `Writer`, whose table takes any `vm.Writer`.
 - **`co.start`, for T12.** It takes only a function of the program: a builtin is a fault, as its
   documentation says, and so is a value whose type has `call`.
 - **A native as a trait function, for T11.** `Type("T", {str: Str})` recurses through natives
@@ -1015,4 +1007,8 @@ The tech lead writes here what a later task has to know.
   `OpInitCallFrame` does, so `program_type.go` needs no check of its own.
 - **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
   pattern with no upper bound pushes nil too, as `SliceExpr` does.
-  T9 also changed `log`, `probe` and `csv.encode`, which write the text of any value.
+  T9 also changed `log`, `probe` and `csv.encode`, which write the text of any value. T10 also
+  removed `Fn.Call`, which nothing called, and gave the `stderrWriter` of the debugger the type
+  `Writer`: it had that of the writer that it wraps, whose table expects a value of its own.
+- **Comparing two values in the debugger, for T13.** `sameOther` runs the `Op` of the type of two
+  values that have one type, so two `*vm.Object` have to be compared before it, by identity.
