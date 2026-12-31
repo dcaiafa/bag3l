@@ -190,6 +190,45 @@ func Map(iter Iter) Map
 // @param s the pattern to compile.
 func Regex(s Str) Regex
 
+// `Type(name, traits)` is a new type. The name is the text of the type, which
+// should be what a program writes for it, with the package, such as
+// `"geom.Vec"`. It identifies nothing: two calls give two types, whatever their
+// names are.
+//
+// `traits` maps the names of operations to the functions that do them, and the
+// values of the type do not have an operation that has no function. The names
+// are `new`, `str`, `call`, `index`, `set_index`, `slice`, `len`, `has`,
+// `iterate`, `reader`, `close`, `eq`, `cmp`, `add`, `sub`, `mul`, `div`, `mod`
+// and `neg`. The map is read once: changing it later changes nothing. An empty
+// name is a fault, and so are a key that is not one of these names and a value
+// that is not a `Callable`. Without `str`, the text of a value is the name of
+// the type in angle brackets, and without `eq` a value is equal to itself only.
+//
+// A call of the new type makes a value of it, which holds one value, its
+// payload: what `new` returns for the arguments of the call or, for a type with
+// no `new`, the argument of the call, which then takes exactly one. [unwrap]
+// gives the payload.
+//
+// ```b3
+// var Meters
+// Meters = Type("Meters", {
+//   str: func(v) { return f"{unwrap(v)} m" },
+//   add: func(a, b) { return Meters(unwrap(a) + unwrap(b)) },
+// })
+//
+// print(Meters(2) + Meters(3))
+// print(type(Meters(1)), Meters(1) is Meters)
+// ```
+// ```output
+// 5 m
+// Meters true
+// ```
+//
+// @param name the text of the type, which cannot be empty.
+// @param traits the functions of the type, by the names of their operations;
+//   with `nil` the values have none.
+func Type(name Str, traits Map? = `nil`) Type
+
 // Returns the arguments of the call that is running, as a list.
 //
 // It gives every argument that the call of the enclosing function passed,
@@ -2018,3 +2057,32 @@ func type(v Any?) Type
 // @see hist, sort
 // @keywords distinct, duplicates, dedupe, deduplicate, set
 func unique(iter Iter?, key Any? = `nil`) List
+
+// Returns the payload of a value of a type that a program created.
+//
+// The payload is what such a value holds: what the function `new` of its type
+// returned or, for a type with no `new`, the argument of the call that made the
+// value, as [Type] describes. A value whose type was not created by
+// `Type(name, traits)` is a fault. A value always holds the same payload, but
+// the content of a payload that is a map or a list can change. Keeping it
+// hidden is a convention, and not a protection: any code that has the value can
+// call `unwrap`, as only the code of its type should.
+//
+// ```b3
+// var Row = Type("Row", {
+//   new: func(name, age) { return {name: name, age: age} },
+//   index: func(row, key) { return unwrap(row)[key] },
+// })
+//
+// var row = Row("Ada", 36)
+// print(row.name, row.age)
+// print(unwrap(row))
+// ```
+// ```output
+// Ada 36
+// {name: "Ada", age: 36}
+// ```
+//
+// @param v the value whose payload is wanted.
+// @keywords payload
+func unwrap(v Any) Any

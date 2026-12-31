@@ -241,6 +241,53 @@ func _Str(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _Type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.String:
+		if len(args) == 1 {
+			var _a1 _p2.Value = nil
+			{
+				_ta0 := (_a0).String()
+				var _ta1 *_p2.Map
+				if _a1 != nil {
+					_ta1 = _a1.(*_p2.Map)
+				}
+				_r0, err := Type0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
+		switch _a1 := args[1].(type) {
+		case nil, *_p2.Map:
+			if len(args) > 2 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0 := (_a0).String()
+				var _ta1 *_p2.Map
+				if _a1 != nil {
+					_ta1 = _a1.(*_p2.Map)
+				}
+				_r0, err := Type0(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 1)
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 func _args(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
@@ -2041,6 +2088,29 @@ func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
+func _unwrap(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+	var err error
+	_ = err
+	if len(args) < 1 {
+		return nil, _p1.ErrInsufficientArgs
+	}
+	switch _a0 := args[0].(type) {
+	case _p2.Value:
+		if len(args) > 1 {
+			return nil, _p1.ErrTooManyArgs
+		}
+		{
+			_ta0 := _a0
+			_r0, err := unwrap0(vm, _ta0)
+			if err != nil {
+				return nil, err
+			}
+			return []_p2.Value{_r0}, nil
+		}
+	default:
+		return nil, _p1.InvalidArg(args, 0)
+	}
+}
 
 func init() {
 	_p2.BoolType.SetConstructor(_Bool)
@@ -2050,6 +2120,7 @@ func init() {
 	_p2.MapType.SetConstructor(_Map)
 	_p2.RegexType.SetConstructor(_Regex)
 	_p2.StrType.SetConstructor(_Str)
+	_p2.TypeType.SetConstructor(_Type)
 }
 
 var Exports = _p0.Exports{
@@ -2103,6 +2174,7 @@ var Exports = _p0.Exports{
 	{N: "take_while", T: _p0.Func, F: _take_while},
 	{N: "type", T: _p0.Func, F: _type},
 	{N: "unique", T: _p0.Func, F: _unique},
+	{N: "unwrap", T: _p0.Func, F: _unwrap},
 	{N: "Bool", T: _p0.Value, V: _p2.BoolType},
 	{N: "Callable", T: _p0.Value, V: _p2.CallableType},
 	{N: "Float", T: _p0.Value, V: _p2.FloatType},

@@ -228,6 +228,8 @@ A call of a type converts a value to the type, or makes a new value of it:
 | `Regex(s)` | the regex of the pattern `s` |
 | `buf.Buffer(s)` | a new buffer that holds `s`, which can be left out |
 | `accum.Accum()` | a new accumulator |
+| `Type(name, traits)` | a new type; `traits` can be left out |
+| `T(args...)` | a value of `T`, for a type `T` that `Type(name, traits)` made |
 | `T(detail, data)` | an error, for an error type `T`; both arguments can be left out |
 
 The page of each type says which values its call takes. No other type can be
