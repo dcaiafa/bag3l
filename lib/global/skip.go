@@ -18,7 +18,7 @@ func skip0(m *vm.VM, iter vm.Iterator, n int64) (vm.Iterator, error) {
 func skip1(m *vm.VM, r vm.Reader, n int64) (vm.Reader, error) {
 	_, err := io.Copy(io.Discard, io.LimitReader(r, n))
 	if err != nil {
-		return nil, err
+		return nil, vm.CloseMadeReader(m.GetArg(0), r, err)
 	}
 
 	return r, nil

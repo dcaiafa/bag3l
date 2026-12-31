@@ -77,7 +77,16 @@ func Buffer0(m *vm.VM, init string) (*Buffer, error) {
 
 func read0(m *vm.VM, r vm.Reader, n int64) (string, error) {
 	r = stub.ReaderOrEmpty(m, r)
-	return core.ReadString(r, n)
+
+	s, err := core.ReadString(r, n)
+	// ReadString closes r itself when n is negative.
+	if n >= 0 {
+		err = vm.CloseMadeReader(m.GetArg(0), r, err)
+	}
+	if err != nil {
+		return "", err
+	}
+	return s, nil
 }
 
 // read_byte0 returns the next byte of b, or nil at EOF.

@@ -38,7 +38,8 @@ func init() {
 }
 
 // fileCall is the call of a file, f(r): it copies r to the file, as the call of
-// any writer does, but leaves r open.
+// any writer does, but leaves open an r that is a reader itself. A reader that was
+// made of r has no other owner, and is closed.
 func fileCall(m *vm.VM, v vm.Value, args []vm.Value, _ int) ([]vm.Value, error) {
 	if len(args) != 1 {
 		return nil, core.ErrWriterCallUsage
@@ -55,6 +56,7 @@ func fileCall(m *vm.VM, v vm.Value, args []vm.Value, _ int) ([]vm.Value, error) 
 	}
 
 	n, err := io.Copy(v.(*File), reader)
+	err = vm.CloseMadeReader(args[0], reader, err)
 	if err != nil {
 		return nil, err
 	}
