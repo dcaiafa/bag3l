@@ -149,7 +149,9 @@ struct EncodeOptions {
 // The text is compact, or indented when the options give an indent; the
 // text of a `Str` has the escapes that JSON needs, and it also writes `<`, `>`
 // and `&` as `<`, `>` and `&`. A value that has no JSON form,
-// such as a `Float` that is infinite or a map with an `Int` key, is a fault.
+// such as a `Float` that is infinite or a map with an `Int` key, is a fault. A
+// value of a type that a program created is written as a string of its text,
+// which the [trait][Type] `str` of its type gives, whatever its payload is.
 //
 // ```b3
 // import "encoding/json"

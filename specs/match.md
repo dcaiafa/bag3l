@@ -193,7 +193,11 @@ pattern when either:
 | any other expression, in parentheses | `(limit * 2)`, `(modes[0])`, `(f(x))` |
 
 `==` is false, never a fault, for values of different types (D8), and it gives
-patterns the meaning that it has everywhere else:
+patterns the meaning that it has everywhere else. A type of a program can have an
+`eq`, which `==` calls only with two values of that type (D16 of
+`specs/types.md`), so a pattern runs no code and does not fault because the value
+is of another type. For two values of the type, what `eq` raises leaves the
+`match`.
 
 - `1` matches `1.0`, since `1 == 1.0`. GDScript is stricter here. A second
   equality for patterns only would be harder to remember than useful.

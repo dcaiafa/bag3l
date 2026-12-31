@@ -59,6 +59,6 @@ These are the builtin value types, and `Any` is every one of them:
 - [Nil] is the type of `nil`, the absence of a value.
 
 `Any` also covers the types that packages declare, such as [file.File] and
-[time.Time].
+[time.Time], and those that a program creates with [Type].
 
 [type] returns the type of a value, which is a value as well.

@@ -106,7 +106,8 @@ a function (`.x` is one) or a string such as `".a.b"`. A value that `expr` maps
 to `nil` is passed on as `nil`, which the builtin accumulators skip, so
 `accum.pick(.x?, count)` counts the rows that have an `x`. The function `.x`
 fails on a row that has no `x`, as it does anywhere else; `.x?` and the string
-`".x"` give `nil` for that row.
+`".x"` give `nil` for that row. For a value of a type of a program, that takes
+its `has` to say that `x` is missing (`specs/types.md`, section 12.4).
 
 ## 4. The stat functions
 
@@ -213,11 +214,12 @@ func (a *Accum) Result(m *vm.VM) (vm.Value, error)
 
 // Start returns a new accumulator set up by reducer. It fails if reducer
 // returns without setting it up.
-func Start(m *vm.VM, reducer vm.Callable) (*Accum, error)
+func Start(m *vm.VM, reducer vm.Value) (*Accum, error)
 ```
 
 `accum.setup` wraps its two callables in Go functions that call them with
-`m.Call`. `accum.pick` returns a `vm.Callable` implemented in Go. `Accum` is a `vm.Value` with no traits: it is neither iterable nor callable,
+`m.Call`. `accum.pick` returns a `vm.Value` that can be called, implemented in
+Go. `Accum` is a `vm.Value` with no traits: it is neither iterable nor callable,
 which is what lets the overloads of section 6.2 tell it apart from an iterator.
 
 `reduce` and `mapreduce` use `Start`, `Add` and `Result`, and always the

@@ -48,7 +48,8 @@ plain names in brackets, and the string values in quotes.
 Any value can be a key, and the keys of one map can be of different types. A
 string, a number, a boolean and nil are found again by value. A list or a map
 is found only through the very same list or map, never through another one
-that has the same elements.
+that has the same elements. So is a value of a type that a program created,
+whatever the `eq` of its type says: see [Type].
 
 ```b3
 var m = {}

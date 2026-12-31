@@ -23,8 +23,9 @@ true true
 ```
 
 A function is not the only value that can be called: a writer such as a buffer,
-an error type and a type such as `Int` can be too, and none of them is a
-`Func`. A signature that takes any of them says [Callable].
+an error type, a type such as `Int` and a value of a type that a program created
+with `call` can be too, and none of them is a `Func`. A signature that takes any
+of them says [Callable].
 
 ```b3
 print(type(Int) == Func, type(Int))

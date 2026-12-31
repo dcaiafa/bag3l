@@ -23,6 +23,8 @@ A parameter of type `Iter` takes:
 - an iterator, which is used as it is;
 - a `List`, which gives its elements in order, from the first one each time;
 - a `Map`, which gives its keys and values, a pair at a time;
+- a value of a type that a program created with the [trait][Type] `iterate`,
+  which gives the iterator that the trait makes, a new one each time;
 - `nil`, as an empty sequence, only where the signature says `Iter?`.
 
 Any other value is a fault. A string, in particular, is not a sequence: [str.lines]
@@ -56,7 +58,8 @@ hold it, and [next] takes one value from it.
 
 `v is Iter` is true for an iterator only, such as a generator or what [range]
 and [map] return. A parameter takes more than that: a `List` and a `Map` are
-not iterators, and neither is `nil`. To ask whether a `for` loop or an `Iter`
+not iterators, and neither is `nil` or a value of a type that a program created,
+also one that has `iterate`. To ask whether a `for` loop or an `Iter`
 parameter takes a value, use [Iterable]. A closed iterator is still an `Iter`.
 
 ```b3
@@ -170,8 +173,8 @@ asks for.
 
 `next(it)` takes the next value of an iterator, and a `true` after it. When the
 iterator has ended it returns `false` after as many nils as there are values to
-read, and closes it. `next` takes an iterator and not a `List` or a `Map`: use
-[iterate] to get one.
+read, and closes it. `next` takes an iterator and not a `List`, a `Map` or a
+value of a type that a program created: use [iterate] to get one.
 
 ```b3
 var it = iterate([1, 2, 3])
