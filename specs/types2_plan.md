@@ -598,7 +598,7 @@ Then the tech lead runs **gate A**.
 
 #### T8. stubgen asks the type of the value
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `c77fe71`, merged in `88fc2f7`
 - **Depends on:** T7
 - **Files:** `internal/stub/**`; every `*.stubgen.go` of `lib/`;
   `lib/accum/{accum,pick}.go` and its tests, `lib/co/start.go`, `lib/maps/maps.go`,
@@ -669,7 +669,7 @@ with and without `-tags bag3ldebug`.
 
 #### T9. The natives go through the tables
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `279722b`, merged in `fef9143`
 - **Depends on:** T7
 - **Files:** `lib/global/{print,print_table,stream,convert,deep_equal,has,len,close,discard,flatten,sort}.go`
   and their tests; `lib/core/path_expr.go`; `lib/intrinsic/{concat,format}.go`;
@@ -1008,10 +1008,11 @@ The tech lead writes here what a later task has to know.
   `internal/debugger/dapserver/code_output.go`, has the type of the writer that it wraps, so
   the table of that type gets a value that is not its own: a `buf.Buffer` would fail in Go. Its
   type becomes `Writer`, whose table takes any `vm.Writer`.
-- **`csv.encode`, for T9.** It writes the text of any value, as `json.encode` does, and the plan
-  did not name it. It uses `ToText` too, over a copy of the row.
+- **`co.start`, for T12.** It takes only a function of the program: a builtin is a fault, as its
+  documentation says, and so is a value whose type has `call`.
 - **A native as a trait function, for T11.** `Type("T", {str: Str})` recurses through natives
   alone. Since the fix after gate A, `callExtFn` checks the depth of the calls as
   `OpInitCallFrame` does, so `program_type.go` needs no check of its own.
 - **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
   pattern with no upper bound pushes nil too, as `SliceExpr` does.
+  T9 also changed `log`, `probe` and `csv.encode`, which write the text of any value.
