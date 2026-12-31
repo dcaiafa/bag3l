@@ -14,25 +14,6 @@ func (i Int) Int64() int64   { return i.v }
 func (i Int) String() string { return strconv.FormatInt(i.v, 10) }
 func (i Int) Type() *Type    { return IntType }
 
-func (i Int) EvalOp(op Op, operand Value) (Value, error) {
-	if op == OpUMinus {
-		return NewInt(-i.v), nil
-	}
-
-	operandInt, ok := operand.(Int)
-	if !ok {
-		if operandFloat, ok := operand.(Float); ok {
-			return NewFloat(float64(i.v)).EvalOp(op, operandFloat)
-		} else if op == OpEq {
-			return NewBool(false), nil
-		} else {
-			return nil, ErrOperationNotSupported
-		}
-	}
-
-	return evalInts(op, i, operandInt)
-}
-
 // evalInts evaluates a binary operator of two Ints.
 func evalInts(op Op, l, r Int) (Value, error) {
 	switch op {

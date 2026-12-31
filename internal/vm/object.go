@@ -37,8 +37,6 @@ type Map struct {
 	list *mapNode
 }
 
-var _ Iterable = (*Map)(nil)
-
 func NewMap() *Map {
 	return NewMapWithCapacity(0)
 }

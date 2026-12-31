@@ -360,8 +360,8 @@ func (e *Engine) setBoxChild(h Handle, entry handleEntry, name string, value vm.
 }
 
 // setStringChild refuses to assign to a string: its full text is read-only, and an
-// element of a string goes through the string's own SetIndex, which refuses it
-// because strings are immutable.
+// element of a string is assigned as the program would assign it, which the VM
+// refuses because a string can only be read.
 func setStringChild(entry handleEntry, name string, value vm.Value) (Variable, error) {
 	if name == "full" {
 		return Variable{}, fmt.Errorf("%w: %s", ErrReadOnly, name)
@@ -370,7 +370,9 @@ func setStringChild(entry handleEntry, name string, value vm.Value) (Variable, e
 	if !ok {
 		return Variable{}, fmt.Errorf("%w: %q", ErrNoSuchChild, name)
 	}
-	err := entry.Value.(vm.String).SetIndex(vm.NewInt(int64(i)), value)
+	// The refusal runs no code, so it needs no VM.
+	var noVM *vm.VM
+	err := noVM.SetIndex(entry.Value, vm.NewInt(int64(i)), value)
 	if err != nil {
 		return Variable{}, fmt.Errorf("%w: %w", ErrNotAssignable, err)
 	}

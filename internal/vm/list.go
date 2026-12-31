@@ -9,10 +9,6 @@ type List struct {
 	list []Value
 }
 
-var (
-	_ Indexable = (*List)(nil)
-)
-
 func NewList() *List {
 	return &List{}
 }

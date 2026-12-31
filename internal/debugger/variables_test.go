@@ -549,9 +549,8 @@ func (p *varsPausingMap) Index(key vm.Value) (vm.Value, bool, error) {
 	return vm.NewInt(1), true, nil
 }
 
-func (p *varsPausingMap) SetIndex(key, value vm.Value) error { return nil }
-func (p *varsPausingMap) String() string                     { return "the map" }
-func (p *varsPausingMap) Type() *vm.Type                     { return varsPausingType }
+func (p *varsPausingMap) String() string { return "the map" }
+func (p *varsPausingMap) Type() *vm.Type { return varsPausingType }
 
 // A string longer than the summary shows has a child, the whole of it, quoted as the
 // summary is; a string that fits has none.

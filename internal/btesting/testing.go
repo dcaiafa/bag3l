@@ -14,8 +14,7 @@ import (
 )
 
 func harnessCall(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	callable := args[0].(vm.Callable)
-	return m.Call(callable, args, nRet)
+	return m.Call(args[0], args, nRet)
 }
 
 // isIterClosed is harness.is_iter_closed(iter): it returns whether the iterator

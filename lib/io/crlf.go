@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
-	"github.com/dcaiafa/bag3l/lib/core"
 )
 
 // from_crlf(s Str) Str
@@ -135,21 +134,6 @@ func (c *fromCRLFWriter) Write(buf []byte) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-func (c *fromCRLFWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if len(args) != 1 {
-		return nil, core.ErrWriterCallUsage
-	}
-	reader, err := vm.MakeReader(m, args[0])
-	if err != nil {
-		return nil, core.ErrWriterCallUsage
-	}
-	n, err := io.Copy(c, reader)
-	if err != nil {
-		return nil, err
-	}
-	return []vm.Value{vm.NewInt(n)}, nil
 }
 
 func (c *fromCRLFWriter) Close() error {

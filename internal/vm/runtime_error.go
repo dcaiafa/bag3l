@@ -253,10 +253,6 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 	}
 }
 
-func (e *RuntimeError) SetIndex(k, value Value) error {
-	return fmt.Errorf("%v is read-only", e.Type())
-}
-
 func (e *RuntimeError) String() string { return e.Error() }
 
 // Type returns the error type of the error, and for a fault, which has none, an

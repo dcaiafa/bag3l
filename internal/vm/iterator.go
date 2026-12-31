@@ -2,11 +2,6 @@ package vm
 
 import "fmt"
 
-type Iterable interface {
-	Value
-	MakeIterator() Iterator
-}
-
 // MakeIterator returns an iterator over v, which is empty for nil. It fails with
 // ErrIsNotIterable for a value that cannot be iterated over.
 func MakeIterator(m *VM, v Value) (Iterator, error) {

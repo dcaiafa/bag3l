@@ -376,13 +376,13 @@ func main() {
 	refused(stack.Handle, "[99]", debugger.ErrNoSuchChild)
 	refused(stack.Handle, "first", debugger.ErrNoSuchChild)
 
-	// A string: its full text is read-only, and its elements go to its own SetIndex,
-	// which says that strings are immutable.
+	// A string: its full text is read-only, and its elements are assigned by the VM,
+	// which says that a Str is.
 	long := env.local("long")
 	refused(long.Handle, "full", debugger.ErrReadOnly)
 	refused(long.Handle, "nosuchchild", debugger.ErrNoSuchChild)
 	err := refused(long.Handle, "[0]", debugger.ErrNotAssignable)
-	require.ErrorContains(t, err, "cannot modify Str")
+	require.ErrorContains(t, err, "Str is read-only")
 
 	// A list refuses an index that is out of range, with the list's own message, and a
 	// name that is not an index is no child.

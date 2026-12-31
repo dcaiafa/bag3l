@@ -13,19 +13,6 @@ type Value interface {
 	Type() *Type
 }
 
-type Operable interface {
-	Value
-	EvalOp(op Op, right Value) (Value, error)
-}
-
-// FallbackEvaluator is an Operable that can also evaluate an operation as its right
-// operand. FallbackEvalOp evaluates `left op v`, where v is the receiver. EvalOp calls
-// it when the left operand does not support the operation.
-type FallbackEvaluator interface {
-	Operable
-	FallbackEvalOp(op Op, left Value) (Value, error)
-}
-
 type Closer interface {
 	Value
 	io.Closer
@@ -34,17 +21,6 @@ type Closer interface {
 // TypeName returns the text of the type of v.
 func TypeName(v Value) string {
 	return TypeOf(v).String()
-}
-
-type Callable interface {
-	Value
-	Call(m *VM, args []Value, nRet int) ([]Value, error)
-}
-
-type Indexable interface {
-	Value
-	Index(key Value) (Value, bool, error)
-	SetIndex(key, value Value) error
 }
 
 type ValueRef struct {

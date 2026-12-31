@@ -1,7 +1,6 @@
 package time
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -29,24 +28,6 @@ func (t Time) Time() time.Time { return t.time }
 
 func (t Time) String() string { return t.time.String() }
 func (t Time) Type() *vm.Type { return TimeType }
-
-func (t Time) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
-	res, err := timeOp(nil, op, t, operand)
-	if err != vm.ErrOperationNotSupported {
-		return res, err
-	}
-
-	switch op {
-	case vm.OpEq:
-		return vm.NewBool(false), nil
-	case vm.OpAdd, vm.OpSub, vm.OpLT, vm.OpLE, vm.OpGT, vm.OpGE:
-		return nil, fmt.Errorf(
-			"invalid operation between time.Time and %v",
-			vm.TypeName(operand))
-	default:
-		return nil, err
-	}
-}
 
 // timeOp is the Op of Time. A Time on the left takes a Time for ==, - and the
 // comparisons, and a Duration for +.
@@ -156,23 +137,6 @@ func NewDuration(dur time.Duration) Duration {
 
 func (d Duration) String() string { return d.dur.String() }
 func (d Duration) Type() *vm.Type { return DurationType }
-
-func (d Duration) EvalOp(op vm.Op, operand vm.Value) (vm.Value, error) {
-	// Here == is the identity of Go, so not even a zero Int is equal to a
-	// Duration.
-	if op == vm.OpEq {
-		return vm.NewBool(d == operand), nil
-	}
-	return durationLeftOp(op, d, operand)
-}
-
-func (d Duration) FallbackEvalOp(op vm.Op, left vm.Value) (vm.Value, error) {
-	// For the same reason, == with a Duration on the right is not evaluated here.
-	if op == vm.OpEq {
-		return nil, vm.ErrOperationNotSupported
-	}
-	return durationRightOp(op, left, d)
-}
 
 // durationOp is the Op of Duration, which takes the Duration on either side.
 func durationOp(_ *vm.VM, op vm.Op, left, right vm.Value) (vm.Value, error) {

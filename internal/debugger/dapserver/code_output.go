@@ -8,7 +8,6 @@ import (
 
 	"github.com/dcaiafa/bag3l/internal/debugger/dapwire"
 	"github.com/dcaiafa/bag3l/internal/vm"
-	"github.com/dcaiafa/bag3l/lib/core"
 	"github.com/google/go-dap"
 )
 
@@ -100,7 +99,7 @@ func (f *OutputForwarder) WrapStdout(dest io.Writer) io.Writer {
 }
 
 // WrapStderr returns the writer to use in place of dest as the stderr of the VM. It
-// is the same Value as dest, with what it is for the functions that look at it: if
+// is a value of type Writer, whatever the type of dest, with the String of dest. If
 // dest hands a process its file descriptor (it is a core.NativeWriter, as the one
 // of the standard error is), so does the result, and what such a process writes is
 // not forwarded.
@@ -126,19 +125,17 @@ func (w *teeWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// stderrWriter is a teeWriter that is the Value that the destination is.
+// stderrWriter is a teeWriter that is a value of the program, a writer.
 type stderrWriter struct {
-	vm.Writer // The destination: String and Type are its.
+	vm.Writer // The destination: String is its.
 	tee       *teeWriter
 }
 
-func (w *stderrWriter) Write(p []byte) (int, error) { return w.tee.Write(p) }
+// Type is not that of the destination, whose operations expect the destination
+// itself and would not forward what they write. Those of Writer write through w.
+func (w *stderrWriter) Type() *vm.Type { return vm.WriterType }
 
-// Call writes through w and not through the destination, whose own Call would not
-// forward what it writes.
-func (w *stderrWriter) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	return core.CallWriter(m, w, args)
-}
+func (w *stderrWriter) Write(p []byte) (int, error) { return w.tee.Write(p) }
 
 // GetNativeWriter is the method of core.NativeWriter: the file that a process that
 // is given the writer writes to, which is the destination's if it has one.

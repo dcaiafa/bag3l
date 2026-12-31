@@ -144,8 +144,9 @@ func TestTypeFields(t *testing.T) {
 		require.True(t, vm.IsFault(err))
 	}
 
-	err := child.SetIndex(vm.NewString("parent"), nil)
-	require.EqualError(t, err, "error.Child is read-only")
+	var m *vm.VM
+	err := m.SetIndex(child, vm.NewString("parent"), nil)
+	require.EqualError(t, err, "Type is read-only")
 	require.True(t, vm.IsFault(err))
 }
 
