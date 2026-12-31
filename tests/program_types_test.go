@@ -332,9 +332,9 @@ func TestProgramTypeWithOtherFunctions(t *testing.T) {
 		{"read_only_compound", "index", `v.x += 1`, "T is read-only"},
 		{"compound_without_index", "set_index", `v.x += 1`,
 			"type T is not indexable"},
-		{"cmp_without_add", "add", `print(v < v)`,
+		{"add_without_cmp", "add", `print(v < v)`,
 			"operation not supported between T and T"},
-		{"add_without_cmp", "cmp", `print(v + v)`,
+		{"cmp_without_add", "cmp", `print(v + v)`,
 			"operation not supported between T and T"},
 		{"neg_with_add", "add", `print(-v)`, "operation not supported for T"},
 	}

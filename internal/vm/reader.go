@@ -52,6 +52,18 @@ func closeIfCloser(v any) error {
 	return err
 }
 
+// CloseMadeReader ends the use of r, which MakeReader returned for v, by a
+// native that is about to return err, nil when nothing failed, and returns the
+// error that the native returns. A v that is a reader itself belongs to the
+// program, so r is left open. Any other r was made for the native, which is its
+// only owner: it is closed, and the two errors are combined with CleanupError.
+func CloseMadeReader(v Value, r Reader, err error) error {
+	if ReaderType.Is(v) {
+		return err
+	}
+	return CleanupError(err, CloseReader(r))
+}
+
 type emptyReaderImpl struct{}
 
 var emptyReader = &emptyReaderImpl{}

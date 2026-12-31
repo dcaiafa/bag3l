@@ -47,6 +47,15 @@ func evalPathOp(m *vm.VM, v vm.Value, ops []pathOp) (vm.Value, error) {
 
 	child, err := m.Index(v, key, true)
 	if err != nil {
+		// The index of a type of a program runs code of the program, which can
+		// raise any error, a stack overflow included: none of them may be taken
+		// for a missing key, which has is there to say and Index asks first. The
+		// index of any other type fails only for a key that the value cannot
+		// give, so the path leads nowhere.
+		_, ofProgramType := v.(*vm.Object)
+		if ofProgramType {
+			return nil, err
+		}
 		return nil, nil
 	}
 

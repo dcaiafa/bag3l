@@ -80,9 +80,23 @@ func (s *sorter) Less(i, j int) bool {
 				s.err = err
 				return false
 			}
-			return res
+			if res || i == len(s.exprs)-1 {
+				return res
+			}
+
+			// Keys are a tie as well when neither goes before the other, which ==
+			// does not say for a type that has an order and no eq.
+			res, err = core.EvalCmpOp(s.m, op, b, a)
+			if err != nil {
+				s.err = err
+				return false
+			}
+			if res {
+				return false
+			}
 		}
-		// No path expression had a key in either value.
+		// Neither value has a key by the last path expression, and they are a tie
+		// by the others.
 		return false
 	}
 
@@ -129,8 +143,9 @@ func (s *sorter) Swap(i, j int) {
 }
 
 // inRange reports whether i and j are indexes of the list. The sort was told the
-// length of the list when it started, and what compares the values can make the
-// list shorter after that: the sort then fails.
+// length of the list when it started. No builtin makes a list shorter, but a
+// native of a Go program that embeds the VM could do it while it compares values:
+// the sort then fails.
 func (s *sorter) inRange(i, j int) bool {
 	n := s.arr.Len()
 	if i < n && j < n {

@@ -1414,6 +1414,18 @@ func (m *VM) GetCallerNArg() int {
 	return m.co.callStack[len(m.co.callStack)-2].nArg
 }
 
+// GetArg returns argument i of the native function that is running, as its
+// caller gave it, and nil when there are fewer.
+func (m *VM) GetArg(i int) Value {
+	f := m.co.frame
+	if i >= f.nArg {
+		return nil
+	}
+	// The arguments stay below the frame while the function runs, also in the
+	// larger stack that a call which it makes can replace this one with.
+	return m.co.stack[f.bp-f.argSlots+i]
+}
+
 // GetCallerArgs returns the arguments of the function that called the native
 // function that is running, in a new slice. A parameter that a closure captured is
 // in a box, which never leaves the VM: its value is returned, as it is now.

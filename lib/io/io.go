@@ -100,7 +100,7 @@ func out0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	}
 	_, err := io.Copy(out, r)
 	if err != nil {
-		return nil, err
+		return nil, vm.CloseMadeReader(m.GetArg(0), r, err)
 	}
 	err = core.CloseReader(r)
 	if err != nil {
@@ -116,7 +116,7 @@ func err0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	}
 	_, err := io.Copy(out, r)
 	if err != nil {
-		return nil, err
+		return nil, vm.CloseMadeReader(m.GetArg(0), r, err)
 	}
 	err = core.CloseReader(r)
 	if err != nil {

@@ -23,7 +23,11 @@ func decode0(m *vm.VM, v string, opts *Options) (string, error) {
 	return string(dec), nil
 }
 
-func decode1(m *vm.VM, r vm.Reader, opts *Options) (string, error) {
+func decode1(m *vm.VM, r vm.Reader, opts *Options) (_ string, err error) {
+	defer func() {
+		err = vm.CloseMadeReader(m.GetArg(0), r, err)
+	}()
+
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
@@ -46,7 +50,11 @@ func encode0(m *vm.VM, v string, opts *Options) (string, error) {
 	return encData, nil
 }
 
-func encode1(m *vm.VM, r vm.Reader, opts *Options) (string, error) {
+func encode1(m *vm.VM, r vm.Reader, opts *Options) (_ string, err error) {
+	defer func() {
+		err = vm.CloseMadeReader(m.GetArg(0), r, err)
+	}()
+
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
