@@ -995,7 +995,8 @@ The tech lead writes here what a later task has to know.
   4. `flatten` called itself for each value that gives nothing, and some millions of them in a row
      ended the process. It did so before. Fixed in T12;
   5. `for` calls `iterate` and `next` by their plain names, so a package that declares a function
-     with one of these names changes its own loops. It did so before, and it is left as it is.
+     with one of these names changes its own loops. It did so before. Fixed after the plan: a `for`
+     calls `$iterate` and `$next`.
 
   T12 also makes a `sort` by several paths see a tie between two keys whose type has `cmp` and no
   `eq`. No builtin makes a list shorter, so the fault of `sort` for that cannot come from a program.

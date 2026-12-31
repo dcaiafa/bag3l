@@ -138,7 +138,9 @@ see `internal/stub/README.md` for the language reference.
 `$close_iter`, `$concat`, `$format` and `$home`. They are declared under plain
 names, and `RegisterAll` adds the `$` prefix when it puts them in `$global`, so
 a program cannot name them. `RegisterAll` also adds `$exec` (for exec literals),
-an alias of `exec.Exec`.
+an alias of `exec.Exec`, and `$iterate` and `$next` (for the `for` statement),
+aliases of the builtins `iterate` and `next`. A rewrite never calls a builtin by
+its plain name, which a program can declare.
 
 To add a builtin to `lib/<pkg>`:
 

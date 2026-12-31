@@ -977,11 +977,16 @@ error that one of the expressions raises is caught by a `try` outside this one, 
 by this one, whose entries are not pushed yet.
 
 **The variables of a `for` are new in each iteration.** The rewrite declares them once,
-before the loop, and assigns to them from `next` in the continue block. That assignment
+before the loop, and assigns to them from `$next` in the continue block. That assignment
 puts a new box (`OpInitLiftedLocal`) in the slot of each variable that a closure captures,
-after `next` returns and before the store, so a closure keeps the variable of the iteration
-that created it (`SimpleRefLValue.Renew`). The last `next`, which ends the loop, stores nil
+after `$next` returns and before the store, so a closure keeps the variable of the iteration
+that created it (`SimpleRefLValue.Renew`). The last `$next`, which ends the loop, stores nil
 in a box that no closure has. Nothing is emitted for a variable that is not captured.
+
+**A `for` does not see the names of the program.** The rewrite calls `$iterate`, `$next`
+and `$close_iter`, which a program cannot declare. The first two are aliases of the
+builtins `iterate` and `next` (`lib.RegisterAll`), so a program that declares functions
+with those names does not change what its loops do.
 
 **The `for` statement has a try block of its own.** `internal/ast/for_stmt.go`
 rewrites `for x in e { ... }` into a loop inside
@@ -1409,7 +1414,9 @@ for every value that can be called and is not a Bag3l function: a call instructi
 - `iterNext`, for a `*NativeIterator`, calls `iter.extFn.Call` directly. It is how
   `next`, a `for` loop and `VM.IterNext` advance a native iterator (`range`, `map`
   and the like), so a breakpoint on the `next` function of a native iterator
-  cannot stop there. The calls of `next` and `iterate` themselves are hooked.
+  cannot stop there. The calls of `next` and `iterate` themselves are hooked,
+  and so are those that a `for` makes, whose callees are `$next` and `$iterate`: a
+  breakpoint on `next` does not stop at a loop.
 - The close function of a native iterator (`CloseFn`) and the `Close` of a `Closer`
   at `shutdown`.
 
@@ -1919,11 +1926,11 @@ nodes call at the start of their `Emit` pass:
   first statement replaces the pending mark.
 - Loop headers: a `while` is a statement start at the first instruction of
   its predicate, where the loop jumps back to, so it is reached on every
-  iteration. A `for` has one on entry (the `iterate` call) and one at the
-  `next` call of its continue block, where `continue` lands, so a loop over N
+  iteration. A `for` has one on entry (the `$iterate` call) and one at the
+  `$next` call of its continue block, where `continue` lands, so a loop over N
   elements reaches its header N+1 times. The `for` rewrite (`for_stmt.go`)
-  gives the position of the `for` to the continue block's `next` statement
-  and to the calls it synthesizes (`iterate`, `next`, `$close_iter`), so they
+  gives the position of the `for` to the continue block's `$next` statement
+  and to the calls it synthesizes (`$iterate`, `$next`, `$close_iter`), so they
   show the `for` line in a stack trace. The rethrow in its catch block has no
   position, so that an exception unwinding a loop does not stop at the `for`.
 

@@ -13,7 +13,7 @@ Value returned is $ret[0] = iterator (not started)
 Step, squares (iterator) (n=3) at prog.b3:2
 2	  var total = 0
 #0  squares (iterator) prog.b3:2
-#1  next               (native)
+#1  $next              (native)
 #2  main               prog.b3:16
 #3  <program>
 n = 3

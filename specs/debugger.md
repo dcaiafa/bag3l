@@ -447,7 +447,7 @@ type Location struct {
   instruction (`var x` without initializer) has no statement start.
 - Loop headers: `while` has a statement start at the first instruction of
   its predicate (hit every iteration); `for` has one on entry and one at the
-  `next` call of its continue block (N+1 stops on the `for` line).
+  `$next` call of its continue block (N+1 stops on the `for` line).
 - Statement starts are the only places source-level stepping stops and the
   only places source breakpoints bind.
 - `getLocation` uses binary search.

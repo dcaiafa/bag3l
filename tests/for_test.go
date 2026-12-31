@@ -109,6 +109,59 @@ close failed
 boom
 `)
 
+	// The loop calls builtins that a program cannot declare, so the functions and
+	// the variables of a program with the names of the builtins do not change it.
+	RunSubO(t, "own_iterate_and_next", `
+		func iterate(v) {
+			print("iterate")
+			yield 7
+		}
+		func next(it) {
+			print("next")
+			return nil, false
+		}
+		func main() {
+			for x in [1, 2] {
+				print(x)
+			}
+			for k, v in {a: 3} {
+				print(k, v)
+			}
+		}
+	`, `
+1
+2
+a 3
+`)
+
+	RunSubO(t, "local_iterate_and_next", `
+		var iterate = 1
+		var next = 2
+		for x in [iterate, next] {
+			print(x)
+		}
+	`, `
+1
+2
+`)
+
+	RunSubO(t, "type_with_own_iterate", `
+		func iterate(s) {
+			for x in unwrap(s) {
+				yield x * 10
+			}
+		}
+		var Stack = Type("Stack", {iterate: iterate})
+		func main() {
+			for x in Stack([1, 2]) {
+				print(x)
+			}
+		}
+	`, `
+10
+20
+`)
+
 	RunSubO(t, "break", `
 		for x in range(1,10) {
 			if x == 5 {

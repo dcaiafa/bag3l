@@ -358,7 +358,7 @@ func main() {
 `
 	env := varsStart(t, src)
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	body, below := frames[0], frames[2]
 
 	require.Equal(t, "list(2) [10, 0]", evalShow(t, env, body, "[a, i]"))

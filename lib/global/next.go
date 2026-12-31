@@ -4,6 +4,10 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
+// Next is the implementation of the `$next` global function, which backs the for
+// statement.
+var Next = _next
+
 // next0 is declared with an Iterator parameter, not Iter: a value that is
 // iterable but not an iterator (a list) is rejected, and not turned into a new
 // iterator, which would give the first value of the list on every call.

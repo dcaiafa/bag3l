@@ -32,16 +32,16 @@ func (s *ForStmt) rewrite(ctx *Context) {
 		   =>
 
 		   {
-		   	var $iter = iterate(e)
+		   	var $iter = $iterate(e)
 		   	try {
-					var a, b, $ok = next($iter)
+					var a, b, $ok = $next($iter)
 		   		loop $ok {
 		   			{
 		   				...
 		   			}
 
 					cont:
-						a, b, $ok = next($iter)
+						a, b, $ok = $next($iter)
 		   		}
 
 		   		$close_iter($iter, nil)
@@ -50,6 +50,10 @@ func (s *ForStmt) rewrite(ctx *Context) {
 		   		throw $e
 		   	}
 		   }
+
+		   The functions have names that start with `$`, which a program cannot
+		   declare: with the plain names, a program that has an `iterate` or a
+		   `next` of its own would change what its loops do.
 
 		   The assignment at cont renews the variables: each iteration has its own,
 		   so a closure that captures one keeps the value of its iteration.
@@ -77,7 +81,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 	block := &StmtBlock{
 		PosImpl: s.PosImpl,
 		Stmts: []AST{
-			// var $iter = iterate(e)
+			// var $iter = $iterate(e)
 			&VarDeclStmt{
 				PosImpl: s.PosImpl,
 				Vars: []Ident{
@@ -87,7 +91,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 					&FuncCallExpr{
 						PosImpl: s.PosImpl,
 						Target: &SimpleRef{
-							ID: Ident{Name: "iterate"},
+							ID: Ident{Name: "$iterate"},
 						},
 						Args: []Expr{
 							s.IterExpr,
@@ -105,13 +109,13 @@ func (s *ForStmt) rewrite(ctx *Context) {
 			NewImplicitTryCatchStmt(
 				&StmtBlock{
 					Stmts: []AST{
-						// var ..., $ok = next($iter)
+						// var ..., $ok = $next($iter)
 						&VarDeclStmt{
 							Vars: forVars,
 							InitValues: []Expr{
 								&FuncCallExpr{
 									PosImpl: s.PosImpl,
-									Target:  &SimpleRef{ID: Ident{Name: "next"}},
+									Target:  &SimpleRef{ID: Ident{Name: "$next"}},
 									Args: []Expr{
 										&SimpleRef{ID: Ident{Name: "$iter"}},
 									},
@@ -152,7 +156,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 							ContinueBlock: &StmtBlock{
 								PosImpl: s.PosImpl,
 								Stmts: []AST{
-									// ..., $ok = next($iter)
+									// ..., $ok = $next($iter)
 									//
 									// This statement has the position of the `for`, so that
 									// the loop header is a statement start once more at the
@@ -164,7 +168,7 @@ func (s *ForStmt) rewrite(ctx *Context) {
 										Rvalues: []Expr{
 											&FuncCallExpr{
 												PosImpl: s.PosImpl,
-												Target:  &SimpleRef{ID: Ident{Name: "next"}},
+												Target:  &SimpleRef{ID: Ident{Name: "$next"}},
 												Args: []Expr{
 													&SimpleRef{ID: Ident{Name: "$iter"}},
 												},

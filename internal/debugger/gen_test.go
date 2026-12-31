@@ -131,7 +131,7 @@ func main() {
 `
 	env := varsStart(t, src)
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	require.Equal(t, "1", varsFind(t, env.vars(frames[0], debugger.ScopeLocals), "n").Value, "the locals are in the frame")
 
 	g := varsFind(t, env.vars(frames[2], debugger.ScopeLocals), "g")

@@ -474,7 +474,7 @@ func 25 loops (func)
       -- main.b3:111
 0002  StoreLocal    0        ; total
       -- main.b3:112:2 stmt
-0003  LoadLiteral   1, 1     ; iterate
+0003  LoadLiteral   1, 1     ; $iterate
       -- main.b3:112
 0004  LoadLiteral   5, 1     ; range
 0005  LoadArg       0        ; limit
@@ -483,7 +483,7 @@ func 25 loops (func)
 0008  StoreLocal    1        ; $local1
       -- <synthesized>
 0009  BeginTry      -> 0025, 0
-000a  LoadLiteral   3, 1     ; next
+000a  LoadLiteral   2, 1     ; $next
 000b  LoadLocal     1        ; $local1
       -- main.b3:112
 000c  Call          1, 2
@@ -504,7 +504,7 @@ func 25 loops (func)
 0018  EvalBinOp     Add
 0019  StoreLocal    0        ; total
       -- main.b3:112:2 stmt
-001a  LoadLiteral   3, 1     ; next
+001a  LoadLiteral   2, 1     ; $next
       -- <synthesized>
 001b  LoadLocal     1        ; $local1
       -- main.b3:112
@@ -530,7 +530,7 @@ func 25 loops (func)
 002a  LoadLocal     4        ; $local4
 002b  Throw
       -- main.b3:115:2 stmt
-002c  LoadLiteral   1, 1     ; iterate
+002c  LoadLiteral   1, 1     ; $iterate
       -- main.b3:115
 002d  NewMap
 002e  StoreLocal    5        ; $local5
@@ -548,7 +548,7 @@ func 25 loops (func)
 0036  StoreLocal    6        ; $local6
       -- <synthesized>
 0037  BeginTry      -> 0055, 0
-0038  LoadLiteral   3, 1     ; next
+0038  LoadLiteral   2, 1     ; $next
 0039  LoadLocal     6        ; $local6
       -- main.b3:115
 003a  Call          1, 3
@@ -570,7 +570,7 @@ func 25 loops (func)
 0047  LoadLocal     8        ; v
 0048  Call          2, 0
       -- main.b3:115:2 stmt
-0049  LoadLiteral   3, 1     ; next
+0049  LoadLiteral   2, 1     ; $next
       -- <synthesized>
 004a  LoadLocal     6        ; $local6
       -- main.b3:115
@@ -633,7 +633,7 @@ func 27 literals (func)
       -- main.b3:128
 000e  StoreLocal    6        ; fields
       -- main.b3:129:2 stmt
-000f  LoadLiteral   2, 1     ; len
+000f  LoadLiteral   3, 1     ; len
       -- main.b3:129
 0010  StoreLocal    7        ; length
       -- main.b3:130:2 stmt
@@ -787,7 +787,7 @@ func 33 main (func)
 0014  LoadLiteral   4, 1     ; print
       -- main.b3:157
 0015  LoadLiteral   14, 0    ; calls
-0016  LoadLiteral   2, 1     ; len
+0016  LoadLiteral   3, 1     ; len
 0017  NewArray
 0018  StoreLocal    0        ; $local0
       -- <synthesized>

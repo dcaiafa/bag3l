@@ -40,14 +40,17 @@ func RegisterAll(registry BuiltinRegistry) {
 	globalPackage := slices.Clone(global.Exports)
 
 	// The builtins that only the compiler's rewrites call: those of
-	// lib/intrinsic, named with a $ prefix, and $exec, which backs exec
-	// literals. A program cannot name them.
+	// lib/intrinsic, named with a $ prefix; $exec, which backs exec literals; and
+	// $iterate and $next, which back the for statement. A program cannot name
+	// them.
 	for _, e := range intrinsic.Exports {
 		e.N = "$" + e.N
 		globalPackage = append(globalPackage, e)
 	}
 	globalPackage = append(globalPackage,
-		export.Export{N: "$exec", T: export.Func, F: exec.Exec})
+		export.Export{N: "$exec", T: export.Func, F: exec.Exec},
+		export.Export{N: "$iterate", T: export.Func, F: global.Iterate},
+		export.Export{N: "$next", T: export.Func, F: global.Next})
 
 	slices.SortFunc(globalPackage, func(a, b export.Export) int {
 		return cmp.Compare(a.N, b.N)

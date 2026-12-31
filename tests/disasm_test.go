@@ -55,7 +55,7 @@ func checkDisasmGolden(t *testing.T, name, got string) {
 // packages there are, so with the whole library the golden would change whenever
 // anything was added to it; with these it changes only when one of them goes.
 var disasmGoldenBuiltins = map[string][]string{
-	"$global": {"$close_iter", "iterate", "len", "next", "print", "range"},
+	"$global": {"$close_iter", "$iterate", "$next", "len", "print", "range"},
 	"str":     {"fields"},
 }
 

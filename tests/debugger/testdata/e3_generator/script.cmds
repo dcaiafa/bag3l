@@ -13,7 +13,7 @@ bt
 finish
 # Step into, from the for header: the body of the generator, at its first statement start
 # after the point where it goes on. Its frame is squares (iterator) (spec 12.2), under the
-# native next, and the parameter shows as one, since the body only has it as a capture.
+# native $next, and the parameter shows as one, since the body only has it as a capture.
 step
 bt
 locals

@@ -129,7 +129,7 @@ func main() {
 `
 	env := varsStart(t, src)
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	args := env.vars(frames[1], debugger.ScopeArguments)
 	require.Equal(t, "iterator (running)", args[0].Value)
 	require.Equal(t, "Iter", args[0].Type)
