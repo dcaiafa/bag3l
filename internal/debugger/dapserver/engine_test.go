@@ -373,8 +373,12 @@ func TestConnectionLostWhileStopped(t *testing.T) {
 	stopped := daptest.ExpectEvent[*dap.StoppedEvent](c)
 
 	// The client vanishes without a disconnect.
+	//
+	// The hook can run a second time: at the end of the test the server may notice
+	// that the second client left before it is closed itself.
 	lost := make(chan struct{})
-	eh.srv.OnConnectionLost(func(*dapserver.Session) { close(lost) })
+	closeLost := sync.OnceFunc(func() { close(lost) })
+	eh.srv.OnConnectionLost(func(*dapserver.Session) { closeLost() })
 	c.Close()
 	<-lost
 
