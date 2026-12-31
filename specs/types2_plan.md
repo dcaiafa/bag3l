@@ -757,7 +757,7 @@ Then the tech lead runs the speed gate (**gate B**).
 
 #### T11. The types of a program
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `565b591`, merged in `36a3c95`
 - **Depends on:** T10
 - **Files:** create `internal/vm/program_type.go`, `lib/global/unwrap.go`,
   `lib/global/unwrap_test.go`, `tests/program_types_test.go`; modify
@@ -982,6 +982,22 @@ The tech lead writes here what a later task has to know.
   wrong slots; and natives that call each other, with no function of Bag3l between them, went on
   until the stack of Go was full. Both were there before, and are fixed in `51857f0`, merged in
   `4b060c3`. The third, `deep_equal` and `sort`, is in T9.
+- **The review of T11** found the operations themselves right, and five problems:
+  1. a watchpoint does not see a change between two values of a type that has `eq`: `sameOther`
+     runs its `Op` with a nil VM, and the panic of that counts as "the same". It is step 2 of T13;
+  2. some builtins leave open the reader that a `reader` made for them, against design 12.4: always
+     `read(v, n)`, `buf.read(v, n)`, `sha1`, `base64.encode`, `base64.decode` and the call of a file,
+     and when the copy fails `CallWriter`, `io.out`, `io.err` and `skip`. T12 fixes it, with
+     `vm.CloseMadeReader` and `(*VM).GetArg`, so it also changes `internal/vm/{reader,writer,vm}.go`;
+  3. completing `v.cfg.n` in the debugger evaluates `v.cfg`, which runs the `index` of the type. T13
+     fixes it, in `eval_complete.go`;
+  4. `flatten` calls itself for each value that gives nothing, and some millions of them in a row end
+     the process. It did so before. T12 fixes it;
+  5. `for` calls `iterate` and `next` by their plain names, so a package that declares a function
+     with one of these names changes its own loops. It did so before, and it is left as it is.
+
+  T12 also makes a `sort` by several paths see a tie between two keys whose type has `cmp` and no
+  `eq`. No builtin makes a list shorter, so the fault of `sort` for that cannot come from a program.
 - **The speed gate, against `d92fc21`.** Medians over five layouts of the minimum of five runs,
   in seconds.
 
@@ -1002,9 +1018,6 @@ The tech lead writes here what a later task has to know.
   `WriterBase`. The function `io.out(f)` gains the fast path too, which it did not have.
 - **`co.start`, for T12.** It takes only a function of the program: a builtin is a fault, as its
   documentation says, and so is a value whose type has `call`.
-- **A native as a trait function, for T11.** `Type("T", {str: Str})` recurses through natives
-  alone. Since the fix after gate A, `callExtFn` checks the depth of the calls as
-  `OpInitCallFrame` does, so `program_type.go` needs no check of its own.
 - **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
   pattern with no upper bound pushes nil too, as `SliceExpr` does.
   T9 also changed `log`, `probe` and `csv.encode`, which write the text of any value. T10 also
