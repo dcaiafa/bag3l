@@ -193,7 +193,8 @@ true true false
 [0 1 2]
 ```
 
-[Type] has all the types, and what each test tells.
+[Type] has all the types, and what each test tells. A program can create
+[types of its own][topic:overview#types-of-your-own].
 
 ## Operators
 
@@ -570,11 +571,76 @@ print(fp.base("/tmp/notes.txt"))
 
 It prints `hello!` and `notes.txt`. The files of a package see each other's
 functions and variables without an import. A program that imports the package
-can use its functions, but not its variables.
+can use its functions, and read its variables, as in `util.limit`. It gets the
+value that the variable has at that moment, and cannot assign to it: only the
+package can.
 
 The file that runs can use the packages of the library without importing them,
 which is handy with `-c`. The files of a package that it imports cannot, so
 import what a file uses.
+
+## Types of your own
+
+`Type` creates a type from its name and a map of functions, the [traits][Type],
+which say what its values can do, such as how they are written, added or
+ordered. There are no other declarations. Calling the type makes a value, which
+holds what the function `new` returned, and [unwrap] gives that back.
+
+```b3
+var Money = Type("Money", {
+  new: func(cents) { return cents },
+  str: func(m) { return f"${unwrap(m) / 100.0 %.2f}" },
+  add: func(a, b) { return Money(unwrap(a) + unwrap(b)) },
+  cmp: func(a, b) { return unwrap(a) - unwrap(b) },
+})
+
+func main() {
+  var prices = [Money(1000), Money(199), Money(250)]
+
+  print(Money(250) + Money(199))
+  print(sum(prices))
+  print(sort(prices))
+  print(type(prices[0]), prices[0] is Money)
+}
+```
+```output
+$4.49
+$14.49
+[$1.99 $2.50 $10.00]
+Money true
+```
+
+A type has no methods: functions take its values, as in `dot(v, w)` or
+`v | dot(w)`. A package exports a type by declaring a variable that holds it.
+With the file `geom/vec.b3`:
+
+```text
+var Vec = Type("geom.Vec", {
+  new: func(x, y) { return {x: x, y: y} },
+  str: func(v) { return f"({unwrap(v).x}, {unwrap(v).y})" },
+  add: func(a, b) {
+    return Vec(unwrap(a).x + unwrap(b).x, unwrap(a).y + unwrap(b).y)
+  },
+})
+
+func dot(a, b) {
+  return unwrap(a).x * unwrap(b).x + unwrap(a).y * unwrap(b).y
+}
+```
+
+the program in the directory above it can say:
+
+```text
+import "//geom"
+
+var v = geom.Vec(3, 4)
+
+print(v + geom.Vec(1, 1), type(v), v is geom.Vec)
+print(v | geom.dot(v))
+```
+
+It prints `(4, 5) geom.Vec true` and `25`. [Type] has all that a type can do,
+and what its values cannot.
 
 ## Program parameters
 
@@ -624,6 +690,7 @@ that is not given has its default value, or `nil` if it has none, and
 | `c ?? a : b` | ternary |
 | `v is T`, `v is not T` | test the type of a value |
 | `Int(v)`, `Str(v)`, `List(it)` | convert to a type |
+| `Type("Vec", {add: f})` | create a type |
 | `v \| f(x)`, `v \| .name` | pipeline |
 | `v[i]`, `v[-1]`, `v[a:b]` | index, slice |
 | `m.key`, `m["key"]`, `m.key?` | read a key; `?` gives `nil` when it is missing |

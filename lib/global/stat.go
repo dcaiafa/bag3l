@@ -110,7 +110,7 @@ func setupExtreme(acc *accum.Accum, op vm.Op) error {
 				best = v
 				return nil
 			}
-			replaces, err := core.EvalCmpOp(op, v, best)
+			replaces, err := core.EvalCmpOp(m, op, v, best)
 			if err != nil {
 				return err
 			}

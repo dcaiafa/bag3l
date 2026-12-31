@@ -60,6 +60,22 @@ type Process struct {
 
 var _ io.Reader = (*Process)(nil)
 
+func init() {
+	ProcessType.SetTraits(vm.Traits{
+		Reader:   processReader,
+		IsReader: true,
+		Close:    processClose,
+	})
+}
+
+func processReader(_ *vm.VM, v vm.Value) (vm.Reader, error) {
+	return v.(*Process), nil
+}
+
+func processClose(_ *vm.VM, v vm.Value) error {
+	return vm.CloseReader(v.(*Process))
+}
+
 func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
 	p := &Process{
 		vm:          m,
@@ -73,9 +89,8 @@ func newProcess(m *vm.VM, cmd *osexec.Cmd, stdin io.Reader) *Process {
 	return p
 }
 
-func (p *Process) String() string    { return "Process " + p.cmd.Path }
-func (p *Process) Type() *vm.Type    { return ProcessType }
-func (p *Process) Traits() vm.Traits { return vm.TraitNone }
+func (p *Process) String() string { return "Process " + p.cmd.Path }
+func (p *Process) Type() *vm.Type { return ProcessType }
 
 func (p *Process) SetStderr(w io.Writer) error {
 	if p.started {

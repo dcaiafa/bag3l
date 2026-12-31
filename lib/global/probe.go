@@ -11,7 +11,7 @@ import (
 // probe0 implements probe(v, labels...): it logs labels followed by v to
 // stderr, and returns v.
 func probe0(m *vm.VM, v vm.Value, labels []vm.Value) (vm.Value, error) {
-	err := basePrint(libio.Stderr(m), probeLine(labels, []vm.Value{v}))
+	err := basePrint(m, libio.Stderr(m), probeLine(labels, []vm.Value{v}))
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func (i *probeIter) Next(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error
 		i.Close(m)
 		return nil, nil
 	}
-	err = basePrint(libio.Stderr(m), probeLine(i.labels, v))
+	err = basePrint(m, libio.Stderr(m), probeLine(i.labels, v))
 	if err != nil {
 		return nil, vm.CleanupError(err, i.Close(m))
 	}

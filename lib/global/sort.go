@@ -1,6 +1,7 @@
 package global
 
 import (
+	"errors"
 	"fmt"
 	gosort "sort"
 
@@ -8,6 +9,9 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
 )
+
+var errSortListChanged = errors.New(
+	"sort: the list was changed while it was being sorted")
 
 type sortExpr struct {
 	pathExpr *core.PathExpr
@@ -18,7 +22,7 @@ type sorter struct {
 	m     *vm.VM
 	arr   *vm.List
 	err   error
-	less  vm.Callable
+	less  vm.Value
 	exprs []*sortExpr
 }
 
@@ -27,12 +31,12 @@ func (s *sorter) Len() int {
 }
 
 func (s *sorter) Less(i, j int) bool {
-	a := s.arr.Get(i)
-	b := s.arr.Get(j)
-
-	if s.err != nil {
+	if s.err != nil || !s.inRange(i, j) {
 		return false
 	}
+
+	a := s.arr.Get(i)
+	b := s.arr.Get(j)
 
 	if len(s.exprs) > 0 {
 		for i, expr := range s.exprs {
@@ -57,7 +61,7 @@ func (s *sorter) Less(i, j int) bool {
 			}
 
 			if i < len(s.exprs)-1 {
-				areEq, err := core.EvalCmpOp(vm.OpEq, a, b)
+				areEq, err := core.EvalCmpOp(s.m, vm.OpEq, a, b)
 				if err != nil {
 					s.err = err
 					return false
@@ -71,14 +75,28 @@ func (s *sorter) Less(i, j int) bool {
 			if expr.desc {
 				op = vm.OpGT
 			}
-			res, err := core.EvalCmpOp(op, a, b)
+			res, err := core.EvalCmpOp(s.m, op, a, b)
 			if err != nil {
 				s.err = err
 				return false
 			}
-			return res
+			if res || i == len(s.exprs)-1 {
+				return res
+			}
+
+			// Keys are a tie as well when neither goes before the other, which ==
+			// does not say for a type that has an order and no eq.
+			res, err = core.EvalCmpOp(s.m, op, b, a)
+			if err != nil {
+				s.err = err
+				return false
+			}
+			if res {
+				return false
+			}
 		}
-		// No path expression had a key in either value.
+		// Neither value has a key by the last path expression, and they are a tie
+		// by the others.
 		return false
 	}
 
@@ -105,19 +123,38 @@ func (s *sorter) Less(i, j int) bool {
 		return false
 	}
 
-	res, err := vm.EvalOp(vm.OpLT, a, b)
+	res, err := core.EvalCmpOp(s.m, vm.OpLT, a, b)
 	if err != nil {
 		s.err = err
 		return false
 	}
 
-	return res.(vm.Bool).Bool()
+	return res
 }
 
 func (s *sorter) Swap(i, j int) {
+	if !s.inRange(i, j) {
+		return
+	}
+
 	t := s.arr.Get(i)
 	s.arr.Put(i, s.arr.Get(j))
 	s.arr.Put(j, t)
+}
+
+// inRange reports whether i and j are indexes of the list. The sort was told the
+// length of the list when it started. No builtin makes a list shorter, but a
+// native of a Go program that embeds the VM could do it while it compares values:
+// the sort then fails.
+func (s *sorter) inRange(i, j int) bool {
+	n := s.arr.Len()
+	if i < n && j < n {
+		return true
+	}
+	if s.err == nil {
+		s.err = errSortListChanged
+	}
+	return false
 }
 
 // REVISIT: stubgen cannot express a variadic parameter (the path expressions)
@@ -135,14 +172,15 @@ func sort0(m *vm.VM, v vm.Value, args []vm.Value) (*vm.List, error) {
 	}
 
 	if len(args) >= 1 {
-		switch arg1 := args[0].(type) {
-		case vm.Callable:
-			s.less = arg1
+		_, isPath := args[0].(vm.String)
+		switch {
+		case vm.IsCallable(args[0]):
+			s.less = args[0]
 			if len(args) != 1 {
 				return nil, stub.ErrTooManyArgs
 			}
 
-		case vm.String:
+		case isPath:
 			s.exprs = make([]*sortExpr, 0, len(args))
 			for _, arg := range args {
 				sortExpr := new(sortExpr)

@@ -108,9 +108,10 @@ func len(b Buffer) Int
 // It does what the builtin [read] does, for any reader and not only for a
 // buffer: `buf.read(r)` reads r to its end and closes it when it has something
 // to release, `buf.read(r, n)` reads at most `n` bytes, fewer when r ends
-// first, and leaves r open, and a negative `n` reads all of r. `nil` is an
-// empty reader, which gives an empty string. It raises whatever the reader
-// raises.
+// first, and leaves r open, and a negative `n` reads all of r. A reader that
+// it makes from a value of a program's type is closed in every case, as [read]
+// does it. `nil` is an empty reader, which gives an empty string. It raises
+// whatever the reader raises.
 //
 // ```b3
 // import "buf"

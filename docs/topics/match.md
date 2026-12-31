@@ -125,7 +125,9 @@ at twice the limit
 
 Values are compared with `==`, so the pattern `1` matches `1.0`, and does not
 match the string `"1"`. A regex and a type match more than what is equal to
-them, as the next two sections say.
+them, as the next two sections say. With a value of a type that a program
+created, the `eq` of the type is asked only for two values of the type: a value
+of another type does not match it, and nothing is called.
 
 As with `==`, a list or a map that is held in a variable matches only that very
 list or map. A pattern that is written with brackets or braces looks inside
@@ -187,9 +189,9 @@ something else
 A pattern whose value is a type matches the values that `is` says are of that
 type (see [Type]), and also the type itself. So `Int` matches `1`, and `Int`
 too. Error types and capabilities are types, and so are those of packages, such
-as `time.Time`. A type that is held in a variable works as one that is written
-in the pattern does, and when the value is itself a type, the pattern `Type`
-matches it, whatever type it is.
+as `time.Time`, and those that a program creates. A type that is held in a
+variable works as one that is written in the pattern does, and when the value is
+itself a type, the pattern `Type` matches it, whatever type it is.
 
 ```b3
 import "error"
@@ -483,6 +485,9 @@ no email key
 
 Only a map matches a map pattern. Errors, times and files have fields but are not
 maps: match them by their type, as in `error.IO`, or match one of their fields.
+A list or a map pattern does not look inside a value of a type that a program
+created either, whatever the type can do: take it by its type, and test its
+fields in a condition, as in `var v is Vec when v.x > 0`.
 
 `match` is a reserved word, so a key with that name is read as `m["match"]`, and
 not as `m.match`. It can still be written `{match: 1}`.

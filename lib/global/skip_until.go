@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func skip_until0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+func skip_until0(m *vm.VM, iter vm.Iterator, fn vm.Value) (vm.Iterator, error) {
 	iter = stub.IterOrEmpty(m, iter)
 
 	skipIter := &skipUntilIterator{
@@ -18,7 +18,7 @@ func skip_until0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error
 
 type skipUntilIterator struct {
 	inIter    vm.Iterator
-	untilFunc vm.Callable
+	untilFunc vm.Value
 	open      bool
 }
 

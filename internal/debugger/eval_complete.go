@@ -24,20 +24,23 @@ import (
 //   - A dot, and before it the name of an import (`str.`): the symbols that the package
 //     exports.
 //   - A dot, and before it a path of names (`cfg.net.`): the members of the value of the
-//     path. The path is evaluated, and it is the one thing that completion evaluates: it
-//     is made of identifiers and the dots between them, never of a call or an index, so
-//     it has no side effect, and what it needs of the program is a read of the variables
-//     and of the maps that they hold. The members are the keys of a map that can be
-//     written after a dot, and the fields of an error (message and data).
+//     path. What the path starts with, a name of the scope or a symbol of an import
+//     (`conf.limits`), is evaluated, and it is the one thing that completion evaluates: it
+//     reads a variable, and has no side effect. The names after it are read from the value
+//     here, as keys of a map or fields of an error, and any other value ends the path.
+//     Completion runs no code of the program this way, which evaluating the whole path
+//     would, for a value of a type that has an index. The members that are offered are the
+//     keys of a map that can be written after a dot, and the fields of an error (message
+//     and data).
 
 // MaxCompletions is the most completions that Complete returns. A package or a map can
 // have more names than a client can use, and it comes from a client's request: the first
 // ones, in the order that Complete gives them, are the ones that are returned.
 const MaxCompletions = 1000
 
-// maxCompletionPath is the longest path whose members are offered. A path is compiled and
-// evaluated for every position that a user completes, and the compiler takes more than
-// linear time for a long chain of members: no path that a person types is as long as this.
+// maxCompletionPath is the longest path whose members are offered. The path comes from a
+// client's request, and is followed for every position that a user completes: no path that
+// a person types is as long as this.
 const maxCompletionPath = 1024
 
 // CompletionKind says what a completion is, which is how a client presents it.
@@ -56,7 +59,8 @@ const (
 	// CompletionCapture is a variable that the frame's function captured.
 	CompletionCapture
 
-	// CompletionGlobal is a global variable of the frame's package.
+	// CompletionGlobal is a global variable: one of the frame's package, or one of a
+	// package that it imports.
 	CompletionGlobal
 
 	// CompletionFunction is a function: one of the frame's package, a builtin, or one
@@ -136,10 +140,10 @@ type Completions struct {
 // otherwise; a second evaluation fails while it runs, and it fails with ErrEvalInProgress
 // while another one does; Pause and the resumes cancel it; and ctx ends it. The errors are
 // those of Evaluate, and a cursor that is not in the text. A path that cannot be
-// evaluated, because it names nothing or what it names has no such member, offers
+// followed, because it names nothing or what it names has no such member, offers
 // nothing: the user has not finished typing, and that is not a failure. The evaluation of
-// a path has the time limit of EvalHover. A path of more than 1024 bytes is not
-// evaluated.
+// what a path starts with has the time limit of EvalHover. A path of more than 1024 bytes
+// is not followed.
 func (e *Engine) Complete(ctx context.Context, frame FrameID, text string, cursor int) (Completions, error) {
 	if cursor < 0 || cursor > len(text) {
 		return Completions{}, fmt.Errorf("debugger: the cursor %d is not in a text of %d bytes", cursor, len(text))
@@ -303,28 +307,57 @@ func describeName(n compiler.EvalName) (CompletionKind, string) {
 // if the path is the name of an import, and otherwise the members of the value that the
 // path has. It runs in a stop, in the function of inEvalStop.
 func (e *Engine) completeMembers(ctx context.Context, target evalTarget, site completionSite) ([]Completion, error) {
-	sc := target.scope()
-
-	if !strings.Contains(site.path, ".") {
-		names, err := compiler.EvalNames(sc)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range names {
-			if n.Name == site.path && n.Pkg != nil {
-				return packageMembers(n.Pkg, site.prefix), nil
-			}
-		}
+	names, err := compiler.EvalNames(target.scope())
+	if err != nil {
+		return nil, err
 	}
 
-	value, _, err := e.evalIn(ctx, target, site.path, evalExpression, EvalTimeout)
+	// The path starts with a name of the scope or, after an import, with a symbol of it.
+	path := strings.Split(site.path, ".")
+	start := 1
+	imported := slices.IndexFunc(names, func(n compiler.EvalName) bool {
+		return n.Name == path[0] && n.Pkg != nil
+	})
+	if imported >= 0 {
+		if len(path) == 1 {
+			return packageMembers(names[imported].Pkg, site.prefix), nil
+		}
+		start = 2
+	}
+
+	head := strings.Join(path[:start], ".")
+	value, _, err := e.evalIn(ctx, target, head, evalExpression, EvalTimeout)
 	if err != nil {
 		if isCompletionDeadEnd(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	for _, name := range path[start:] {
+		member, ok := memberOf(value, name)
+		if !ok {
+			return nil, nil
+		}
+		value = member
+	}
 	return valueMembers(value, site.prefix), nil
+}
+
+// memberOf returns the member of v that a dot and name say, and false if there is none
+// to be had without running code: only a map that has the key and an error have one,
+// and only for a name that can follow a dot.
+func memberOf(v vm.Value, name string) (vm.Value, bool) {
+	if !isIdentifier(name) || keywords[name] {
+		return nil, false
+	}
+	switch v := v.(type) {
+	case *vm.Map:
+		return v.Get(vm.NewString(name))
+	case *vm.RuntimeError:
+		member, found, err := v.Index(vm.NewString(name))
+		return member, found && err == nil
+	}
+	return nil, false
 }
 
 // isCompletionDeadEnd reports whether err is why a path has no members, and not a
@@ -342,13 +375,17 @@ func isCompletionDeadEnd(err error) bool {
 		!errors.Is(err, ErrTerminated)
 }
 
-// packageMembers returns the symbols of a package that start with prefix, by name. The
-// names that the compiler makes up for a package (they start with $) and the ones that
+// packageMembers returns the symbols and the variables of a package that start with
+// prefix, by name. The names that the compiler makes up for a package (they start with $) and the ones that
 // cannot be written after a dot are not offered.
 func packageMembers(pkg *vm.CompiledPackage, prefix string) []Completion {
+	offered := func(name string) bool {
+		return isIdentifier(name) && !keywords[name] && strings.HasPrefix(name, prefix)
+	}
+
 	var items []Completion
 	for name, literal := range pkg.Symbols {
-		if !isIdentifier(name) || keywords[name] || !strings.HasPrefix(name, prefix) {
+		if !offered(name) {
 			continue
 		}
 		item := Completion{Name: name, Kind: CompletionFunction, Detail: "function"}
@@ -360,6 +397,11 @@ func packageMembers(pkg *vm.CompiledPackage, prefix string) []Completion {
 			}
 		}
 		items = append(items, item)
+	}
+	for name := range pkg.Globals {
+		if offered(name) {
+			items = append(items, Completion{Name: name, Kind: CompletionGlobal, Detail: "global variable"})
+		}
 	}
 	return sortedCompletions(items)
 }

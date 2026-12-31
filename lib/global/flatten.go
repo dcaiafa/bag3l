@@ -23,34 +23,41 @@ type flattenIter struct {
 }
 
 func (i *flattenIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	if i.second != nil {
-		v, err := m.IterNext(i.second, 1)
+	// The values that give nothing, such as empty lists, are gone past in a loop:
+	// a call of Next for each could fill the stack of Go.
+	for {
+		if i.second != nil {
+			v, err := m.IterNext(i.second, 1)
+			if err != nil {
+				return nil, vm.CleanupError(err, i.Close(m))
+			}
+			if v != nil {
+				return v, nil
+			}
+			i.second = nil
+		}
+
+		v, err := m.IterNext(i.first, 1)
 		if err != nil {
 			return nil, vm.CleanupError(err, i.Close(m))
 		}
+
 		if v == nil {
-			i.second = nil
-			return i.Next(m, args, nRet)
+			i.Close(m)
+			return nil, nil
 		}
-		return v, nil
-	}
 
-	v, err := m.IterNext(i.first, 1)
-	if err != nil {
-		return nil, vm.CleanupError(err, i.Close(m))
-	}
+		// A nil is not iterable, but MakeIterator takes it: it adds nothing.
+		if v[0] != nil && !vm.IsIterable(v[0]) {
+			return v, nil
+		}
 
-	if v == nil {
-		i.Close(m)
-		return nil, nil
+		second, err := vm.MakeIterator(m, v[0])
+		if err != nil {
+			return nil, vm.CleanupError(err, i.Close(m))
+		}
+		i.second = second
 	}
-
-	i.second, err = vm.MakeIterator(m, v[0])
-	if err != nil {
-		return v, nil
-	}
-
-	return i.Next(m, args, nRet)
 }
 
 func (i *flattenIter) Close(m *vm.VM) error {

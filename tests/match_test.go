@@ -1654,3 +1654,20 @@ func TestTypeComparedWithStringIsNotReported(t *testing.T) {
 		}
 	`, "no match")
 }
+
+// A zero Int is equal to a zero duration, so a value pattern takes one for the
+// other.
+func TestMatchZeroDuration(t *testing.T) {
+	RunO(t, `
+		import "time"
+
+		func describe(d) {
+			match d {
+				0 { return "zero" }
+				_ { return "other" }
+			}
+		}
+
+		print(describe(0 * time.SECOND), describe(time.SECOND))
+	`, `zero other`)
+}

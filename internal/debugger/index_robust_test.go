@@ -409,7 +409,7 @@ func TestIndexOfNothing(t *testing.T) {
 		require.True(t, ref.IsNative())
 		require.Equal(t, "print", ref.Name)
 		require.Equal(t, 0, ref.Literal)
-		require.True(t, vm.Value(ref.Native) == builtin.Literals[0])
+		require.True(t, ref.Native == builtin.Literals[0])
 		require.Equal(t, "$global.print", ref.QualifiedName())
 		require.Equal(t, "$global.print", ref.String(), "no position for a native function")
 	}
@@ -890,7 +890,7 @@ func indexCheckResolution(
 		require.Same(t, prog.Packages[ref.PackageIndex], ref.Package)
 		lit := ref.Package.Literals[ref.Literal]
 		if ref.IsNative() {
-			require.True(t, vm.Value(ref.Native) == lit)
+			require.True(t, ref.Native == lit)
 		} else {
 			require.Same(t, lit, ref.Fn)
 			ip, _, err := ix.EntryIP(ref.Fn)

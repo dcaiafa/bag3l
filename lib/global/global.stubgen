@@ -18,8 +18,9 @@ type Duration "github.com/dcaiafa/bag3l/lib/time".Duration
 //
 // The type is what [next] takes, and it differs from `Iter`, the type of the
 // parameters of most functions. Where a signature says [Iter], the function
-// takes an iterator, but also a `List`, a `Map` and, for `Iter?`, `nil`, and it
-// makes an iterator from them. Where it says `Iterator`, only an iterator will
+// takes an iterator, but also a `List`, a `Map`, a value of a type that a
+// program created with `iterate` and, for `Iter?`, `nil`, and it makes an
+// iterator from them. Where it says `Iterator`, only an iterator will
 // do: [next] takes one value at a time from the iterator it is given, and a
 // list would give its first value on every call, because each call would
 // start a new iterator from it. [iterate] makes the iterator of a list.
@@ -116,7 +117,8 @@ func Int(v Any) Int
 func Float(v Any) Float
 
 // `Str(v)` is the text that [print] writes for `v`. It takes every value, and
-// `nil` gives `<nil>`.
+// `nil` gives `<nil>`. The text of a value of a type that a program created is
+// what the [trait][Type] `str` of its type gives.
 //
 // ```b3
 // print("n = " + Str(42))
@@ -189,6 +191,47 @@ func Map(iter Iter) Map
 //
 // @param s the pattern to compile.
 func Regex(s Str) Regex
+
+// `Type(name, traits)` is a new type. The name is the text of the type, which
+// should be what a program writes for it, with the package, such as
+// `"geom.Vec"`. It identifies nothing: two calls give two types, whatever their
+// names are.
+//
+// `traits` maps the names of operations to the functions that do them, and the
+// values of the type do not have an operation that has no function. The names
+// are `new`, `str`, `call`, `index`, `set_index`, `slice`, `len`, `has`,
+// `iterate`, `reader`, `close`, `eq`, `cmp`, `add`, `sub`, `mul`, `div`, `mod`
+// and `neg`. The map is read once: changing it later changes nothing. An empty
+// name is a fault, and so are a key that is not one of these names and a value
+// that is not a `Callable`. Without `str`, the text of a value is the name of
+// the type in angle brackets, and without `eq` a value is equal to itself only.
+// These functions are the traits of the type: the section about creating a
+// type, on this page, says what each is called with.
+//
+// A call of the new type makes a value of it, which holds one value, its
+// payload: what `new` returns for the arguments of the call or, for a type with
+// no `new`, the argument of the call, which then takes exactly one. [unwrap]
+// gives the payload.
+//
+// ```b3
+// var Meters
+// Meters = Type("Meters", {
+//   str: func(v) { return f"{unwrap(v)} m" },
+//   add: func(a, b) { return Meters(unwrap(a) + unwrap(b)) },
+// })
+//
+// print(Meters(2) + Meters(3))
+// print(type(Meters(1)), Meters(1) is Meters)
+// ```
+// ```output
+// 5 m
+// Meters true
+// ```
+//
+// @param name the text of the type, which cannot be empty.
+// @param traits the functions of the type, by the names of their operations;
+//   with `nil` the values have none.
+func Type(name Str, traits Map? = `nil`) Type
 
 // Returns the arguments of the call that is running, as a list.
 //
@@ -293,11 +336,14 @@ func batch(iter Iter, n Int) Iter
 // it does with [next]; a `for` loop and the builtins close the iterator they
 // read by themselves. [Iter] says when an iterator is closed.
 //
-// Closing something that is closed already does nothing. A file or a reader
-// made by [stream] is closed as well, which closes the iterator that the
-// reader reads. Any other value, `nil` included, is a fault. An error that a
-// `defer` of a generator raises when the generator is closed is raised by
-// `close`.
+// Closing an iterator, a file or a reader that is closed already does nothing.
+// A file or a reader made by [stream] is closed as well, which closes the
+// iterator that the reader reads. A reader or a writer with nothing to
+// release, such as what [take] makes of a `Str`, or [io.out], is left as it
+// is. A value of a type that a program created is closed by the [trait][Type]
+// `close` of its type, on each call. Any other value, `nil` included, is a
+// fault. An error that a `defer` of a generator raises when the generator is
+// closed is raised by `close`.
 //
 // ```b3
 // func lines() {
@@ -373,7 +419,9 @@ func count(iter Iter?) Int
 // key are equal, whatever the order in which the keys were added. A list is
 // never equal to a map, and lists and maps are compared in the same way at any
 // depth. Two values of any other type, such as two strings, are equal when `==`
-// says so. Two different lists or maps that contain themselves are not equal.
+// says so, which for two values of a type that a program created is what the
+// [trait][Type] `eq` of their type says. Two different lists or maps that
+// contain themselves are not equal.
 //
 // Neither argument can be `nil`: that is a fault, though a `nil` inside a list
 // or a map is compared as any other value.
@@ -406,8 +454,10 @@ func deep_equal(a Any, b Any) Bool
 //
 // It runs a pipeline for its effects alone: the steps of the pipeline run, as
 // they would for a consumer that wants the values, and nothing is kept. `v` is
-// a reader (not a `Str`), an iterator, a `List` or a `Map`. Any other value,
-// `nil` and a `Str` included, is a fault. It returns nothing.
+// a reader, a `Str`, an iterator, a `List`, a `Map`, or a value of a type that
+// a program created with the [trait][Type] `iterate` or `reader`, of which
+// `iterate` is used when it has both. Any other value, `nil` included, is a
+// fault. It returns nothing.
 //
 // A reader is read to its end and closed, as [read] does. An iterator is closed
 // when it returns, also when it fails. It raises whatever the reader or the
@@ -428,7 +478,8 @@ func deep_equal(a Any, b Any) Bool
 // visit 2
 // ```
 //
-// @param v the reader, iterator, list or map to consume.
+// @param v the reader, iterator, list, map or value of a program's type to
+//   consume.
 // @see do, read, print_iter
 // @keywords drain, consume, ignore, exhaust, run
 func discard(v Any)
@@ -591,12 +642,13 @@ func first(iter Iter?) ...Any
 
 // Returns an iterator over the values inside the values of iter.
 //
-// A value of iter that is iterable (a list, a `Map`, an iterator, or `nil`,
-// which is empty) is replaced by its values, and any other value goes through
-// as it is. It goes one level deep, and it takes one value at a time: a `Map`
-// gives its keys, and an iter that gives several values at a time gives only
-// the first. The iterator closes iter, and the value that it is in the middle
-// of, when it ends and when it is closed. `nil` is an empty iterator.
+// A value of iter that is iterable (a list, a `Map`, an iterator, a value of a
+// type with `iterate`, or `nil`, which is empty) is replaced by its values,
+// and any other value goes through as it is. It goes one level deep, and it
+// takes one value at a time: a `Map` gives its keys, and an iter that gives
+// several values at a time gives only the first. The iterator closes iter, and
+// the value that it is in the middle of, when it ends and when it is closed.
+// `nil` is an empty iterator.
 //
 // ```b3
 // print(List(flatten([[1, 2], 3, [], range(4, 6), nil])))
@@ -649,14 +701,18 @@ func collect(acc Accum) Accum
 //
 // What contains means depends on `c`. A `List` contains `v` when one of its
 // elements is the same value: numbers, strings and booleans by value, and a
-// list or a map only when it is that very list or map, not another one with the
-// same contents. A `Map` contains `v` when `v` is one of its keys; the values
-// are not searched, and a key that holds `nil` is present. An iterator is read
-// until `v` is found, so the values after it are not taken, and it is closed
-// when `has` returns. An iterator that gives several values at a time, such as
-// the one of [enumerate], is searched by the first of them. `nil` contains
-// nothing. A string is not searched for text, which is a fault, and so is any
-// other value that is not iterable: [str.contains] looks for text in a string.
+// list, a map or a value of a type that a program created only when it is that
+// very one, not another one with the same contents. A `Map` contains `v` when
+// `v` is one of its keys; the values are not searched, and a key that holds
+// `nil` is present. An iterator is read until `v` is found, so the values
+// after it are not taken, and it is closed when `has` returns. An iterator
+// that gives several values at a time, such as the one of [enumerate], is
+// searched by the first of them. `nil` contains nothing. A value of a type
+// that a program created is asked with the [trait][Type] `has` of its type,
+// and one of a type without it, but with `iterate`, is searched as an iterator
+// is. A string is not searched for text, which is a fault, and so is any other
+// value that has no `has` and is not iterable: [str.contains] looks for text
+// in a string.
 //
 // ```b3
 // var m = {a: nil, b: 2}
@@ -741,10 +797,11 @@ func hist(iter Iter?) Map
 //
 // `in(v, a, b, c)` is true when `v` is `a`, `b` or `c`, compared as [has]
 // compares the elements of a list: numbers, strings and booleans by value, and
-// a list or a map only as the very same one. `nil` is found when one of the
-// arguments is `nil`. The arguments are not searched inside: `in(2, [1, 2])` is
-// false, because the only candidate is the list, and [has] looks inside a list.
-// Calling it with only `v` is a fault.
+// a list, a map or a value of a type that a program created only as the very
+// same one. `nil` is found when one of the arguments is `nil`. The arguments
+// are not searched inside: `in(2, [1, 2])` is false, because the only
+// candidate is the list, and [has] looks inside a list. Calling it with only
+// `v` is a fault.
 //
 // ```b3
 // print(in("b", "a", "b", "c"))
@@ -769,10 +826,11 @@ func in(v Any?, rest ...Any) Bool
 //
 // An iterator is returned as it is, and not as a copy: what is taken from one
 // is gone from the other. A list or a `Map` gives a new iterator on each call,
-// that starts from the first value; a `Map` gives its keys and values. `nil`
-// gives an empty iterator. A closed iterator is a fault. A program uses it to
-// hold the iterator that [next] takes, which does not take a list. [Iter]
-// explains what an iterator is.
+// that starts from the first value; a `Map` gives its keys and values. A value
+// of a type that a program created gives the iterator that the [trait][Type]
+// `iterate` of its type makes. `nil` gives an empty iterator. A closed
+// iterator is a fault. A program uses it to hold the iterator that [next]
+// takes, which does not take a list. [Iter] explains what an iterator is.
 //
 // ```b3
 // var scores = [10, 20, 30]
@@ -798,11 +856,12 @@ func iterate(iter Iter?) Iter
 
 // Returns the length of a string, a list or a map.
 //
-// The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6. A
-// `List` has its number of elements, a `Map` its number of pairs, and a
-// [buf.Buffer] the number of bytes it holds. `nil` has the length 0. Any
-// other value is a fault, an iterator too: [count] counts the values that an
-// iterator gives.
+// The length of a [Str] counts bytes, not characters, so `len("héllo")` is 6.
+// A `List` has its number of elements, a `Map` its number of pairs, and a
+// [buf.Buffer] the number of bytes it holds. `nil` has the length 0. The
+// length of a value of a type that a program created is what the [trait][Type]
+// `len` of its type returns. Any other value is a fault, an iterator too:
+// [count] counts the values that an iterator gives.
 //
 // ```b3
 // print(len("héllo"))
@@ -817,8 +876,7 @@ func iterate(iter Iter?) Iter
 // 0
 // ```
 //
-// @param v the string, the list, the map or the buffer to measure; `nil` has no
-//   length, and gives 0.
+// @param v the value to measure; `nil` has no length, and gives 0.
 // @see count, buf.len
 // @keywords length, size, count, number of
 func len(v Any?) Int
@@ -886,7 +944,9 @@ func map(iter Iter?, fn Callable) Iter
 // with each value and gives its key, and `.group` is one, as `len` is. A string
 // names a path: `".group"`, `".customer.name"` and `".items[0]"`. The function
 // `.group` fails on a value that has no group, while the string `".group"` and
-// the function `.group?` give `nil` for it.
+// the function `.group?` give `nil` for it. A value of a type that a program
+// created has to have a `has` that says that the key is missing for them to do
+// so: see [Type].
 //
 // `reducers` is one reducer, such as `count`, or a map from a name to a
 // reducer, such as `{ lowest: min, highest: max }`. Each is called once for
@@ -965,12 +1025,13 @@ func max(acc Accum) Accum
 // Returns the greatest of the values of iter.
 //
 // The values are compared with `>`: numbers by value, an `Int` against a
-// `Float` too, and strings byte by byte. A value of any other type, or a string
-// against a number, is a fault. The result is the value as it is, so an `Int`
-// stays an `Int`, and of values that are equal it is the first. `nil` values
-// are skipped, and with no value to compare, as with an empty iter or `nil`,
-// the result is `nil`. A `Map` gives its keys. It closes iter when it returns,
-// also when it fails.
+// `Float` too, strings byte by byte, and values of a type that a program
+// created with the [trait][Type] `cmp` of their type. A value that `>` does
+// not compare, or a string against a number, is a fault. The result is the
+// value as it is, so an `Int` stays an `Int`, and of values that are equal it
+// is the first. `nil` values are skipped, and with no value to compare, as
+// with an empty iter or `nil`, the result is `nil`. A `Map` gives its keys. It
+// closes iter when it returns, also when it fails.
 //
 // The values may also be given as arguments, `max(3, 8, 5)`; `max(nil)` is
 // `nil`.
@@ -1014,12 +1075,13 @@ func min(acc Accum) Accum
 // Returns the smallest of the values of iter.
 //
 // The values are compared with `<`: numbers by value, an `Int` against a
-// `Float` too, and strings byte by byte. A value of any other type, or a string
-// against a number, is a fault. The result is the value as it is, so an `Int`
-// stays an `Int`, and of values that are equal it is the first. `nil` values
-// are skipped, and with no value to compare, as with an empty iter or `nil`,
-// the result is `nil`. A `Map` gives its keys. It closes iter when it returns,
-// also when it fails.
+// `Float` too, strings byte by byte, and values of a type that a program
+// created with the [trait][Type] `cmp` of their type. A value that `<` does
+// not compare, or a string against a number, is a fault. The result is the
+// value as it is, so an `Int` stays an `Int`, and of values that are equal it
+// is the first. `nil` values are skipped, and with no value to compare, as
+// with an empty iter or `nil`, the result is `nil`. A `Map` gives its keys. It
+// closes iter when it returns, also when it fails.
 //
 // The values may also be given as arguments, `min(3, 8, 5)`; `min(nil)` is
 // `nil`.
@@ -1064,9 +1126,10 @@ func min(v Any?, rest ...Any) Any
 // Given two `Int`s, it returns an `Int` that has the sign of `a`, the dividend:
 // `mod(-7, 3)` is `-1` and `mod(7, -3)` is `1`, and the sign of `b` makes no
 // difference. Given two durations ([time.Duration]), it returns a duration
-// under the same rule. Dividing by zero is a fault, and so is any other
-// argument, `nil` and a `Float` included, though `/` takes `Float`s. Bag3l has
-// no operator for the remainder, so `mod` is the way to get it.
+// under the same rule. A value of a type that a program created is taken when
+// its type has the [trait][Type] `mod`. Dividing by zero is a fault, and so is
+// any other argument, `nil` and a `Float` included, though `/` takes `Float`s.
+// Bag3l has no operator for the remainder, so `mod` is the way to get it.
 //
 // ```b3
 // print(mod(7, 3))
@@ -1102,9 +1165,11 @@ func min(v Any?, rest ...Any) Any
 // 1s
 // ```
 //
-// @param a the dividend, an `Int` or a duration.
-// @param b the divisor, of the same type as a; it cannot be zero.
-// @return the remainder, an `Int` or a duration like the arguments.
+// @param a the dividend, an `Int`, a duration or a value of a program's type.
+// @param b the divisor. For a number or a duration it is of the same type as
+//   a, and cannot be zero.
+// @return the remainder, an `Int` or a duration like the arguments, or what
+//   the trait of a program's type returns.
 // @keywords modulo, modulus, remainder, percent
 func mod(a Any?, b Any?) Any
 
@@ -1182,6 +1247,9 @@ func next(iter Iterator) ...Any
 //   `{name: "Ada", [2]: "two"}`. A list that is a value of a map is written
 //   as above, so a string in it has no quotes.
 // - A function is written as `<func>`, and an iterator as `<Iterator>`.
+// - A value of a type that a program created is written as the [trait][Type]
+//   `str` of its type says, and without it as the name of the type in angle
+//   brackets, such as `<geom.Vec>`.
 //
 // ```b3
 // print("total:", 3.0, nil, [1, "a"])
@@ -1452,10 +1520,12 @@ func range(start Int, end Int, step Int) Iter
 // `read(r)` reads r to its end. It closes r when it has something to release,
 // such as a file, also when the read fails. `read(r, n)` reads at most `n`
 // bytes, and fewer when r ends first. It leaves r open and in place, so that
-// the next call reads the bytes that follow. A negative `n` reads all of r, as
-// `read(r)` does, and `0` returns an empty string. `r` is a [Reader], so a
-// `Str` is read as it is, and `nil` is an empty reader that gives an empty
-// string. It raises whatever the reader raises.
+// the next call reads the bytes that follow. A value of a type that a program
+// created with `reader` is not a reader itself: each call makes a reader of it
+// and closes that one, so the next call starts over. A negative `n` reads all
+// of r, as `read(r)` does, and `0` returns an empty string. `r` is a [Reader],
+// so a `Str` is read as it is, and `nil` is an empty reader that gives an
+// empty string. It raises whatever the reader raises.
 //
 // ```b3
 // import "buf"
@@ -1512,8 +1582,9 @@ func reduce(iter Iter?, reducer Callable) Any
 // Returns the SHA-1 digest of what a reader gives.
 //
 // It reads `r` to its end, as a string, a file or any other reader allows. It
-// does not close `r`, and it raises whatever the reader raises when it fails.
-// `nil` is an empty reader, so its digest is the one of no bytes.
+// does not close a reader that it is given; one that it has made from a value
+// of a program's type, it closes. It raises whatever the reader raises when it
+// fails. `nil` is an empty reader, so its digest is the one of no bytes.
 //
 // The digest is returned as the 20 raw bytes of the hash, in a `Str`, and not
 // as text of hexadecimal digits: [encoding/hex.encode] turns it into the usual
@@ -1708,8 +1779,9 @@ func sleep(secs Int)
 //
 // With only `v`, the values go in ascending order, as `<` compares them:
 // numbers, an `Int` and a `Float` together, by value, and strings byte by byte.
-// A `nil` value goes first. Values that cannot be compared, such as booleans,
-// lists, or a number and a string, are a fault.
+// Values of a type that a program created are compared with the [trait][Type]
+// `cmp` of their type. A `nil` value goes first. Values that cannot be
+// compared, such as booleans, lists, or a number and a string, are a fault.
 //
 // ```b3
 // var scores = [30, 5, 12.5, 7]
@@ -1740,14 +1812,16 @@ func sleep(secs Int)
 //
 // With strings, `sort(v, path, ...)`, each is a path to the key to sort by, in
 // every value. A path starts with a dot: `".age"` is the field `age` of a map,
-// `".address.city"` goes through two fields, `".[0]"` is the first element of a
-// list, and `"."` is the value itself. `,d` after a path makes it descending,
-// as in `".age,d"`, and `,a` says ascending, which is the default. A value
-// where the path leads nowhere, or to `nil`, has no key: it goes before the
-// others in ascending order, and after them in descending order. When there are
-// several paths, each one breaks the ties of the paths before it, and has a
-// direction of its own. A path that is not valid, or has another qualifier, is
-// a fault.
+// `".address.city"` goes through two fields, `".[0]"` is the first element of
+// a list, and `"."` is the value itself. `,d` after a path makes it
+// descending, as in `".age,d"`, and `,a` says ascending, which is the default.
+// A value where the path leads nowhere, or to `nil`, has no key: it goes
+// before the others in ascending order, and after them in descending order. A
+// path reads a value of a type that a program created with the `index` of the
+// type, and only its `has` says that a key is missing: an error of `index` is
+// raised. When there are several paths, each one breaks the ties of the paths
+// before it, and has a direction of its own. A path that is not valid, or has
+// another qualifier, is a fault.
 //
 // ```b3
 // var people = [
@@ -2018,3 +2092,32 @@ func type(v Any?) Type
 // @see hist, sort
 // @keywords distinct, duplicates, dedupe, deduplicate, set
 func unique(iter Iter?, key Any? = `nil`) List
+
+// Returns the payload of a value of a type that a program created.
+//
+// The payload is what such a value holds: what the function `new` of its type
+// returned or, for a type with no `new`, the argument of the call that made the
+// value, as [Type] describes. A value whose type was not created by
+// `Type(name, traits)` is a fault. A value always holds the same payload, but
+// the content of a payload that is a map or a list can change. Keeping it
+// hidden is a convention, and not a protection: any code that has the value can
+// call `unwrap`, as only the code of its type should.
+//
+// ```b3
+// var Row = Type("Row", {
+//   new: func(name, age) { return {name: name, age: age} },
+//   index: func(row, key) { return unwrap(row)[key] },
+// })
+//
+// var row = Row("Ada", 36)
+// print(row.name, row.age)
+// print(unwrap(row))
+// ```
+// ```output
+// Ada 36
+// {name: "Ada", age: 36}
+// ```
+//
+// @param v the value whose payload is wanted.
+// @keywords payload
+func unwrap(v Any) Any

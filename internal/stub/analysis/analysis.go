@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,10 +19,6 @@ const stubPackage = "github.com/dcaiafa/bag3l/internal/stub"
 const exportPackage = "github.com/dcaiafa/bag3l/internal/export"
 
 var valueGoType = GoType{Package: vmPackage, Name: "Value"}
-var readerGoType = GoType{Package: vmPackage, Name: "Reader"}
-var readableGoType = GoType{Package: vmPackage, Name: "Readable"}
-var iterableGoType = GoType{Package: vmPackage, Name: "Iterable"}
-var iteratorGoType = GoType{Package: vmPackage, Name: "Iterator"}
 var strGoType = GoType{Package: vmPackage, Name: "String"}
 var mapGoType = GoType{Package: vmPackage, Name: "Map", Ref: true}
 
@@ -62,7 +59,7 @@ func NewAnalysis() *Analysis {
 	}{
 		{"Any", "Value", false},
 		{"Bool", "Bool", false},
-		{"Callable", "Callable", false},
+		{"Callable", "Value", false},
 		{"Float", "Float", false},
 		{"Int", "Int", false},
 		{"Iter", "Iterator", false},
@@ -402,10 +399,11 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 					// We should check expressions before emit.
 					panic(err)
 				}
-				// A nilable param's switch variable is a vm.Value (see
-				// emitTypeCase), so declare its default the same way.
+				// The variable of a nilable param or of a wide one holds a vm.Value
+				// (see emitTypeCase and emitCondCase), so declare its default the
+				// same way.
 				defType := a.goTypeVM(param.Type.GoType)
-				if param.Type.Nilable {
+				if param.Type.Nilable || param.Type.IsWide() {
 					defType = a.goType(valueGoType)
 				}
 				fmt.Fprintf(w, "var _a%d %s = %v\n",
@@ -416,7 +414,10 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 			// Function invocation.
 
 			fmt.Fprintf(w, "{\n")
+			// errDeclared is set when a conversion declares an err in this block.
+			errDeclared := false
 			for i, param := range sig.Params {
+				convert := wideTypes[param.Type.Name].Convert
 				if st := a.structs[param.Type.Name]; st != nil {
 					fmt.Fprintf(w, "var _ta%d %s\n", i, a.goType(param.Type.GoType))
 					fmt.Fprintf(w, "if _a%d != nil {\n", i)
@@ -430,19 +431,32 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 				} else if param.VarArg && param.Type.Name != "Any" {
 					fmt.Fprintf(w, "_ta%d := make([]%s, len(_a%d))\n", i, a.goType(a.getConvenienceType(param.Type)), i)
 					fmt.Fprintf(w, "for i := range _a%d {\n", i)
-					fmt.Fprintf(w, "  switch _a := _a%d[i].(type) {\n", i)
-					a.emitTypeCase(w, param.Type)
-					fmt.Fprintf(w, "  _ta%d[i] = %s\n", i, a.toConvenienceType("_a", param.Type))
-					fmt.Fprintf(w, "default:\n")
-					fmt.Fprintf(w, "  return nil, %s.InvalidArg(args, %d)\n", stubAlias, i)
-					fmt.Fprintf(w, "}\n")
+					if param.Type.IsWide() {
+						a.emitWideElem(w, i, param.Type)
+					} else {
+						fmt.Fprintf(w, "  switch _a := _a%d[i].(type) {\n", i)
+						a.emitTypeCase(w, param.Type)
+						fmt.Fprintf(w, "  _ta%d[i] = %s\n", i, a.toConvenienceType("_a", param.Type))
+						fmt.Fprintf(w, "default:\n")
+						fmt.Fprintf(w, "  return nil, %s.InvalidArg(args, %d)\n", stubAlias, i)
+						fmt.Fprintf(w, "}\n")
+					}
 					fmt.Fprintf(w, "}\n")
 				} else if param.Type.Nilable {
 					fmt.Fprintf(w, "var _ta%d %s\n", i, a.goType(a.getConvenienceType(param.Type)))
 					fmt.Fprintf(w, "if _a%d != nil {\n", i)
-					fmt.Fprintf(w, "  _ta%d = %v\n",
-						i, a.toConvenienceType(a.nilableArg(i, param.Type), param.Type))
+					if convert != "" {
+						a.emitConversion(w, fmt.Sprintf("_ta%d", i), "=", convert,
+							fmt.Sprintf("_a%d", i))
+					} else {
+						fmt.Fprintf(w, "  _ta%d = %v\n",
+							i, a.toConvenienceType(a.nilableArg(i, param.Type), param.Type))
+					}
 					fmt.Fprintf(w, "}\n")
+				} else if convert != "" {
+					a.emitConversion(w, fmt.Sprintf("_ta%d", i), ":=", convert,
+						fmt.Sprintf("_a%d", i))
+					errDeclared = true
 				} else {
 					fmt.Fprintf(w, "_ta%d := %v\n",
 						i, a.toConvenienceType(fmt.Sprintf("_a%d", i), param.Type))
@@ -464,7 +478,12 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 			if len(sig.Rets) > 0 {
 				fmt.Fprintf(w, ", ")
 			}
-			fmt.Fprintf(w, "err := ")
+			assign := ":="
+			if errDeclared && !sig.VarRet && len(sig.Rets) == 0 {
+				// There is nothing new to declare on the left.
+				assign = "="
+			}
+			fmt.Fprintf(w, "err %s ", assign)
 
 			fmt.Fprintf(w, "%s%d(vm", fn.Name, fn.GetSignatureIndex(sig))
 			if sig.VarRet {
@@ -474,9 +493,7 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 				fmt.Fprintf(w, ", _ta%d", i)
 			}
 			fmt.Fprintf(w, ")\n")
-			fmt.Fprintf(w, "if err != nil {\n")
-			fmt.Fprintf(w, "  return nil, err\n")
-			fmt.Fprintf(w, "}\n")
+			a.emitReturnErr(w)
 			if sig.VarRet {
 				fmt.Fprintf(w, "return _rs, nil\n")
 			} else {
@@ -510,11 +527,10 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 				transitions = append(transitions, t)
 			}
 			sort.Slice(transitions, func(i, j int) bool {
-				// Types that match multiple Go interfaces (Reader matches
-				// Reader+Readable, Iter matches Iterable+Iterator) must sort
-				// after single-match types to avoid shadowing more specific
-				// cases in the type switch, and Any, which every value matches,
-				// must sort after all of them.
+				// A value is taken by the first overload that it matches, and one
+				// value can have several of the wide types, so their order is
+				// part of what a builtin does. Its own type comes before them, and
+				// Any, which every value matches, after all of them.
 				ri := typeRank(transitions[i].Type.Name)
 				rj := typeRank(transitions[j].Type.Name)
 				if ri != rj {
@@ -558,15 +574,54 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 					fmt.Fprintf(w, "  return nil, %v.ErrInsufficientArgs\n", stubAlias)
 					fmt.Fprintf(w, "}\n")
 				}
-				fmt.Fprintf(w, "switch _a%d := args[%d].(type) {\n", argIdx, argIdx)
-				for _, t := range transitions {
-					a.emitTypeCase(w, t.Type)
-					emitDFA(argIdx+1, t.ToState)
+				// The types that are not wide are the cases of a type switch. The
+				// others, from the first wide one on, are the cases of a switch
+				// that asks the type of the value, in the default case of the
+				// former.
+				cases, conds := transitions, []transition(nil)
+				firstWide := slices.IndexFunc(transitions, func(t transition) bool {
+					return t.Type.IsWide()
+				})
+				if firstWide != -1 {
+					cases, conds = transitions[:firstWide], transitions[firstWide:]
 				}
-				fmt.Fprintf(w, "default:\n")
-				fmt.Fprintf(w, "  return nil, %s.InvalidArg(args, %d)\n",
-					stubAlias, argIdx)
-				fmt.Fprintf(w, "}\n")
+
+				if len(cases) > 0 {
+					fmt.Fprintf(w, "switch _a%d := args[%d].(type) {\n", argIdx, argIdx)
+					for _, t := range cases {
+						a.emitTypeCase(w, t.Type)
+						emitDFA(argIdx+1, t.ToState)
+					}
+					if len(conds) > 0 {
+						fmt.Fprintf(w, "default:\n")
+					}
+				} else {
+					fmt.Fprintf(w, "_a%d := args[%d]\n", argIdx, argIdx)
+				}
+
+				// The case of Any? is a default that takes every other value.
+				takesAll := false
+				if len(conds) > 0 {
+					fmt.Fprintf(w, "switch {\n")
+					for _, t := range conds {
+						a.emitCondCase(w, argIdx, t.Type)
+						emitDFA(argIdx+1, t.ToState)
+					}
+					last := conds[len(conds)-1].Type
+					takesAll = last.Name == "Any" && last.Nilable
+				}
+				if !takesAll {
+					fmt.Fprintf(w, "default:\n")
+					fmt.Fprintf(w, "  return nil, %s.InvalidArg(args, %d)\n",
+						stubAlias, argIdx)
+				}
+
+				if len(conds) > 0 {
+					fmt.Fprintf(w, "}\n")
+				}
+				if len(cases) > 0 {
+					fmt.Fprintf(w, "}\n")
+				}
 			}
 		}
 	}
@@ -575,56 +630,97 @@ func (a *Analysis) emitFunc(w *bytes.Buffer, fn *Func) {
 	fmt.Fprintf(w, "}\n")
 }
 
-// isWideType returns true for types whose generated case clause matches
-// multiple Go interfaces (e.g. Reader matches both Reader and Readable).
-func isWideType(name string) bool {
-	return name == "Reader" || name == "Iter"
-}
-
-// typeRank is the rank of a type among the cases of a type switch, which come
-// in the order of their ranks and then of their type names: 0 for a type that
-// matches one Go type, 1 for a wide type (see isWideType) and 2 for Any.
+// typeRank is the rank of a type among the overloads of an argument, which are
+// tried in the order of their ranks and then of their type names: 0 for a type
+// that is neither wide nor Any.
 func typeRank(name string) int {
-	switch {
-	case name == "Any":
-		return 2
-	case isWideType(name):
+	switch name {
+	case "Callable":
 		return 1
+	case "Writer":
+		return 2
+	case "Iter":
+		return 3
+	case "Reader":
+		return 4
+	case "Any":
+		return 5
 	default:
 		return 0
 	}
 }
 
-// emitTypeCase emits the type-switch case for typ. A nilable type also matches
-// nil, which makes the switch variable a vm.Value (see nilableArg).
+// emitTypeCase emits the type-switch case for typ, which is not wide. A nilable
+// type also matches nil, which makes the switch variable a vm.Value (see
+// nilableArg).
 func (a *Analysis) emitTypeCase(w *bytes.Buffer, typ Type) {
 	nilCase := ""
 	if typ.Nilable {
 		nilCase = "nil,"
 	}
-	switch typ.Name {
-	case "Reader":
-		fmt.Fprintf(w, "case %s%s,%s:\n",
-			nilCase,
-			a.goType(readerGoType),
-			a.goType(readableGoType),
-		)
-	case "Iter":
-		fmt.Fprintf(w, "case %s%s,%s:\n",
-			nilCase,
-			a.goType(iterableGoType),
-			a.goType(iteratorGoType),
-		)
-	default:
-		fmt.Fprintf(w, "case %s%s:\n", nilCase, a.goTypeVM(typ.GoType))
+	fmt.Fprintf(w, "case %s%s:\n", nilCase, a.goTypeVM(typ.GoType))
+}
+
+// emitCondCase emits the case for argument i of typ, a wide type or Any, in a
+// switch that has no expression.
+func (a *Analysis) emitCondCase(w *bytes.Buffer, i int, typ Type) {
+	if typ.Name == "Any" {
+		if typ.Nilable {
+			fmt.Fprintf(w, "default:\n")
+		} else {
+			fmt.Fprintf(w, "case _a%d != nil:\n", i)
+		}
+		return
 	}
+	nilCond := ""
+	if typ.Nilable {
+		nilCond = fmt.Sprintf("_a%d == nil || ", i)
+	}
+	fmt.Fprintf(w, "case %s%s.%s(_a%d):\n",
+		nilCond, a.vmAlias(), wideTypes[typ.Name].Test, i)
+}
+
+// emitWideElem emits the body of the loop over the elements of parameter i,
+// which is variadic and of the wide type typ.
+func (a *Analysis) emitWideElem(w *bytes.Buffer, i int, typ Type) {
+	wide := wideTypes[typ.Name]
+	elem := fmt.Sprintf("_a%d[i]", i)
+	fmt.Fprintf(w, "if !%s.%s(%s) {\n", a.vmAlias(), wide.Test, elem)
+	fmt.Fprintf(w, "  return nil, %s.InvalidArg(args, %d)\n",
+		a.importMap[stubPackage], i)
+	fmt.Fprintf(w, "}\n")
+	if wide.Convert != "" {
+		a.emitConversion(w, fmt.Sprintf("_ta%d[i]", i), "=", wide.Convert, elem)
+	} else {
+		fmt.Fprintf(w, "_ta%d[i] = %s\n", i, elem)
+	}
+}
+
+// emitConversion emits the assignment to dst, with the operator assign, of what
+// the function convert of vm makes from the value v, and the return of its error.
+func (a *Analysis) emitConversion(
+	w *bytes.Buffer,
+	dst string,
+	assign string,
+	convert string,
+	v string,
+) {
+	fmt.Fprintf(w, "%s, err %s %s.%s(vm, %s)\n",
+		dst, assign, a.vmAlias(), convert, v)
+	a.emitReturnErr(w)
+}
+
+func (a *Analysis) emitReturnErr(w *bytes.Buffer) {
+	fmt.Fprintf(w, "if err != nil {\n")
+	fmt.Fprintf(w, "  return nil, err\n")
+	fmt.Fprintf(w, "}\n")
 }
 
 // nilableArg returns the expression for argument i as its VM type. For a
 // nilable param the switch variable is a vm.Value, so it needs a type
-// assertion; wide types are converted from vm.Value directly.
+// assertion, unless the param is Any or of a wide type, which take a vm.Value.
 func (a *Analysis) nilableArg(i int, typ Type) string {
-	if !typ.Nilable || isWideType(typ.Name) || typ.Name == "Any" {
+	if !typ.Nilable || typ.IsWide() || typ.Name == "Any" {
 		return fmt.Sprintf("_a%d", i)
 	}
 	return fmt.Sprintf("_a%d.(%s)", i, a.goTypeVM(typ.GoType))
@@ -655,10 +751,6 @@ func (a *Analysis) toConvenienceType(v string, typ Type) string {
 		return fmt.Sprintf("(%v).Float64()", v)
 	case "Bool":
 		return fmt.Sprintf("(%v).Bool()", v)
-	case "Reader":
-		return fmt.Sprintf("%s.MustMakeReader(vm, %v)", a.importMap[stubPackage], v)
-	case "Iter":
-		return fmt.Sprintf("%s.MustMakeIter(vm, %v)", a.importMap[stubPackage], v)
 	default:
 		return v
 	}

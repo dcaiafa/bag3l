@@ -209,12 +209,12 @@ type DebugCoroutineInfo struct {
 	Entry *Fn
 
 	// BlockedIn is the native function the coroutine is blocked in, which is the
-	// callable of its innermost frame, for a coroutine whose State is
+	// callee of its innermost frame, for a coroutine whose State is
 	// CoroutineBlocked. For a *NativeFn, Name is the name of its Go function, as in
 	// a stack trace. It is nil in every other state. A coroutine can only block in
 	// a native function, so the innermost frame of a blocked coroutine is the
 	// native frame.
-	BlockedIn Callable
+	BlockedIn Value
 
 	// NumFrames is the number of frames on the coroutine's call stack: the call
 	// depth.
@@ -402,9 +402,9 @@ type DebugFrameInfo struct {
 	Fn *Fn
 
 	// Native is the function a native frame runs: a *NativeFn for a builtin, and
-	// for the next function of a native iterator, or another Callable, such as a
-	// writer. It is nil for a Bag3l frame.
-	Native Callable
+	// for the next function of a native iterator, or another value that can be
+	// called, such as a writer. It is nil for a Bag3l frame.
+	Native Value
 
 	// Iter is the generator whose body the frame runs, when it is the frame of a
 	// running generator, or of a suspended one (ILIterator.DebugFrame). It is nil
@@ -454,10 +454,8 @@ type DebugFrameInfo struct {
 	// (its BP-ArgSlots), so the callable that the call instruction pushed is the
 	// last slot of the caller's region, a temporary of the caller, and the arguments
 	// belong to the callee. For a frame below the body of a generator it is the sp
-	// that the host had when it resumed the generator, which includes what the
-	// host had pushed for the call: the arguments of `it(x)`, which the generator
-	// ignores, are temporaries of the caller. For a suspended generator it is
-	// the sp saved at the yield.
+	// that the host had when it resumed the generator. For a suspended generator
+	// it is the sp saved at the yield.
 	SP int
 
 	// NArg is the number of arguments the caller passed. It is 0 for a generator

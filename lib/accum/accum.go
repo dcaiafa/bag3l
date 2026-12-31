@@ -24,15 +24,14 @@ var ErrAlreadySetUp = errors.New("accumulator is already set up")
 // Accum is the accumulator that a reducer sets up and that reduce and
 // mapreduce drive. Values are added to it one at a time, and it gives a result
 // on request; asking for the result does not end the accumulation. It is a
-// vm.Value with no traits: neither iterable nor callable.
+// vm.Value that is neither iterable nor callable.
 type Accum struct {
 	add    func(m *vm.VM, v vm.Value) error
 	result func(m *vm.VM) (vm.Value, error)
 }
 
-func (a *Accum) String() string    { return "<accum>" }
-func (a *Accum) Type() *vm.Type    { return AccumType }
-func (a *Accum) Traits() vm.Traits { return vm.TraitNone }
+func (a *Accum) String() string { return "<accum>" }
+func (a *Accum) Type() *vm.Type { return AccumType }
 
 // New returns a blank accumulator: one that is not set up.
 func New() *Accum {
@@ -86,7 +85,7 @@ func (a *Accum) isSetUp() bool {
 //
 // The reducer is called once, with the new accumulator, and what it returns is
 // ignored: the accumulator is always the one that Start created.
-func Start(m *vm.VM, reducer vm.Callable) (*Accum, error) {
+func Start(m *vm.VM, reducer vm.Value) (*Accum, error) {
 	acc := New()
 	_, err := m.Call(reducer, []vm.Value{acc}, 0)
 	if err != nil {
@@ -107,7 +106,7 @@ func Start(m *vm.VM, reducer vm.Callable) (*Accum, error) {
 // setup runs once for each accumulator that the reducer is called with, and
 // not once for the reducer: a reducer can set up any number of accumulators,
 // and they share nothing.
-func newReducer(setup func(m *vm.VM, acc *Accum) error) vm.Callable {
+func newReducer(setup func(m *vm.VM, acc *Accum) error) vm.Value {
 	return vm.NewNativeFn(func(m *vm.VM, args []vm.Value, nret int) ([]vm.Value, error) {
 		if len(args) < 1 {
 			return nil, stub.ErrInsufficientArgs
@@ -137,8 +136,8 @@ func Accum0(m *vm.VM) (*Accum, error) {
 func setup0(
 	m *vm.VM,
 	acc *Accum,
-	onAdd vm.Callable,
-	onResult vm.Callable,
+	onAdd vm.Value,
+	onResult vm.Value,
 ) (*Accum, error) {
 	err := acc.Setup(
 		func(m *vm.VM, v vm.Value) error {

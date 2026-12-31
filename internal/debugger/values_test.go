@@ -433,8 +433,6 @@ func (t *varsThing) Type() *vm.Type {
 	return t.typ
 }
 
-func (t *varsThing) Traits() vm.Traits { return vm.TraitNone }
-
 // varsCounted is a value of a type the debugger does not know that counts the
 // times it is rendered, which says how much of a collection was read.
 type varsCounted struct {
@@ -448,5 +446,3 @@ func (c *varsCounted) String() string {
 }
 
 func (c *varsCounted) Type() *vm.Type { return varsCountedType }
-
-func (c *varsCounted) Traits() vm.Traits { return vm.TraitNone }

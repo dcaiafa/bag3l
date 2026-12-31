@@ -79,8 +79,8 @@ struct Options {
 // The mode decides which characters the text may have and whether it must be
 // padded ([encoding/base64.Options.mode]). A line break in the text is
 // ignored, so text wrapped over several lines decodes as it is. A reader is
-// read to its end and is not closed, and decode raises whatever the reader
-// raises.
+// read to its end and is not closed, unless decode made it from a value of a
+// program's type, and decode raises whatever the reader raises.
 //
 // ```b3
 // import "encoding/base64"
@@ -114,10 +114,11 @@ func decode(input Reader, opts Options = "nil") Str
 
 // Encodes the bytes of a string as base64 text.
 //
-// The text has four characters for each three bytes, with the padding that
-// the mode asks for ([encoding/base64.Options.mode]), and an empty string gives
-// an empty string. A reader is read to its end and is not closed, and encode
-// raises whatever the reader raises.
+// The text has four characters for each three bytes, with the padding that the
+// mode asks for ([encoding/base64.Options.mode]), and an empty string gives an
+// empty string. A reader is read to its end and is not closed, unless encode
+// made it from a value of a program's type, and encode raises whatever the
+// reader raises.
 //
 // ```b3
 // import "encoding/base64"

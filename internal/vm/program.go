@@ -53,6 +53,11 @@ type CompiledPackage struct {
 	Deps    []*CompiledPackage
 	Symbols map[string]int // symbolName => LiteralsIndex
 
+	// Globals has the index of each variable that the package declares, by name:
+	// the packages that import it can read them (OpLoadPkgGlobal). It is nil for a
+	// builtin package, which has none.
+	Globals map[string]int
+
 	// debug is the package's debug table. The emitter writes it as the package is
 	// compiled. The interpreter never reads it.
 	debug pkgDebug

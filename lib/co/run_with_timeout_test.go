@@ -64,24 +64,4 @@ after
 			`, vm.ErrCannotCallNil)
 		})
 	})
-
-	// What VM.Call can call is accepted, an iterator included: it is called once.
-	t.Run("iterator", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			btesting.RunO(t, `
-				import "co"
-				import "time"
-				func gen() {
-					print("gen ran")
-					yield 1
-					print("not reached")
-				}
-				co.run_with_timeout(gen(), time.SECOND)
-				print("after")
-			`, `
-gen ran
-after
-`)
-		})
-	})
 }

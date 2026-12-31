@@ -240,14 +240,15 @@ type indexSymbol struct {
 	// Fn is set when the value is a function of Bag3l, and Native when it is a
 	// native function. Neither is set for any other value.
 	Fn     *indexFn
-	Native vm.Callable
+	Native vm.Value
 }
 
 // newIndexSymbol classifies what the package exports at a literal: a function of
-// Bag3l, a native function (a Callable that is not a Bag3l function, which a type
-// that can be called is too), or another value. A function of Bag3l counts only at the literal where the index has it,
-// which is the only one that FnAt finds: a function that the package lists under a
-// literal of another package, or a second time, is not a function here.
+// Bag3l, a native function (any other value that can be called, a type that can be
+// called included), or another value. A function of Bag3l counts only at the
+// literal where the index has it, which is the only one that FnAt finds: a
+// function that the package lists under a literal of another package, or a second
+// time, is not a function here.
 func newIndexSymbol(pkg *indexPackage, literal int) indexSymbol {
 	sym := indexSymbol{Literal: literal}
 	if literal < 0 || literal >= len(pkg.Pkg.Literals) {
@@ -257,12 +258,14 @@ func newIndexSymbol(pkg *indexPackage, literal int) indexSymbol {
 	case *vm.Fn:
 		sym.Fn = pkg.Fns[literal]
 	case *vm.Type:
-		// Every type is a Callable of Go, and only some can be called.
+		// Every type has the operation of a call, and only some can be called.
 		if v.CanBeCalled() {
 			sym.Native = v
 		}
-	case vm.Callable:
-		sym.Native = v
+	default:
+		if vm.IsCallable(v) {
+			sym.Native = v
+		}
 	}
 	return sym
 }

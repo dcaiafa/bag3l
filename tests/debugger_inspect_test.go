@@ -619,57 +619,6 @@ func TestInspectFramesBelowAGeneratorBody(t *testing.T) {
 	require.Equal(t, "1003", res.out)
 }
 
-// A generator that is called directly (`it()`) has no native function between its
-// body and the caller. The call leaves the callee, the generator, on the caller's
-// operand stack, and that is the end of the caller's region.
-func TestInspectFramesBelowAGeneratorCalledDirectly(t *testing.T) {
-	prog := compileOrFail(t, `
-		func gen(n) {
-			var i = 0
-			while i < n {
-				yield i
-				i = i + 1
-			}
-		}
-		func consume() {
-			var first = 100
-			var it = gen(3)
-			var a = it()
-			var b = it()
-			return a + b + first
-		}
-		func main() {
-			print(consume())
-		}
-	`)
-	body := bodyOf(t, prog, "gen")
-
-	res := inspectAt(t, prog, body, opIP(t, body, vm.OpIterYield), 2, func(m *vm.VM) {
-		co := hookCoroutine(m)
-		assert.Equal(t, []string{"$anon", "consume", "main", "$main"}, frameNames(co))
-
-		top := hookFrame(m, 0)
-		it := mustInfo(top).Iter
-		if !assert.NotNil(t, it) {
-			return
-		}
-		assert.Equal(t, "1", show(localValue(top, "i")))
-
-		cons := hookFrame(m, 1)
-		consInfo := mustInfo(cons)
-		assert.Equal(t, "100", show(localValue(cons, "first")))
-		assert.Equal(t, "0", show(localValue(cons, "a")))
-		assert.Same(t, it, mustVar(cons, vm.OriginLocal, localNamed(consInfo.Fn, "it").Slot))
-
-		// The region of consume ends where the host was: after the generator it
-		// called, which is its one temporary.
-		assert.Equal(t, 1, consInfo.SP-(consInfo.BP+consInfo.NLocals))
-		assert.Same(t, it, mustSlot(cons, vm.SlotTemp, 0))
-	})
-	require.NoError(t, res.err)
-	require.Equal(t, "101", res.out)
-}
-
 // Two generators, one consuming the other, with a frame of the program under both:
 // each frame is resolved against the stack it is on. The inner body's stack, the
 // outer body's stack and the coroutine's own are three arrays.
@@ -1609,7 +1558,7 @@ func TestInspectNativeFrame(t *testing.T) {
 
 	var seenNop bool
 	d := &recordingDebugger{}
-	d.onNativeCall = func(m *vm.VM, callee vm.Callable) {
+	d.onNativeCall = func(m *vm.VM, callee vm.Value) {
 		runInspection(t, m, func(m *vm.VM) {
 			name := calleeName(callee)
 			fr := hookFrame(m, 0)
@@ -2178,7 +2127,7 @@ func TestInspectCoroutinesInTheStartAndExitHooks(t *testing.T) {
 		id        uint32
 		state     vm.CoroutineState
 		entry     string
-		blockedIn vm.Callable
+		blockedIn vm.Value
 		frames    int
 	}
 	describe := func(all []vm.DebugCoroutine) []seenCoroutine {
@@ -2531,8 +2480,8 @@ func TestInspectAtEveryInstruction(t *testing.T) {
 					total = total + v
 				}
 				var it = inner(2)
-				var a = it()
-				var b = it()
+				var a, ok = next(it)
+				var b, ok2 = next(it)
 				return total + a + b
 			}
 			func main() { print(consume()) }

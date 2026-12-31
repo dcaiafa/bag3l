@@ -105,7 +105,9 @@ Assignment operators such as `+=` and the statements `i++` and `i--` work on
 `==` and `!=` compare the values of numbers, whatever their type: `1 == 1.0` is
 true. `<`, `<=`, `>` and `>=` order two numbers, `Int` or `Float`. An `Int` is
 never equal to a value that is not a number, such as `"1"` or `true`, and
-ordering it against one is a fault.
+ordering it against one is a fault. The exception is the `Int` `0` with a
+[time.Duration]: `0` is equal to the zero duration, and any duration can be
+ordered against it.
 
 ```b3
 print(1 == 1.0)

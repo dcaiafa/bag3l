@@ -170,8 +170,8 @@ type Debugger interface {
 	// OnNativeCall is called before a native function runs, when the debugger
 	// has asked for that (SetNativeCallHook), on the fiber of the running
 	// coroutine (m.co). fn is the callee: a *NativeFn for a builtin, whose Name is
-	// the name of its Go function, as in a stack trace, or another Callable, such
-	// as a writer or a file.
+	// the name of its Go function, as in a stack trace, or another value that can be
+	// called, such as a writer or a file.
 	//
 	// The native function's frame is already on the call stack, on top, and its
 	// arguments are on the operand stack, which the function sees as they are when
@@ -179,19 +179,18 @@ type Debugger interface {
 	// the top frame is not a Bag3l function).
 	//
 	// It is called for every call of a native function that goes through the VM's
-	// call path: a call instruction, a call from native code (VM.Call), a call of
-	// a native iterator as a value (`it()`), and a call in a pipeline. It is not
-	// called for the next function of a native iterator that `next`, a `for` loop
-	// or native code (VM.IterNext) advances: the VM calls that function directly.
-	// Nor is it called for the close function of a native iterator, or for the
-	// Close of a Closer at shutdown.
+	// call path: a call instruction, a call from native code (VM.Call), and a
+	// call in a pipeline. It is not called for the next function of a native
+	// iterator that `next`, a `for` loop or native code (VM.IterNext) advances:
+	// the VM calls that function directly. Nor is it called for the close
+	// function of a native iterator, or for the Close of a Closer at shutdown.
 	//
 	// What a hook may do is the same as for OnError, except that it may also
 	// toggle the flag (SetNativeCallHook), which takes effect for the next call.
 	//
 	// It is not called while a debugger evaluation runs (DebugEvaluating), even
 	// if the flag is set.
-	OnNativeCall(m *VM, fn Callable)
+	OnNativeCall(m *VM, fn Value)
 
 	// OnCoroutineStart is called once for every coroutine, the main one
 	// included, on the coroutine's own fiber, with the coroutine already

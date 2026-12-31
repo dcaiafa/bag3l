@@ -55,7 +55,7 @@ func checkDisasmGolden(t *testing.T, name, got string) {
 // packages there are, so with the whole library the golden would change whenever
 // anything was added to it; with these it changes only when one of them goes.
 var disasmGoldenBuiltins = map[string][]string{
-	"$global": {"$close_iter", "iterate", "len", "next", "print", "range"},
+	"$global": {"$close_iter", "$iterate", "$next", "len", "print", "range"},
 	"str":     {"fields"},
 }
 
@@ -492,6 +492,9 @@ func requireDisasmAgreesWithTables(t *testing.T, fn *vm.Fn) {
 			want, named := globals[op1]
 			require.True(t, named, "the compiler loads a global that the table does not have: %s", desc)
 			require.Equal(t, want, l.Comment, desc)
+
+		case vm.OpLoadPkgGlobal:
+			require.NotEqual(t, "?", l.Comment, "a global that the compiler loads is not found: %s", desc)
 
 		case vm.OpLoadLiteral:
 			require.NotEmpty(t, l.Comment, desc)

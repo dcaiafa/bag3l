@@ -23,25 +23,34 @@ type iterReader struct {
 	m   *vm.VM
 	e   vm.Iterator
 	buf bytequeue.ByteQueue
+
+	// err is the failure to get the text of a value, which ends the reader. It
+	// is returned once buf is empty, and by every Read after that, because a
+	// consumer can drop the error of one Read and read again.
+	err error
 }
 
-func (r *iterReader) String() string    { return "<reader>" }
-func (r *iterReader) Type() *vm.Type    { return vm.ReaderType }
-func (r *iterReader) Traits() vm.Traits { return vm.TraitNone }
+func (r *iterReader) String() string { return "<reader>" }
+func (r *iterReader) Type() *vm.Type { return vm.ReaderType }
 
 func (r *iterReader) Read(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
 	}
 
-	if len(r.buf.Peek()) < len(b) && !r.e.IsClosed() {
+	if len(r.buf.Peek()) < len(b) && r.err == nil && !r.e.IsClosed() {
 		v, err := r.m.IterNext(r.e, 1)
 		if err != nil {
 			return 0, err
 		}
 		if v != nil {
-			r.buf.Write([]byte(vm.ToString(v[0])))
-			r.buf.Write([]byte{'\n'})
+			text, err := r.m.ToText(v[0])
+			if err != nil {
+				r.err = vm.CleanupError(err, r.m.IterClose(r.e))
+			} else {
+				r.buf.Write([]byte(text))
+				r.buf.Write([]byte{'\n'})
+			}
 		} else {
 			err := r.m.IterClose(r.e)
 			if err != nil {
@@ -51,6 +60,9 @@ func (r *iterReader) Read(b []byte) (int, error) {
 	}
 
 	if len(r.buf.Peek()) == 0 {
+		if r.err != nil {
+			return 0, r.err
+		}
 		return 0, io.EOF
 	}
 

@@ -11,7 +11,7 @@ import (
 // bad expression fails here and not at the first value. The reducer that it
 // returns starts an accumulator of reducer for each accumulator it is called
 // with, and adds expr(v) to it for each value v that is added.
-func pick0(m *vm.VM, exprValue vm.Value, reducer vm.Callable) (vm.Callable, error) {
+func pick0(m *vm.VM, exprValue vm.Value, reducer vm.Value) (vm.Value, error) {
 	expr, _, err := core.ParsePathExpr(exprValue)
 	if err != nil {
 		return nil, fmt.Errorf("accum.pick: invalid expression: %w", err)

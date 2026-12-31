@@ -23,9 +23,8 @@ type blockingCloser struct {
 	release chan struct{}
 }
 
-func (c *blockingCloser) String() string    { return "closer" }
-func (c *blockingCloser) Type() *vm.Type    { return blockingCloserType }
-func (c *blockingCloser) Traits() vm.Traits { return vm.TraitNone }
+func (c *blockingCloser) String() string { return "closer" }
+func (c *blockingCloser) Type() *vm.Type { return blockingCloserType }
 
 func (c *blockingCloser) Close() error {
 	close(c.entered)

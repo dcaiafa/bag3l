@@ -10,12 +10,19 @@ import (
 
 var typeTestWriterType = vm.NewType("test.Writer")
 
+func init() {
+	typeTestWriterType.SetTraits(vm.Traits{
+		Writer: func(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+			return v.(*typeTestWriter), nil
+		},
+	})
+}
+
 // typeTestWriter is a writer of a type of its own.
 type typeTestWriter struct{}
 
 func (w *typeTestWriter) String() string              { return "<writer>" }
 func (w *typeTestWriter) Type() *vm.Type              { return typeTestWriterType }
-func (w *typeTestWriter) Traits() vm.Traits           { return vm.TraitNone }
 func (w *typeTestWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func TestTypeString(t *testing.T) {
@@ -81,7 +88,7 @@ func TestTypeIs(t *testing.T) {
 		{"reader", reader, []*vm.Type{vm.ReaderType}},
 		{"writer", writer, []*vm.Type{typeTestWriterType, vm.WriterType}},
 		{"function", fn, []*vm.Type{vm.FuncType, vm.CallableType}},
-		{"type", vm.IntType, []*vm.Type{vm.TypeType}},
+		{"type", vm.IntType, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"error type", errType, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"type with a constructor", withCtor, []*vm.Type{vm.TypeType, vm.CallableType}},
 		{"error", vm.NewError(errType, "", nil), []*vm.Type{errType, vm.RootErrorType}},
@@ -137,8 +144,9 @@ func TestTypeFields(t *testing.T) {
 		require.True(t, vm.IsFault(err))
 	}
 
-	err := child.SetIndex(vm.NewString("parent"), nil)
-	require.EqualError(t, err, "error.Child is read-only")
+	var m *vm.VM
+	err := m.SetIndex(child, vm.NewString("parent"), nil)
+	require.EqualError(t, err, "Type is read-only")
 	require.True(t, vm.IsFault(err))
 }
 

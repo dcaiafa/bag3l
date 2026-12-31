@@ -10,10 +10,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Every value is tested against every type, so a type that a row does not name
-// is one that the value is not, which is what catches a value that claims too
-// much.
-func TestTypesOfValues(t *testing.T) {
+// typeRow is a value, as the program that writes it, with its type and every
+// type that it is.
+type typeRow struct {
+	name  string
+	value string
+	typ   string
+	is    []string
+}
+
+// typeRows returns a row for a value of every kind, and the code that the values
+// need ahead of them.
+func typeRows(t *testing.T) (string, []typeRow) {
+	t.Helper()
+
 	path := filepath.Join(t.TempDir(), "data.txt")
 	require.NoError(t, os.WriteFile(path, []byte("data"), 0o644))
 	openFile := fmt.Sprintf("file.open(%q)", path)
@@ -41,6 +51,85 @@ func TestTypesOfValues(t *testing.T) {
 		}
 	`
 
+	rows := []typeRow{
+		{"nil", `nil`, "Nil", []string{"Nil"}},
+		{"bool", `true`, "Bool", []string{"Bool"}},
+		{"int", `1`, "Int", []string{"Int"}},
+		{"float", `1.5`, "Float", []string{"Float"}},
+		{"str", `"s"`, "Str", []string{"Str"}},
+		{"list", `[1]`, "List", []string{"List", "Iterable"}},
+		{"map", `{k: 1}`, "Map", []string{"Map", "Iterable"}},
+		{"regex", "r`a`", "Regex", []string{"Regex"}},
+
+		{"function", `f`, "Func", []string{"Func", "Callable"}},
+		{"lambda", `&x -> x`, "Func", []string{"Func", "Callable"}},
+		{"builtin", `print`, "Func", []string{"Func", "Callable"}},
+
+		{"type that can be called", `Int`, "Type", []string{"Type", "Callable"}},
+		{"type that cannot be called", `time.Time`, "Type",
+			[]string{"Type", "Callable"}},
+		{"error type", `error.IO`, "Type", []string{"Type", "Callable"}},
+
+		{"error of error.new", `error.new("x")()`, `error.new("x")`,
+			[]string{"error.Error"}},
+		{"thrown string", `thrown()`, "error.Error", []string{"error.Error"}},
+		{"error.Error", `error.Error()`, "error.Error", []string{"error.Error"}},
+		{"error.IO", `error.IO()`, "error.IO",
+			[]string{"error.IO", "error.Error"}},
+		{"error.NotFound", `error.NotFound()`, "error.NotFound",
+			[]string{"error.NotFound", "error.IO", "error.Error"}},
+		{"error.Parse", `error.Parse()`, "error.Parse",
+			[]string{"error.Parse", "error.Error"}},
+		{"error.Exec", `error.Exec()`, "error.Exec",
+			[]string{"error.Exec", "error.Error"}},
+		{"error.Timeout", `error.Timeout()`, "error.Timeout",
+			[]string{"error.Timeout", "error.Error"}},
+
+		{"generator", `(func() { yield 1 })()`, "Iter",
+			[]string{"Iter", "Iterable"}},
+		{"native iterator", `range(3)`, "Iter", []string{"Iter", "Iterable"}},
+
+		{"standard input", `io.in()`, "Reader", []string{"Reader"}},
+		{"standard output", `io.out()`, "Writer",
+			[]string{"Writer", "Callable"}},
+		{"standard error", `io.err()`, "Writer",
+			[]string{"Writer", "Callable"}},
+		{"stream", `stream(range(3))`, "Reader", []string{"Reader"}},
+		{"take of a file", `take(` + openFile + `, 1)`, "Reader",
+			[]string{"Reader"}},
+		{"to_crlf of a reader", `io.to_crlf(io.in(), true)`, "Reader",
+			[]string{"Reader"}},
+		{"from_crlf of a reader", `io.from_crlf(io.in())`, "Reader",
+			[]string{"Reader"}},
+		{"from_crlf of a writer", `io.from_crlf(io.out())`, "Writer",
+			[]string{"Writer", "Callable"}},
+		{"from_crlf of a reader and writer", `io.from_crlf(buf.Buffer())`,
+			"io.ReadWriter",
+			[]string{"io.ReadWriter", "Reader", "Writer", "Callable"}},
+
+		{"buffer", `buf.Buffer()`, "buf.Buffer",
+			[]string{"buf.Buffer", "Reader", "Writer", "Callable"}},
+		{"file", openFile, "file.File",
+			[]string{"file.File", "Reader", "Writer", "Callable"}},
+		// The command never runs: a process starts when it is read.
+		{"process", `closed(exec.exec(["never-run"]))`, "exec.Process",
+			[]string{"exec.Process", "Reader"}},
+		{"time", `time.now()`, "time.Time", []string{"time.Time"}},
+		{"duration", `time.SECOND`, "time.Duration", []string{"time.Duration"}},
+		{"location", `time.fixed_zone("z", 0)`, "time.Location",
+			[]string{"time.Location"}},
+		{"accumulator", `accum.Accum()`, "accum.Accum", []string{"accum.Accum"}},
+	}
+
+	return prologue, rows
+}
+
+// Every value is tested against every type, so a type that a row does not name
+// is one that the value is not, which is what catches a value that claims too
+// much.
+func TestTypesOfValues(t *testing.T) {
+	prologue, rows := typeRows(t)
+
 	// A pattern that is a type matches the type itself besides what is of it,
 	// which is all that sets it apart from `is`. The patterns of the second
 	// match are only there to see that none of them faults.
@@ -49,7 +138,7 @@ func TestTypesOfValues(t *testing.T) {
 		var types = [
 			Nil, Bool, Int, Float, Str, List, Map, Regex, Func, Type,
 			Iter, Reader, Writer, Iterable, Callable,
-			accum.Accum, buf.Buffer, exec.Process, file.File,
+			accum.Accum, buf.Buffer, exec.Process, file.File, io.ReadWriter,
 			time.Time, time.Duration, time.Location,
 			error.Error, error.IO, error.NotFound, error.Parse, error.Exec,
 			error.Timeout,
@@ -96,78 +185,6 @@ func TestTypesOfValues(t *testing.T) {
 		}
 	`
 
-	rows := []struct {
-		name  string
-		value string
-		typ   string
-		is    []string
-	}{
-		{"nil", `nil`, "Nil", []string{"Nil"}},
-		{"bool", `true`, "Bool", []string{"Bool"}},
-		{"int", `1`, "Int", []string{"Int"}},
-		{"float", `1.5`, "Float", []string{"Float"}},
-		{"str", `"s"`, "Str", []string{"Str"}},
-		{"list", `[1]`, "List", []string{"List", "Iterable"}},
-		{"map", `{k: 1}`, "Map", []string{"Map", "Iterable"}},
-		{"regex", "r`a`", "Regex", []string{"Regex"}},
-
-		{"function", `f`, "Func", []string{"Func", "Callable"}},
-		{"lambda", `&x -> x`, "Func", []string{"Func", "Callable"}},
-		{"builtin", `print`, "Func", []string{"Func", "Callable"}},
-
-		{"type that can be called", `Int`, "Type", []string{"Type", "Callable"}},
-		{"type that cannot be called", `time.Time`, "Type", []string{"Type"}},
-		{"error type", `error.IO`, "Type", []string{"Type", "Callable"}},
-
-		{"error of error.new", `error.new("x")()`, `error.new("x")`,
-			[]string{"error.Error"}},
-		{"thrown string", `thrown()`, "error.Error", []string{"error.Error"}},
-		{"error.Error", `error.Error()`, "error.Error", []string{"error.Error"}},
-		{"error.IO", `error.IO()`, "error.IO",
-			[]string{"error.IO", "error.Error"}},
-		{"error.NotFound", `error.NotFound()`, "error.NotFound",
-			[]string{"error.NotFound", "error.IO", "error.Error"}},
-		{"error.Parse", `error.Parse()`, "error.Parse",
-			[]string{"error.Parse", "error.Error"}},
-		{"error.Exec", `error.Exec()`, "error.Exec",
-			[]string{"error.Exec", "error.Error"}},
-		{"error.Timeout", `error.Timeout()`, "error.Timeout",
-			[]string{"error.Timeout", "error.Error"}},
-
-		{"generator", `(func() { yield 1 })()`, "Iter",
-			[]string{"Iter", "Iterable"}},
-		{"native iterator", `range(3)`, "Iter", []string{"Iter", "Iterable"}},
-
-		{"standard input", `io.in()`, "Reader", []string{"Reader"}},
-		{"standard output", `io.out()`, "Writer",
-			[]string{"Writer", "Callable"}},
-		{"standard error", `io.err()`, "Writer",
-			[]string{"Writer", "Callable"}},
-		{"stream", `stream(range(3))`, "Reader", []string{"Reader"}},
-		{"take of a file", `take(` + openFile + `, 1)`, "Reader",
-			[]string{"Reader"}},
-		{"to_crlf of a reader", `io.to_crlf(io.in(), true)`, "Reader",
-			[]string{"Reader"}},
-		{"from_crlf of a reader", `io.from_crlf(io.in())`, "Reader",
-			[]string{"Reader"}},
-		{"from_crlf of a writer", `io.from_crlf(io.out())`, "Writer",
-			[]string{"Writer", "Callable"}},
-		{"from_crlf of a reader and writer", `io.from_crlf(buf.Buffer())`,
-			"Reader", []string{"Reader", "Writer", "Callable"}},
-
-		{"buffer", `buf.Buffer()`, "buf.Buffer",
-			[]string{"buf.Buffer", "Reader", "Writer", "Callable"}},
-		{"file", openFile, "file.File",
-			[]string{"file.File", "Reader", "Writer", "Callable"}},
-		// The command never runs: a process starts when it is read.
-		{"process", `closed(exec.exec(["never-run"]))`, "exec.Process",
-			[]string{"exec.Process", "Reader"}},
-		{"time", `time.now()`, "time.Time", []string{"time.Time"}},
-		{"duration", `time.SECOND`, "time.Duration", []string{"time.Duration"}},
-		{"location", `time.fixed_zone("z", 0)`, "time.Location",
-			[]string{"time.Location"}},
-		{"accumulator", `accum.Accum()`, "accum.Accum", []string{"accum.Accum"}},
-	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			output, err := run(prologue+"var v = "+row.value+"\n"+checks, nil)
@@ -178,6 +195,41 @@ func TestTypesOfValues(t *testing.T) {
 			require.ElementsMatch(t, row.is, lines[1:])
 		})
 	}
+}
+
+// A capability is a property of the type of a value, so two values of one type
+// have the same ones.
+func TestCapabilitiesGoByType(t *testing.T) {
+	prologue, rows := typeRows(t)
+
+	const checks = `
+		print(type(v))
+		print(v is Iter, v is Iterable, v is Reader, v is Writer, v is Callable)
+	`
+
+	type seen struct {
+		name         string
+		capabilities string
+	}
+	byType := make(map[string]seen)
+	compared := 0
+	for _, row := range rows {
+		output, err := run(prologue+"var v = "+row.value+"\n"+checks, nil)
+		require.NoError(t, err, row.name)
+
+		typ, capabilities, ok := strings.Cut(output, "\n")
+		require.True(t, ok, row.name)
+
+		first, ok := byType[typ]
+		if !ok {
+			byType[typ] = seen{name: row.name, capabilities: capabilities}
+			continue
+		}
+		compared++
+		require.Equal(t, first.capabilities, capabilities,
+			"%q and %q are both %v", first.name, row.name, typ)
+	}
+	require.NotZero(t, compared)
 }
 
 // A program that names a builtin that converts or constructs a value, where

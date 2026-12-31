@@ -571,9 +571,9 @@ func main() {
 	env := varsStart(t, src)
 
 	// The first resume of the body: its frame is "gen (iterator)", below it the
-	// native next, main and $main.
+	// native $next, main and $main.
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	body := frames[0]
 
 	// The parameter a is captured by the body, and is listed with the locals of the
@@ -597,7 +597,7 @@ func main() {
 	// frame of main shows it.
 	env.resume()
 	frames = env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	require.Equal(t, map[string]string{"a": "10", "i": "1"}, varsValues(env.vars(frames[0], debugger.ScopeLocals)))
 	require.Equal(t, map[string]string{"v": "10"}, varsValues(env.vars(frames[2], debugger.ScopeLocals)))
 
@@ -606,7 +606,7 @@ func main() {
 	// locals, the parameter first, and the body's own frame is below the thunk.
 	env.resume()
 	frames = env.frames()
-	require.Equal(t, []string{"gen (defer)", "gen (iterator)", "next", "main", "<program>"},
+	require.Equal(t, []string{"gen (defer)", "gen (iterator)", "$next", "main", "<program>"},
 		varsFrameNames(frames))
 	thunk := env.vars(frames[0], debugger.ScopeLocals)
 	require.Equal(t, []string{"a", "i"}, varsNames(thunk))

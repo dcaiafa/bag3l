@@ -111,6 +111,14 @@ ab 2000
 		f(f)
 `, vm.ErrStackOverflow)
 
+	// Each sort calls the next one to compare the two elements, and no function
+	// of Bag3l runs.
+	RunSubErr(t, "recursion_of_natives_alone", `
+		var l = [sort, nil]
+		l[1] = l
+		sort(l, sort)
+`, vm.ErrStackOverflow)
+
 	RunSubErr(t, "arg_expansion", `
 		func f() {
 			return narg()

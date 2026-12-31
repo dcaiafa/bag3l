@@ -36,8 +36,9 @@ import (
 // pointer into a stack: a frame is a coroutine id and an index (the inspection
 // API's own handles resolve on every call, and the table keeps that property); a
 // scope is a frame and a kind. A collection that lives on the heap (a list, a map,
-// a closure, an error, a box) is held as the value itself, since the value is the
-// thing the id stands for and reaches the same cells whatever the stacks do.
+// a closure, an error, a box, a value of a type that the program created) is held as
+// the value itself, since the value is the thing the id stands for and reaches the
+// same cells whatever the stacks do.
 //
 // # Locking
 //
@@ -128,6 +129,10 @@ const (
 	// hkGenerator is a *vm.ILIterator: its children are its state, its function, its
 	// locals while it is suspended, and its defers (gen_values.go).
 	hkGenerator
+
+	// hkObject is a *vm.Object, a value of a type that the program created: its one
+	// child is its payload.
+	hkObject
 )
 
 // handleEntry is what a handle or frame id stands for. It is a record that
@@ -144,8 +149,8 @@ type handleEntry struct {
 	Scope ScopeKind
 
 	// Value is the heap value of a collection handle: a *vm.List, *vm.Map,
-	// *vm.Closure, *vm.RuntimeError, vm.ValueRef, vm.String or *vm.ILIterator, which
-	// are all comparable (sameEntry compares them).
+	// *vm.Closure, *vm.RuntimeError, vm.ValueRef, vm.String, *vm.ILIterator or
+	// *vm.Object, which are all comparable (sameEntry compares them).
 	Value vm.Value
 
 	// EvalName is the evaluate name of the value, which the evaluate names of its

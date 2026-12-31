@@ -58,9 +58,8 @@ func newLimitedReader(r vm.Reader, n int64) *limitedReader {
 	}
 }
 
-func (r *limitedReader) String() string    { return r.baseReader.String() }
-func (r *limitedReader) Type() *vm.Type    { return vm.ReaderType }
-func (r *limitedReader) Traits() vm.Traits { return vm.TraitNone }
+func (r *limitedReader) String() string { return r.baseReader.String() }
+func (r *limitedReader) Type() *vm.Type { return vm.ReaderType }
 
 func (r *limitedReader) Read(buf []byte) (int, error) {
 	return r.limitedReader.Read(buf)

@@ -73,7 +73,7 @@ func Float0(m *vm.VM, v vm.Value) (float64, error) {
 
 // Str0 is Str(v): the text that print writes for v.
 func Str0(m *vm.VM, v vm.Value) (string, error) {
-	return vm.ToString(v), nil
+	return m.ToText(v)
 }
 
 // List0 is List(iter): a new list of the first value of each entry of iter. It

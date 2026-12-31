@@ -14,7 +14,7 @@ type pathOp struct {
 }
 
 type PathExpr struct {
-	fn  vm.Callable
+	fn  vm.Value
 	ops []pathOp
 }
 
@@ -26,40 +26,45 @@ func (e *PathExpr) Eval(m *vm.VM, v vm.Value) (vm.Value, error) {
 		}
 		return res[0], nil
 	}
-	return evalPathOp(v, e.ops)
+	return evalPathOp(m, v, e.ops)
 }
 
-func evalPathOp(v vm.Value, ops []pathOp) (vm.Value, error) {
+// evalPathOp returns the value that ops lead to from v, which is nil when they
+// lead nowhere.
+func evalPathOp(m *vm.VM, v vm.Value, ops []pathOp) (vm.Value, error) {
 	if len(ops) == 0 {
 		return v, nil
 	}
 
-	indexable, ok := v.(vm.Indexable)
-	if !ok {
+	if !vm.IsIndexable(v) {
 		return nil, nil
 	}
 
-	var err error
-	var child vm.Value
+	var key vm.Value = ops[0].index
 	if ops[0].member.String() != "" {
-		child, _, err = indexable.Index(ops[0].member)
-		if err != nil {
-			return nil, nil
-		}
-	} else {
-		child, _, err = indexable.Index(ops[0].index)
-		if err != nil {
-			return nil, nil
-		}
+		key = ops[0].member
 	}
 
-	return evalPathOp(child, ops[1:])
+	child, err := m.Index(v, key, true)
+	if err != nil {
+		// The index of a type of a program runs code of the program, which can
+		// raise any error, a stack overflow included: none of them may be taken
+		// for a missing key, which has is there to say and Index asks first. The
+		// index of any other type fails only for a key that the value cannot
+		// give, so the path leads nowhere.
+		_, ofProgramType := v.(*vm.Object)
+		if ofProgramType {
+			return nil, err
+		}
+		return nil, nil
+	}
+
+	return evalPathOp(m, child, ops[1:])
 }
 
 func ParsePathExpr(v vm.Value) (*PathExpr, string, error) {
-	callable, ok := v.(vm.Callable)
-	if ok {
-		return &PathExpr{fn: callable}, "", nil
+	if vm.IsCallable(v) {
+		return &PathExpr{fn: v}, "", nil
 	}
 
 	exprValue, ok := v.(vm.String)

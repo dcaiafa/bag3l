@@ -1,6 +1,7 @@
 package global_test
 
 import (
+	"runtime/debug"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
@@ -27,4 +28,24 @@ func TestFlatten(t *testing.T) {
 outer_closed=true
 inner_closed=true
 `)
+}
+
+// Many values in a row that give nothing do not fill the stack of Go. Its limit
+// is lowered so that a few hundred thousand are enough to show it, which is why
+// this test cannot run in parallel with others.
+func TestFlattenManyValuesThatGiveNothing(t *testing.T) {
+	limit := debug.SetMaxStack(16 << 20)
+	t.Cleanup(func() { debug.SetMaxStack(limit) })
+
+	btesting.RunO(t, `
+		func values() {
+			for i in range(100000) {
+				yield []
+				yield nil
+				yield {}
+			}
+			yield [1]
+		}
+		print(List(flatten(values())))
+`, `[1]`)
 }

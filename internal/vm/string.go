@@ -11,16 +11,10 @@ type String struct {
 	v string
 }
 
-var (
-	_ Readable  = String{}
-	_ Indexable = String{}
-)
-
 func NewString(v string) String { return String{v} }
 
 func (s String) String() string { return s.v }
 func (s String) Type() *Type    { return StrType }
-func (s String) Traits() Traits { return TraitEq }
 func (s String) Len() int       { return len(s.v) }
 
 func (s String) Index(key Value) (Value, bool, error) {
@@ -42,64 +36,23 @@ func (s String) Index(key Value) (Value, bool, error) {
 	}
 }
 
-func (s String) SetIndex(key, value Value) error {
-	return fmt.Errorf("cannot modify Str")
-}
-
-func (s String) Slice(b, e Value) (Value, error) {
-	bi, ok := b.(Int)
-	ei, ok2 := e.(Int)
-	if !ok || !ok2 {
-		return nil, fmt.Errorf(
-			"slice indices must be Int; instead they are %q and %q",
-			TypeName(b), TypeName(e))
-	}
-
-	begin := int(bi.Int64())
-	end := int(ei.Int64())
-
-	if begin < 0 {
-		return nil, fmt.Errorf(
-			"invalid slice begin index %v; begin index must be >= 0",
-			begin)
-	}
-
-	if end < 0 {
-		end = len(s.v) + end
-	}
-	if end > len(s.v) {
-		end = len(s.v)
-	}
-	if end < begin {
-		begin = 0
-		end = 0
-	}
-
-	return NewString(s.v[begin:end]), nil
-}
-
-func (s String) EvalOp(op Op, operand Value) (Value, error) {
-	operandStr, ok := operand.(String)
-	if !ok {
-		if op == OpEq {
-			return NewBool(false), nil
-		}
-		return nil, ErrOperationNotSupported
-	}
-
+// evalStrs evaluates a binary operator of two Strs.
+func evalStrs(op Op, l, r String) (Value, error) {
 	switch op {
 	case OpAdd:
-		return NewString(s.v + operandStr.String()), nil
+		return NewString(l.String() + r.String()), nil
 	case OpLT:
-		return NewBool(s.v < operandStr.String()), nil
+		return NewBool(l.String() < r.String()), nil
 	case OpLE:
-		return NewBool(s.v <= operandStr.String()), nil
+		return NewBool(l.String() <= r.String()), nil
 	case OpGT:
-		return NewBool(s.v > operandStr.String()), nil
+		return NewBool(l.String() > r.String()), nil
 	case OpGE:
-		return NewBool(s.v >= operandStr.String()), nil
+		return NewBool(l.String() >= r.String()), nil
 	case OpEq:
-		return NewBool(s.v == operandStr.String()), nil
+		return NewBool(l.String() == r.String()), nil
+	case OpNE:
+		return NewBool(l.String() != r.String()), nil
 	default:
 		return nil, ErrOperationNotSupported
 	}
@@ -125,4 +78,3 @@ type stringReader struct {
 
 func (r *stringReader) String() string { return "<reader>" }
 func (r *stringReader) Type() *Type    { return ReaderType }
-func (r *stringReader) Traits() Traits { return TraitNone }

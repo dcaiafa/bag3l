@@ -21,7 +21,7 @@ func setupSum(acc *accum.Accum) error {
 				total = v
 				return nil
 			}
-			next, err := vm.EvalOp(vm.OpAdd, total, v)
+			next, err := m.EvalOp(vm.OpAdd, total, v)
 			if err != nil {
 				return err
 			}

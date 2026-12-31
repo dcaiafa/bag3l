@@ -129,7 +129,7 @@ func main() {
 `
 	env := varsStart(t, src)
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	args := env.vars(frames[1], debugger.ScopeArguments)
 	require.Equal(t, "iterator (running)", args[0].Value)
 	require.Equal(t, "Iter", args[0].Type)
@@ -531,6 +531,14 @@ func main() {
 
 var varsPausingType = vm.NewType("pausing")
 
+func init() {
+	varsPausingType.SetTraits(vm.Traits{
+		Index: func(_ *vm.VM, v, key vm.Value) (vm.Value, bool, error) {
+			return v.(*varsPausingMap).Index(key)
+		},
+	})
+}
+
 // varsPausingMap is a value that can be indexed, and pauses the program when it is.
 type varsPausingMap struct {
 	holder *varsEngine
@@ -541,10 +549,8 @@ func (p *varsPausingMap) Index(key vm.Value) (vm.Value, bool, error) {
 	return vm.NewInt(1), true, nil
 }
 
-func (p *varsPausingMap) SetIndex(key, value vm.Value) error { return nil }
-func (p *varsPausingMap) String() string                     { return "the map" }
-func (p *varsPausingMap) Type() *vm.Type                     { return varsPausingType }
-func (p *varsPausingMap) Traits() vm.Traits                  { return vm.TraitNone }
+func (p *varsPausingMap) String() string { return "the map" }
+func (p *varsPausingMap) Type() *vm.Type { return varsPausingType }
 
 // A string longer than the summary shows has a child, the whole of it, quoted as the
 // summary is; a string that fits has none.

@@ -16,7 +16,6 @@ func NewNativeFn(fn func(m *VM, args []Value, nRet int) ([]Value, error)) *Nativ
 
 func (f *NativeFn) String() string { return "<func>" }
 func (f *NativeFn) Type() *Type    { return FuncType }
-func (f *NativeFn) Traits() Traits { return TraitNone }
 
 func (f *NativeFn) Name() string {
 	fn := runtime.FuncForPC(reflect.ValueOf(f.fn).Pointer())

@@ -84,7 +84,7 @@ type EvalName struct {
 
 	// Pkg is the package that the name stands for, for an import (EvalNameFileImport and
 	// EvalNamePackageImport): what an expression can follow the name and a dot with is
-	// in Pkg.Symbols. It is nil for any other name.
+	// in Pkg.Symbols and Pkg.Globals. It is nil for any other name.
 	Pkg *vm.CompiledPackage
 }
 

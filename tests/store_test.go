@@ -48,7 +48,7 @@ func TestStoreMultiAssign(t *testing.T) {
 }
 
 // TestStoreIndexAndMember covers single index/member stores backed by
-// Indexable.SetIndex, including inserting new map keys.
+// VM.SetIndex, including inserting new map keys.
 func TestStoreIndexAndMember(t *testing.T) {
 	RunSubO(t, "array_set", `
 		var a = [1, 2, 3]

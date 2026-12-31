@@ -34,14 +34,18 @@ func _append_iter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	}
 	switch _a0 := args[0].(type) {
 	case *_p2.List:
-		switch _a1 := args[1].(type) {
-		case _p2.Iterable, _p2.Iterator:
+		_a1 := args[1]
+		switch {
+		case _p2.IsIterable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				_ta0 := _a0
-				_ta1 := _p1.MustMakeIter(vm, _a1)
+				_ta1, err := _p2.MakeIterator(vm, _a1)
+				if err != nil {
+					return nil, err
+				}
 				_r0, err := append_iter0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err

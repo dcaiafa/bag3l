@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func take_while0(m *vm.VM, iter vm.Iterator, fn vm.Callable, inclusive bool) (vm.Iterator, error) {
+func take_while0(m *vm.VM, iter vm.Iterator, fn vm.Value, inclusive bool) (vm.Iterator, error) {
 	iter = stub.IterOrEmpty(m, iter)
 
 	takeIter := &takeWhileIterator{
@@ -20,7 +20,7 @@ func take_while0(m *vm.VM, iter vm.Iterator, fn vm.Callable, inclusive bool) (vm
 type takeWhileIterator struct {
 	inIter      vm.Iterator
 	includeLast bool
-	whileFunc   vm.Callable
+	whileFunc   vm.Value
 }
 
 func (i *takeWhileIterator) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {

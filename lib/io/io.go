@@ -19,7 +19,6 @@ type stdinWrapper struct {
 
 func (w *stdinWrapper) String() string             { return "<Reader>" }
 func (w *stdinWrapper) Type() *vm.Type             { return vm.ReaderType }
-func (w *stdinWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdinWrapper) GetNativeReader() io.Reader { return w.IOFile().File }
 
 var DefaultStdin = &stdinWrapper{
@@ -32,12 +31,7 @@ type stdoutWrapper struct {
 
 func (w *stdoutWrapper) String() string             { return "<Writer>" }
 func (w *stdoutWrapper) Type() *vm.Type             { return vm.WriterType }
-func (w *stdoutWrapper) Traits() vm.Traits          { return vm.TraitNone }
 func (w *stdoutWrapper) GetNativeWriter() io.Writer { return w.IOFile().File }
-
-func (w *stdoutWrapper) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
-	return core.CallWriter(m, w, args)
-}
 
 var DefaultOut = &stdoutWrapper{
 	IOFileWriter: core.NewIOFileWriter(os.Stdout),
@@ -106,7 +100,7 @@ func out0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	}
 	_, err := io.Copy(out, r)
 	if err != nil {
-		return nil, err
+		return nil, vm.CloseMadeReader(m.GetArg(0), r, err)
 	}
 	err = core.CloseReader(r)
 	if err != nil {
@@ -122,7 +116,7 @@ func err0(m *vm.VM, r vm.Reader) (vm.Writer, error) {
 	}
 	_, err := io.Copy(out, r)
 	if err != nil {
-		return nil, err
+		return nil, vm.CloseMadeReader(m.GetArg(0), r, err)
 	}
 	err = core.CloseReader(r)
 	if err != nil {

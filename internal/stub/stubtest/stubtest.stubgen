@@ -13,3 +13,27 @@ func shape(s Str) ...Any
 func three() ...Any
 func type(v Any?) Type
 func upper(s Str) Str
+
+// The overloads of kind are declared in the reverse of the order in which the
+// wrapper tries them.
+func kind(v Any?) Str
+func kind(r Reader) Str
+func kind(i Iter) Str
+func kind(w Writer) Str
+func kind(f Callable) Str
+func kind(t Token) Str
+
+func echo_callable(f Callable) Callable
+func echo_writer(w Writer) Writer
+func echo_iter(i Iter) Iter
+func echo_reader(r Reader) Reader
+func maybe_reader(r Reader?) Reader
+func default_reader(r Reader = `nil`) Reader
+func either(v Any) Str
+func either(f Callable) Str
+func source(r Reader?) Str
+func source(i Iter) Str
+func callables(f ...Callable) List
+func readers(r ...Reader) List
+func pair(i Iter, r Reader) List
+func refuse(i Iter)

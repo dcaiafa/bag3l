@@ -78,8 +78,10 @@ Pipeline from source to execution:
    scope of a stopped frame, from the debug tables and without touching the
    program; see "Expressions in the scope of a frame" in `specs/vm.md`.
 3. **Execute** (`internal/vm`): Stack-based VM (`vm.go`, `instr.go`) with
-   first-class iterators (`iterator.go`), regex, maps (`Object`), lists
-   (`Array`), and closures. Concurrency uses cooperative coroutines built on
+   first-class iterators (`iterator.go`), regex, maps (`Map`), lists
+   (`List`), closures, and types (`type.go`) that each have a table of what
+   their values can do (`traits.go`). A program creates types of its own
+   (`program_type.go`). Concurrency uses cooperative coroutines built on
    `internal/fiber`. Read/write streaming uses `Reader`/`Writer` abstractions
    backed by `internal/ioqueue` / `internal/bytequeue`. See `specs/vm.md` for
    the runtime architecture in depth: data structures, calling convention,
@@ -136,7 +138,9 @@ see `internal/stub/README.md` for the language reference.
 `$close_iter`, `$concat`, `$format` and `$home`. They are declared under plain
 names, and `RegisterAll` adds the `$` prefix when it puts them in `$global`, so
 a program cannot name them. `RegisterAll` also adds `$exec` (for exec literals),
-an alias of `exec.Exec`.
+an alias of `exec.Exec`, and `$iterate` and `$next` (for the `for` statement),
+aliases of the builtins `iterate` and `next`. A rewrite never calls a builtin by
+its plain name, which a program can declare.
 
 To add a builtin to `lib/<pkg>`:
 
@@ -221,7 +225,8 @@ says how to add a case.
   error text.
 - There are no Go benchmarks. `make bench` builds the CLI and times the
   `.b3` programs of `bench/` (`fib` is call-heavy, `loops`, `natcall` and
-  `gen` allocate); `bench/run.sh` documents `RUNS`, `PREFIX` (e.g.
+  `gen` allocate, `ops` runs operators that are found in the table of a
+  type); `bench/run.sh` documents `RUNS`, `PREFIX` (e.g.
   `PREFIX="taskset -c 0"`) and `BAG3L` (time another binary). To back a
   performance claim about the VM, time the same programs with a binary built
   before the change and one built after it, plus a program that exercises
@@ -230,6 +235,15 @@ says how to add a case.
 
 ## Conventions
 
+- What a value can do (be called, indexed, iterated, added, written as text,
+  ...) is a function in the table of its type, `vm.Traits` (`specs/types.md`,
+  sections 11 and 13). A new type of Go is a `type` in a spec or a
+  `vm.NewType`, and gets its table with `SetTraits` in an `init`. A native
+  asks the table (`vm.IsCallable`, `vm.MakeIterator`, `m.ToText`, `m.Index`,
+  ...) and never asserts a Go interface for what a value can do: a value of a
+  type that a program created implements none. A function of the table can be
+  one of the program, so it can block, fail, and change what the native is
+  reading.
 - Adding or changing an opcode touches four places in `internal/vm`: the
   `OpCode` enum in `instr.go`, the interpreter loop in `vm.go`, the
   stack-effect switch in `computeMaxStack` (`stack_depth.go`), and the

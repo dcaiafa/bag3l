@@ -17,6 +17,32 @@ type Buffer struct {
 	buf *bytes.Buffer
 }
 
+func init() {
+	BufferType.SetTraits(vm.Traits{
+		Call:     bufferCall,
+		Len:      bufferLen,
+		Reader:   bufferReader,
+		IsReader: true,
+		Writer:   bufferWriter,
+	})
+}
+
+func bufferCall(m *vm.VM, v vm.Value, args []vm.Value, _ int) ([]vm.Value, error) {
+	return vm.CallWriter(m, v.(*Buffer).buf, args)
+}
+
+func bufferLen(_ *vm.VM, v vm.Value) (int, error) {
+	return v.(*Buffer).Len(), nil
+}
+
+func bufferReader(_ *vm.VM, v vm.Value) (vm.Reader, error) {
+	return v.(*Buffer), nil
+}
+
+func bufferWriter(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+	return v.(*Buffer), nil
+}
+
 func (b *Buffer) Read(buf []byte) (int, error) {
 	return b.buf.Read(buf)
 }
@@ -51,7 +77,16 @@ func Buffer0(m *vm.VM, init string) (*Buffer, error) {
 
 func read0(m *vm.VM, r vm.Reader, n int64) (string, error) {
 	r = stub.ReaderOrEmpty(m, r)
-	return core.ReadString(r, n)
+
+	s, err := core.ReadString(r, n)
+	// ReadString closes r itself when n is negative.
+	if n >= 0 {
+		err = vm.CloseMadeReader(m.GetArg(0), r, err)
+	}
+	if err != nil {
+		return "", err
+	}
+	return s, nil
 }
 
 // read_byte0 returns the next byte of b, or nil at EOF.

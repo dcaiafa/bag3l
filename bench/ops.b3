@@ -1,0 +1,26 @@
+// Operator-heavy benchmark: 9 million loop iterations with 8 additions,
+// subtractions and comparisons of time.Duration values each, operators on
+// values that are not Int, Float, Str or Bool. About 2 seconds.
+import "time"
+
+func run() {
+	var step = 3 * time.MILLISECOND
+	var half = time.MILLISECOND
+	var limit = time.SECOND
+	var total = 0 * time.SECOND
+	var wraps = 0
+	var i = 0
+	while i < 9000000 {
+		total = total + step + step - half - half
+		if total >= limit {
+			total = total - limit
+			wraps = wraps + 1
+		}
+		if total < step or total == half or total > limit {
+			total = total + half
+		}
+		i = i + 1
+	}
+	return f"{total} after {wraps} wraps"
+}
+print(run())

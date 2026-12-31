@@ -33,22 +33,6 @@ func StructDoesNotHaveField(structName, fieldName string) error {
 	return fmt.Errorf("%q doesn't have field %q", structName, fieldName)
 }
 
-func MustMakeReader(m *vm.VM, readable vm.Value) vm.Reader {
-	reader, err := vm.MakeReader(m, readable)
-	if err != nil {
-		panic(err)
-	}
-	return reader
-}
-
-func MustMakeIter(m *vm.VM, iterable vm.Value) vm.Iterator {
-	iter, err := vm.MakeIterator(m, iterable)
-	if err != nil {
-		panic(err)
-	}
-	return iter
-}
-
 // IterOrEmpty returns it, or an empty iterator if it is nil, as
 // vm.MakeIterator(m, nil) does. A stub function whose parameter is `Iter?`
 // receives a nil Iterator when the program passes nil, and the implementation
@@ -57,7 +41,8 @@ func IterOrEmpty(m *vm.VM, it vm.Iterator) vm.Iterator {
 	if it != nil {
 		return it
 	}
-	return MustMakeIter(m, nil)
+	empty, _ := vm.MakeIterator(m, nil) // It does not fail for nil.
+	return empty
 }
 
 // ReaderOrEmpty returns r, or an empty reader if it is nil, as
@@ -67,5 +52,6 @@ func ReaderOrEmpty(m *vm.VM, r vm.Reader) vm.Reader {
 	if r != nil {
 		return r
 	}
-	return MustMakeReader(m, nil)
+	empty, _ := vm.MakeReader(m, nil) // It does not fail for nil.
+	return empty
 }

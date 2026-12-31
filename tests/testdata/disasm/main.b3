@@ -206,3 +206,8 @@ func type_tests(v, first, second) {
 	print(v is first)
 	print(v is not second)
 }
+
+// A variable of an imported package. Nothing calls it either.
+func package_variables() {
+	return greet.punctuation
+}

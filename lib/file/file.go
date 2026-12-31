@@ -27,33 +27,36 @@ func newFile(f *os.File) *File {
 	return &File{IOFile: core.IOFile{File: f}}
 }
 
-var _ /* implements */ vm.Callable = (*File)(nil)
-var _ /* implements */ core.NativeReader = (*File)(nil)
-var _ /* implements */ core.NativeWriter = (*File)(nil)
-
-func (f *File) String() string    { return fmt.Sprintf("File:%v", f.Name()) }
-func (f *File) Type() *vm.Type    { return FileType }
-func (f *File) Traits() vm.Traits { return vm.TraitNone }
-
-func (f *File) GetNativeReader() io.Reader {
-	return f.File
+func init() {
+	FileType.SetTraits(vm.Traits{
+		Call:     fileCall,
+		Reader:   fileReader,
+		IsReader: true,
+		Writer:   fileWriter,
+		Close:    fileClose,
+	})
 }
 
-func (f *File) GetNativeWriter() io.Writer {
-	return f.File
-}
-
-func (f *File) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
+// fileCall is the call of a file, f(r): it copies r to the file, as the call of
+// any writer does, but leaves open an r that is a reader itself. A reader that was
+// made of r has no other owner, and is closed.
+func fileCall(m *vm.VM, v vm.Value, args []vm.Value, _ int) ([]vm.Value, error) {
 	if len(args) != 1 {
+		return nil, core.ErrWriterCallUsage
+	}
+
+	// A nil is the empty reader, although it is not readable.
+	if args[0] != nil && !vm.IsReadable(args[0]) {
 		return nil, core.ErrWriterCallUsage
 	}
 
 	reader, err := vm.MakeReader(m, args[0])
 	if err != nil {
-		return nil, core.ErrWriterCallUsage
+		return nil, err
 	}
 
-	n, err := io.Copy(f, reader)
+	n, err := io.Copy(v.(*File), reader)
+	err = vm.CloseMadeReader(args[0], reader, err)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +64,30 @@ func (f *File) Call(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {
 	return []vm.Value{vm.NewInt(n)}, nil
 }
 
-func (f *File) SetIndex(key, value vm.Value) error {
-	return fmt.Errorf("file is not assignable")
+func fileReader(_ *vm.VM, v vm.Value) (vm.Reader, error) {
+	return v.(*File), nil
+}
+
+func fileWriter(_ *vm.VM, v vm.Value) (vm.Writer, error) {
+	return v.(*File), nil
+}
+
+func fileClose(_ *vm.VM, v vm.Value) error {
+	return vm.CloseReader(v.(*File))
+}
+
+var _ /* implements */ core.NativeReader = (*File)(nil)
+var _ /* implements */ core.NativeWriter = (*File)(nil)
+
+func (f *File) String() string { return fmt.Sprintf("File:%v", f.Name()) }
+func (f *File) Type() *vm.Type { return FileType }
+
+func (f *File) GetNativeReader() io.Reader {
+	return f.File
+}
+
+func (f *File) GetNativeWriter() io.Writer {
+	return f.File
 }
 
 func create0(m *vm.VM, name string) (*File, error) {

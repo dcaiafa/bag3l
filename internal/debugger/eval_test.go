@@ -168,12 +168,17 @@ func gen(a) {
 	yield a + local + later
 }
 
+func take(it) {
+	var v, ok = next(it)
+	return v
+}
+
 func main() {
 	g = gen(70)
-	g()
+	next(g)
 	dbg.pause()
 	dbg.tick()
-	print(g())
+	print(next(g))
 }
 `
 	env := varsStart(t, src)
@@ -213,7 +218,7 @@ func main() {
 
 		// An expression that resumes it: the generator goes on to its second yield, with
 		// the local that was written, and what the expression copied out is stale.
-		assert.Equal(t, "list(2) [99, 180]", show("[local, g()]"))
+		assert.Equal(t, "list(2) [99, 180]", show("[local, take(g)]"))
 		assert.Equal(t, "list(2) [100, 10]", show("[local, later]"))
 	})
 	require.NoError(t, err)
@@ -240,12 +245,17 @@ func gen() {
 	}
 }
 
+func take(it) {
+	var v, ok = next(it)
+	return v
+}
+
 func main() {
 	g = gen()
-	g()
+	next(g)
 	dbg.pause()
 	dbg.tick()
-	print(g())
+	print(take(g))
 }
 `
 	env := varsStart(t, src)
@@ -279,7 +289,7 @@ func main() {
 
 		// The expression resumes it, and it yields at the same place with the second
 		// value: n is 2 now, and not the 1 that the expression copied out of it.
-		assert.Equal(t, "list(2) [1, 2]", show("[n, g()]"))
+		assert.Equal(t, "list(2) [1, 2]", show("[n, take(g)]"))
 		assert.Equal(t, "2", show("n"))
 	})
 	require.NoError(t, err)
@@ -348,7 +358,7 @@ func main() {
 `
 	env := varsStart(t, src)
 	frames := env.frames()
-	require.Equal(t, []string{"gen (iterator)", "next", "main", "<program>"}, varsFrameNames(frames))
+	require.Equal(t, []string{"gen (iterator)", "$next", "main", "<program>"}, varsFrameNames(frames))
 	body, below := frames[0], frames[2]
 
 	require.Equal(t, "list(2) [10, 0]", evalShow(t, env, body, "[a, i]"))

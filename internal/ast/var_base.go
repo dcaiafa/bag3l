@@ -36,6 +36,9 @@ func emitSymbolPush(pos token.Pos, emitter *vm.Emitter, sym symbol.Symbol) {
 	case *symbol.GlobalVarSymbol:
 		emitter.Emit(pos, vm.OpLoadGlobal, uint32(sym.GlobalNdx), 0)
 
+	case *symbol.ImportedVarSymbol:
+		emitter.Emit(pos, vm.OpLoadPkgGlobal, uint32(sym.GlobalNdx), uint16(sym.PackageIdx))
+
 	case *symbol.LocalVarSymbol:
 		if sym.Lifted() {
 			emitter.Emit(pos, vm.OpLoadLocalDeref, uint32(sym.LocalNdx), 0)

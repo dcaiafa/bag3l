@@ -84,6 +84,18 @@ type GlobalVarSymbol struct {
 	GlobalNdx int
 }
 
+// ImportedVarSymbol is a variable of another package, which this one can only read.
+type ImportedVarSymbol struct {
+	baseSymbol
+	baseNonLiftable
+
+	// PackageIdx is the index of the package in the dependencies of this one.
+	PackageIdx int
+
+	// GlobalNdx is the index of the variable in the globals of its package.
+	GlobalNdx int
+}
+
 type LiteralSymbol struct {
 	baseSymbol
 	baseNonLiftable

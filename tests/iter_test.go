@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIter(t *testing.T) {
@@ -116,24 +117,26 @@ range(4) | pass | sum | print
 `)
 }
 
-// Calling an iterator value directly (instead of through next or a for loop)
-// yields one value per call, and false once the body has finished.
-func TestIterDirectCall(t *testing.T) {
+// next gives the values that the body yields and then a Bool that says whether
+// there was one. The call that finds that the body has finished gives nils and
+// false, and closes the iterator, so a call after that one is a fault.
+func TestIterNext(t *testing.T) {
 	RunSubO(t, "no_locals", `
 		func it() {
 			yield 1
 			yield 2
 		}
 		var i = it()
-		print(i())
-		print(i())
-		print(i())
-		print(i())
+		var v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
 `, `
-1
-2
-false
-false
+1 true
+2 true
+<nil> false
 `)
 
 	RunSubO(t, "with_locals", `
@@ -144,15 +147,16 @@ false
 			yield b
 		}
 		var i = it()
-		print(i())
-		print(i())
-		print(i())
-		print(i())
+		var v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
 `, `
-10
-20
-false
-false
+10 true
+20 true
+<nil> false
 `)
 
 	RunSubO(t, "multiple_values", `
@@ -161,13 +165,13 @@ false
 			yield a, "x"
 		}
 		var i = it()
-		var p, q = i()
-		print(p, q)
-		p, q = i()
-		print(p, q)
+		var p, q, ok = next(i)
+		print(p, q, ok)
+		p, q, ok = next(i)
+		print(p, q, ok)
 `, `
-1 x
-false <nil>
+1 x true
+<nil> <nil> false
 `)
 
 	RunSubO(t, "finishes_in_catch", `
@@ -182,16 +186,36 @@ false <nil>
 			}
 		}
 		var i = it()
-		print(i())
-		print(i())
-		print(i())
-		print(i())
+		var v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
 `, `
-1
-5
-boom
-false
+1 true
+5 true
+boom true
+<nil> false
 `)
+
+	RunSubErrO(t, "after_the_end", `
+		func it() {
+			yield 1
+		}
+		var i = it()
+		var v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print(v, ok)
+		v, ok = next(i)
+		print("not reached")
+`, `
+1 true
+<nil> false
+`, vm.ErrIteratorClosed)
 }
 
 // An iterator cannot be resumed or closed while its body is running. The
@@ -210,21 +234,23 @@ func TestIterReentrant(t *testing.T) {
 enter
 `, vm.ErrIteratorRunning)
 
-	RunSubErrO(t, "direct_call_after_yield", `
+	RunSubErrO(t, "next_after_yield", `
 		var it
 		func gen() {
 			var a = "A"
 			yield 1
 			print("resumed", a)
-			it()
+			next(it)
 			print("not reached")
 			yield 2
 		}
 		it = gen()
-		print(it())
-		print(it())
+		var v, ok = next(it)
+		print(v, ok)
+		v, ok = next(it)
+		print(v, ok)
 `, `
-1
+1 true
 resumed A
 `, vm.ErrIteratorRunning)
 
@@ -270,17 +296,19 @@ deferred
 		func gen() {
 			yield 1
 			try {
-				it()
+				next(it)
 			} catch e {
 				print("not reached")
 			}
 			yield 2
 		}
 		it = gen()
-		print(it())
-		print(it())
+		var v, ok = next(it)
+		print(v, ok)
+		v, ok = next(it)
+		print(v, ok)
 `, `
-1
+1 true
 `, vm.ErrIteratorRunning)
 
 	// The failed resume ends the coroutine that attempted it, and with it the
@@ -309,4 +337,26 @@ body continues A
 2
 deferred
 `, vm.ErrIteratorRunning)
+}
+
+// An iterator cannot be called: next takes its values.
+func TestIterCannotBeCalled(t *testing.T) {
+	for _, tc := range []struct{ name, iter string }{
+		{"generator", `(func() { yield 1 })()`},
+		{"range", `range(3)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := run(`
+				var it = `+tc.iter+`
+				try {
+					it()
+				} catch e {
+					print("caught")
+				}
+			`, nil)
+			require.True(t, vm.IsFault(err), "error: %v", err)
+			require.ErrorContains(t, err, `cannot call "Iter"`)
+			require.Empty(t, output)
+		})
+	}
 }

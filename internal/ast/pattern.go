@@ -302,7 +302,7 @@ func (p *ListPattern) emitCollect(ctx *Context, pos token.Pos, list uint32, i in
 		emitInt(ctx, pos, -after)
 	} else {
 		// No upper bound, as in SliceExpr.
-		emitter.Emit(pos, vm.OpNewInt, 0xFFFFFFFF, 0)
+		emitter.Emit(pos, vm.OpNil, 0, 0)
 	}
 
 	emitter.Emit(pos, vm.OpSlice, 0, 0)

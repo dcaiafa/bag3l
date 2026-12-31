@@ -65,20 +65,26 @@ func _decode(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case _p2.Reader, _p2.Readable:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _p1.MustMakeReader(vm, _a0)
-			_r0, err := decode1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _p2.IsReadable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
+				_r0, err := decode1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 0)
+		}
 	}
 }
 func _encode(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {

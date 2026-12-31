@@ -24,8 +24,8 @@ const (
 	maxStackSize = 1 << 20
 
 	// maxCallDepth limits the number of nested frames in a coroutine. Every
-	// bag3l call recurses on the Go stack, and an iterator brings its own
-	// operand stack, so maxStackSize alone does not bound recursion.
+	// call recurses on the Go stack, and an iterator brings its own operand
+	// stack, so maxStackSize alone does not bound recursion.
 	maxCallDepth = 10000
 )
 
@@ -68,7 +68,7 @@ func lengthMatches(n, want int, open bool) bool {
 type FrameCrumb struct {
 	fn    *Fn
 	ip    int
-	extFn Callable
+	extFn Value
 }
 
 func (c *FrameCrumb) IsZero() bool {
@@ -119,7 +119,7 @@ type frame struct {
 	nLocals    int
 	iter       *ILIterator
 	fn         *Fn
-	extFn      Callable
+	extFn      Value
 	caps       []ValueRef
 	tryCatches []tryCatch
 	defers     []*Closure
@@ -370,6 +370,9 @@ func (m *VM) injectedErrorPending() bool {
 	return m.injectedErr != nil
 }
 
+// Call calls callable with args and returns nret results. It leaves the operand
+// stack as it was, also when it fails: the native that called it may handle the
+// error and go on.
 func (m *VM) Call(callable Value, args []Value, nret int) ([]Value, error) {
 	err := m.co.Reserve(len(args) + nret)
 	if err != nil {
@@ -380,6 +383,7 @@ func (m *VM) Call(callable Value, args []Value, nret int) ([]Value, error) {
 	m.co.sp += len(args)
 	err = m.call(callable, len(args), nret)
 	if err != nil {
+		m.co.sp = sp
 		return nil, err
 	}
 	var ret []Value
@@ -404,11 +408,17 @@ func (m *VM) UnregisterCloser(c Closer) {
 }
 
 func (m *VM) callExtFn(
-	extFn Callable,
+	extFn Value,
 	caps []ValueRef,
 	narg int,
 	nret int,
 ) (err error) {
+	// OpInitCallFrame checks the functions of a program, and natives can call
+	// each other without one: sort(l, sort), where l holds sort and itself.
+	if len(m.co.callStack) > maxCallDepth {
+		return ErrStackOverflow
+	}
+
 	f := m.co.NewFrame()
 	f.nRet = nret
 	f.nArg = narg
@@ -429,7 +439,14 @@ func (m *VM) callExtFn(
 
 	args := m.co.stack[m.co.sp-narg : m.co.sp]
 
-	rets, err := extFn.Call(m, args, nret)
+	var rets []Value
+	// The function of a builtin is called directly, only for speed.
+	nativeFn, ok := extFn.(*NativeFn)
+	if ok {
+		rets, err = nativeFn.Call(m, args, nret)
+	} else {
+		rets, err = extFn.Type().traits.Call(m, extFn, args, nret)
+	}
 	if err != nil {
 		wrapRuntimeError(m, &err)
 		m.co.PopFrame()
@@ -463,7 +480,7 @@ func (m *VM) callExtFn(
 // evaluation, during which the hook is not called (DebugEvaluating).
 //
 //go:noinline
-func (m *VM) callNativeCallHook(extFn Callable) {
+func (m *VM) callNativeCallHook(extFn Value) {
 	if m.dbg != nil && !m.DebugEvaluating() {
 		m.dbg.OnNativeCall(m, extFn)
 	}
@@ -480,30 +497,6 @@ func (m *VM) call(callable Value, narg int, nret int) error {
 		f.nRet = nret
 		return m.runFrame(f)
 
-	case *NativeIterator:
-		return m.callExtFn(callable.extFn, nil, narg, nret)
-
-	case *ILIterator:
-		ok := false
-		if callable.ip != -1 {
-			var err error
-			ok, err = m.resumeILIterator(callable, nret)
-			if err != nil {
-				return err
-			}
-		}
-		if !ok {
-			// Finished, either before this call or during it.
-			if nret > 0 {
-				m.co.stack[m.co.sp] = False
-				for i := 1; i < nret; i++ {
-					m.co.stack[m.co.sp+i] = nil
-				}
-			}
-			m.co.sp += nret
-		}
-		return nil
-
 	case *Fn:
 		f := m.co.NewFrame()
 		f.fn = callable
@@ -512,14 +505,17 @@ func (m *VM) call(callable Value, narg int, nret int) error {
 		f.nRet = nret
 		return m.runFrame(f)
 
-	case Callable:
+	case *NativeFn:
 		return m.callExtFn(callable, nil, narg, nret)
 
+	case nil:
+		return ErrCannotCallNil
+
 	default:
-		if callable == nil {
-			return ErrCannotCallNil
+		if callable.Type().traits.Call == nil {
+			return fmt.Errorf("cannot call %q", TypeName(callable))
 		}
-		return fmt.Errorf("cannot call %q", TypeName(callable))
+		return m.callExtFn(callable, nil, narg, nret)
 	}
 }
 
@@ -1027,6 +1023,11 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.stack[m.co.sp] = m.co.globals[int(instr.op1)]
 			m.co.sp++
 
+		case OpLoadPkgGlobal:
+			pkg := m.co.pkg.Deps[int(instr.op2)]
+			m.co.stack[m.co.sp] = pkg.globals[int(instr.op1)]
+			m.co.sp++
+
 		case OpLoadLocal:
 			m.co.stack[m.co.sp] = m.co.stack[m.co.frame.bp+int(instr.op1)]
 			m.co.sp++
@@ -1057,10 +1058,12 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.sp++
 
 		case OpEvalBinOp:
+			// The operator of a type can run code, which uses the stack above sp
+			// and can replace the stack: sp stays above the operands until it has
+			// returned, and the result is written to the stack as it is then.
+			// OpUnaryMinus, OpLoadIndex and OpStoreIndex do the same.
 			op := Op(instr.op1)
-			operand1 := m.co.stack[m.co.sp-2]
-			operand2 := m.co.stack[m.co.sp-1]
-			res, err := EvalOp(op, operand1, operand2)
+			res, err := m.EvalOp(op, m.co.stack[m.co.sp-2], m.co.stack[m.co.sp-1])
 			if err != nil {
 				return err
 			}
@@ -1091,8 +1094,7 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.stack[m.co.sp-1] = NewBool(!CoerceToBool(term))
 
 		case OpUnaryMinus:
-			term := m.co.stack[m.co.sp-1]
-			res, err := EvalOp(OpUMinus, term, nil)
+			res, err := m.EvalOp(OpUMinus, m.co.stack[m.co.sp-1], nil)
 			if err != nil {
 				return err
 			}
@@ -1106,27 +1108,14 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.sp -= 2
 
 		case OpLoadIndex:
-			container := m.co.stack[m.co.sp-2]
-			key := m.co.stack[m.co.sp-1]
-			if container == nil {
-				if instr.op2&OptionalIndexFlag == 0 {
-					return fmt.Errorf("cannot index nil value")
-				}
-				m.co.stack[m.co.sp-2] = nil
-			} else {
-				indexable, ok := container.(Indexable)
-				if !ok {
-					return fmt.Errorf("type %v is not indexable", TypeName(container))
-				}
-				value, ok, err := indexable.Index(key)
-				if err != nil {
-					return err
-				}
-				if !ok && (instr.op2&OptionalIndexFlag == 0) {
-					return fmt.Errorf("cannot index value with key %q", key)
-				}
-				m.co.stack[m.co.sp-2] = value
+			res, err := m.Index(
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1],
+				instr.op2&OptionalIndexFlag != 0)
+			if err != nil {
+				return err
 			}
+			m.co.stack[m.co.sp-2] = res
 			m.co.sp--
 
 		case OpArrayAppendNoPop:
@@ -1187,17 +1176,11 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			*m.co.frame.caps[int(instr.op1)].Ref = m.co.stack[m.co.sp]
 
 		case OpStoreIndex:
-			value := m.co.stack[m.co.sp-3]
-			objRaw := m.co.stack[m.co.sp-2]
-			key := m.co.stack[m.co.sp-1]
-			if objRaw == nil {
-				return fmt.Errorf("cannot assign: value is nil")
-			}
-			indexable, ok := objRaw.(Indexable)
-			if !ok {
-				return fmt.Errorf("type %v is not indexable", TypeName(objRaw))
-			}
-			if err := indexable.SetIndex(key, value); err != nil {
+			err = m.SetIndex(
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1],
+				m.co.stack[m.co.sp-3])
+			if err != nil {
 				return err
 			}
 			m.co.sp -= 3
@@ -1235,18 +1218,22 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 
 		case OpMakeIter:
 			v := m.co.stack[m.co.sp-1]
-			switch v := v.(type) {
+			switch v.(type) {
 			case Iterator:
 				// Ready to go.
-			case Iterable:
-				m.co.stack[m.co.sp-1] = v.MakeIterator()
+			case nil:
+				m.co.stack[m.co.sp-1] = NewIterator(emptyIter, nil, 1)
 			default:
-				if v == nil {
-					m.co.stack[m.co.sp-1] = NewIterator(emptyIter, nil, 1)
-				} else {
+				iterate := v.Type().traits.Iterate
+				if iterate == nil {
 					return fmt.Errorf(
 						"cannot iterate over value of type %q", TypeName(v))
 				}
+				iter, err := iterate(m, v)
+				if err != nil {
+					return err
+				}
+				m.co.stack[m.co.sp-1] = iter
 			}
 
 		case OpBeginTry:
@@ -1306,18 +1293,10 @@ func (m *VM) resumeWithoutRecovery() (err error) {
 			m.co.frame.defers = append(m.co.frame.defers, deferClosure)
 
 		case OpSlice:
-			target := m.co.stack[m.co.sp-3]
-			begin := m.co.stack[m.co.sp-2]
-			end := m.co.stack[m.co.sp-1]
-
-			sliceable, ok := target.(interface {
-				Slice(begin Value, end Value) (Value, error)
-			})
-			if !ok {
-				return fmt.Errorf("cannot slice %q", TypeName(target))
-			}
-
-			res, err := sliceable.Slice(begin, end)
+			res, err := m.Slice(
+				m.co.stack[m.co.sp-3],
+				m.co.stack[m.co.sp-2],
+				m.co.stack[m.co.sp-1])
 			if err != nil {
 				return err
 			}
@@ -1433,6 +1412,18 @@ func (m *VM) GetCallerNArg() int {
 		return 0
 	}
 	return m.co.callStack[len(m.co.callStack)-2].nArg
+}
+
+// GetArg returns argument i of the native function that is running, as its
+// caller gave it, and nil when there are fewer.
+func (m *VM) GetArg(i int) Value {
+	f := m.co.frame
+	if i >= f.nArg {
+		return nil
+	}
+	// The arguments stay below the frame while the function runs, also in the
+	// larger stack that a call which it makes can replace this one with.
+	return m.co.stack[f.bp-f.argSlots+i]
 }
 
 // GetCallerArgs returns the arguments of the function that called the native

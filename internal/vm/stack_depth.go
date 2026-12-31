@@ -74,7 +74,7 @@ func computeMaxStack(fn *Fn) int {
 			visit(int(instr.op1), depth-1)
 
 		case OpDup, OpNil, OpNewInt, OpNewBool, OpNewMap, OpNewArray,
-			OpLoadGlobal, OpLoadLocal, OpLoadLocalDeref, OpLoadArg,
+			OpLoadGlobal, OpLoadPkgGlobal, OpLoadLocal, OpLoadLocalDeref, OpLoadArg,
 			OpLoadArgDeref, OpLoadCapture, OpLoadCaptureBox, OpLoadLiteral:
 			push = 1
 

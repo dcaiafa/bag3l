@@ -9,10 +9,6 @@ type List struct {
 	list []Value
 }
 
-var (
-	_ Indexable = (*List)(nil)
-)
-
 func NewList() *List {
 	return &List{}
 }
@@ -21,8 +17,7 @@ func NewListWithSlice(s []Value) *List {
 	return &List{list: s}
 }
 
-func (a *List) Type() *Type    { return ListType }
-func (a *List) Traits() Traits { return TraitNone }
+func (a *List) Type() *Type { return ListType }
 
 func (a *List) Add(v Value) {
 	a.list = append(a.list, v)
@@ -90,7 +85,14 @@ func (a *List) SetIndex(key, value Value) error {
 	return nil
 }
 
+// Slice returns the elements of the list from the index b up to the index e,
+// which a nil e puts at the end of the list and a negative one counts back from
+// it. The two lists share their storage.
 func (a *List) Slice(b, e Value) (Value, error) {
+	if e == nil {
+		e = NewInt(int64(len(a.list)))
+	}
+
 	bi, ok := b.(Int)
 	ei, ok2 := e.(Int)
 	if !ok || !ok2 {

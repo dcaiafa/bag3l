@@ -5,11 +5,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dcaiafa/bag3l/internal/btesting"
 	"github.com/dcaiafa/bag3l/internal/vm"
 	"github.com/dcaiafa/bag3l/lib/core"
+	"github.com/dcaiafa/bag3l/lib/file"
 	libio "github.com/dcaiafa/bag3l/lib/io"
 	"github.com/stretchr/testify/require"
 )
@@ -180,4 +182,64 @@ func TestCopyToStandardOutputIsBetweenFiles(t *testing.T) {
 	written, err := os.ReadFile(out.Name())
 	require.NoError(t, err)
 	require.Equal(t, "hello", string(written))
+}
+
+// The writer that a host installs as the standard output is a core.WriterBase,
+// which does not keep a copy from a file to a file from being left to the
+// *os.File.
+func TestCopyToWriterBase(t *testing.T) {
+	// newFiles returns a file that holds "hello", a probe of an empty file, and
+	// a function that returns what that one holds.
+	newFiles := func(t *testing.T) (*os.File, *writeProbe, func() string) {
+		name := filepath.Join(t.TempDir(), "in")
+		require.NoError(t, os.WriteFile(name, []byte("hello"), 0o600))
+		in, err := os.Open(name)
+		require.NoError(t, err)
+		t.Cleanup(func() { in.Close() })
+
+		out, err := os.CreateTemp(t.TempDir(), "out")
+		require.NoError(t, err)
+		t.Cleanup(func() { out.Close() })
+
+		written := func() string {
+			data, err := os.ReadFile(out.Name())
+			require.NoError(t, err)
+			return string(data)
+		}
+		probe := &writeProbe{IOFileWriter: core.NewIOFileWriter(out)}
+		return in, probe, written
+	}
+
+	t.Run("copy", func(t *testing.T) {
+		in, probe, written := newFiles(t)
+		base := core.NewWriterBase(probe)
+
+		_, err := io.Copy(&base, &core.IOFile{File: in})
+		require.NoError(t, err)
+		require.False(t, probe.used)
+		require.Equal(t, "hello", written())
+	})
+
+	t.Run("call", func(t *testing.T) {
+		in, probe, written := newFiles(t)
+		base := core.NewWriterBase(probe)
+		source := &file.File{IOFile: core.IOFile{File: in}}
+
+		call := vm.WriterType.Traits().Call
+		res, err := call(nil, &base, []vm.Value{source}, 1)
+		require.NoError(t, err)
+		require.Equal(t, []vm.Value{vm.NewInt(5)}, res)
+		require.False(t, probe.used)
+		require.Equal(t, "hello", written())
+	})
+
+	t.Run("not_a_file", func(t *testing.T) {
+		in, _, _ := newFiles(t)
+		var out strings.Builder
+		base := core.NewWriterBase(&out)
+
+		_, err := io.Copy(&base, &core.IOFile{File: in})
+		require.NoError(t, err)
+		require.Equal(t, "hello", out.String())
+	})
 }

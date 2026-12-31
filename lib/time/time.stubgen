@@ -139,11 +139,15 @@ type Location *Location
 // - `mod` of two durations gives a duration; see [mod].
 // - `==`, `!=`, `<`, `<=`, `>` and `>=` between two durations compare their
 //   length.
-// - `<`, `<=`, `>` and `>=` also take the `Int` `0` as the other side, which
-//   is how to ask whether a duration is positive or negative (`d > 0`).
+// - `==`, `!=`, `<`, `<=`, `>` and `>=` also take the `Int` `0` as the other
+//   side, on either side, which stands for the zero duration. That is how to
+//   ask whether a duration is positive or negative (`d > 0`) or empty
+//   (`d == 0`). No other `Int` is equal to a duration.
+// - `+` and `-` take `0` in the same way.
 //
-// Anything else is a fault: adding or subtracting an `Int`, `*` by a `Float`
-// or by a duration, and ordering a duration against an `Int` other than `0`.
+// Anything else is a fault: adding or subtracting another `Int`, `*` by a
+// `Float` or by a duration, and ordering a duration against an `Int` other
+// than `0`.
 //
 // ```b3
 // import "time"
@@ -157,6 +161,7 @@ type Location *Location
 // print(d / time.SECOND)
 // print(d > time.MINUTE)
 // print(-d < 0)
+// print(d - d == 0, d == 90)
 // print(250 * time.MILLISECOND)
 // print(d is time.Duration)
 // ```
@@ -168,6 +173,7 @@ type Location *Location
 // 90
 // true
 // true
+// true false
 // 250ms
 // true
 // ```
