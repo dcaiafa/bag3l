@@ -161,7 +161,7 @@ int str duration
 
 func TestCallOfATypeWithNoConstructor(t *testing.T) {
 	for _, typ := range []string{
-		"Nil", "Func", "Type", "Iter", "Iterable", "Reader", "Writer", "Callable",
+		"Nil", "Func", "Iter", "Iterable", "Reader", "Writer", "Callable",
 		"time.Time", "file.File",
 	} {
 		btesting.RunSubFault(t, typ, `
@@ -173,5 +173,49 @@ func TestCallOfATypeWithNoConstructor(t *testing.T) {
 				print("caught")
 			}
 		`, "type "+typ+" cannot be called")
+	}
+}
+
+func TestTypeOfAProgram(t *testing.T) {
+	btesting.RunSubO(t, "type_and_values", `
+		var T = Type("geom.Vec")
+		var v = T(1)
+		print(T, type(T), T.parent)
+		print(v, type(v), type(v) == T, v is T, v is Int)
+	`, `
+geom.Vec Type <nil>
+<geom.Vec> geom.Vec true true false
+`)
+
+	btesting.RunSubO(t, "nil_traits", `
+		var T = Type("Token", nil)
+		var v = T(nil)
+		print(v == v, v == T(nil))
+	`, `true false`)
+
+	btesting.RunSubO(t, "capabilities", `
+		func nothing() {}
+		var C = Type("C", {call: nothing})
+		var I = Type("I", {iterate: nothing})
+		var R = Type("R", {reader: nothing})
+		var c = C(1)
+		var i = I(1)
+		var r = R(1)
+		print(c is Callable, c is Iterable)
+		print(i is Iterable, i is Iter, i is Callable)
+		print(r is Reader, r is Writer)
+	`, `
+true false
+true false false
+false false
+`)
+
+	for _, tt := range []struct{ name, call, msg string }{
+		{"no_name", `Type()`, "not enough arguments"},
+		{"name_not_str", `Type(1)`, "invalid argument at index 0"},
+		{"traits_not_map", `Type("T", [])`, "invalid argument at index 1"},
+		{"three_arguments", `Type("T", {}, 1)`, "too many arguments"},
+	} {
+		btesting.RunSubFault(t, tt.name, tt.call, tt.msg)
 	}
 }
