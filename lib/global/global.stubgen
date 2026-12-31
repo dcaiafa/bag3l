@@ -406,8 +406,8 @@ func deep_equal(a Any, b Any) Bool
 //
 // It runs a pipeline for its effects alone: the steps of the pipeline run, as
 // they would for a consumer that wants the values, and nothing is kept. `v` is
-// a reader (not a `Str`), an iterator, a `List` or a `Map`. Any other value,
-// `nil` and a `Str` included, is a fault. It returns nothing.
+// a reader, a `Str`, an iterator, a `List` or a `Map`. Any other value, `nil`
+// included, is a fault. It returns nothing.
 //
 // A reader is read to its end and closed, as [read] does. An iterator is closed
 // when it returns, also when it fails. It raises whatever the reader or the

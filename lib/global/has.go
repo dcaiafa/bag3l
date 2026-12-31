@@ -11,17 +11,17 @@ func has0(m *vm.VM, c vm.Value, v vm.Value) (_ bool, err error) {
 		return false, nil
 	}
 
-	obj, ok := c.(interface {
-		// TODO: Has should also return an error.
-		Has(k vm.Value) bool
-	})
-	if ok {
-		return obj.Has(v), nil
+	hasKey := vm.TypeOf(c).Traits().Has
+	if hasKey != nil {
+		return hasKey(m, c, v)
 	}
 
 	iter, err := vm.MakeIterator(m, c)
 	if err != nil {
-		return false, stub.InvalidArgErr([]vm.Value{c, v}, 0, err)
+		if !vm.IsIterable(c) {
+			return false, stub.InvalidArgErr([]vm.Value{c, v}, 0, err)
+		}
+		return false, err
 	}
 	defer core.CloseIter(m, iter, &err)
 

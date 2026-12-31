@@ -97,7 +97,9 @@ func (i *csvIter) close(m *vm.VM) error {
 	return core.CloseReader(i.origReader)
 }
 
-func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) error {
+func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) (err error) {
+	defer core.CloseIter(m, iter, &err)
+
 	var w io.Writer
 	if out == nil {
 		w = libio.Stdout(m)
@@ -130,14 +132,23 @@ func encode0(m *vm.VM, iter vm.Iterator, out vm.Writer) error {
 			return fmt.Errorf("all csv rows must have the same number of records")
 		}
 
-		for j := 0; j < recordValues.Len(); j++ {
-			field := recordValues.Get(j)
+		// Getting the text of a field can change the row, so its fields are all
+		// read first.
+		fields := make([]vm.Value, recordValues.Len())
+		for j := range fields {
+			fields[j] = recordValues.Get(j)
+		}
+
+		for j, field := range fields {
 			if field == nil {
 				// A missing value is an empty field, as a spreadsheet writes it.
 				records[j] = ""
 				continue
 			}
-			records[j] = field.String()
+			records[j], err = m.ToText(field)
+			if err != nil {
+				return err
+			}
 		}
 
 		err = csvOut.Write(records)

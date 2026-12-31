@@ -18,11 +18,11 @@ func format0(m *vm.VM, v vm.Value, f string) (string, error) {
 	case vm.Bool:
 		vany = v.Bool()
 	default:
-		if v == nil {
-			vany = "<nil>"
-		} else {
-			vany = v.String()
+		text, err := m.ToText(v)
+		if err != nil {
+			return "", err
 		}
+		vany = text
 	}
 
 	return fmt.Sprintf(f, vany), nil
