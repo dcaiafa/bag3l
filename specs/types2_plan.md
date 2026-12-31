@@ -846,7 +846,7 @@ The tech lead then has a fresh agent review this task against design 12, as in g
 
 #### T12. The builtins with the types of a program
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `4083848`, merged in `b9ab1d8`
 - **Depends on:** T11
 - **Files:** `lib/core/path_expr.go`, create `lib/core/path_expr_test.go`,
   `tests/program_types_builtins_test.go`; the native whose bug a test finds
@@ -881,7 +881,7 @@ change to `internal/vm` is reported.
 
 #### T13. The debugger
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `c3c71d2`, merged in `2955dae`
 - **Depends on:** T11
 - **Files:** `internal/debugger/{values,values_children,data_bp_loc,handles}.go`, the
   tests of the package, and a new case in `tests/debugger/testdata/program_type/`;
@@ -911,7 +911,7 @@ transcript shows a value and its payload. The tests of `internal/debugger/...` a
 
 #### T14. The documentation
 
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`: `1d09cf1`, merged in `7cf2b32`
 - **Depends on:** T11
 - **Files:** `docs/**`, `lib/**/*.stubgen` (comments only) and their generated files,
   `specs/{types,vm,match,accum,errors}.md`, `CLAUDE.md`
@@ -983,16 +983,17 @@ The tech lead writes here what a later task has to know.
   until the stack of Go was full. Both were there before, and are fixed in `51857f0`, merged in
   `4b060c3`. The third, `deep_equal` and `sort`, is in T9.
 - **The review of T11** found the operations themselves right, and five problems:
-  1. a watchpoint does not see a change between two values of a type that has `eq`: `sameOther`
-     runs its `Op` with a nil VM, and the panic of that counts as "the same". It is step 2 of T13;
-  2. some builtins leave open the reader that a `reader` made for them, against design 12.4: always
+  1. a watchpoint did not see a change between two values of a type that has `eq`: `sameOther`
+     ran its `Op` with a nil VM, and the panic of that counted as "the same". Fixed in T13;
+  2. some builtins left open the reader that a `reader` made for them, against design 12.4: always
      `read(v, n)`, `buf.read(v, n)`, `sha1`, `base64.encode`, `base64.decode` and the call of a file,
-     and when the copy fails `CallWriter`, `io.out`, `io.err` and `skip`. T12 fixes it, with
-     `vm.CloseMadeReader` and `(*VM).GetArg`, so it also changes `internal/vm/{reader,writer,vm}.go`;
-  3. completing `v.cfg.n` in the debugger evaluates `v.cfg`, which runs the `index` of the type. T13
-     fixes it, in `eval_complete.go`;
-  4. `flatten` calls itself for each value that gives nothing, and some millions of them in a row end
-     the process. It did so before. T12 fixes it;
+     and when the copy failed `CallWriter`, `io.out`, `io.err` and `skip`. Fixed in T12, with
+     `vm.CloseMadeReader` and `(*VM).GetArg`, in `internal/vm/{reader,writer,vm}.go`. A reader that
+     was made stays open only when a later argument of the same call is a fault;
+  3. completing `v.cfg.n` in the debugger evaluated `v.cfg`, which ran the `index` of the type.
+     Fixed in T13, in `eval_complete.go`;
+  4. `flatten` called itself for each value that gives nothing, and some millions of them in a row
+     ended the process. It did so before. Fixed in T12;
   5. `for` calls `iterate` and `next` by their plain names, so a package that declares a function
      with one of these names changes its own loops. It did so before, and it is left as it is.
 
@@ -1001,27 +1002,24 @@ The tech lead writes here what a later task has to know.
 - **The speed gate, against `d92fc21`.** Medians over five layouts of the minimum of five runs,
   in seconds.
 
-  | Program | Base | Gate A | Difference | Base | Gate B | Difference |
-  | --- | --- | --- | --- | --- | --- | --- |
-  | `fib` | 0.593 | 0.553 | -6.7% | 0.590 | 0.550 | -6.8% |
-  | `gen` | 0.519 | 0.493 | -5.0% | 0.518 | 0.490 | -5.4% |
-  | `loops` | 1.072 | 0.983 | -8.3% | 1.066 | 0.981 | -8.0% |
-  | `natcall` | 0.729 | 0.668 | -8.4% | 0.726 | 0.682 | -6.1% |
-  | `ops` | 1.776 | 1.812 | +2.0% | 1.776 | 1.809 | +1.9% |
+  | Program | Base | Gate A | Difference | Base | Gate B | Difference | Base | At the end | Difference |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `fib` | 0.593 | 0.553 | -6.7% | 0.590 | 0.550 | -6.8% | 0.588 | 0.551 | -6.3% |
+  | `gen` | 0.519 | 0.493 | -5.0% | 0.518 | 0.490 | -5.4% | 0.515 | 0.488 | -5.2% |
+  | `loops` | 1.072 | 0.983 | -8.3% | 1.066 | 0.981 | -8.0% | 1.065 | 0.977 | -8.3% |
+  | `natcall` | 0.729 | 0.668 | -8.4% | 0.726 | 0.682 | -6.1% | 0.719 | 0.672 | -6.5% |
+  | `ops` | 1.776 | 1.812 | +2.0% | 1.776 | 1.809 | +1.9% | 1.770 | 1.815 | +2.5% |
 
-- **Iterators, for T14.** `co.run_with_timeout(gen(), t)` called the iterator once, and is now
-  the fault of `it()`. After the end, the first `next(it)` gives nil and false and closes the
-  iterator, and the one after it is `ErrIteratorClosed`.
 - **The fast path of files.** The table of `Writer` gives `CallWriter` the value itself, and the
   standard output of the CLI is a `core.WriterBase` around the file, which would hide the file
   from a copy. So in T6 `(*IOFile).WriteTo`, in `lib/core/io_errors.go`, looks inside a
   `WriterBase`. The function `io.out(f)` gains the fast path too, which it did not have.
-- **`co.start`, for T12.** It takes only a function of the program: a builtin is a fault, as its
-  documentation says, and so is a value whose type has `call`.
 - **Done besides the text of the tasks.** T4 also changed `internal/ast/pattern.go`: a rest
   pattern with no upper bound pushes nil too, as `SliceExpr` does.
   T9 also changed `log`, `probe` and `csv.encode`, which write the text of any value. T10 also
   removed `Fn.Call`, which nothing called, and gave the `stderrWriter` of the debugger the type
   `Writer`: it had that of the writer that it wraps, whose table expects a value of its own.
-- **Comparing two values in the debugger, for T13.** `sameOther` runs the `Op` of the type of two
-  values that have one type, so two `*vm.Object` have to be compared before it, by identity.
+  T13 also changed `eval_complete.go`, `data_bp_target.go` and `variables.go`, and the README of
+  `tests/debugger` says that what a program writes while an expression is evaluated has no order
+  (`1173c78`). T14 also changed the comments of `accum`, `buf`, `base64` and `time`, and
+  `specs/docs.md` (`65af841`).
