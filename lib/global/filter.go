@@ -4,7 +4,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func filter0(m *vm.VM, iter vm.Iterator, test vm.Callable) (vm.Iterator, error) {
+func filter0(m *vm.VM, iter vm.Iterator, test vm.Value) (vm.Iterator, error) {
 	filterIter := &filterIter{
 		inIter: iter,
 		test:   test,
@@ -17,7 +17,7 @@ func filter0(m *vm.VM, iter vm.Iterator, test vm.Callable) (vm.Iterator, error) 
 
 type filterIter struct {
 	inIter vm.Iterator
-	test   vm.Callable
+	test   vm.Value
 }
 
 func (i *filterIter) Next(m *vm.VM, args []vm.Value, nRet int) ([]vm.Value, error) {

@@ -21,6 +21,12 @@ func (d *StructDecl) RunPass(ctx *Context, pass Pass) {
 			Name: d.Name,
 		}
 		for _, fieldAST := range d.Fields {
+			if fieldAST.Type.Type.IsWide() {
+				ctx.Failf(fieldAST.Pos,
+					"Field %q: a struct field of type %s is not supported",
+					fieldAST.Name, fieldAST.Type.ID.Str)
+				return
+			}
 			field := &analysis.StructField{
 				Name: fieldAST.Name,
 				Type: fieldAST.Type.Type,

@@ -5,7 +5,7 @@ import (
 	"github.com/dcaiafa/bag3l/internal/vm"
 )
 
-func take_until0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error) {
+func take_until0(m *vm.VM, iter vm.Iterator, fn vm.Value) (vm.Iterator, error) {
 	iter = stub.IterOrEmpty(m, iter)
 
 	takeIter := &takeUntilIterator{
@@ -18,7 +18,7 @@ func take_until0(m *vm.VM, iter vm.Iterator, fn vm.Callable) (vm.Iterator, error
 
 type takeUntilIterator struct {
 	inIter    vm.Iterator
-	untilFunc vm.Callable
+	untilFunc vm.Value
 	stopNext  bool
 }
 

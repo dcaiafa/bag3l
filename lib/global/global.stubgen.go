@@ -144,13 +144,17 @@ func _List(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_ta0, err := _p2.MakeIterator(vm, _a0)
+			if err != nil {
+				return nil, err
+			}
 			_r0, err := List0(vm, _ta0)
 			if err != nil {
 				return nil, err
@@ -167,13 +171,17 @@ func _Map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_ta0, err := _p2.MakeIterator(vm, _a0)
+			if err != nil {
+				return nil, err
+			}
 			_r0, err := Map0(vm, _ta0)
 			if err != nil {
 				return nil, err
@@ -288,23 +296,29 @@ func _avg(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case nil, _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			var _ta0 _p2.Iterator
-			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
-			}
-			_r0, err := avg1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _a0 == nil || _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
+				}
+				_r0, err := avg1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 0)
+		}
 	}
 }
 func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -313,15 +327,19 @@ func _batch(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Int:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := (_a1).Int64()
 				_r0, err := batch0(vm, _ta0, _ta1)
 				if err != nil {
@@ -401,23 +419,29 @@ func _count(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case nil, _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			var _ta0 _p2.Iterator
-			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
-			}
-			_r0, err := count1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_p2.NewInt(_r0)}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _a0 == nil || _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
+				}
+				_r0, err := count1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_p2.NewInt(_r0)}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 0)
+		}
 	}
 }
 func _deep_equal(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -478,17 +502,22 @@ func _do(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := _a1
-				err := do0(vm, _ta0, _ta1)
+				err = do0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
@@ -507,13 +536,17 @@ func _dont_close(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_ta0, err := _p2.MakeIterator(vm, _a0)
+			if err != nil {
+				return nil, err
+			}
 			_r0, err := dont_close0(vm, _ta0)
 			if err != nil {
 				return nil, err
@@ -530,13 +563,17 @@ func _enumerate(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
+			_ta0, err := _p2.MakeIterator(vm, _a0)
+			if err != nil {
+				return nil, err
+			}
 			_r0, err := enumerate0(vm, _ta0)
 			if err != nil {
 				return nil, err
@@ -584,15 +621,20 @@ func _filter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := _a1
 				_r0, err := filter0(vm, _ta0, _ta1)
 				if err != nil {
@@ -613,15 +655,19 @@ func _first(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_rs, err := first0(vm, nret, _ta0)
 			if err != nil {
@@ -639,15 +685,19 @@ func _flatten(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_r0, err := flatten0(vm, _ta0)
 			if err != nil {
@@ -713,23 +763,29 @@ func _hist(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case nil, _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			var _ta0 _p2.Iterator
-			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
-			}
-			_r0, err := hist1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _a0 == nil || _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				var _ta0 _p2.Iterator
+				if _a0 != nil {
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
+				}
+				_r0, err := hist1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			return nil, _p1.InvalidArg(args, 0)
+		}
 	}
 }
 func _in(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -763,15 +819,19 @@ func _iterate(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_r0, err := iterate0(vm, _ta0)
 			if err != nil {
@@ -828,17 +888,22 @@ func _map(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := _a1
 				_r0, err := map0(vm, _ta0, _ta1)
@@ -860,8 +925,9 @@ func _mapreduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 3 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Value:
 			switch _a2 := args[2].(type) {
@@ -870,7 +936,10 @@ func _mapreduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 					{
 						var _ta0 _p2.Iterator
 						if _a0 != nil {
-							_ta0 = _p1.MustMakeIter(vm, _a0)
+							_ta0, err = _p2.MakeIterator(vm, _a0)
+							if err != nil {
+								return nil, err
+							}
 						}
 						_ta1 := _a1
 						_ta2 := _a2
@@ -889,7 +958,10 @@ func _mapreduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 					{
 						var _ta0 _p2.Iterator
 						if _a0 != nil {
-							_ta0 = _p1.MustMakeIter(vm, _a0)
+							_ta0, err = _p2.MakeIterator(vm, _a0)
+							if err != nil {
+								return nil, err
+							}
 						}
 						_ta1 := _a1
 						_ta2 := _a2
@@ -932,34 +1004,38 @@ func _max(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
-			_r0, err := max1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	case nil, _p2.Value:
-		var _a1 []_p2.Value = args[1:]
-		{
-			var _ta0 _p2.Value
-			if _a0 != nil {
-				_ta0 = _a0
-			}
-			_ta1 := _a1
-			_r0, err := max2(vm, _ta0, _ta1)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
+				_r0, err := max1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			var _a1 []_p2.Value = args[1:]
+			{
+				var _ta0 _p2.Value
+				if _a0 != nil {
+					_ta0 = _a0
+				}
+				_ta1 := _a1
+				_r0, err := max2(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
 	}
 }
 func _min(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -981,34 +1057,38 @@ func _min(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
-			_r0, err := min1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	case nil, _p2.Value:
-		var _a1 []_p2.Value = args[1:]
-		{
-			var _ta0 _p2.Value
-			if _a0 != nil {
-				_ta0 = _a0
-			}
-			_ta1 := _a1
-			_r0, err := min2(vm, _ta0, _ta1)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
+				_r0, err := min1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			var _a1 []_p2.Value = args[1:]
+			{
+				var _ta0 _p2.Value
+				if _a0 != nil {
+					_ta0 = _a0
+				}
+				_ta1 := _a1
+				_r0, err := min2(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
 	}
 }
 func _mod(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -1102,15 +1182,19 @@ func _print_iter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			err := print_iter0(vm, _ta0)
 			if err != nil {
@@ -1128,12 +1212,16 @@ func _print_table(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _p2.IsIterable(_a0):
 		if len(args) == 1 {
 			var _a1 *_p2.Map = nil
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *PrintTableOptions
 				if _a1 != nil {
 					_ta1 = new(PrintTableOptions)
@@ -1142,7 +1230,7 @@ func _print_table(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 						return nil, _p1.InvalidArgErr(args, 1, err)
 					}
 				}
-				err := print_table0(vm, _ta0, _ta1)
+				err = print_table0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
@@ -1155,7 +1243,10 @@ func _print_table(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeIter(vm, _a0)
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				var _ta1 *PrintTableOptions
 				if _a1 != nil {
 					_ta1 = new(PrintTableOptions)
@@ -1164,7 +1255,7 @@ func _print_table(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 						return nil, _p1.InvalidArgErr(args, 2, err)
 					}
 				}
-				err := print_table0(vm, _ta0, _ta1)
+				err = print_table0(vm, _ta0, _ta1)
 				if err != nil {
 					return nil, err
 				}
@@ -1208,13 +1299,17 @@ func _probe_iter(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		var _a1 []_p2.Value = args[1:]
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_ta1 := _a1
 			_r0, err := probe_iter0(vm, _ta0, _ta1)
@@ -1289,14 +1384,18 @@ func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsReadable(_a0):
 		if len(args) == 1 {
 			var _a1 _p2.Int = _p2.NewInt(-1)
 			{
 				var _ta0 _p2.Reader
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeReader(vm, _a0)
+					_ta0, err = _p2.MakeReader(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := read0(vm, _ta0, _ta1)
@@ -1314,7 +1413,10 @@ func _read(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				var _ta0 _p2.Reader
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeReader(vm, _a0)
+					_ta0, err = _p2.MakeReader(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := read0(vm, _ta0, _ta1)
@@ -1336,17 +1438,22 @@ func _reduce(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := _a1
 				_r0, err := reduce0(vm, _ta0, _ta1)
@@ -1368,15 +1475,19 @@ func _sha1(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Reader, _p2.Readable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsReadable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Reader
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeReader(vm, _a0)
+				_ta0, err = _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_r0, err := sha10(vm, _ta0)
 			if err != nil {
@@ -1420,8 +1531,9 @@ func _skip(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Int:
 			if len(args) > 2 {
@@ -1430,7 +1542,10 @@ func _skip(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := skip0(vm, _ta0, _ta1)
@@ -1442,14 +1557,17 @@ func _skip(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		default:
 			return nil, _p1.InvalidArg(args, 1)
 		}
-	case _p2.Reader, _p2.Readable:
+	case _p2.IsReadable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Int:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := (_a1).Int64()
 				_r0, err := skip1(vm, _ta0, _ta1)
 				if err != nil {
@@ -1470,17 +1588,22 @@ func _skip_until(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := _a1
 				_r0, err := skip_until0(vm, _ta0, _ta1)
@@ -1502,17 +1625,22 @@ func _skip_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := _a1
 				_r0, err := skip_while0(vm, _ta0, _ta1)
@@ -1594,15 +1722,19 @@ func _stream(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) > 1 {
 			return nil, _p1.ErrTooManyArgs
 		}
 		{
 			var _ta0 _p2.Iterator
 			if _a0 != nil {
-				_ta0 = _p1.MustMakeIter(vm, _a0)
+				_ta0, err = _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			_r0, err := stream0(vm, _ta0)
 			if err != nil {
@@ -1633,34 +1765,38 @@ func _sum(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			}
 			return []_p2.Value{_r0}, nil
 		}
-	case _p2.Iterable, _p2.Iterator:
-		if len(args) > 1 {
-			return nil, _p1.ErrTooManyArgs
-		}
-		{
-			_ta0 := _p1.MustMakeIter(vm, _a0)
-			_r0, err := sum1(vm, _ta0)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
-	case nil, _p2.Value:
-		var _a1 []_p2.Value = args[1:]
-		{
-			var _ta0 _p2.Value
-			if _a0 != nil {
-				_ta0 = _a0
-			}
-			_ta1 := _a1
-			_r0, err := sum2(vm, _ta0, _ta1)
-			if err != nil {
-				return nil, err
-			}
-			return []_p2.Value{_r0}, nil
-		}
 	default:
-		return nil, _p1.InvalidArg(args, 0)
+		switch {
+		case _p2.IsIterable(_a0):
+			if len(args) > 1 {
+				return nil, _p1.ErrTooManyArgs
+			}
+			{
+				_ta0, err := _p2.MakeIterator(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
+				_r0, err := sum1(vm, _ta0)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		default:
+			var _a1 []_p2.Value = args[1:]
+			{
+				var _ta0 _p2.Value
+				if _a0 != nil {
+					_ta0 = _a0
+				}
+				_ta1 := _a1
+				_r0, err := sum2(vm, _ta0, _ta1)
+				if err != nil {
+					return nil, err
+				}
+				return []_p2.Value{_r0}, nil
+			}
+		}
 	}
 }
 func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
@@ -1669,8 +1805,9 @@ func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Int:
 			if len(args) > 2 {
@@ -1679,7 +1816,10 @@ func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := (_a1).Int64()
 				_r0, err := take0(vm, _ta0, _ta1)
@@ -1691,14 +1831,17 @@ func _take(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		default:
 			return nil, _p1.InvalidArg(args, 1)
 		}
-	case _p2.Reader, _p2.Readable:
+	case _p2.IsReadable(_a0):
 		switch _a1 := args[1].(type) {
 		case _p2.Int:
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
-				_ta0 := _p1.MustMakeReader(vm, _a0)
+				_ta0, err := _p2.MakeReader(vm, _a0)
+				if err != nil {
+					return nil, err
+				}
 				_ta1 := (_a1).Int64()
 				_r0, err := take1(vm, _ta0, _ta1)
 				if err != nil {
@@ -1719,17 +1862,22 @@ func _take_until(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) > 2 {
 				return nil, _p1.ErrTooManyArgs
 			}
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				_ta1 := _a1
 				_r0, err := take_until0(vm, _ta0, _ta1)
@@ -1751,16 +1899,21 @@ func _take_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 2 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
-		switch _a1 := args[1].(type) {
-		case _p2.Callable:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
+		_a1 := args[1]
+		switch {
+		case _p2.IsCallable(_a1):
 			if len(args) == 2 {
 				var _a2 _p2.Bool = _p2.NewBool(false)
 				{
 					var _ta0 _p2.Iterator
 					if _a0 != nil {
-						_ta0 = _p1.MustMakeIter(vm, _a0)
+						_ta0, err = _p2.MakeIterator(vm, _a0)
+						if err != nil {
+							return nil, err
+						}
 					}
 					_ta1 := _a1
 					_ta2 := (_a2).Bool()
@@ -1779,7 +1932,10 @@ func _take_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 				{
 					var _ta0 _p2.Iterator
 					if _a0 != nil {
-						_ta0 = _p1.MustMakeIter(vm, _a0)
+						_ta0, err = _p2.MakeIterator(vm, _a0)
+						if err != nil {
+							return nil, err
+						}
 					}
 					_ta1 := _a1
 					_ta2 := (_a2).Bool()
@@ -1831,14 +1987,18 @@ func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	if len(args) < 1 {
 		return nil, _p1.ErrInsufficientArgs
 	}
-	switch _a0 := args[0].(type) {
-	case nil, _p2.Iterable, _p2.Iterator:
+	_a0 := args[0]
+	switch {
+	case _a0 == nil || _p2.IsIterable(_a0):
 		if len(args) == 1 {
 			var _a1 _p2.Value = nil
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				var _ta1 _p2.Value
 				if _a1 != nil {
@@ -1859,7 +2019,10 @@ func _unique(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			{
 				var _ta0 _p2.Iterator
 				if _a0 != nil {
-					_ta0 = _p1.MustMakeIter(vm, _a0)
+					_ta0, err = _p2.MakeIterator(vm, _a0)
+					if err != nil {
+						return nil, err
+					}
 				}
 				var _ta1 _p2.Value
 				if _a1 != nil {

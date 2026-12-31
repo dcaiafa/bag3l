@@ -70,7 +70,7 @@ func replace1(m *vm.VM, s string, old *vm.Regex, rep string) (string, error) {
 	return old.ReplaceAllString(s, rep), nil
 }
 
-func replace2(m *vm.VM, s string, old *vm.Regex, rep vm.Callable) (string, error) {
+func replace2(m *vm.VM, s string, old *vm.Regex, rep vm.Value) (string, error) {
 	// The matches are replaced by hand, instead of with ReplaceAllStringFunc,
 	// because that has no way to stop calling rep after it fails.
 	matches := old.FindAllStringIndex(s, -1)
@@ -224,7 +224,11 @@ func join0(m *vm.VM, iter vm.Iterator, sep string) (_ string, err error) {
 		if v == nil {
 			break
 		}
-		elems = append(elems, vm.ToString(v[0]))
+		text, err := m.ToText(v[0])
+		if err != nil {
+			return "", err
+		}
+		elems = append(elems, text)
 	}
 
 	return strings.Join(elems, sep), nil

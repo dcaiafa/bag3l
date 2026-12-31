@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -107,6 +108,20 @@ func TestTypeErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := generate(t, "package \"p\"\n"+tt.decls+"\n")
 			require.ErrorContains(t, err, "p.stubgen:"+tt.pos+": "+tt.wantErr)
+		})
+	}
+}
+
+// A struct field cannot be of a type that the wrapper asks the type of a value
+// about, and the error is reported at the field.
+func TestStructFieldOfWideType(t *testing.T) {
+	for _, typ := range []string{"Callable", "Iter", "Reader", "Writer", "Iter?"} {
+		t.Run(typ, func(t *testing.T) {
+			_, err := generate(t,
+				"package \"p\"\nstruct S {\n  a Int\n  f "+typ+"\n}\n")
+			require.ErrorContains(t, err, `p.stubgen:4:3: Field "f": `+
+				"a struct field of type "+strings.TrimSuffix(typ, "?")+
+				" is not supported")
 		})
 	}
 }

@@ -5,6 +5,7 @@
 package stubtest
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/dcaiafa/bag3l/internal/vm"
@@ -12,8 +13,8 @@ import (
 
 //go:generate go run ../stubgen stubtest.stubgen
 
-// Token is a value of a type of its own that is neither iterable nor callable.
-// Text is what its constructor was given.
+// Token is a value of a type of its own, which has no traits unless a test gives
+// it some. Text is what its constructor was given.
 type Token struct {
 	Text string
 }
@@ -44,6 +45,100 @@ func rank1(m *vm.VM, iter vm.Iterator) (string, error) {
 
 func rank2(m *vm.VM, v vm.Value, rest []vm.Value) (string, error) {
 	return "Any", nil
+}
+
+// kind is overloaded on a type of its own and on every type that the wrapper
+// asks the type of a value about. Each overload returns the name of its type.
+func kind0(m *vm.VM, v vm.Value) (string, error) {
+	return "Any", nil
+}
+
+func kind1(m *vm.VM, r vm.Reader) (string, error) {
+	return "Reader", nil
+}
+
+func kind2(m *vm.VM, i vm.Iterator) (string, error) {
+	return "Iter", nil
+}
+
+func kind3(m *vm.VM, w vm.Writer) (string, error) {
+	return "Writer", nil
+}
+
+func kind4(m *vm.VM, f vm.Value) (string, error) {
+	return "Callable", nil
+}
+
+func kind5(m *vm.VM, t *Token) (string, error) {
+	return "Token", nil
+}
+
+// The echo functions, maybe_reader and default_reader return what the wrapper
+// gave them.
+func echo_callable0(m *vm.VM, f vm.Value) (vm.Value, error) {
+	return f, nil
+}
+
+func echo_writer0(m *vm.VM, w vm.Writer) (vm.Writer, error) {
+	return w, nil
+}
+
+func echo_iter0(m *vm.VM, i vm.Iterator) (vm.Iterator, error) {
+	return i, nil
+}
+
+func echo_reader0(m *vm.VM, r vm.Reader) (vm.Reader, error) {
+	return r, nil
+}
+
+func maybe_reader0(m *vm.VM, r vm.Reader) (vm.Reader, error) {
+	return r, nil
+}
+
+func default_reader0(m *vm.VM, r vm.Reader) (vm.Reader, error) {
+	return r, nil
+}
+
+// either is overloaded on a wide type and on Any, which does not take nil.
+func either0(m *vm.VM, v vm.Value) (string, error) {
+	return "Any", nil
+}
+
+func either1(m *vm.VM, f vm.Value) (string, error) {
+	return "Callable", nil
+}
+
+// The overload of source that takes nil is tried after the other.
+func source0(m *vm.VM, r vm.Reader) (string, error) {
+	return "Reader", nil
+}
+
+func source1(m *vm.VM, i vm.Iterator) (string, error) {
+	return "Iter", nil
+}
+
+func callables0(m *vm.VM, f []vm.Value) (*vm.List, error) {
+	return vm.NewListWithSlice(f), nil
+}
+
+func readers0(m *vm.VM, r []vm.Reader) (*vm.List, error) {
+	values := make([]vm.Value, len(r))
+	for i, reader := range r {
+		values[i] = reader
+	}
+	return vm.NewListWithSlice(values), nil
+}
+
+func pair0(m *vm.VM, i vm.Iterator, r vm.Reader) (*vm.List, error) {
+	return vm.NewListWithSlice([]vm.Value{i, r}), nil
+}
+
+// ErrRefused is the error of refuse.
+var ErrRefused = errors.New("refused")
+
+// refuse returns nothing but an error.
+func refuse0(m *vm.VM, i vm.Iterator) error {
+	return ErrRefused
 }
 
 // Nothing ends a declaration in stubtest.stubgen, so the order of the
