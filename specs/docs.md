@@ -264,9 +264,9 @@ From the specs alone:
 
 What only the runtime knows is not derived, since `docgen` does not run `lib`
 (T2): the value of a constant (`time.HOUR`), the parent of an error type
-(`error.NotFound` descends from `error.IO`), which interfaces a type implements
-(Reader, Writer, Callable), the operators it supports. These are said in prose
-where they matter.
+(`error.NotFound` descends from `error.IO`), what the values of a type can do
+(whether each is a `Reader`, a `Writer` or a `Callable`, and the operators that it
+supports). These are said in prose where they matter.
 
 ## 5. Doc files
 

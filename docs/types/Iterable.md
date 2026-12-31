@@ -23,9 +23,10 @@ gives the iterator that an iterable stands for.
 ## Testing for one
 
 No value has the type `Iterable`: `type` gives `List`, `Map`, `Iter` or the type
-that a program created for an iterable. `Iterable` is a type that names what values can do, and `v is
-Iterable` tells whether `v` is one of them, which is the question to ask whether
-a `for` loop, an `Iter` parameter or [iterate] takes `v`, `nil` apart.
+that a program created for an iterable. `Iterable` is a type that names what
+values can do, and `v is Iterable` tells whether `v` is one of them, which is the
+question to ask whether a `for` loop, an `Iter` parameter or [iterate] takes `v`,
+`nil` apart.
 
 ```b3
 var items = [1, 2]

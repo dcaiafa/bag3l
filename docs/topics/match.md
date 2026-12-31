@@ -189,9 +189,9 @@ something else
 A pattern whose value is a type matches the values that `is` says are of that
 type (see [Type]), and also the type itself. So `Int` matches `1`, and `Int`
 too. Error types and capabilities are types, and so are those of packages, such
-as `time.Time`, and those that a program creates. A type that is held in a variable works as one that is written
-in the pattern does, and when the value is itself a type, the pattern `Type`
-matches it, whatever type it is.
+as `time.Time`, and those that a program creates. A type that is held in a
+variable works as one that is written in the pattern does, and when the value is
+itself a type, the pattern `Type` matches it, whatever type it is.
 
 ```b3
 import "error"

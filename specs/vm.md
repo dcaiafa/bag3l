@@ -1387,9 +1387,10 @@ reads the arguments of a native call. When it is set, `callExtFn` calls
 `callNativeCallHook` (out of line, `go:noinline`), which calls `OnNativeCall(m, fn)`
 if a debugger is attached; `fn` is the callee, a `Value`: a `*NativeFn` for a
 builtin (`Name()` is the name of its Go function, as in a stack trace) or another
-value that can be called, such as a writer or a value of a program's type. The native frame is on the call stack, on top, and the
-arguments are on the operand stack, which the function sees as the hook leaves
-them: the hook runs before `args` is taken.
+value that can be called, such as a writer or a value of a program's type. The
+native frame is on the call stack, on top, and the arguments are on the operand
+stack, which the function sees as the hook leaves them: the hook runs before `args`
+is taken.
 
 The cost of the debugger to a native call that is not being debugged is one load of
 `m.nativeCallHook` and one branch, which is never taken: the flag is false unless a
