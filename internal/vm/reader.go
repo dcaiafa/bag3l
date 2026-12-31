@@ -7,11 +7,6 @@ import (
 	"os"
 )
 
-type Readable interface {
-	Value
-	MakeReader() Reader
-}
-
 // MakeReader returns a reader of v, which is empty for nil. It fails with
 // ErrIsNotReadable for a value that cannot be read.
 func MakeReader(m *VM, v Value) (Reader, error) {
@@ -63,10 +58,6 @@ var emptyReader = &emptyReaderImpl{}
 
 func (r *emptyReaderImpl) String() string { return "<reader>" }
 func (r *emptyReaderImpl) Type() *Type    { return ReaderType }
-
-func (r *emptyReaderImpl) MakeReader() (Reader, error) {
-	return r, nil
-}
 
 func (r *emptyReaderImpl) Read(b []byte) (int, error) {
 	return 0, io.EOF

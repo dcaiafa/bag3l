@@ -1,5 +1,7 @@
 package vm
 
+import "fmt"
+
 func init() {
 	IntType.SetTraits(Traits{Op: evalNumbers})
 	FloatType.SetTraits(Traits{Op: evalNumbers})
@@ -105,8 +107,44 @@ func strIndex(_ *VM, v, key Value) (Value, bool, error) {
 	return v.(String).Index(key)
 }
 
+// strSlice returns the bytes of a Str from the index begin up to the index end,
+// which a nil end puts at the end of the string and a negative one counts back
+// from it.
 func strSlice(_ *VM, v, begin, end Value) (Value, error) {
-	return v.(String).Slice(begin, end)
+	s := v.(String)
+	if end == nil {
+		end = NewInt(int64(s.Len()))
+	}
+
+	bi, ok := begin.(Int)
+	ei, ok2 := end.(Int)
+	if !ok || !ok2 {
+		return nil, fmt.Errorf(
+			"slice indices must be Int; instead they are %q and %q",
+			TypeName(begin), TypeName(end))
+	}
+
+	from := int(bi.Int64())
+	to := int(ei.Int64())
+
+	if from < 0 {
+		return nil, fmt.Errorf(
+			"invalid slice begin index %v; begin index must be >= 0",
+			from)
+	}
+
+	if to < 0 {
+		to = s.Len() + to
+	}
+	if to > s.Len() {
+		to = s.Len()
+	}
+	if to < from {
+		from = 0
+		to = 0
+	}
+
+	return NewString(s.String()[from:to]), nil
 }
 
 func strLen(_ *VM, v Value) (int, error) {

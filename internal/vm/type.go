@@ -14,9 +14,10 @@ type NativeFunc = func(m *VM, args []Value, nRet int) ([]Value, error)
 // test what a value can do, by the traits of its type, and not only what its
 // type is. No value has Iterable or Callable as its type.
 //
-// It is a Value (Type is TypeType), Indexable (the read-only fields parent and,
-// for an error type, description) and Callable, which does not mean that the
-// call succeeds: only an error type or a type with a constructor can be called.
+// It is a Value (Type is TypeType) that can be indexed (the read-only fields
+// parent and, for an error type, description) and that has the operation of a
+// call, which does not mean that the call succeeds: only an error type or a type
+// with a constructor can be called.
 type Type struct {
 	name   string           // "" for an error type that a program creates
 	parent *Type            // error types only
@@ -29,11 +30,7 @@ type Type struct {
 	hasTraits bool   // SetTraits has been called
 }
 
-var (
-	_ Value     = (*Type)(nil)
-	_ Indexable = (*Type)(nil)
-	_ Callable  = (*Type)(nil)
-)
+var _ Value = (*Type)(nil)
 
 // The types of the language.
 var (
@@ -194,10 +191,6 @@ func (t *Type) Index(key Value) (Value, bool, error) {
 	default:
 		return nil, false, fmt.Errorf("%v does not have field %q", t, name.String())
 	}
-}
-
-func (t *Type) SetIndex(key, value Value) error {
-	return fmt.Errorf("%v is read-only", t)
 }
 
 // Call creates an error of an error type: T(), T(detail) or T(detail, data),

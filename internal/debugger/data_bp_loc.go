@@ -194,16 +194,16 @@ func sameSeen(a, b seenValue) bool {
 }
 
 // sameValue reports whether two values are the same for a watchpoint (spec 9.5): the
-// language's == for the values that have it (those that are a vm.Operable: ints, floats,
-// bools, strings, times and durations), and identity for every other: a list or a map is
-// the same value as long as it is the same object, whatever it holds now. A write of a
-// value equal to what was there is not a change, and neither is a NaN replaced by a NaN,
-// which would else be a change at every look.
+// language's == for two numbers, and for two bools, strings, times or durations, and
+// identity for every other pair: a list or a map is the same value as long as it is the
+// same object, whatever it holds now. A write of a value equal to what was there is not a
+// change, and neither is a NaN replaced by a NaN, which would else be a change at every
+// look.
 //
 // It never panics, and it calls no code of the program. The scalars of the VM are
-// compared here, as their EvalOp does; any other type that has == asks its own EvalOp,
-// and a value that cannot be compared at all is the same as itself: it is never
-// reported.
+// compared here, as the operators of their types do; any other type is left to
+// sameOther, and a value that cannot be compared at all is the same as itself: it is
+// never reported.
 func sameValue(a, b vm.Value) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -250,17 +250,20 @@ func sameValue(a, b vm.Value) bool {
 	return sameOther(a, b)
 }
 
-// sameOther is sameValue for the types it does not know. A type that has == is asked
-// to compare, and any other is compared by identity.
+// sameOther is sameValue for the types it does not know. Two values of a type that has
+// operators are compared by them, and any others by identity. The operators of a type
+// can take a value of another one, as those of a Duration take a zero Int, but what is
+// watched has changed when its type has.
 func sameOther(a, b vm.Value) (same bool) {
 	defer func() {
 		if recover() != nil {
 			same = true
 		}
 	}()
-	op, ok := a.(vm.Operable)
-	if ok {
-		res, err := op.EvalOp(vm.OpEq, b)
+	typ := vm.TypeOf(a)
+	eval := typ.Traits().Op
+	if eval != nil && vm.TypeOf(b) == typ {
+		res, err := eval(nil, vm.OpEq, a, b)
 		if err == nil {
 			eq, isBool := res.(vm.Bool)
 			if isBool {

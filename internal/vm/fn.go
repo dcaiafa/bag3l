@@ -31,8 +31,3 @@ type Fn struct {
 
 func (f *Fn) Type() *Type    { return FuncType }
 func (f *Fn) String() string { return "<func>" }
-
-func (f *Fn) Call(m *VM, args []Value, nRet int) ([]Value, error) {
-	// Function calls are handled directly by the VM.
-	panic("not called")
-}

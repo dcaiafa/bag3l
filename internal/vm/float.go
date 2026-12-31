@@ -15,25 +15,6 @@ func (f Float) Float64() float64 { return f.v }
 func (f Float) String() string   { return strconv.FormatFloat(f.v, 'g', -1, 64) }
 func (f Float) Type() *Type      { return FloatType }
 
-func (f Float) EvalOp(op Op, operand Value) (Value, error) {
-	if op == OpUMinus {
-		return NewFloat(-f.v), nil
-	}
-
-	operandFloat, ok := operand.(Float)
-	if !ok {
-		if operandInt, ok := operand.(Int); ok {
-			operandFloat = NewFloat(float64(operandInt.Int64()))
-		} else if op == OpEq {
-			return NewBool(false), nil
-		} else {
-			return nil, ErrOperationNotSupported
-		}
-	}
-
-	return evalFloats(op, f, operandFloat)
-}
-
 // evalFloats evaluates a binary operator of two Floats.
 func evalFloats(op Op, l, r Float) (Value, error) {
 	switch op {

@@ -258,12 +258,14 @@ func newIndexSymbol(pkg *indexPackage, literal int) indexSymbol {
 	case *vm.Fn:
 		sym.Fn = pkg.Fns[literal]
 	case *vm.Type:
-		// Every type is a Callable of Go, and only some can be called.
+		// Every type has the operation of a call, and only some can be called.
 		if v.CanBeCalled() {
 			sym.Native = v
 		}
-	case vm.Callable:
-		sym.Native = v
+	default:
+		if vm.IsCallable(v) {
+			sym.Native = v
+		}
 	}
 	return sym
 }

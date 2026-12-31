@@ -22,6 +22,19 @@ import (
 // what the program wrote to its stderr, which the engine's session does not keep.
 func startForwarding(t *testing.T, src string, nowait bool, opts ...dbgtest.Option) (*engineHarness, *syncBuffer) {
 	t.Helper()
+	stderr := &syncBuffer{}
+	return startForwardingTo(t, src, stderr, nowait, opts...), stderr
+}
+
+// startForwardingTo is startForwarding with stderr as the stderr of the program.
+func startForwardingTo(
+	t *testing.T,
+	src string,
+	stderr io.Writer,
+	nowait bool,
+	opts ...dbgtest.Option,
+) *engineHarness {
+	t.Helper()
 	sink := dapserver.NewEventSink()
 	handler, waitFirst := sinkHandler(sink)
 	opts = append([]dbgtest.Option{dbgtest.WithEventHandler(handler), dbgtest.NoRun()}, opts...)
@@ -32,15 +45,34 @@ func startForwarding(t *testing.T, src string, nowait bool, opts ...dbgtest.Opti
 	eh := &engineHarness{harness: startServer(t, withEngine(s.Engine()), withSink(sink)), s: s}
 
 	m := s.VM()
-	stderr := &syncBuffer{}
 	libio.SetStderr(m, stderr)
 	fwd := dapserver.NewOutputForwarder(eh.srv)
 	libio.SetStdout(m, fwd.WrapStdout(libio.Stdout(m)))
 	libio.SetStderr(m, fwd.WrapStderr(libio.Stderr(m)))
 	s.Run()
 	waitFirst()
-	return eh, stderr
+	return eh
 }
+
+var ownWriterType = vm.NewType("own")
+
+func init() {
+	ownWriterType.SetTraits(vm.Traits{
+		Call: func(m *vm.VM, v vm.Value, args []vm.Value, _ int) ([]vm.Value, error) {
+			return vm.CallWriter(m, v.(*ownWriter), args)
+		},
+	})
+}
+
+// ownWriter is a writer of a type of its own, whose call takes no other value
+// than an ownWriter.
+type ownWriter struct {
+	written syncBuffer
+}
+
+func (w *ownWriter) String() string              { return "<own>" }
+func (w *ownWriter) Type() *vm.Type              { return ownWriterType }
+func (w *ownWriter) Write(p []byte) (int, error) { return w.written.Write(p) }
 
 // What the program writes on its stdout and its stderr goes to the client that
 // asked for it as output events, in order, and still to where it went.
@@ -70,6 +102,30 @@ func main() {
 	require.NoError(t, eh.s.WaitExit())
 	require.Equal(t, "héllo\nend\n", eh.s.Output())
 	require.Equal(t, "careful\ncalled\n", stderr.String())
+}
+
+// The writer that wraps a stderr of a type of its own does not have that type, so
+// a call of it does not run the call of the type with a value that is not of it.
+// What the call writes is forwarded.
+func TestCodeCallOfAWrappedWriterOfItsOwnTypeIsForwarded(t *testing.T) {
+	stderr := &ownWriter{}
+	eh := startForwardingTo(t, `
+import "io"
+
+func main() {
+	io.err()("called\n")
+}
+`, stderr, false)
+	c := eh.dial()
+	c.Connect(dapwire.AttachArguments{Token: testToken, ForwardOutput: true})
+	c.ConfigurationDone()
+
+	ev := daptest.ExpectEvent[*dap.OutputEvent](c)
+	require.Equal(t, "stderr", ev.Body.Category)
+	require.Equal(t, "called\n", ev.Body.Output)
+
+	require.NoError(t, eh.s.WaitExit())
+	require.Equal(t, "called\n", stderr.written.String())
 }
 
 // A character that a writer writes in two pieces is sent whole, and the real

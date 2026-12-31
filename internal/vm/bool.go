@@ -25,17 +25,6 @@ func (b Bool) Bool() bool     { return b.v }
 func (b Bool) String() string { return strconv.FormatBool(b.v) }
 func (b Bool) Type() *Type    { return BoolType }
 
-func (b Bool) EvalOp(op Op, operand Value) (Value, error) {
-	operandBool, ok := operand.(Bool)
-	if !ok {
-		if op == OpEq {
-			return NewBool(false), nil
-		}
-		return nil, ErrOperationNotSupported
-	}
-	return evalBools(op, b, operandBool)
-}
-
 // evalBools evaluates a binary operator of two Bools.
 func evalBools(op Op, l, r Bool) (Value, error) {
 	switch op {
