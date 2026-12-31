@@ -56,7 +56,7 @@ func TestErrorFields(t *testing.T) {
 	btesting.RunSubO(t, "type", `
 		var T = error.new("t")
 		var e = T("detail")
-		print(type(e) == T, type(e) == error.Error)
+		print(type_of(e) == T, type_of(e) == error.Error)
 	`, `true false`)
 
 	btesting.RunSubO(t, "data", `
@@ -85,7 +85,7 @@ func TestErrorFields(t *testing.T) {
 			}
 		} catch e {
 			print(e.message)
-			print(type(e) == T, e.data.input)
+			print(type_of(e) == T, e.data.input)
 		}
 	`, `
 failed to parse integer: string is empty
@@ -93,7 +93,7 @@ true x
 `)
 }
 
-// The type of an error is what type gives, and not a field of the error: reading
+// The type of an error is what type_of gives, and not a field of the error: reading
 // one that is called type is a fault, as reading any unknown field is.
 func TestErrorHasNoTypeField(t *testing.T) {
 	prog := btesting.CompileSource(t, `
@@ -111,7 +111,7 @@ func TestErrorHasNoTypeField(t *testing.T) {
 	err := vm.NewVM(prog).Run(nil)
 	require.True(t, vm.IsFault(err))
 	require.ErrorContains(t, err,
-		`does not have field "type": the type of an error e is type(e)`+"\n")
+		`does not have field "type": the type of an error e is type_of(e)`+"\n")
 	require.ErrorContains(t, err, "main.b3:6  ")
 }
 
@@ -121,7 +121,7 @@ func TestThrowString(t *testing.T) {
 		try {
 			throw "s"
 		} catch e {
-			print(type(e) == error.Error, e.message, e.data == nil)
+			print(type_of(e) == error.Error, e.message, e.data == nil)
 		}
 	`, `true s true`)
 }

@@ -32,7 +32,7 @@ print(double(4))
 print(triple(4))
 print(sum2(1, 2))
 print(List(map([1, 2], triple)))
-print(type(add), type(double), type(triple), type(len))
+print(type_of(add), type_of(double), type_of(triple), type_of(len))
 ```
 ```output
 3
@@ -43,7 +43,7 @@ print(type(add), type(double), type(triple), type(len))
 Func Func Func Func
 ```
 
-The builtins are functions too, so `type` gives [Func] for them as well, and a
+The builtins are functions too, so `type_of` gives [Func] for them as well, and a
 program can pass one where it passes its own: `map(["ab", "c"], len)`. A lambda
 as a step of a pipeline is written in parentheses.
 

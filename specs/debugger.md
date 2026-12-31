@@ -982,7 +982,7 @@ Implementation details (`internal/debugger/err_bp*.go`):
 - `$error` is the error value as a `catch` block would get it: its summary
   is the message, its type is its error type, and its children are `message`,
   `data` (when it carries some) and `stack`. In an expression they are
-  `$error.message` and `$error.data`, and the type is `type($error)`. An error
+  `$error.message` and `$error.data`, and the type is `type_of($error)`. An error
   that is not recoverable has no error type: its type is the internal `fault`,
   and `$error is error.Error` is false. Whether it is recoverable is part of the
   stop's description, not a child. It is read-only. It is listed in the
@@ -1179,7 +1179,7 @@ Used by `print`, `set`, watch expressions, `whatis`, and the values of
   pseudo-variable names in scope; in ordinary programs it remains the same
   lexical error as before.
 - Types are values, as in a program: `$error is error.IO` tests one, and
-  `type($error)` gives it.
+  `type_of($error)` gives it.
 - A closure captures only what its body references, so a variable of an
   enclosing function that the selected frame's function never mentions is
   not available in that frame.

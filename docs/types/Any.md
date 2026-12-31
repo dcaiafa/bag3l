@@ -2,7 +2,7 @@
 name: Any
 summary: Stands for a value of any type in the signature of a function.
 keywords: [any, anything, nullable, optional, nil]
-related: [type, len, has]
+related: [type_of, len, has]
 ---
 
 `Any` is not a value, nor the type of one: a program cannot name it. It appears
@@ -61,4 +61,4 @@ These are the builtin value types, and `Any` is every one of them:
 `Any` also covers the types that packages declare, such as [file.File] and
 [time.Time], and those that a program creates with [Type].
 
-[type] returns the type of a value, which is a value as well.
+[type_of] returns the type of a value, which is a value as well.

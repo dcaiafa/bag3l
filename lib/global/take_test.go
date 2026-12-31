@@ -34,7 +34,7 @@ func TestTake(t *testing.T) {
 		import "file"
 
 		var f = file.create(%q)
-		print(type(f), type(take(f, 10)))
+		print(type_of(f), type_of(take(f, 10)))
 		close(f)
 	`, filepath.Join(t.TempDir(), "f.txt")), `file.File Reader`)
 

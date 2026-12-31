@@ -30,7 +30,7 @@ func TestUnwrap(t *testing.T) {
 		var A = Type("A")
 		var B = Type("B")
 		var v = B(A(1))
-		print(type(unwrap(v)), unwrap(unwrap(v)))
+		print(type_of(unwrap(v)), unwrap(unwrap(v)))
 	`, `A 1`)
 
 	for _, tt := range []struct{ name, val, typ string }{

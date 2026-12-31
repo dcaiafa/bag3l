@@ -5,7 +5,7 @@ section: language
 order: 20
 summary: How a program compares a value with patterns, and takes lists and maps apart with them.
 keywords: [match, when, switch, case, pattern, pattern matching, destructuring]
-related: [overview, Type, Regex, List, Map, type, str.match_first]
+related: [overview, Type, Regex, List, Map, type_of, str.match_first]
 ---
 
 `match` compares a value with a series of patterns, and runs the block of the
@@ -236,7 +236,7 @@ type of an `error.NotFound`:
 import "error"
 
 func exact(v) {
-  match type(v) {
+  match type_of(v) {
     Int { print("Int") }
     error.IO { print("error.IO") }
     _ { print("another type") }

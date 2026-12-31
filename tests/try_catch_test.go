@@ -245,7 +245,7 @@ func TestTypedCatch(t *testing.T) {
 		try {
 			throw IntParser("x")
 		} catch e is Parser {
-			print("caught", e.message, type(e) == IntParser)
+			print("caught", e.message, type_of(e) == IntParser)
 		}
 	`, `caught int parser: x true`)
 
@@ -394,7 +394,7 @@ outer int parser: x
 				print("wrong")
 			}
 		} catch e {
-			print("outer", e.message, type(e) == error.Error)
+			print("outer", e.message, type_of(e) == error.Error)
 		}
 	`, `outer plain true`)
 

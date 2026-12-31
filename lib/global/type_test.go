@@ -10,15 +10,15 @@ import (
 
 func TestType(t *testing.T) {
 	btesting.RunSubO(t, "values", `
-		print(type(1), type(1.5), type("s"), type(true), type([]), type({}))
+		print(type_of(1), type_of(1.5), type_of("s"), type_of(true), type_of([]), type_of({}))
 	`, `Int Float Str Bool List Map`)
 
 	btesting.RunSubO(t, "nil", `
-		print(type(nil))
+		print(type_of(nil))
 	`, `Nil`)
 }
 
-// type returns the very type that the builtin name of it gives, so that a
+// type_of returns the very type that the builtin name of it gives, so that a
 // program compares the two.
 func TestTypeOfTheLanguage(t *testing.T) {
 	tests := []struct {
@@ -66,7 +66,7 @@ func TestTypeOfTheLanguage(t *testing.T) {
 		for i, val := range tt.vals {
 			btesting.RunSubO(t, fmt.Sprintf("%s_%d", tt.name, i), prelude+`
 				var v = `+val+`
-				print(type(v) == `+tt.typ+`, type(v))
+				print(type_of(v) == `+tt.typ+`, type_of(v))
 			`, "true "+tt.typ)
 		}
 	}
@@ -76,9 +76,9 @@ func TestTypeOfTheLanguage(t *testing.T) {
 func TestTypesThatNoValueHas(t *testing.T) {
 	btesting.RunSubO(t, "capabilities", `
 		for v in [[], {}, range(1), print, Int] {
-			print(type(v) == Iterable, type(v) == Callable)
+			print(type_of(v) == Iterable, type_of(v) == Callable)
 		}
-		print(Iterable, Callable, type(Iterable), type(Callable))
+		print(Iterable, Callable, type_of(Iterable), type_of(Callable))
 	`, `
 false false
 false false
@@ -114,7 +114,7 @@ func TestTypeOfAPackage(t *testing.T) {
 			import "file"
 			import "time"
 			var v = `+tt.val+`
-			print(type(v) == `+tt.typ+`, type(v), type(`+tt.typ+`) == Type)
+			print(type_of(v) == `+tt.typ+`, type_of(v), type_of(`+tt.typ+`) == Type)
 		`, "true "+tt.typ+" true")
 	}
 }
@@ -128,13 +128,13 @@ func TestTypeOfAnError(t *testing.T) {
 		btesting.RunSubO(t, typ, `
 			import "error"
 			var e = `+typ+`("x")
-			print(type(e) == `+typ+`, type(e), type(`+typ+`) == Type)
+			print(type_of(e) == `+typ+`, type_of(e), type_of(`+typ+`) == Type)
 		`, "true "+typ+" true")
 	}
 
 	btesting.RunSubO(t, "descendant", `
 		import "error"
-		print(type(error.NotFound()) == error.IO)
+		print(type_of(error.NotFound()) == error.IO)
 	`, `false`)
 
 	btesting.RunSubO(t, "thrown_string", `
@@ -142,7 +142,7 @@ func TestTypeOfAnError(t *testing.T) {
 		try {
 			throw "boom"
 		} catch e {
-			print(type(e) == error.Error)
+			print(type_of(e) == error.Error)
 		}
 	`, `true`)
 }
@@ -151,8 +151,8 @@ func TestTypesAsMapKeys(t *testing.T) {
 	btesting.RunSubO(t, "table_by_type", `
 		import "time"
 		var names = {[Int]: "int", [Str]: "str", [time.Duration]: "duration"}
-		print(names[type(1)], names[type("x")], names[type(time.SECOND)])
-		print(names[type(1.5)]?)
+		print(names[type_of(1)], names[type_of("x")], names[type_of(time.SECOND)])
+		print(names[type_of(1.5)]?)
 	`, `
 int str duration
 <nil>
@@ -180,8 +180,8 @@ func TestTypeOfAProgram(t *testing.T) {
 	btesting.RunSubO(t, "type_and_values", `
 		var T = Type("geom.Vec")
 		var v = T(1)
-		print(T, type(T), T.parent)
-		print(v, type(v), type(v) == T, v is T, v is Int)
+		print(T, type_of(T), T.parent)
+		print(v, type_of(v), type_of(v) == T, v is T, v is Int)
 	`, `
 geom.Vec Type <nil>
 <geom.Vec> geom.Vec true true false

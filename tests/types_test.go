@@ -134,7 +134,7 @@ func TestTypesOfValues(t *testing.T) {
 	// which is all that sets it apart from `is`. The patterns of the second
 	// match are only there to see that none of them faults.
 	const checks = `
-		print(type(v))
+		print(type_of(v))
 		var types = [
 			Nil, Bool, Int, Float, Str, List, Map, Regex, Func, Type,
 			Iter, Reader, Writer, Iterable, Callable,
@@ -203,7 +203,7 @@ func TestCapabilitiesGoByType(t *testing.T) {
 	prologue, rows := typeRows(t)
 
 	const checks = `
-		print(type(v))
+		print(type_of(v))
 		print(v is Iter, v is Iterable, v is Reader, v is Writer, v is Callable)
 	`
 

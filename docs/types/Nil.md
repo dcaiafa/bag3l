@@ -2,7 +2,7 @@
 name: Nil
 summary: Stands for no value, as in a missing item or an absent result.
 keywords: ["nil", "null", none, nothing, missing, absent, optional, empty]
-related: [type, has]
+related: [type_of, has]
 ---
 
 `nil` is the value that means "no value here". It is the only value of its
@@ -12,7 +12,7 @@ counts as false in a condition.
 
 ```b3
 print(nil)
-print(type(nil))
+print(type_of(nil))
 print(nil == nil)
 print(nil or "default")
 ```
@@ -31,7 +31,7 @@ Nil` say the same.
 ```b3
 var v
 
-print(v == nil, v is Nil, type(v) == Nil)
+print(v == nil, v is Nil, type_of(v) == Nil)
 ```
 ```output
 true true true

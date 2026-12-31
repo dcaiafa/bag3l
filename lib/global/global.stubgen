@@ -2,7 +2,7 @@
 //
 // Every other package is imported by name, as in `import "str"`, and its
 // functions are called through it (`str.trim`). The builtins are in scope in
-// every program. They show values ([print]), look at values ([len], [type]),
+// every program. They show values ([print]), look at values ([len], [type_of]),
 // work on iterators ([map], [filter], [reduce]) and reach the program's
 // surroundings ([env], [sleep]).
 //
@@ -182,7 +182,7 @@ func Map(iter Iter) Map
 // var word = "cat"
 // var re = Regex("^" + word + "\\d*$")
 // print(re)
-// print(type(re))
+// print(type_of(re))
 // ```
 // ```output
 // ^cat\d*$
@@ -221,7 +221,7 @@ func Regex(s Str) Regex
 // })
 //
 // print(Meters(2) + Meters(3))
-// print(type(Meters(1)), Meters(1) is Meters)
+// print(type_of(Meters(1)), Meters(1) is Meters)
 // ```
 // ```output
 // 5 m
@@ -570,8 +570,8 @@ func enumerate(iter Iter) Iter
 //
 // ```b3
 // print(env("BAG3L_DOC_EXAMPLE_UNSET") == "")
-// print(type(env("BAG3L_DOC_EXAMPLE_UNSET")))
-// print(type(env()))
+// print(type_of(env("BAG3L_DOC_EXAMPLE_UNSET")))
+// print(type_of(env()))
 // ```
 // ```output
 // true
@@ -2039,12 +2039,12 @@ func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 //
 // ```b3
 // var v = [1, 2]
-// if type(v) == List {
+// if type_of(v) == List {
 //   print("a list of", len(v))
 // }
 //
-// print(type(1), type(1.5), type("a"), type(nil), type(Int))
-// print(type(print) == Func, type(range(3)) == Iter)
+// print(type_of(1), type_of(1.5), type_of("a"), type_of(nil), type_of(Int))
+// print(type_of(print) == Func, type_of(range(3)) == Iter)
 // ```
 // ```output
 // a list of 2
@@ -2054,7 +2054,7 @@ func take_while(iter Iter?, fn Callable, inclusive Bool = `false`) Iter
 //
 // @param v the value whose type is wanted; the type of `nil` is `Nil`.
 // @keywords typeof, kind, class
-func type(v Any?) Type
+func type_of(v Any?) Type
 
 // Returns the distinct values of iter, as a list.
 //

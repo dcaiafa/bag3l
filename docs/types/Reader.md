@@ -101,7 +101,7 @@ import "buf"
 
 func source(v) {
   if v is Reader {
-    return f"a reader of the type {type(v)}"
+    return f"a reader of the type {type_of(v)}"
   }
   if v is Str {
     return "text"

@@ -40,7 +40,7 @@ func TestSum(t *testing.T) {
 
 	// An Int stays an Int.
 	btesting.RunSubO(t, `int_stays_int`, `
-		print(type(sum(1, 2)), type(sum([1, 2])), type(reduce([1, 2], sum)))
+		print(type_of(sum(1, 2)), type_of(sum([1, 2])), type_of(reduce([1, 2], sum)))
 	`, `Int Int Int`)
 
 	// A call that matches no form is an argument error, which a try does not

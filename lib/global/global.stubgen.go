@@ -2002,7 +2002,7 @@ func _take_while(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 		return nil, _p1.InvalidArg(args, 0)
 	}
 }
-func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
+func _type_of(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 	var err error
 	_ = err
 	if len(args) < 1 {
@@ -2018,7 +2018,7 @@ func _type(vm *_p2.VM, args []_p2.Value, nret int) ([]_p2.Value, error) {
 			if _a0 != nil {
 				_ta0 = _a0
 			}
-			_r0, err := type0(vm, _ta0)
+			_r0, err := type_of0(vm, _ta0)
 			if err != nil {
 				return nil, err
 			}
@@ -2172,7 +2172,7 @@ var Exports = _p0.Exports{
 	{N: "take", T: _p0.Func, F: _take},
 	{N: "take_until", T: _p0.Func, F: _take_until},
 	{N: "take_while", T: _p0.Func, F: _take_while},
-	{N: "type", T: _p0.Func, F: _type},
+	{N: "type_of", T: _p0.Func, F: _type_of},
 	{N: "unique", T: _p0.Func, F: _unique},
 	{N: "unwrap", T: _p0.Func, F: _unwrap},
 	{N: "Bool", T: _p0.Value, V: _p2.BoolType},

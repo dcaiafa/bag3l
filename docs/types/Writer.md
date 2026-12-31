@@ -63,8 +63,8 @@ import "buf"
 import "io"
 
 print(buf.Buffer() is Writer, io.err() is Writer, "a" is Writer)
-print(type(buf.Buffer()), type(io.out()))
-print(type(io.from_crlf(buf.Buffer())), type(io.from_crlf(io.out())))
+print(type_of(buf.Buffer()), type_of(io.out()))
+print(type_of(io.from_crlf(buf.Buffer())), type_of(io.from_crlf(io.out())))
 ```
 ```output
 true true false

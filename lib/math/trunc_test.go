@@ -16,6 +16,6 @@ func TestTrunc(t *testing.T) {
 	// An Int is accepted, and the result is a Float all the same.
 	btesting.RunSubO(t, "int", `
 		import "math"
-		print(math.trunc(3), type(math.trunc(3)))
+		print(math.trunc(3), type_of(math.trunc(3)))
 	`, `3 Float`)
 }

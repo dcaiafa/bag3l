@@ -2,7 +2,7 @@
 name: Func
 summary: Represents a function, whether the program declares it or the library provides it.
 keywords: [function, closure, lambda, builtin]
-related: [Callable, Type, type, narg, args]
+related: [Callable, Type, type_of, narg, args]
 ---
 
 `Func` is the type of the functions: those that a program declares with `func`,
@@ -14,8 +14,8 @@ func add(a, b) {
   return a + b
 }
 
-print(type(add))
-print(type(&x -> x) == Func, type(len) == Func)
+print(type_of(add))
+print(type_of(&x -> x) == Func, type_of(len) == Func)
 ```
 ```output
 Func
@@ -28,7 +28,7 @@ with `call` can be too, and none of them is a `Func`. A signature that takes any
 of them says [Callable].
 
 ```b3
-print(type(Int) == Func, type(Int))
+print(type_of(Int) == Func, type_of(Int))
 ```
 ```output
 false Type

@@ -4,7 +4,7 @@ import "github.com/dcaiafa/bag3l/internal/vm"
 
 // typeStrings maps the strings that programs use to name a type of the language
 // to that type. Besides the names of the types, they include other spellings that
-// a program is likely to expect of `type`.
+// a program is likely to expect of `type_of`.
 var typeStrings = map[string]*vm.Type{
 	"Nil":        vm.NilType,
 	"nil":        vm.NilType,
@@ -31,15 +31,15 @@ var typeStrings = map[string]*vm.Type{
 }
 
 // checkTypeString reports value, if it is a string literal, when it is compared
-// with subject, if that is a call of the builtin type. A type is never equal to a
-// string, so without the error the comparison would be quietly false.
+// with subject, if that is a call of the builtin type_of. A type is never equal
+// to a string, so without the error the comparison would be quietly false.
 func checkTypeString(ctx *Context, subject, value Expr) {
 	call, ok := subject.(*FuncCallExpr)
 	if !ok {
 		return
 	}
 	ref, ok := call.Target.(*SimpleRef)
-	if !ok || !ctx.IsBuiltin(ref.Symbol(), "type") {
+	if !ok || !ctx.IsBuiltin(ref.Symbol(), "type_of") {
 		return
 	}
 
@@ -54,11 +54,11 @@ func checkTypeString(ctx *Context, subject, value Expr) {
 
 	t, ok := typeStrings[str]
 	if !ok {
-		ctx.Failf(lit.Pos(), "type returns a type, not a string")
+		ctx.Failf(lit.Pos(), "type_of returns a type, not a string")
 		return
 	}
 	ctx.Failf(
 		lit.Pos(),
-		`type returns a type, not a string: compare with %v, or write "x is %v"`,
+		`type_of returns a type, not a string: compare with %v, or write "x is %v"`,
 		t, t)
 }

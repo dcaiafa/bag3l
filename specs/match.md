@@ -210,11 +210,11 @@ still matches itself, and a `Regex` is never equal to a `Str`, so without its
 rule such a pattern could not match a string at all. They follow from the value
 and not from the syntax, so a type or a regex in a variable works like one that
 is written in the pattern. So `match v { Int { } }` takes the values of the type,
-and `match type(v) { Int { } }` asks for the exact type: `error.IO` there does
+and `match type_of(v) { Int { } }` asks for the exact type: `error.IO` there does
 not match the type of a `NotFound` error. The clauses are tried in order, so a
 type has to come before its parent, and before a capability that it has.
 
-When `type` is the builtin, a string literal as a pattern of `match type(x)` is
+When `type_of` is the builtin, a string literal as a pattern of `match type_of(x)` is
 a compile error (`specs/types.md` section 8): it could never match.
 
 The expression is evaluated each time the pattern is tried, and only then. It

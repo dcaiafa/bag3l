@@ -42,7 +42,7 @@ func TestMax(t *testing.T) {
 
 	// An Int stays an Int.
 	btesting.RunSubO(t, `int_stays_int`, `
-		print(type(max(1, 2)), type(max([1, 2])), type(reduce([1, 2], max)))
+		print(type_of(max(1, 2)), type_of(max([1, 2])), type_of(reduce([1, 2], max)))
 	`, `Int Int Int`)
 
 	// A call that matches no form is an argument error, which a try does not

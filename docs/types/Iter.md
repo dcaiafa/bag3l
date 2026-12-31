@@ -66,7 +66,7 @@ parameter takes a value, use [Iterable]. A closed iterator is still an `Iter`.
 var items = [1, 2]
 
 print(items is Iter, iterate(items) is Iter)
-print(range(3) is Iter, type(range(3)) == Iter)
+print(range(3) is Iter, type_of(range(3)) == Iter)
 print(nil is Iter)
 ```
 ```output

@@ -52,7 +52,7 @@ try {
   error.Error`. An error that no clause of a `try` catches goes on to the
   enclosing `try`, unchanged. The operator `is` applies the test of a typed
   clause to any value: `e is T`.
-- The type of an error `e` is `type(e)`, and `type(e) == T` is true only when
+- The type of an error `e` is `type_of(e)`, and `type_of(e) == T` is true only when
   `T` is that type itself.
 - A builtin fails in one of two ways. A failure the program cannot rule out
   beforehand (a missing file, a failed command, malformed input, a timeout) is
@@ -101,7 +101,7 @@ The text of a type is the name of a library type (`error.NotFound`), and
 | `T.description` | the description, a string (`""` for `error.Error`) |
 | `T.parent` | the parent type; nil for `error.Error` |
 
-Types compare by identity: `type(e) == ParserError`.
+Types compare by identity: `type_of(e) == ParserError`.
 
 The library types (section 5) are ordinary types: a program may throw them
 (`throw error.IO("disk full")`) and derive from them
@@ -113,7 +113,7 @@ The library types (section 5) are ordinary types: a program may throw them
 `data` is any value; both are optional. A call with other arguments is a
 runtime fault.
 
-The type of an error `e` is `type(e)`, and `e` has two read-only fields:
+The type of an error `e` is `type_of(e)`, and `e` has two read-only fields:
 
 | Field | Value |
 | --- | --- |
