@@ -58,7 +58,7 @@ func TestBuiltinReturnsTypedError(t *testing.T) {
 		try {
 			host.raise()
 		} catch e {
-			print(type(e) == host.T, e.message, e.data)
+			print(type_of(e) == host.T, e.message, e.data)
 		}
 	`, host)
 	require.NoError(t, err)
@@ -93,7 +93,7 @@ func TestBuiltinReturnsWrappedError(t *testing.T) {
 		try {
 			host.fail()
 		} catch e is error.IO {
-			print(type(e) == error.IO, e.message)
+			print(type_of(e) == error.IO, e.message)
 		}
 	`, host)
 	require.NoError(t, err)

@@ -42,7 +42,7 @@ func TestMin(t *testing.T) {
 
 	// An Int stays an Int.
 	btesting.RunSubO(t, `int_stays_int`, `
-		print(type(min(1, 2)), type(min([1, 2])), type(reduce([1, 2], min)))
+		print(type_of(min(1, 2)), type_of(min([1, 2])), type_of(reduce([1, 2], min)))
 	`, `Int Int Int`)
 
 	// A call that matches no form is an argument error, which a try does not

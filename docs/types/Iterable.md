@@ -2,7 +2,7 @@
 name: Iterable
 summary: Stands for a value that gives a sequence of values, such as a list, a map or an iterator.
 keywords: [sequence, collection, loop]
-related: [Iter, List, Map, iterate, type, Type]
+related: [Iter, List, Map, iterate, type_of, Type]
 ---
 
 An iterable is a value that gives a sequence of values. These are iterables:
@@ -22,8 +22,8 @@ gives the iterator that an iterable stands for.
 
 ## Testing for one
 
-No value has the type `Iterable`: `type` gives `List`, `Map`, `Iter` or the type
-that a program created for an iterable. `Iterable` is a type that names what
+No value has the type `Iterable`: `type_of` gives `List`, `Map`, `Iter` or the
+type that a program created for an iterable. `Iterable` is a type that names what
 values can do, and `v is Iterable` tells whether `v` is one of them, which is the
 question to ask whether a `for` loop, an `Iter` parameter or [iterate] takes `v`,
 `nil` apart.
@@ -31,7 +31,7 @@ question to ask whether a `for` loop, an `Iter` parameter or [iterate] takes `v`
 ```b3
 var items = [1, 2]
 
-print(type(items), items is Iterable)
+print(type_of(items), items is Iterable)
 print(iterate(items) is Iterable, {a: 1} is Iterable)
 print("ab" is Iterable, nil is Iterable)
 ```
@@ -87,7 +87,7 @@ var Countdown = Type("Countdown", {
 
 var c = Countdown(2)
 
-print(c is Iterable, c is Iter, type(c))
+print(c is Iterable, c is Iter, type_of(c))
 for n in c {
   print(n)
 }

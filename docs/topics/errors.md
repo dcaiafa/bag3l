@@ -46,7 +46,7 @@ to `error.new("failed to parse")` creates a different type.
 
 Calling a type creates an **error**. The call takes an optional detail, a
 string, and optional data, which can be any value: `T()`, `T(detail)` or
-`T(detail, data)`. An error has a type, which `type(e)` gives, and two fields:
+`T(detail, data)`. An error has a type, which `type_of(e)` gives, and two fields:
 
 | Field | Value |
 | --- | --- |
@@ -60,7 +60,7 @@ var ParseError = error.new("failed to parse")
 var e = ParseError("line 3", {line: 3})
 
 print(e.message)
-print(type(e) == ParseError)
+print(type_of(e) == ParseError)
 print(e.data.line)
 print(ParseError().message)
 print(error.Error("just a detail").message)
@@ -129,7 +129,7 @@ the same function or in a caller.
 The operator `is` tests what a typed clause tests: when `T` is an error type,
 `v is T` is true when `v` is an error whose type is `T` or descends from it, and
 false for any other value, without failing. `v is not T` is its negation.
-`type(e) == T` is true only when `T` is the type of `e` itself. [Type] has the
+`type_of(e) == T` is true only when `T` is the type of `e` itself. [Type] has the
 rest of `is`, and a `match` can select errors by their types too: see
 [topic:match#types].
 
@@ -151,7 +151,7 @@ try {
   work()
 } catch e {
   print("caught:", e.message)
-  print(e is Low, e is High, type(e) == error.Error)
+  print(e is Low, e is High, type_of(e) == error.Error)
 }
 print("not an error" is not error.Error)
 ```

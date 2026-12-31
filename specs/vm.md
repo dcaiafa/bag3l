@@ -419,7 +419,7 @@ The container/collection types:
 - `String` — immutable value type wrapping `string`. The table of `Str` has no
   `SetIndex`, so assigning to an element is `Str is read-only`.
 
-A **type** is a `*Type` (`type.go`), and a value: what the builtin `type`
+A **type** is a `*Type` (`type.go`), and a value: what the builtin `type_of`
 returns, and what a program names `Int` or `time.Time`. Types are compared by
 pointer, and the table of `Type` has no `Op`, so `==` is pointer identity.
 `String()` is the name by which a program knows the type; an error type that a

@@ -44,7 +44,7 @@ var v = geom.Vec(1, 2)
 print(v + geom.Vec(3, 4))             // (4, 6)
 print(2 * v, -v)                      // (2, 4) (-1, -2)
 print(v == geom.Vec(1, 2))            // true
-print(type(v), v is geom.Vec)         // geom.Vec true
+print(type_of(v), v is geom.Vec)      // geom.Vec true
 print(v | geom.dot(v))                // 5
 v.x = 5                               // a fault: Vec has no set_index
 `,
@@ -78,7 +78,7 @@ func TestProgramTypeOfACollection(t *testing.T) {
 		var s = Stack()
 		list.append(unwrap(s), 1, 2, 3)
 
-		print(type(s), s is Stack, s is Iterable, s)
+		print(type_of(s), s is Stack, s is Iterable, s)
 		print(len(s))
 		for x in s {
 			print(x)
@@ -534,7 +534,7 @@ func TestProgramTypeThrows(t *testing.T) {
 				`+tt.stmt+`
 				print("not thrown")
 			} catch e is Boom {
-				print(e.data, type(e) == Boom)
+				print(e.data, type_of(e) == Boom)
 			}
 		`, "42 true")
 	}
@@ -708,7 +708,7 @@ func TestProgramTypeFaultsOfCreation(t *testing.T) {
 // A builtin, a type and a value with the trait call are callables too.
 func TestProgramTypeCallables(t *testing.T) {
 	RunO(t, `
-		var Echo = Type("Echo", {call: func(v, x) { return f"echo {type(x)}" }})
+		var Echo = Type("Echo", {call: func(v, x) { return f"echo {type_of(x)}" }})
 
 		var T = Type("T", {new: List, str: Echo(nil), add: deep_equal})
 

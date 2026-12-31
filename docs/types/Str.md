@@ -18,7 +18,7 @@ characters and six bytes, because `é` takes two bytes in UTF-8.
 ```b3
 var s = "héllo"
 
-print(type(s))
+print(type_of(s))
 print(len(s))
 print(s[0] == 'h')
 print(s[1])
@@ -38,7 +38,7 @@ Indexing a string gives the byte at that position as an `Int`: `s[1]` is the
 first of the two bytes of `é`, and a character literal such as `'h'` is the
 `Int` of its byte. A negative position counts from the end. A position outside
 the string is a fault, unless the index is written `s[i]?`, which gives nil.
-`type` gives `Str` for a string.
+`type_of` gives `Str` for a string.
 
 ## Slices
 

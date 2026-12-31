@@ -261,7 +261,7 @@ func TestProgramTypesWithOneName(t *testing.T) {
 		var b = B(1)
 
 		print(A, B, A == B)
-		print(type(a) == type(b), a is A, a is B)
+		print(type_of(a) == type_of(b), a is A, a is B)
 		print(a == b, a == A(2))
 	`, `
 T T false

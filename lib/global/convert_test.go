@@ -23,7 +23,7 @@ true true true
 `)
 
 	btesting.RunSubO(t, "result_is_a_bool", `
-		print(type(Bool(1)) == Bool)
+		print(type_of(Bool(1)) == Bool)
 	`, `true`)
 }
 
@@ -34,7 +34,7 @@ func TestIntType(t *testing.T) {
 
 	btesting.RunSubO(t, "float_loses_its_fraction", `
 		print(Int(3.9), Int(-3.9), Int(2.0))
-		print(type(Int(2.5)) == Int)
+		print(type_of(Int(2.5)) == Int)
 	`, `
 3 -3 2
 true
@@ -129,7 +129,7 @@ parse error
 
 func TestFloatType(t *testing.T) {
 	btesting.RunSubO(t, "numbers", `
-		print(Float(2.5), Float(7) / 2, type(Float(3)) == Float)
+		print(Float(2.5), Float(7) / 2, type_of(Float(3)) == Float)
 	`, `2.5 3.5 true`)
 
 	// A string is read as float.parse reads it.
@@ -187,7 +187,7 @@ func TestStrType(t *testing.T) {
 		]
 		for v in values {
 			var s = Str(v)
-			print(type(s) == Str, s)
+			print(type_of(s) == Str, s)
 			print(true, v)
 		}
 	`, `
@@ -408,7 +408,7 @@ true
 func TestRegexType(t *testing.T) {
 	btesting.RunSubO(t, "match", `
 		print("xaabx" | str.match_first(Regex("a+b")))
-		print(type(Regex("")) == Regex)
+		print(type_of(Regex("")) == Regex)
 	`, `
 [aab]
 true

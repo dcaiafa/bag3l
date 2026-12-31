@@ -185,7 +185,7 @@ func TestUnreadByte(t *testing.T) {
 func TestBuffer(t *testing.T) {
 	btesting.RunSubO(t, "empty", `
 		var b = buf.Buffer()
-		print(type(b) == buf.Buffer, len(b))
+		print(type_of(b) == buf.Buffer, len(b))
 	`, `true 0`)
 
 	btesting.RunSubO(t, "init", `

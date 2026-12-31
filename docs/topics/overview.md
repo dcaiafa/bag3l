@@ -173,8 +173,8 @@ compares their contents. See [List] and [Map].
 
 ## Types
 
-Every value has a type, and a type is a value too: `type(v)` returns the type of
-`v`, and `Int`, `Str`, `List` and the other names in the table above are the
+Every value has a type, and a type is a value too: `type_of(v)` returns the type
+of `v`, and `Int`, `Str`, `List` and the other names in the table above are the
 types. `v is T` tests a value against a type, and `v is not T` is its negation.
 Calling a type converts a value to it, or makes a new value: `Int("42")`,
 `List(range(3))`. A `match` chooses by type, and a `catch` takes errors by
@@ -183,8 +183,8 @@ type.
 ```b3
 var n = Int("42")
 
-print(n + 1, type(n))
-print(n is Int, n is not Str, type(n) == Float)
+print(n + 1, type_of(n))
+print(n is Int, n is not Str, type_of(n) == Float)
 print(List(range(3)))
 ```
 ```output
@@ -600,7 +600,7 @@ func main() {
   print(Money(250) + Money(199))
   print(sum(prices))
   print(sort(prices))
-  print(type(prices[0]), prices[0] is Money)
+  print(type_of(prices[0]), prices[0] is Money)
 }
 ```
 ```output
@@ -635,7 +635,7 @@ import "//geom"
 
 var v = geom.Vec(3, 4)
 
-print(v + geom.Vec(1, 1), type(v), v is geom.Vec)
+print(v + geom.Vec(1, 1), type_of(v), v is geom.Vec)
 print(v | geom.dot(v))
 ```
 
@@ -714,7 +714,7 @@ that is not given has its default value, or `nil` if it has none, and
 | `not a == b` to negate the comparison | it is `(not a) == b` |
 | `"n = " + 1` to work | convert with [Str], as in `Str(1)`, or use an f-string |
 | `int(v)` or `parseInt(v)` to convert | call the type, which is capitalized: `Int(v)`, `Float(v)`, `Str(v)` |
-| `type(v)` to be a name, as in `"int"` | it is a type: `type(v) == Int`, or `v is Int` |
+| `type(v)` to give a name, as in `"int"` | `type_of(v)` gives a type: `type_of(v) == Int`, or `v is Int` |
 | `v is nil` to test for nil | `is` takes a type: `v == nil`, or `v is Nil` |
 | `not v is T` to negate the test | `v is not T` |
 | `[1] == [1]` to be true | it compares identity; use [deep_equal] |

@@ -246,7 +246,7 @@ func (e *RuntimeError) Index(k Value) (Value, bool, error) {
 
 	case "type":
 		return nil, false, fmt.Errorf(
-			`%v does not have field "type": the type of an error e is type(e)`, e.Type())
+			`%v does not have field "type": the type of an error e is type_of(e)`, e.Type())
 
 	default:
 		return nil, false, fmt.Errorf("%v does not have field %q", e.Type(), name.String())

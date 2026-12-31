@@ -2,19 +2,19 @@
 name: Type
 summary: Represents a type, which is a value that a program tests other values against, and calls.
 keywords: [types, class, kind, typeof, instanceof, parent, convert, conversion, "is", isinstance, "type of", trait, traits, custom type, operator overloading]
-related: [type, unwrap, match, Any, Nil, Iterable, Callable, error.new]
+related: [type_of, unwrap, match, Any, Nil, Iterable, Callable, error.new]
 ---
 
-A type is a value. [type] returns the type of a value, and the names of the
+A type is a value. [type_of] returns the type of a value, and the names of the
 types, such as `Int` and `List`, are values too, so a program compares the two.
 `Type` is the type of every type, its own included.
 
 ```b3
 var v = [1, 2]
 
-print(type(v) == List)
-print(type(v) == Map)
-print(Int, type(Int), type(Type))
+print(type_of(v) == List)
+print(type_of(v) == Map)
+print(Int, type_of(Int), type_of(Type))
 ```
 ```output
 true
@@ -48,7 +48,7 @@ func describe(v) {
     return "a number"
   }
   if v is not Str {
-    return f"something else: {type(v)}"
+    return f"something else: {type_of(v)}"
   }
   return "text"
 }
@@ -75,9 +75,9 @@ reports: write `v is not T`.
 
 ## The exact type
 
-`type(v) == T` asks whether `T` is the exact type of `v`. It differs from `v is
-T` for an error whose type descends from `T`, and for a capability, which most
-of the values that have it do not have as their type.
+`type_of(v) == T` asks whether `T` is the exact type of `v`. It differs from
+`v is T` for an error whose type descends from `T`, and for a capability, which
+most of the values that have it do not have as their type.
 
 ```b3
 import "buf"
@@ -86,16 +86,16 @@ import "error"
 var e = error.NotFound()
 var b = buf.Buffer()
 
-print(e is error.IO, type(e) == error.IO)
-print(b is Reader, type(b) == Reader)
+print(e is error.IO, type_of(e) == error.IO)
+print(b is Reader, type_of(b) == Reader)
 ```
 ```output
 true false
 true false
 ```
 
-A type is not its name: comparing `type(v)` with a string, as in `type(v) ==
-"Int"`, is an error that the compiler reports.
+A type is not its name: comparing `type_of(v)` with a string, as in
+`type_of(v) == "Int"`, is always false.
 
 ## Capabilities
 
@@ -161,9 +161,9 @@ map, which makes a map a table by type. Types have no order.
 ```b3
 var names = {[Int]: "a number", [Str]: "a text"}
 
-print(names[type(3)])
-print(names[type("x")])
-print(names[type(nil)]?)
+print(names[type_of(3)])
+print(names[type_of("x")])
+print(names[type_of(nil)]?)
 ```
 ```output
 a number
@@ -184,7 +184,7 @@ import "time"
 
 var ParseFailed = error.new("failed to parse")
 
-print(Int, f"{type(time.SECOND)}")
+print(Int, f"{type_of(time.SECOND)}")
 print(error.NotFound, ParseFailed)
 ```
 ```output
@@ -292,7 +292,7 @@ func main() {
   print(v + Vec(3, 4))
   print(2 * v, -v)
   print(v == Vec(1, 2))
-  print(type(v), v is Vec)
+  print(type_of(v), v is Vec)
   print(v | dot(v))
 }
 ```

@@ -49,7 +49,7 @@ import core "github.com/dcaiafa/bag3l/lib/core"
 // try {
 //   throw "something went wrong"
 // } catch e is error.Error {
-//   print(type(e) == error.Error)
+//   print(type_of(e) == error.Error)
 //   print(e.message)
 // }
 //
@@ -57,7 +57,7 @@ import core "github.com/dcaiafa/bag3l/lib/core"
 // try {
 //   throw Custom()
 // } catch e is error.Error {
-//   print(type(e) == Custom)
+//   print(type_of(e) == Custom)
 // }
 // print(error.Error.parent == nil)
 // ```
@@ -98,7 +98,7 @@ const Error Type = `#vm.RootErrorType`
 //   file.read_all(filepath.join(dir, "missing.txt"))
 // } catch e is error.IO {
 //   print("io failure")
-//   print(type(e) == error.NotFound)
+//   print(type_of(e) == error.NotFound)
 // }
 //
 // print(error.NotFound.parent == error.IO)

@@ -16,12 +16,12 @@ A list literal is a comma-separated sequence of expressions between brackets.
 The elements can be of different types, and a literal can span several lines,
 with a comma after the last element. A name followed by `...` inside a literal
 puts the elements of that list in place, which is how a program joins lists.
-`type` gives `List` for a list.
+`type_of` gives `List` for a list.
 
 ```b3
 var items = [1, "two", nil, [3, 4]]
 
-print(type(items))
+print(type_of(items))
 print(len(items))
 print(items)
 

@@ -234,7 +234,7 @@ func open(name Str, opt OpenOptions = `nil`) File
 // var info = file.stat(path)
 // print(info.name, info.size, info.is_dir)
 // print(file.stat(dir).is_dir)
-// print(type(info.mod_time))
+// print(type_of(info.mod_time))
 //
 // filepath.remove_all(dir)
 // ```

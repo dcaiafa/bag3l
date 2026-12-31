@@ -137,7 +137,7 @@ func TestAccumConstructor(t *testing.T) {
 	// The accumulator is blank, so a reducer sets it up.
 	btesting.RunSubO(t, "set_up_by_a_reducer", `
 		var acc = accum.Accum()
-		print(type(acc) == accum.Accum)
+		print(type_of(acc) == accum.Accum)
 		sum(acc)
 		accum.add(acc, 2)
 		accum.add(acc, 3)

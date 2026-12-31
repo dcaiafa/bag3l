@@ -114,13 +114,6 @@ func (c *Context) FindSymbol(symName string) symbol.Symbol {
 	return sym
 }
 
-// IsBuiltin reports whether sym is the builtin that has the name, and not
-// something of the program that hides it. The import of the global package makes
-// the symbol of a builtin once and keeps it, so the pointer tells them apart.
-func (c *Context) IsBuiltin(sym symbol.Symbol, name string) bool {
-	return sym != nil && sym == c.globalImport.GetSymbol(name)
-}
-
 func (c *Context) CurrentFunc() *Func {
 	for i := len(c.stack) - 1; i >= 0; i-- {
 		ast := c.stack[i]

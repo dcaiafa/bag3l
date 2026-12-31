@@ -1,6 +1,6 @@
 # Types
 
-This document specifies types as values: what `type(v)` returns, the operator
+This document specifies types as values: what `type_of(v)` returns, the operator
 `is` that tests a value against a type, how `match` and `catch` use it, and the
 types that convert or construct when they are called. The error types of
 `specs/errors.md` are ordinary types.
@@ -16,15 +16,15 @@ import "error"
 import "file"
 import "time"
 
-print(type(time.now()) == time.Time)   // true
-print(type(5), type("a"), type([]))    // Int Str List
+print(type_of(time.now()) == time.Time)      // true
+print(type_of(5), type_of("a"), type_of([])) // Int Str List
 
 func describe(v) {
   if v is Int or v is Float {
     return "a number"
   }
   if v is not Str {
-    return f"something else: {type(v)}"
+    return f"something else: {type_of(v)}"
   }
   return "text"
 }
@@ -38,7 +38,7 @@ match event {
 try {
   var text = file.read_all("config.json")
 } catch e is error.NotFound {
-  print(type(e) == error.NotFound)     // true
+  print(type_of(e) == error.NotFound)  // true
   print(e is error.IO)                 // true: NotFound descends from IO
 }
 
@@ -46,7 +46,7 @@ var n = Int("42")
 var names = users | map(&u -> u.name) | List()
 ```
 
-- A **type** is a value. `type(v)` returns the type of `v`, and two types are
+- A **type** is a value. `type_of(v)` returns the type of `v`, and two types are
   equal only if they are the same type.
 - `v is T` tests whether `v` is a `T`: its type is `T` or descends from it, or
   `T` is a capability (`Iter`, `Iterable`, `Reader`, `Writer`, `Callable`) that
@@ -62,14 +62,14 @@ var names = users | map(&u -> u.name) | List()
 
 | # | Decision |
 | --- | --- |
-| D1 | `type(v)` returns a type, never a string. Types compare by identity. |
-| D2 | `type(e)` of an error is its own error type: `type(e) == error.NotFound`. The field `e.type` is removed. |
+| D1 | `type_of(v)` returns a type, never a string. Types compare by identity. |
+| D2 | `type_of(e)` of an error is its own error type: `type_of(e) == error.NotFound`. The field `e.type` is removed. |
 | D3 | `is` is an operator, and a reserved word. `v is not T` is its negation. `error.is` is removed. |
 | D4 | `Iter`, `Iterable`, `Reader`, `Writer` and `Callable` are types that test a capability. A value has the capability itself: a `List` is not an `Iter`, and a `Str` is not a `Reader`, although parameters of those types accept them. A `List` is an `Iterable`: a value that an iterator can be made from. |
 | D5 | In a pattern, a type matches the values that are of that type, besides the type itself, as a regex matches strings. `var n is T` tests and binds. |
 | D6 | A typed catch clause is `catch e is T`. `catch e of T` is a syntax error. |
 | D7 | Types are callable where a conversion or a construction makes sense, and calling them is the only way to do it: `int.into`, `str.into`, `bool.into`, `list.into`, `regex`, `buf.new` and `accum.new` are removed. |
-| D8 | `type(nil)` is `Nil`, so that `type` always returns a type. |
+| D8 | `type_of(nil)` is `Nil`, so that `type_of` always returns a type. |
 | D9 | Types have single inheritance, and only error types use it. There is no common root type. |
 | D10 | A program creates error types with `error.new`. Any other type it creates with `Type(name, traits)` (D13). |
 
@@ -98,7 +98,7 @@ These are builtins of `$global`, so they need no import. As with any builtin, a
 program can declare a variable of the same name, which hides it, and cannot
 assign to it.
 
-| Type | `type(v)` returns it for |
+| Type | `type_of(v)` returns it for |
 | --- | --- |
 | `Nil` | `nil` |
 | `Bool`, `Int`, `Float`, `Str` | the values of these types |
@@ -142,12 +142,12 @@ The fields are read-only.
 
 The rules of errors are in `specs/errors.md`. For types:
 
-- An error has two fields, `message` and `data`. Its type is `type(e)`.
+- An error has two fields, `message` and `data`. Its type is `type_of(e)`.
 - `v is T` tests an error against an error type.
 - `error.new(description, parent?)` creates a type, and returns a `Type`. A
   `parent` that is not an error type is a fault.
 - A fault has no error type, and a program never holds one. The debugger does
-  (`$error`): there `type($error)` is an internal type whose text is `fault`,
+  (`$error`): there `type_of($error)` is an internal type whose text is `fault`,
   and `$error is error.Error` is false.
 
 ## 4. The operator `is`
@@ -160,7 +160,7 @@ binary_expr = ...
 
 `v is T` is true when one of these holds:
 
-1. `type(v)` is `T`, or descends from `T`.
+1. `type_of(v)` is `T`, or descends from `T`.
 2. `T` is a capability (section 4.1) and `v` has it.
 
 `v is not T` is the negation. The result is a `Bool`.
@@ -178,7 +178,7 @@ binary_expr = ...
   to write `v is not T`.
 - `is` does not end a statement, so a line can break after it.
 
-`type(v) == T` remains the exact test, and differs from `is` for descendants
+`type_of(v) == T` remains the exact test, and differs from `is` for descendants
 and capabilities.
 
 ### 4.1 Capabilities
@@ -199,7 +199,7 @@ A parameter of type `Iter` takes more than iterators: it converts a `List`, a `M
 or a value of a program's type that has `iterate`, and a `Reader` parameter converts
 a `Str` or a value of a type that has `reader`. `is` answers about the value itself
 (D4). It is the useful question for a function that takes text or a stream, and it
-agrees with `type`: `type(range(3)) == Iter`.
+agrees with `type_of`: `type_of(range(3)) == Iter`.
 
 `Iterable` is the question about iteration: `v is Iterable` tells that `for` and
 an `Iter` parameter take `v`, and that `iterate(v)` gives an iterator. Every
@@ -233,7 +233,7 @@ match v {
   Reader { ... }
 }
 
-match type(v) {                   // the exact type
+match type_of(v) {                // the exact type
   Int, Float { ... }
 }
 ```
@@ -419,7 +419,7 @@ type gets a type of its own:
 
 ### 7.4 stubgen
 
-- `Type` is a builtin stub type, `*vm.Type`. `func type(v Any?) Type`.
+- `Type` is a builtin stub type, `*vm.Type`. `func type_of(v Any?) Type`.
 - **Types are exported.** A `type` declaration whose Go type belongs to the package
   (`type Time Time`) also exports the type under its name. The generated file
   declares `var TimeType = vm.NewType("time.Time")`, and the package writes the
@@ -469,16 +469,17 @@ type gets a type of its own:
 - `is` works in expressions, which use the same parser.
 - Variables show the text of the type: `Str`, `time.Time`, `error.NotFound`. An
   error therefore has no child for its type, and an expression asks for it with
-  `type($error)`.
+  `type_of($error)`.
 - The output of `--json` and DAP gives the same texts.
 
 ## 8. Breaking changes
 
 | Before | After |
 | --- | --- |
+| `type(v)` | `type_of(v)` |
 | `type(v) == "list"` | `v is List` |
 | `match type(v) { "Int", "float" { } }` | `match v { Int, Float { } }` |
-| `e.type` | `type(e)` |
+| `e.type` | `type_of(e)` |
 | `error.is(e, T)` | `e is T` |
 | `catch e of T` | `catch e is T` |
 | `int.into(v)`, `str.into(v)`, `list.into(v)`, `bool.into(v)` | `Int(v)`, `Str(v)`, `List(v)`, `Bool(v)` |
@@ -486,12 +487,10 @@ type gets a type of its own:
 | `buf.new(s)`, `accum.new()` | `buf.Buffer(s)`, `accum.Accum()` |
 | a variable or a function named `is`, `m.is` | another name, `m["is"]` |
 
-All but the first two fail loudly, most of them before the program runs. **A
-comparison of `type(v)` with a string does not**: it is false, since `==` between
-values of different types is false and never a fault. So the compiler reports the
-direct forms, `type(x) == "..."` and `!=` with a string literal on either side,
-and `match type(x)` with a string literal as a pattern of a clause, when `type`
-is the builtin. A name that was stored in a variable first is not found.
+All of them fail loudly, most of them before the program runs. A program that
+replaces only `type` with `type_of` can still compare the result with a string,
+which **does not fail**: `type_of(v) == "list"` is false, since `==` between values
+of different types is false and never a fault.
 
 The errors for `error.is`, `catch e of T` and `e.type` say what to write instead.
 
@@ -535,12 +534,12 @@ The tests, besides those of each function:
 
 | Test | What it covers |
 | --- | --- |
-| `tests/types_test.go` | `type(v)` and `v is T` for a value of every type against every type, as one table, which is what catches a value that claims too much, or two values of one type that do not have the same capabilities, with the patterns of section 5 against each value; the builtins that section 8 removes |
+| `tests/types_test.go` | `type_of(v)` and `v is T` for a value of every type against every type, as one table, which is what catches a value that claims too much, or two values of one type that do not have the same capabilities, with the patterns of section 5 against each value; the builtins that section 8 removes |
 | `tests/is_test.go` | `is`: a fault for what is not a type, with every kind of left side, precedence, the order of evaluation, the reserved word |
-| `tests/match_test.go` | types as patterns and `var n is T`, and the errors about `type(x) == "..."` |
+| `tests/match_test.go` | types as patterns and `var n is T`, and that a type is not equal to its name |
 | `tests/try_catch_test.go` | `catch e is T`, and the report of `of` |
 | `lib/global/convert_test.go`, `lib/buf`, `lib/accum` | the calls of section 6 |
-| `lib/global/type_test.go` | `type(v) == T`, and types as the keys of a map |
+| `lib/global/type_test.go` | `type_of(v) == T`, and types as the keys of a map |
 | `tests/operators_test.go` | section 11.4 for each pair of builtin types, in both orders |
 | `tests/iter_test.go`, `tests/debugger_native_call_test.go` | taking the values of an iterator with `next`, and that `it()` is a fault |
 | `tests/program_types_test.go`, `tests/program_types_ops_test.go` | each function of section 12.3: called with the right arguments, missing, returning the wrong type, throwing, blocking, and recursing without end; `eq` and `cmp` with another type, with nil and in a pattern; `v[k]?` with and without `has` |
@@ -557,7 +556,7 @@ The tests, besides those of each function:
 
 A type has a set of **traits**: optional functions, one for each operation that a
 value can support. They are given when the type is created, and never change. To
-apply an operation to `v`, the runtime looks for the function in `type(v)`:
+apply an operation to `v`, the runtime looks for the function in `type_of(v)`:
 
 - if the type has it, the runtime calls it with `v`, and what it returns is the
   result of the operation;
@@ -699,7 +698,7 @@ var v = geom.Vec(1, 2)
 print(v + geom.Vec(3, 4))             // (4, 6)
 print(2 * v, -v)                      // (2, 4) (-1, -2)
 print(v == geom.Vec(1, 2))            // true
-print(type(v), v is geom.Vec)         // geom.Vec true
+print(type_of(v), v is geom.Vec)      // geom.Vec true
 print(v | geom.dot(v))                // 5
 v.x = 5                               // a fault: Vec has no set_index
 ```
